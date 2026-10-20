@@ -14,6 +14,7 @@ treatments for the clinic, and the full reasoning record.
 - `scripts/`: site and report builders, the knowledge-table builder, status and transcript views
 - `tests/`: synthetic studies only, no real data, network or GPU
 - `configs/`: templates; per-study configs are kept out of the repository
+- `docs/OVERVIEW.md`: what Mechanist does, in plain terms
 - `docs/ARCHITECTURE.md`: how the stages fit together
 
 ## Running
