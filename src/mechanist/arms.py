@@ -75,8 +75,22 @@ def merge(llm, tag: str, phenotype: str, items: str, attempts: list[dict]) -> di
             continue
         ans = raw.get("answer") if isinstance(raw, dict) else None
         if isinstance(ans, dict) and ans.get("arms") and ans.get("readings"):
-            return ans
+            return tidy(ans)
     return None
+
+
+def tidy(plan: dict) -> dict:
+    """A reading's 'arms' are the ones it wires (its root and the ends of its links); every other arm it lists is
+    parallel, and no arm is in both."""
+    for r in plan.get("readings") or []:
+        if not isinstance(r, dict):
+            continue
+        wired = {str(r.get("root") or "")} | {str(x) for ln in r.get("links") or [] if isinstance(ln, dict)
+                                              for x in (ln.get("from"), ln.get("to"))}
+        listed = list(dict.fromkeys([str(a) for a in (r.get("arms") or []) + (r.get("parallel") or [])]))
+        r["arms"] = [a for a in listed if a in wired] + [a for a in dict.fromkeys(wired) if a and a not in listed]
+        r["parallel"] = [a for a in listed if a not in wired]
+    return plan
 
 
 def circuits(plan: dict, k: int) -> list[dict]:
