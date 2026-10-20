@@ -187,11 +187,12 @@ def run(llm, tb, phenotype: str, items: str, attempts: list[dict], rounds: int =
         crit = critique(llm, f"synthesis:critic{n}", phenotype, items, arms, readings, ctext)
         history.append({"round": n, "checks": ctext, "critic": crit})
         log(f"critic {n}: {crit.get('verdict')} ({len(crit.get('demands') or [])} demands)")
-        if crit.get("verdict") == "pass" or not crit.get("demands"):
+        if crit.get("verdict") == "pass":
             break
+        demands = crit.get("demands") or [crit.get("assessment") or "address the weaknesses in the assessment"]
         previous = ("YOUR PREVIOUS READINGS:\n" + json.dumps(readings, ensure_ascii=False)[:30000]
                     + f"\n\nLINK CHECK (code):\n{ctext}\n\nTHE PI's DEMANDS (address each, then give the full readings):\n"
-                    + "\n".join(f"- {d}" for d in crit.get("demands") or []))
+                    + "\n".join(f"- {d}" for d in demands))
     return {"arms": arms, "readings": readings, "history": history,
             "checks": {f"{a}:{b}": v for (a, b), v in checks.items()}, "attempts": k}
 
