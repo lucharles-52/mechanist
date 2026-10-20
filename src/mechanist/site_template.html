@@ -81,6 +81,26 @@ p.secsub{font-size:15.5px;color:var(--ink-2);max-width:70ch;margin:0 0 16px}
 .plate{background:var(--plate);border:1px solid var(--rule);padding:22px 24px 18px;display:grid;
   grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px 30px}
 .pnl{min-width:0;position:relative}
+.plain{grid-column:1/-1;min-width:0;border-bottom:1px solid var(--hair);padding-bottom:14px}
+.plain .gist{font:400 17px/1.5 var(--serif);margin:0 0 10px;max-width:68ch;color:var(--ink)}
+.plain ol{margin:0;padding:0;list-style:none;counter-reset:ps;display:grid;gap:6px;max-width:72ch}
+.plain li{counter-increment:ps;display:grid;grid-template-columns:24px minmax(0,1fr);gap:6px;font:400 15px/1.5 var(--serif);color:var(--ink-2)}
+.plain li::before{content:counter(ps);font:600 12.5px/1.9 var(--label);color:var(--muted);font-variant-numeric:tabular-nums}
+.plain .ends{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 24px;margin:0 0 12px;max-width:80ch}
+.plain .ends div{border-left:3px solid var(--ink);padding:2px 0 2px 10px;min-width:0}
+.plain .ends div+div{border-left-color:var(--sel)}
+.plain .ends dt{font:600 11.5px var(--label);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.plain .ends dd{margin:2px 0 0;font:500 14.5px/1.45 var(--label);color:var(--ink)}
+@media (max-width:600px){.plain .ends{grid-template-columns:1fr}}
+.plain .k{font:600 11.5px var(--label);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.about{max-width:72ch;padding-block:38px 40px}
+.about p,.about li{font-size:16.5px;line-height:1.6}
+.about h2.sec{margin-top:36px}
+.about .roles{list-style:none;padding:0;margin:0;border-top:1px solid var(--hair)}
+.about .roles li{display:grid;grid-template-columns:170px minmax(0,1fr);gap:4px 16px;padding:9px 0;border-bottom:1px solid var(--hair);font-size:15.5px}
+.about .roles b{font:600 14px var(--label)}
+.about ol.run{padding-left:22px}.about ol.run li{margin:4px 0}
+@media (max-width:600px){.about .roles li{grid-template-columns:1fr}}
 .pl{font:700 22px/1 var(--label);margin:0 0 6px;display:flex;gap:10px;align-items:baseline}
 .pl span{font:500 13.5px var(--label);color:var(--ink-2)}
 .cellfig{display:block;width:100%;height:auto;font-family:var(--label)}
@@ -389,6 +409,7 @@ abbr.idr{text-decoration:underline dotted var(--muted);text-underline-offset:3px
       <a href="#experiments" data-nav="experiments">Experiments<span class="for">for the bench</span></a>
       <a href="#treatments" data-nav="treatments">Treatments<span class="for">for the clinic</span></a>
       <a href="#reasoning" data-nav="reasoning">Reasoning<span class="for">every decision</span></a>
+      <a href="#about" data-nav="about">About<span class="for">how Mechanist works</span></a>
     </nav>
     <div class="theme" id="theme" role="group" aria-label="Colour theme">
       <button type="button" data-t="auto" title="Match the system" aria-label="Match the system theme"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.4"/><path d="M8 2.6a5.4 5.4 0 010 10.8z" fill="currentColor" stroke="none"/></svg></button>
@@ -458,6 +479,61 @@ abbr.idr{text-decoration:underline dotted var(--muted);text-underline-offset:3px
       <div id="dconsid"></div>
     </article>
     <aside class="margin"><div id="dcorr" class="corr"></div></aside>
+  </div>
+</div>
+
+<!-- ===================== ABOUT ===================== -->
+<div class="wrap" data-view="about" hidden>
+  <div class="about">
+    <h1 class="view">What Mechanist is</h1>
+    <p class="stand">Mechanist takes one finished single-cell study and asks: what disease mechanism best explains what we see in these cells, and how would we prove it? It answers with a few competing mechanisms, drawn as circuits of cells signalling to each other, the experiments that would tell them apart, and the treatments each one suggests.</p>
+    <p>It is a research tool. Every circuit is a hypothesis to test, and nothing here is a recommendation for a patient. Every claim points to the data query or paper it rests on; select any result id to read it.</p>
+
+    <h2 class="sec">What it reads and what it writes</h2>
+    <p>It reads the reviewed study: the cell atlas, the disease and comparison groups, and the reviewed cell-type labels. It never changes the study. It writes this site: the circuits (Overview), a plan of bench experiments for each one (Experiments), drugs that would break a step of each one (Treatments), and every question, query and review behind them (Reasoning).</p>
+
+    <h2 class="sec">Who does the work</h2>
+    <p>A team of AI agents with fixed jobs, plus ordinary code that does everything code can do. The agents never message each other; each reads what the stage before it wrote.</p>
+    <ul class="roles">
+      <li><b>Code</b><span>Loads the data, computes the differences between groups, runs every data query, checks every citation, drops claims with no evidence, and ranks experiments and drugs.</span></li>
+      <li><b>Literature agent</b><span>Writes the disease dossier from published papers: what the disease looks like and what is known about its causes.</span></li>
+      <li><b>Specialist panel</b><span>Five experts (tissue, adaptive immunity, innate immunity, clinical pathology, a data sceptic) propose mechanisms independently.</span></li>
+      <li><b>Investigator</b><span>Asks focused questions of the data (which cells make this signal, which have its receptor, does it differ from the comparators) and answers only from tool results.</span></li>
+      <li><b>Critic</b><span>Reads the current model and asks what it has not yet answered.</span></li>
+      <li><b>Circuit builders</b><span>Several work independently and turn the verified pieces into whole circuits that end in the disease; their attempts are then merged.</span></li>
+      <li><b>Principal investigator</b><span>Reviews every stage before the run moves on, and sends work back when it is not good enough.</span></li>
+      <li><b>Experimentalist and pharmacologist</b><span>Design the experiments and find the drugs for each circuit, with drug facts taken from a drug database, never from memory.</span></li>
+    </ul>
+
+    <h2 class="sec">The run, in order</h2>
+    <ol class="run">
+      <li><b>Read the study.</b> Code loads the data and computes what differs between the disease and the comparators.</li>
+      <li><b>Dossier.</b> What is known about this disease, item by item (D01, D02, and so on).</li>
+      <li><b>Do we see it?</b> Each dossier item is checked against this study's cells.</li>
+      <li><b>Propose.</b> The specialists suggest candidate mechanisms; the PI merges them.</li>
+      <li><b>Scout the literature</b> for each proposed link.</li>
+      <li><b>Investigate.</b> Every step of every candidate is tested against the data, with follow-up questions.</li>
+      <li><b>Critique and chase.</b> The gaps are found and taken back to the data until the PI is satisfied.</li>
+      <li><b>Evidence ledger.</b> One record of every link, its evidence, and which disease features it explains.</li>
+      <li><b>Circuits.</b> Independent attempts assemble the pieces into complete circuits; they are merged and ranked.</li>
+      <li><b>Step cards, experiments and treatments</b>, each reviewed by the PI.</li>
+    </ol>
+
+    <h2 class="sec">How to read a circuit</h2>
+    <p>Each circuit starts with a short story in plain words. The figure shows the cells; arrows are signals between them. The line says how well each step is supported: heavy, seen in this data; thin, inferred; dashed, speculative; dotted, published elsewhere but not seen here. Select a step to see the measurement behind it, one dot per sample. "Proposed by 2 of 3 attempts" says how many independent attempts arrived at that circuit.</p>
+
+    <h2 class="sec">How it keeps itself honest</h2>
+    <ul>
+      <li>Code checks every citation and downgrades any step whose evidence does not hold.</li>
+      <li>With only a few samples there are no p-values: a difference counts when every disease sample sits beyond every comparator sample, and the figures show each sample.</li>
+      <li>Sequencing depth, ambient RNA and platform differences are checked before a difference counts.</li>
+      <li>No prompt names a disease, gene, pathway or drug, so the agents cannot be steered toward an expected answer.</li>
+      <li>Every model call, data query and literature search is logged; the Reasoning section shows them all.</li>
+    </ul>
+
+    <h2 class="sec">What to keep in mind</h2>
+    <p>The data checks are reproducible, but assembling circuits involves judgement: independent attempts usually find the same pieces and may join them differently. That is why several attempts are made and merged, and why the support count is shown. A circuit is a plausible explanation of these samples, to be tested at the bench, not a proven mechanism.</p>
+    <p class="quiet" id="aboutRun"></p>
   </div>
 </div>
 
@@ -534,7 +610,7 @@ const ridBtns = ids => (ids || []).filter(i => D.results[i]).map(i => `<button t
   apply(now(), false); })();
 
 /* ================= router ================= */
-const VIEWS = ["overview","experiments","treatments","reasoning"];
+const VIEWS = ["overview","experiments","treatments","reasoning","about"];
 function route(){ const h = (location.hash || "#overview").slice(1); const v = VIEWS.includes(h) ? h : "overview";
   $$("[data-view]").forEach(el => el.hidden = el.dataset.view !== v);
   $$("[data-nav]").forEach(a => a.dataset.nav === v ? a.setAttribute("aria-current","page") : a.removeAttribute("aria-current"));
@@ -573,7 +649,8 @@ function cardHTML(k, n){ const part = (lab, v) => v && v !== "not stated" ? `<di
 function linkSteps(t){ return esc(t); }
 function plate(root, c){
   const tpl = document.getElementById("fig-" + c.rank);
-  root.innerHTML = `<div class="pnl"><div class="pl">A <span>${c.rank === 1 ? `Lead circuit, proposed by ${esc(c.support)} attempts` : `Circuit ${c.rank}, proposed by ${esc(c.support)} attempts`}</span></div>
+  root.innerHTML = (c.plain ? `<div class="plain"><p class="k">In plain terms</p><p class="gist">${esc(c.plain.gist)}</p>${c.plain.driver ? `<dl class="ends"><div><dt>Starts with</dt><dd>${esc(c.plain.driver)}</dd></div><div><dt>Ends in</dt><dd>${esc(c.plain.effector)}</dd></div></dl>` : ""}<ol>${c.plain.story.map(t => `<li>${esc(t)}</li>`).join("")}</ol></div>` : "")
+    + `<div class="pnl"><div class="pl">A <span>${c.rank === 1 ? `Lead circuit, proposed by ${esc(c.support)} attempts` : `Circuit ${c.rank}, proposed by ${esc(c.support)} attempts`}</span></div>
     <div class="fa"></div><div class="steps"><span class="k">Steps</span>${c.steps.map(s => `<button type="button" class="${s.status}" data-s="${s.i}" aria-pressed="false" title="${esc(WORD[s.status]||s.status)}: ${esc(s.source)} → ${esc(s.target)}">${s.i}</button>`).join("")}</div>
     <div class="legend">${D.version && D.version.version > 1 ? `<span>${line(4.4)}shown at the bench</span>` : ""}<span>${line(3.2)}seen in this data</span><span>${line(1.6)}inferred</span><span>${line(1.6,"6 4")}speculative</span><span>${line(1.6,"2 4")}published elsewhere</span>${D.version && D.version.version > 1 ? `<span>${line(1.6, "1 3", "var(--sel)")}refuted at the bench</span>` : ""}</div></div>
     <div class="pnl pb" aria-live="polite"></div>`;
@@ -620,11 +697,12 @@ $("#byline").innerHTML = `A working hypothesis from <b>${D.counts.attempts} inde
 plate($("#lead"), C[1]);
 const nOf = g => D.groups[g].length;
 $("#caption").innerHTML = `<b>Figure 1. ${esc(C[1].short)}.</b> <b>(A)</b> The cells of the lead circuit. Arrows are signals between cells, labelled with their mediators; genes under a cell are what it makes. Line weight is the evidence: heavy, seen in this data; thin, inferred but untested; dashed, speculative; dotted, published elsewhere. Select a cell, an arrow or a step number. <b>(B)</b> The selected step: the share of cells expressing each gene in every sample, the result ids behind it, the experiments that would test it and the drugs that act on it. n = ${GROUPS.map(g => `${nOf(g)} ${esc(g)}`).join(", ")} samples; with ${nOf(GROUPS[0])} disease samples a step can be plausible, not proven.`;
+$("#aboutRun").textContent = `This analysis: ${D.counts.attempts} circuit attempts, ${D.counts.gates} PI reviews, ${D.counts.tools} tool results, ${D.counts.lit} literature searches.`;
 $("#colo").innerHTML = `<span><b>${D.counts.attempts}</b> independent attempts</span><span><b>${D.counts.gates}</b> PI reviews</span><span><b>${D.counts.tools}</b> tool results</span><span><b>${D.counts.lit}</b> literature searches</span><span><b>${D.circuits.length}</b> circuits after merging</span>`;
 $("#others").innerHTML = D.circuits.slice(1).map(c => { const [k, m] = c.support.split(" of ").map(Number);
   const tpl = document.getElementById("fig-" + c.rank);
   return `<details class="oc" data-r="${c.rank}"><summary><span><span class="fn">Figure ${c.rank}</span>${tpl ? `<span class="thumb" aria-hidden="true">${tpl.innerHTML.replace(/<svg /, '<svg preserveAspectRatio="xMidYMid meet" ').replace(/<text[\s\S]*?<\/text>/g, "")}</span>` : ""}</span>
-    <span class="ft">${esc(c.short)}<small>${esc((c.summary || "").split(/(?<=\.)\s/)[0])}</small></span><span class="fs">${k} of ${m} attempts<br>${c.steps.length} step${c.steps.length > 1 ? "s" : ""}</span><span class="chev" aria-hidden="true">›</span></summary><div class="body"><div class="plate"></div></div></details>`; }).join("");
+    <span class="ft">${esc(c.short)}<small>${esc(c.plain ? c.plain.gist : (c.summary || "").split(/(?<=\.)\s/)[0])}</small></span><span class="fs">${k} of ${m} attempts<br>${c.steps.length} step${c.steps.length > 1 ? "s" : ""}</span><span class="chev" aria-hidden="true">›</span></summary><div class="body"><div class="plate"></div></div></details>`; }).join("");
 $$("#others .oc").forEach(d => d.addEventListener("toggle", () => { if (d.open && !d.dataset.done) { d.dataset.done = 1; plate(d.querySelector(".plate"), C[+d.dataset.r]); } }));
 $("#where").innerHTML = [["Experiments","For the bench: what to do first, and how each hypothesis's experiments build on each other.","experiments"],
   ["Treatments","For the clinic: the drugs that could act on each hypothesis, and what each depends on.","treatments"],

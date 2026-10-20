@@ -296,6 +296,10 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
                        "gates": gates, "attempts": len(attempts) or 1},
             "runline": " · ".join(d.name for d in dirs)}
     if human:
+        plain = plain_circuits(circs, rcfg, run, run / "site")
+        for c in circuits:
+            if plain.get(c["rank"]):
+                c["plain"] = plain[c["rank"]]
         rep = humanize(data, run, run / "site")
         print(f"prose: rewrote {rep['rewritten']} of {rep['passages']} passages; everwrite checker strong findings "
               f"{rep['strong_before']} -> {rep['strong_after']}, weak {rep['weak_before']} -> {rep['weak_after']}")
@@ -484,6 +488,62 @@ def humanize(data: dict, run: Path, cache_dir: Path) -> dict:
             c[k] = m[t]
     (cache_dir / "prose_report.json").write_text(json.dumps(report, indent=1))
     return report
+
+
+# each circuit told in plain words (agents.CIRCUIT_PLAIN_SYSTEM): a one-line gist and a short numbered story. Kept only
+# when every gene-like name it uses is in the circuit itself, so the retelling cannot add a molecule.
+_NAME = re.compile(r"\b[A-Z][A-Z0-9]*[0-9A-Z]{2,}(?:-[A-Z0-9]+)?\b")
+_COMMON = {"DNA", "RNA", "PI", "JSON"}
+
+
+def plain_circuits(circs: list[dict], rcfg, run: Path, cache_dir: Path) -> dict[int, dict]:
+    """{rank: {"gist", "story"}} for every circuit; cached by the circuit's content."""
+    import hashlib
+    from concurrent.futures import ThreadPoolExecutor
+
+    from mechanist.llm import LLMConfig, LoggedLLM, make_backend, parse_json
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    path = cache_dir / "plain_circuits_v2.json"
+    cache = json.loads(path.read_text()) if path.exists() else {}
+    lc = LLMConfig.model_validate({**rcfg.llm.model_dump(), "model": "sonnet", "thread_model": "", "effort": "medium"})
+    (cache_dir / "plain_calls").mkdir(parents=True, exist_ok=True)
+    llm = LoggedLLM(make_backend(lc), cache_dir / "plain_calls")
+
+    def material(c: dict) -> str:
+        steps = "\n".join(f"{i}. {e.get('source')} -> {e.get('target')} via {e.get('via', '')} [{e.get('status', '')}]"
+                          + (f" ({e['note']})" if e.get("note") else "")
+                          for i, e in enumerate((e for e in c.get("edges") or [] if isinstance(e, dict)), 1))
+        ph = c.get("phenotype") if isinstance(c.get("phenotype"), list) else []
+        prod = "; ".join(str(x.get("how") or "") if isinstance(x, dict) else str(x) for x in ph)[:2500]
+        return (f"DISEASE FEATURES TO REACH: {rcfg.disease_phenotype or '(not given)'}\n\nTITLE: {c.get('title', '')}\n\n"
+                f"SUMMARY: {c.get('summary', '')}\n\nWHAT STARTS IT: {c.get('root', '')}\n\n"
+                + (f"HOW IT PRODUCES THE DISEASE: {prod}\n\n" if prod else "") + f"STEPS:\n{steps}")
+
+    def one(c: dict):
+        body = material(c)
+        key = hashlib.sha256(body.encode()).hexdigest()[:16]
+        if key in cache:
+            return c["rank"], cache[key]
+        allowed = {m.upper() for m in _NAME.findall(body)} | _COMMON
+        for attempt in range(2):
+            r = parse_json(llm.complete(f"plain_circuit{c['rank']}" + ("_retry" if attempt else ""),
+                                        agents.CIRCUIT_PLAIN_SYSTEM, body)) or {}
+            gist, story = str(r.get("gist") or "").strip(), [str(x).strip() for x in r.get("story") or [] if str(x).strip()]
+            driver, effector = str(r.get("driver") or "").strip(), str(r.get("effector") or "").strip()
+            text = " ".join([gist, driver, effector, *story])
+            extra = {m for m in _NAME.findall(text) if m.upper() not in allowed}
+            if (gist and driver and effector and 2 <= len(story) <= 7 and not extra
+                    and not any(ch in text for ch in "—–%")):
+                out = {"gist": gist, "driver": driver, "effector": effector, "story": story}
+                cache[key] = out
+                return c["rank"], out
+            print(f"plain: circuit {c['rank']} rejected ({'names ' + ', '.join(sorted(extra)) if extra else 'shape'})")
+        return c["rank"], None
+
+    with ThreadPoolExecutor(4) as ex:
+        res = dict(ex.map(one, circs))
+    path.write_text(json.dumps(cache, indent=1, ensure_ascii=False))
+    return {k: v for k, v in res.items() if v}
 
 
 def esc(x) -> str:
