@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -68,7 +69,7 @@ STAGES = {"multi": ["load", "findings", "panel", "generate", "verify_r0", "scout
 LIT_TOOLS = {"literature_search", "gene_diseases", "find_findings", "known_regulators", "known_pairs", "receptor_paths"}
 DOSSIER_TOOLS = LIT_TOOLS | {"trial_search"}  # the dossier also reads what the field is trialling
 # fields added after runs began: left out of stage fingerprints while at these defaults, so older runs keep their cache
-FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120}
+FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120}
 DRUG_TOOLS = {"literature_search", "gene_diseases", "gene_drugs", "find_findings"}  # experiments and therapy
 # the hypothesizer checks its speculation with these (published analogues, a needed receptor or co-occurrence)
 CIRCUIT_TOOLS = {"literature_search", "gene_profile", "coexpression", "lineage_changes", "gene_by_state", "find_findings"}
@@ -221,6 +222,7 @@ class RunConfig(BaseModel):
     pool_runs: bool = False  # the arms merge also reads the circuit attempts of earlier runs of the same study
     pool_root: str = ""  # where those runs are (default: this run's own run root)
     pool_max: int = 9  # earlier attempts at most, besides the run's own
+    parallel_attempts: bool = False  # run the circuit attempts side by side
     live: bool = True  # read messages sent from the portal while the run goes, and reply (docs/LIVE.md)
     scout_searches_per_hypothesis: int = 3
     scout_searches_total: int = 10
@@ -325,8 +327,8 @@ class Runner:
         return self._toolbox
 
     def stage(self, name: str, deps: list[str], fn: Callable[[], object], always: bool = False):
-        cfg = self.cfg.model_dump(exclude={"llm": {"timeout"}, **{k: True for k, v in FP_DEFAULTS.items()
-                                                                     if getattr(self.cfg, k) == v}})
+        cfg = self.cfg.model_dump(exclude={"llm": {"timeout"}, "parallel_attempts": True,  # how, not what
+                                           **{k: True for k, v in FP_DEFAULTS.items() if getattr(self.cfg, k) == v}})
         fp = _sha({"stage": name, "code": CODE_VERSION, "prompts": agents.PROMPT_VERSION, "config": cfg,
                    "deps": [self.fps[d] for d in deps]})
         out = self.dir / f"{name}.json"
@@ -1240,14 +1242,17 @@ class Runner:
         catalog = "\n".join(line for line in tb.catalog_text(staged=True).splitlines()
                             if any(line.startswith(f"- {t}(") for t in allowed))
 
+        lock = threading.Lock()  # parallel circuit attempts share one numbering
+
         def execute(tool, args):
-            rid = f"R{start + len(results):04d}"
-            if tool not in allowed:
-                r = ToolResult(id=rid, tool=tool, args=args, ok=False,
-                               summary=f"{tool} is not available in this stage; tools: {', '.join(sorted(allowed))}")
-            else:
-                r = tb.run(ToolCall(tool=tool, args=args), rid)
-            results.append(r)
+            with lock:
+                rid = f"R{start + len(results):04d}"
+                if tool not in allowed:
+                    r = ToolResult(id=rid, tool=tool, args=args, ok=False,
+                                   summary=f"{tool} is not available in this stage; tools: {', '.join(sorted(allowed))}")
+                else:
+                    r = tb.run(ToolCall(tool=tool, args=args), rid)
+                results.append(r)
             return r
         return execute, catalog
 
@@ -1600,7 +1605,12 @@ class Runner:
                         "objections": [o.model_dump() if hasattr(o, "model_dump") else o for o in st["objections"]],
                         "steps": st["steps"], "reviews": reviews, "sweep": st["sweep"], "accounting": st["accounting"]}
 
-            attempts = [attempt(k) for k in range(1, k_all + 1)]
+            if self.cfg.parallel_attempts and k_all > 1:  # independent attempts side by side (wall time / k)
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(max_workers=k_all) as ex:
+                    attempts = list(ex.map(attempt, range(1, k_all + 1)))
+            else:
+                attempts = [attempt(k) for k in range(1, k_all + 1)]
             out = {"circuits": attempts[0]["circuits"], "ranking": attempts[0]["ranking"],
                    "objections": attempts[0]["objections"], "leads": [], "consensus": False}
             if self.cfg.merge == "arms":
