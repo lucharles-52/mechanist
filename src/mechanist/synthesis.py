@@ -376,7 +376,7 @@ def text(res: dict) -> str:
         e = r.get("effector") or {}
         out.append(f"  DRIVER: {(r.get('driver') or {}).get('what', '(none)')}")
         out.append(f"  EFFECTOR: {e.get('cell', '?')} {'/'.join(e.get('genes') or [])}: {e.get('what', '(none)')} -> "
-                   f"{e.get('feature', '?')} [{(res.get('effector_checks') or {}).get(r.get('rank'), '?')}]")
+                   f"{e.get('feature', '?')} [{(lambda e: e.get(r.get('rank'), e.get(str(r.get('rank')), '?')))(res.get('effector_checks') or {})}]")
         for p in r.get("produces") or []:
             out.append(f"  produces {p.get('item')}: {str(p.get('how'))[:160]}")
         missing = [a for a in arms if len(set(arms[a].get("attempts") or [])) >= 2
