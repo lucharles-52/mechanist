@@ -1,0 +1,127 @@
+"""Arms-based merge of circuit attempts (experimental, 2026-10-20).
+
+The circuit attempts agree on the pieces (arms: chains of steps the evidence shows) far more than on how to bundle
+them, and the old merge voted on whole circuits and showed one attempt's bundle as written. Here the merge votes on
+arms, then builds readings: complete accounts of the disease that keep every recurring arm (all the key players) and
+say how they fit together. Readings differ only where the data cannot decide: the root, the links between arms, and
+which arms run in parallel. An arm is never demoted to a lower-ranked hypothesis of its own.
+"""
+
+from __future__ import annotations
+
+import json
+
+from mechanist.agents import WORKFLOW, parse_json
+
+ARMS_SYSTEM = f"""You integrate several independent attempts at the disease's circuits, built from the same evidence.
+{WORKFLOW}
+The attempts agree on most of the pieces and disagree on how to bundle them, because the arrows between the observed
+facts cannot all be tested in this data. Your job is to keep every piece the evidence supports and show how they fit
+together, never to pick one attempt's bundle by taste.
+
+STEP 1, ARMS. Break every attempt's circuits into arms. An arm is one chain of steps about one process: a sender, the
+route it acts through, the receiver and its direct output (for example, cell X makes ligand Y, which acts on receptor Z
+on cell W, which then makes product V). Two arms from different attempts are the same arm when they describe the same
+cells acting through the same route, however worded or bundled. For each arm give its steps (take the best-grounded
+wording; one step per arrow; keep each step's evidence tag and ids as the attempts gave them) and which attempts contain
+it.
+
+STEP 2, READINGS. A reading is one complete account of the disease built from the arms.
+- Every arm found in at least two attempts belongs in every reading: these are the key players. An arm found in only
+  one attempt may be included where it fits, or listed in "other_arms".
+- Readings differ only where the data cannot decide: which arm is the root (what starts it), which arm drives which
+  (the linking step, with its evidence tag and ids; usually likely or speculative), and which arms are parallel (both
+  present in the disease, no link known: say so plainly). A link must be a step: a cell, a signal or a product of one
+  arm acting on the cells of another.
+- An arm that cannot be linked stays in the reading as a parallel arm. Never turn an arm into a reading of its own,
+  and never drop a key arm to make a reading tidier.
+- Write each reading's title as its integrated claim, and its summary as how it all fits together, in 3 to 6 plain
+  sentences: root, the chain of arms, the parallel arms, and how the whole produces the disease.
+- Usually one to three readings. Make a second reading only when the attempts genuinely disagree on the root or on a
+  link; say what would tell the readings apart (a test on these data or a bench experiment).
+- Rank readings by the evidence for the links that distinguish them, then by how much of the disease they produce,
+  then by how many attempts wired the arms that way.
+
+Return JSON only:
+{{{{"answer": {{{{"arms": [{{{{"id": "A1", "title": str, "attempts": [int], "steps": [{{{{"source": str,
+"target": str, "via": str, "status": "observed"|"likely"|"analogy"|"speculative", "ids": [ids], "note": str}}}}]}}}}],
+"readings": [{{{{"rank": int, "title": str, "summary": str, "root": str (arm id or a named trigger),
+"arms": [arm ids, in the order of the account], "parallel": [arm ids that run alongside with no known link],
+"links": [{{{{"from": arm id, "to": arm id, "relation": "drives"|"upstream_of", "step": {{{{"source": str,
+"target": str, "via": str, "status": "likely"|"analogy"|"speculative"|"observed", "ids": [ids], "note": str}}}}}}}}],
+"distinguishing": str (what would tell this reading apart from the others), "attempts": [int] (attempts whose wiring
+this reading follows)}}}}], "other_arms": [arm ids used by no reading, with a reason in the arm's title]}}}}}}}}"""
+
+ARMS_USER = """Disease phenotype: {phenotype}
+
+ITEMS TO ACCOUNT FOR (D ids: from the dossier):
+{items}
+
+{attempts}
+
+Integrate these {k} attempts."""
+
+
+def merge(llm, tag: str, phenotype: str, items: str, attempts: list[dict]) -> dict | None:
+    body = "\n\n".join(f"ATTEMPT {i} (ranking: {str(a.get('ranking', ''))[:600]}):\n"
+                       + json.dumps([{k: c.get(k) for k in ("rank", "title", "summary", "root", "edges", "loops")}
+                                     for c in a.get("circuits") or []], ensure_ascii=False)[:30000]
+                       for i, a in enumerate(attempts, 1))
+    user = ARMS_USER.format(phenotype=phenotype, items=items, attempts=body, k=len(attempts))
+    for t in (tag, tag + "#retry"):
+        try:
+            raw = parse_json(llm.complete(t, ARMS_SYSTEM, user)) or {}
+        except Exception:  # noqa: BLE001
+            continue
+        ans = raw.get("answer") if isinstance(raw, dict) else None
+        if isinstance(ans, dict) and ans.get("arms") and ans.get("readings"):
+            return ans
+    return None
+
+
+def circuits(plan: dict, k: int) -> list[dict]:
+    """Each reading as a circuit the rest of the pipeline can read: its arms' steps in order, then the linking steps;
+    'arms' and 'links' kept so a page can draw arms as clusters."""
+    arms = {a["id"]: a for a in plan.get("arms") or [] if isinstance(a, dict) and a.get("id")}
+    out = []
+    for r in sorted(plan.get("readings") or [], key=lambda x: x.get("rank") or 99):
+        edges, layout = [], []
+        for aid in list(dict.fromkeys(list(r.get("arms") or []) + list(r.get("parallel") or []))):
+            a = arms.get(aid)
+            if not a:
+                continue
+            first = len(edges) + 1
+            for s in a.get("steps") or []:
+                edges.append({**s, "arm": aid})
+            layout.append({"id": aid, "title": a.get("title", ""), "support": f"{len(set(a.get('attempts') or []))} of {k}",
+                           "steps": list(range(first, len(edges) + 1)), "parallel": aid in (r.get("parallel") or [])})
+        for ln in r.get("links") or []:
+            s = dict(ln.get("step") or {})
+            s.update(arm="link", note=(s.get("note") or "") + f" [links {ln.get('from')} -> {ln.get('to')}, {ln.get('relation')}]")
+            edges.append(s)
+        out.append({"rank": len(out) + 1, "title": r.get("title", ""), "summary": r.get("summary", ""),
+                    "root": r.get("root", ""), "edges": edges, "arms": layout, "links": r.get("links") or [],
+                    "distinguishing": r.get("distinguishing", ""), "support": f"{len(set(r.get('attempts') or []))} of {k}",
+                    "loops": [], "phenotype": [], "predictions": [], "unused": [], "confidence": ""})
+    return out
+
+
+def text(plan: dict, k: int) -> str:
+    """A readable account: arms with their support, then each reading."""
+    arms = {a["id"]: a for a in plan.get("arms") or [] if isinstance(a, dict)}
+    lines = ["ARMS"]
+    for a in arms.values():
+        lines.append(f"  {a['id']} [{len(set(a.get('attempts') or []))} of {k}] {a.get('title')}")
+        for s in a.get("steps") or []:
+            lines.append(f"      {s.get('source')} -> {s.get('target')} via {s.get('via')} [{s.get('status')}]")
+    for r in sorted(plan.get("readings") or [], key=lambda x: x.get("rank") or 99):
+        lines += ["", f"READING {r.get('rank')} [{len(set(r.get('attempts') or []))} of {k}]: {r.get('title')}",
+                  f"  root: {r.get('root')} | arms: {', '.join(r.get('arms') or [])} | parallel: {', '.join(r.get('parallel') or []) or '-'}",
+                  f"  {r.get('summary')}"]
+        for ln in r.get("links") or []:
+            s = ln.get("step") or {}
+            lines.append(f"  link {ln.get('from')} -> {ln.get('to')} ({ln.get('relation')}): {s.get('source')} -> {s.get('target')} via {s.get('via')} [{s.get('status')}]")
+        lines.append(f"  tells it apart: {r.get('distinguishing')}")
+    if plan.get("other_arms"):
+        lines += ["", "OTHER ARMS: " + ", ".join(map(str, plan["other_arms"]))]
+    return "\n".join(lines)

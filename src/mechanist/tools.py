@@ -1507,6 +1507,34 @@ class Toolbox:
         return "\n".join(out), data, ["transcripts: a gene's mRNA, not its protein, secretion or activity",
                                        f"samples with < {MIN_CELLS} {lineage} cells are left out"]
 
+    def striking(self, per_lineage: int = 3, limit: int = 24) -> list[dict]:
+        """The clearest differences of the disease, computed (no list): per lineage, the genes above (or below) every
+        sample of every other group with the largest gaps, sample-wide and likely-ambient genes left out. The coverage
+        check (docs/ARMS.md) makes sure the investigation examines each of them."""
+        c = self.cells
+        groups = {g: c.samples[c.samples.group == g]["sample"].tolist() for g in self.order}
+        case = groups[self.case]
+        changes = {}
+        for ln in sorted(c.obs.lineage.unique()):
+            try:
+                changes[ln] = self._changes(ln)
+            except ToolError:
+                continue
+        wide, _rose, _k = sample_wide({ln: [g for _gap, g, _ in ch["rows"]["up_all"]] for ln, ch in changes.items()})
+        out = []
+        for ln, ch in changes.items():
+            for k, word in (("up_all", "up"), ("down_all", "down")):
+                kept = 0
+                for gap, g, _ in ch["rows"][k]:
+                    if kept >= per_lineage:
+                        break
+                    if g in wide or (k == "up_all" and self._made_elsewhere(g, ln, ch["case"])):
+                        continue
+                    out.append({"lineage": str(ln), "gene": str(g), "direction": word, "gap": float(gap)})
+                    kept += 1
+        out.sort(key=lambda x: -x["gap"])
+        return out[:limit]
+
     def difference_account(self, n: int = 15, baseline: bool = True) -> str:
         """Everything the data show differs between the disease and its comparators, for the hypothesizer: lineage
         shares, state shares within each lineage, and each lineage's clearest gene changes. Computed, not chosen."""
