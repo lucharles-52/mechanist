@@ -115,8 +115,9 @@ def circuits(plan: dict, k: int) -> list[dict]:
             edges.append(s)
         out.append({"rank": len(out) + 1, "title": r.get("title", ""), "summary": r.get("summary", ""),
                     "root": r.get("root", ""), "edges": edges, "arms": layout, "links": r.get("links") or [],
-                    "distinguishing": r.get("distinguishing", ""), "support": f"{len(set(r.get('attempts') or []))} of {k}",
-                    "loops": [], "phenotype": [], "predictions": [], "unused": [], "confidence": ""})
+                    "distinguishing": r.get("distinguishing", ""), "driver": r.get("driver") or {},
+                    "effector": r.get("effector") or {}, "support": f"{len(set(r.get('attempts') or []))} of {k}",
+                    "loops": [], "phenotype": [p for p in r.get("produces") or [] if isinstance(p, dict)], "predictions": [], "unused": [], "confidence": ""})
     return out
 
 

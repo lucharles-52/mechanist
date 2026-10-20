@@ -218,7 +218,8 @@ class RunConfig(BaseModel):
     study_question: bool = False
     coverage: bool = False  # after the chase, examine every top striking difference no question reached (docs/ARMS.md)
     coverage_limit: int = 24
-    merge: str = "circuits"  # circuits (vote on whole circuits) | arms (vote on arms, build integrated readings)
+    merge: str = "circuits"  # circuits (vote on whole circuits) | arms (vote on arms, build integrated readings) |
+    # synthesis (arms by a curator, wired by a builder, every link checked by code and the literature, judged by the PI)
     pool_runs: bool = False  # the arms merge also reads the circuit attempts of earlier runs of the same study
     pool_root: str = ""  # where those runs are (default: this run's own run root)
     pool_max: int = 9  # earlier attempts at most, besides the run's own
@@ -1613,23 +1614,31 @@ class Runner:
                 attempts = [attempt(k) for k in range(1, k_all + 1)]
             out = {"circuits": attempts[0]["circuits"], "ranking": attempts[0]["ranking"],
                    "objections": attempts[0]["objections"], "leads": [], "consensus": False}
-            if self.cfg.merge == "arms":
+            if self.cfg.merge in ("arms", "synthesis"):
                 # vote on arms, not on whole circuits, and build readings that keep every recurring arm and say how
                 # they fit together (mechanist/arms.py); with pool_runs, earlier runs' attempts join the vote
                 from mechanist import arms as arms_merge
                 pooled = self._pooled_attempts() if self.cfg.pool_runs else []
                 pool = [{"circuits": a["circuits"], "ranking": a.get("ranking", "")} for a in attempts] + pooled
-                plan = arms_merge.merge(self.llm, "circuits:arms", phen, items, pool)
+                synth = None
+                if self.cfg.merge == "synthesis":  # curator, builder, code checks (data, pairs, literature), PI
+                    from mechanist import synthesis
+                    synth = synthesis.run(self.llm, tb, phen, items, pool,
+                                          log=lambda m: self.event(stage="circuits", action="synthesis", note=m))
+                    plan = synthesis.to_plan(synth) if synth.get("readings") else None
+                else:
+                    plan = arms_merge.merge(self.llm, "circuits:arms", phen, items, pool)
                 if plan:
                     built = arms_merge.circuits(plan, len(pool))
                     cs = [c for c in (self._circuit(c, i) for i, c in enumerate(built, 1)) if c]
                     known = inv.known_ids({f.id for f in fs}, prior + results)
                     objs = inv.check_circuits(cs, known, self._lit_ok(prior) | self._lit_ok(results))
-                    extra = {c["rank"]: {k: c.get(k) for k in ("arms", "links", "distinguishing", "support")} for c in built}
+                    extra = {c["rank"]: {k: c.get(k) for k in ("arms", "links", "distinguishing", "support", "driver", "effector")} for c in built}
                     out = {"circuits": [c.model_dump() | extra.get(c.rank, {}) for c in sorted(cs, key=lambda c: c.rank)],
                            "ranking": "Readings ranked by the evidence for the links that tell them apart, then by how "
                                       "much of the disease they produce, then by how many attempts wired the arms that way.",
                            "objections": objs, "leads": [], "consensus": True, "arms_plan": plan,
+                           **({"synthesis": synth} if synth else {}),
                            "pooled_from": [a.get("source") for a in pooled]}
             elif k_all > 1:
                 merged = agents.circuit_consensus(self.llm, "circuits:consensus", phen, items, attempts)
@@ -1665,6 +1674,9 @@ class Runner:
             try:
                 c = yaml.safe_load(cfg.read_text()) or {}
                 if c.get("study") != self.cfg.study or str(c.get("disease")) != str(self.cfg.disease):
+                    continue
+                # attempts built toward another phenotype answer another question: never pooled
+                if " ".join(str(c.get("disease_phenotype") or "").split()) != " ".join(self.cfg.disease_phenotype.split()):
                     continue
                 data = json.loads(f.read_text())
                 # a run's own attempts; a single-attempt run (no attempt list) counts as one attempt
