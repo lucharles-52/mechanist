@@ -124,7 +124,7 @@ def circuits(plan: dict, k: int) -> list[dict]:
 
 CELLS = ("keratinocyte", "fibroblast", "neutrophil", "macrophage", "monocyte", "myeloid", "endothelial", "endotheli",
          "pericyte", "b cell", "b-cell", "plasma", "t cell", "t/nk", "nk cell", "smooth muscle", "epithelial", "mast",
-         "dendritic", "sweat gland", "lymphatic")
+         "dendritic", "sweat gland", "lymphatic", "lymphoid", "mural", "melanocyte", "neural", "platelet")
 
 
 def _cell(x) -> str:

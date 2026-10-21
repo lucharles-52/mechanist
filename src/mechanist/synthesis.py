@@ -302,9 +302,63 @@ def unwired(readings: list[dict], arms: list[dict]) -> str:
             + "\n".join(out)) if out else ""
 
 
+FAMILY = {  # words that name a cell family, to map a free-text cell name onto the data's own lineage names
+    "t": ("t cell", "t-cell", "t/nk", "cd8", "cd4", "mait", "nk cell", "nk ", "lymphoid", "lymphocyte", "treg",
+          "cytotoxic", "th17", "th1", "th2", "gamma-delta", "γδ"),
+    "b": ("b cell", "b-cell", "plasma"),
+    "myeloid": ("myeloid", "macrophage", "monocyte", "dendritic", " dc", "dcs", "mdc", "pdc", "langerhans", "histiocyte"),
+    "neutrophil": ("neutrophil",),
+    "mast": ("mast",),
+    "keratinocyte": ("keratinocyte", "epithelial", "epiderm"),
+    "fibroblast": ("fibroblast", "stroma"),
+    "mural": ("pericyte", "smooth muscle", "mural"),
+    "endothelial": ("endotheli", "vascular", "venul", "vessel"),
+    "melanocyte": ("melanocyte",),
+    "sweat": ("sweat",),
+}
+
+
+def _family(name: str) -> str | None:
+    low = f" {str(name or '').lower()} "
+    for fam, words in FAMILY.items():
+        if any(w in low for w in words):
+            return fam
+    return None
+
+
+def norm_cell(tb, name) -> str:
+    """A free-text cell name as the data's lineage name ('cycling CD8-leaning T cells' -> 'T/NK'), when one fits."""
+    hit = _lineage(tb, name)
+    if hit:
+        return hit
+    fam = _family(name)
+    if fam is None:
+        return str(name or "")
+    lins = [str(x) for x in tb.cells.obs.lineage.unique()]
+    same = [ln for ln in lins if _family(ln) == fam]
+    if fam == "myeloid" and not same:  # a study whose myeloid cells are all in one lineage named otherwise
+        same = [ln for ln in lins if _family(ln) == "neutrophil"]
+    return same[0] if len(same) == 1 else (next((ln for ln in same if ln.lower() in str(name).lower()), str(name or "")))
+
+
+def normalise(tb, readings: list[dict], arms: list[dict]) -> None:
+    """Every cell named in the readings and arms, as the data's lineage name, so one cell type is one node."""
+    for r in readings:
+        for ln in r.get("links") or []:
+            ln["sender"], ln["receiver"] = norm_cell(tb, ln.get("sender")), norm_cell(tb, ln.get("receiver"))
+        if (r.get("effector") or {}).get("cell"):
+            r["effector"]["cell"] = norm_cell(tb, r["effector"]["cell"])
+    for a in arms:
+        for st in a.get("steps") or []:
+            for k in ("source", "target"):
+                v = norm_cell(tb, st.get(k))
+                if v != str(st.get(k) or "") and _family(st.get(k)):
+                    st[k] = v
+
+
 def link_key(tb, ln: dict) -> list[tuple]:
     """Exact keys of one link: (sender cell type, receiver cell type, ligand gene), one per ligand named."""
-    s, r = _lineage(tb, ln.get("sender")) or str(ln.get("sender")), _lineage(tb, ln.get("receiver")) or str(ln.get("receiver"))
+    s, r = norm_cell(tb, ln.get("sender")), norm_cell(tb, ln.get("receiver"))
     return [(s, r, str(g).upper()) for g in (ln.get("signal") or [])[:3]]
 
 
@@ -367,6 +421,7 @@ def run(llm, tb, phenotype: str, items: str, attempts: list[dict], rounds: int =
         previous = ("YOUR PREVIOUS READINGS:\n" + json.dumps(readings, ensure_ascii=False)[:30000]
                     + f"\n\nCHECKS (code: data, curated pairs, literature):\n{ctext}\n\nTHE PI's DEMANDS (address each, "
                     "then give the full readings):\n" + "\n".join(f"- {d}" for d in demands))
+    normalise(tb, readings, arms)
     if votes.get("counts"):  # how many first-round builders chose each final link (0: added in a revision)
         for r in readings:
             for ln in r.get("links") or []:
@@ -392,7 +447,8 @@ def to_plan(res: dict) -> dict:
             via = " → ".join(x for x in ("/".join(ln.get("signal") or []), "/".join(ln.get("receptor") or []),
                                          "/".join(ln.get("response") or [])) if x)
             nb = (res.get("votes") or {}).get("builders", 1)
-            note = ((f"Chosen by {ln.get('votes', 0)} of {nb} builder runs. " if nb > 1 else "")
+            note = ((f"Chosen by {ln.get('votes')} of {nb} builder runs. " if nb > 1 and ln.get("votes")
+                     else "Added after the PI's review. " if nb > 1 else "")
                     + f"{ln.get('why', '')} Checks: data {c.get('verdict', '?')}; {pair}; literature "
                     f"{lt.get('verdict', 'not checked')}" + (f" (PMID {lt['pmid']})" if lt.get("pmid") else "") + ".")
             links.append({"from": ln.get("from"), "to": ln.get("to"), "relation": "drives",
