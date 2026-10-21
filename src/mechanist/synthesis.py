@@ -404,6 +404,7 @@ def run(llm, tb, phenotype: str, items: str, attempts: list[dict], rounds: int =
             readings = build(llm, f"synthesis:build{n}", phenotype, items, lineages, arms, k, previous) or readings
         if not readings:
             raise RuntimeError("synthesis: the builder returned no reading (model unavailable?)")
+        normalise(tb, readings, [])  # the data's cell names before the checks, so each leg is looked up
         links = [((r.get("rank"), i), ln) for r in readings for i, ln in enumerate(r.get("links") or [], 1)]
         checks = {key: check_link(tb, ln) for key, ln in links}
         kb = {key: kb_pair(tb, ln) for key, ln in links}
