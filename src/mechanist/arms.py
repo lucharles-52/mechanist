@@ -121,6 +121,45 @@ def circuits(plan: dict, k: int) -> list[dict]:
     return out
 
 
+def spine(plan: dict, k: int) -> list[dict]:
+    """Each reading as a circuit drawn as its spine: the cell-to-cell links from the driver, then one closing step
+    from the final effector to the observed feature (when the reading names one). The steps inside each wired arm
+    are kept as detail under that arm ('arm_steps'), and parallel arms as a separate list ('parallel_arms'), so
+    neither is drawn as part of the circuit. A reading with no links falls back to its root arm's steps."""
+    arms = {a["id"]: a for a in plan.get("arms") or [] if isinstance(a, dict) and a.get("id")}
+    sup = lambda aid: f"{len(set((arms.get(aid) or {}).get('attempts') or []))} of {k}"  # noqa: E731
+    out = []
+    for r in sorted(plan.get("readings") or [], key=lambda x: x.get("rank") or 99):
+        edges = []
+        for ln in r.get("links") or []:
+            st = dict(ln.get("step") or {})
+            if not st:
+                continue
+            st.update(arm="link", link=[ln.get("from"), ln.get("to")])
+            edges.append(st)
+        if not edges:
+            root = str(r.get("root") or "")
+            edges = [{**x, "arm": root} for x in (arms.get(root) or {}).get("steps") or []]
+        e = r.get("effector") or {}
+        if e.get("cell") and e.get("what"):
+            edges.append({"source": e.get("cell"), "target": str(e.get("feature") or "the observed lesion")[:80],
+                          "via": "/".join(e.get("genes") or []), "status": "likely", "ids": [], "arm": "effector",
+                          "note": str(e.get("what"))})
+        wired = [a for a in r.get("arms") or [] if a in arms]
+        par = [a for a in r.get("parallel") or [] if a in arms and a not in wired]
+        out.append({"rank": len(out) + 1, "title": r.get("title", ""), "summary": r.get("summary", ""),
+                    "root": r.get("root", ""), "edges": edges, "links": r.get("links") or [],
+                    "arms": [{"id": a, "title": arms[a].get("title", ""), "support": sup(a), "parallel": False} for a in wired],
+                    "arm_steps": {a: arms[a].get("steps") or [] for a in wired},
+                    "parallel_arms": [{"id": a, "title": arms[a].get("title", ""), "support": sup(a),
+                                       "steps": arms[a].get("steps") or []} for a in par],
+                    "distinguishing": r.get("distinguishing", ""), "driver": r.get("driver") or {},
+                    "effector": e, "support": f"{len(set(r.get('attempts') or []))} of {k}",
+                    "loops": [], "phenotype": [p for p in r.get("produces") or [] if isinstance(p, dict)],
+                    "predictions": [], "unused": [], "confidence": ""})
+    return out
+
+
 def text(plan: dict, k: int) -> str:
     """A readable account: arms with their support, then each reading."""
     arms = {a["id"]: a for a in plan.get("arms") or [] if isinstance(a, dict)}
