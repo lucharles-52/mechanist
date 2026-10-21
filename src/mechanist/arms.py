@@ -10,6 +10,7 @@ which arms run in parallel. An arm is never demoted to a lower-ranked hypothesis
 from __future__ import annotations
 
 import json
+import re
 
 from mechanist.agents import WORKFLOW, parse_json
 
@@ -121,6 +122,96 @@ def circuits(plan: dict, k: int) -> list[dict]:
     return out
 
 
+CELLS = ("keratinocyte", "fibroblast", "neutrophil", "macrophage", "monocyte", "myeloid", "endothelial", "endotheli",
+         "pericyte", "b cell", "b-cell", "plasma", "t cell", "t/nk", "nk cell", "smooth muscle", "epithelial", "mast",
+         "dendritic", "sweat gland", "lymphatic")
+
+
+def _cell(x) -> str:
+    """A step end as a bare cell type: 'Converted fibroblast (MMP3)' -> 'fibroblast'."""
+    t = re.sub(r"\(.*?\)", "", str(x or "")).strip().lower()
+    for w in CELLS:
+        if w in t:
+            return w
+    return t[:40]
+
+
+def _fold_within(edges: list[dict]) -> list[dict]:
+    """Steps inside one cell type (sender = receiver) become one step for that cell, its parts kept in the note."""
+    out, inside = [], {}
+    for e in edges:
+        c = _cell(e.get("source"))
+        if c and c == _cell(e.get("target")) and e.get("arm") != "effector":
+            if c in inside:
+                f = inside[c]
+                f["via"] += f"; {e.get('via', '')}"
+                f["parts"].append(e)
+                order = ["speculative", "analogy", "likely", "observed"]
+                f["status"] = min(f["status"], e.get("status", "speculative"),
+                                  key=lambda x: order.index(x) if x in order else 0)
+                continue
+            f = {**e, "parts": [e], "within": True}
+            inside[c] = f
+            out.append(f)
+        else:
+            out.append(e)
+    return out
+
+
+def _order(edges: list[dict], r: dict, arms: dict | None = None) -> list[dict]:
+    """Steps in the order a reader follows them: from the driver's cell outward, the effector step last."""
+    eff = [e for e in edges if e.get("arm") == "effector"]
+    rest = [e for e in edges if e.get("arm") != "effector"]
+    start = _cell((r.get("effector") or {}).get("cell"))  # fallback
+    drv = str((r.get("driver") or {}).get("what") or r.get("root") or "").lower()
+    srcs = [_cell(e.get("source")) for e in rest]
+    darm = (arms or {}).get(str((r.get("driver") or {}).get("arm") or ""))
+    named = [c for c in dict.fromkeys(srcs) if c and c in drv]
+    first = (_cell(((darm or {}).get("steps") or [{}])[0].get("source")) if darm else "") or \
+        (min(named, key=drv.find) if named else (srcs[0] if srcs else start))
+    if first not in srcs:  # the driver arm's cell sends no link: start from the named cell that does
+        first = min(named, key=drv.find) if named else (srcs[0] if srcs else start)
+    done, seen, frontier = [], set(), [first]
+    while rest:
+        nxt = [e for e in rest if _cell(e.get("source")) in frontier]
+        if not nxt:
+            nxt = [rest[0]]
+        for e in nxt:
+            rest.remove(e)
+            done.append(e)
+            seen.add(_cell(e.get("source")))
+        frontier = [_cell(e.get("target")) for e in nxt if _cell(e.get("target")) not in seen] or \
+                   [_cell(e.get("target")) for e in nxt]
+    return done + eff
+
+
+def _cell_level(edges: list[dict]) -> tuple[list[dict], dict[str, list[dict]]]:
+    """The circuit as a person draws it: one arrow per pair of cell types, carrying every signal between them (its
+    steps kept as parts), in first-seen order; a step that stays inside one cell type, or names a gene or state rather
+    than a receiving cell, is noted on that cell instead ('inside'). The effector step stays last."""
+    order = ["speculative", "analogy", "likely", "observed"]
+    pairs: dict[tuple[str, str], dict] = {}
+    inside: dict[str, list[dict]] = {}
+    eff = [e for e in edges if e.get("arm") == "effector"]
+    for e in edges:
+        if e.get("arm") == "effector":
+            continue
+        a, b = _cell(e.get("source")), _cell(e.get("target"))
+        if a not in CELLS or b not in CELLS or a == b:
+            inside.setdefault(a if a in CELLS else (b if b in CELLS else "other"), []).append(e)
+            continue
+        if (a, b) not in pairs:
+            pairs[(a, b)] = {**e, "source": e.get("source"), "target": e.get("target"), "parts": [e]}
+        else:
+            p = pairs[(a, b)]
+            p["parts"].append(e)
+            p["via"] = f"{p.get('via', '')}; {e.get('via', '')}"
+            p["status"] = max(p.get("status", "speculative"), e.get("status", "speculative"),
+                              key=lambda x: order.index(x) if x in order else 0)
+            p["branch"] = bool(p.get("branch")) and bool(e.get("branch"))
+    return list(pairs.values()) + eff, inside
+
+
 def spine(plan: dict, k: int) -> list[dict]:
     """Each reading as a circuit drawn as its spine: the cell-to-cell links from the driver, then one closing step
     from the final effector to the observed feature (when the reading names one). The steps inside each wired arm
@@ -137,9 +228,13 @@ def spine(plan: dict, k: int) -> list[dict]:
                 continue
             st.update(arm="link", link=[ln.get("from"), ln.get("to")])
             edges.append(st)
-        if not edges:
-            root = str(r.get("root") or "")
-            edges = [{**x, "arm": root} for x in (arms.get(root) or {}).get("steps") or []]
+        # the chain starts with the driver arm's own steps and ends with the effector arm's (links join arms, so the
+        # steps inside the first and last arm are part of the story, not detail)
+        darm = str((r.get("driver") or {}).get("arm") or r.get("root") or "")
+        earm = str((r.get("effector") or {}).get("arm") or "")
+        head = [{**x, "arm": darm} for x in (arms.get(darm) or {}).get("steps") or []]
+        tail = [{**x, "arm": earm} for x in (arms.get(earm) or {}).get("steps") or []] if earm != darm else []
+        edges = head + edges + tail
         e = r.get("effector") or {}
         if e.get("cell") and e.get("what"):
             edges.append({"source": e.get("cell"), "target": str(e.get("feature") or "the observed lesion")[:80],
@@ -147,10 +242,22 @@ def spine(plan: dict, k: int) -> list[dict]:
                           "note": str(e.get("what"))})
         wired = [a for a in r.get("arms") or [] if a in arms]
         par = [a for a in r.get("parallel") or [] if a in arms and a not in wired]
+        # a 'parallel' arm that starts from a cell already in the chain is a branch of it, not a separate process
+        cells = {_cell(x) for st in edges for x in (st.get("source"), st.get("target"))}
+        for a in list(par):
+            # its first cell-to-cell step out of a cell already in the chain
+            st0 = next((x for x in arms[a].get("steps") or [] if _cell(x.get("source")) in cells
+                        and _cell(x.get("target")) in CELLS and _cell(x.get("target")) != _cell(x.get("source"))), None)
+            if st0:
+                edges.insert(-1 if edges and edges[-1].get("arm") == "effector" else len(edges),
+                             {**st0, "arm": a, "branch": True})
+                par.remove(a)
+                wired.append(a)
+        edges, inside = _cell_level(_order(_fold_within(edges), r, arms))
         out.append({"rank": len(out) + 1, "title": r.get("title", ""), "summary": r.get("summary", ""),
                     "root": r.get("root", ""), "edges": edges, "links": r.get("links") or [],
                     "arms": [{"id": a, "title": arms[a].get("title", ""), "support": sup(a), "parallel": False} for a in wired],
-                    "arm_steps": {a: arms[a].get("steps") or [] for a in wired},
+                    "arm_steps": {a: arms[a].get("steps") or [] for a in wired}, "inside": inside,
                     "parallel_arms": [{"id": a, "title": arms[a].get("title", ""), "support": sup(a),
                                        "steps": arms[a].get("steps") or []} for a in par],
                     "distinguishing": r.get("distinguishing", ""), "driver": r.get("driver") or {},
