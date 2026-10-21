@@ -208,7 +208,13 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
         cnt = {}
         for e in c.get("edges") or []:
             cnt[e.get("status")] = cnt.get(e.get("status"), 0) + 1
+        ends = {k: c.get(k) or {} for k in ("driver", "effector")}
         circuits.append({"rank": c["rank"], "title": c["title"], "short": short_title(c["title"]), "support": c["support"],
+                         "driver": str(ends["driver"].get("what") or ""),
+                         "effector": " ".join(x for x in (str(ends["effector"].get("what") or ""),
+                                                          f"({ends['effector']['feature']})" if ends["effector"].get("feature") else "") if x),
+                         "contested": c.get("contested") or [],
+                         "parallel": [{"title": a.get("title", ""), "support": a.get("support", "")} for a in c.get("parallel_arms") or []],
                          "summary": c.get("summary", ""), "status": cnt, "merged_from": c.get("merged_from") or [],
                          "steps": b["steps"], "cells": b["cells"], "ends": b["ends"], "has_fig": bool(b["svg"])})
     figs = "".join(f'<template id="fig-{c["rank"]}">{b["svg"]}</template>' for c, b in zip(circs, blocks) if b["svg"])
@@ -292,6 +298,8 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
             "version": versions.info(run), "family": versions.family(run), "done": ex.get("done") or [], "chat": live.thread(run),
             "changes": changes(run, ctx), "portal": versions.portal_names(rcfg),
             "stages": stages, "record": record, "results": results, "chat": chat,
+            "builders": (((ctx.get("circuits") or {}).get("synthesis") or {}).get("votes") or {}).get("builders", 1),
+            "code": code_of(dirs),
             "counts": {"tools": len(res), "lit": sum(1 for r in res.values() if r.get("tool") == "literature_search"),
                        "gates": gates, "attempts": len(attempts) or 1},
             "runline": " · ".join(d.name for d in dirs)}
@@ -544,6 +552,17 @@ def plain_circuits(circs: list[dict], rcfg, run: Path, cache_dir: Path) -> dict[
         res = dict(ex.map(one, circs))
     path.write_text(json.dumps(cache, indent=1, ensure_ascii=False))
     return {k: v for k, v in res.items() if v}
+
+
+def code_of(dirs: list[Path]) -> dict:
+    """The version stamp of the run and of every partial rerun it was built from (newest first)."""
+    out = []
+    for d in dirs:
+        f = d / "code.json"
+        out.append({"run": d.name, **(json.loads(f.read_text()) if f.exists() else {"version": "before 0.4"})})
+    from mechanist import __version__, code_stamp
+    site = code_stamp()
+    return {"runs": out, "version": out[0].get("version") if out else "?", "site": site}
 
 
 def esc(x) -> str:

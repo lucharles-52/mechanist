@@ -92,6 +92,11 @@ p.secsub{font-size:15.5px;color:var(--ink-2);max-width:70ch;margin:0 0 16px}
 .plain .ends dt{font:600 11.5px var(--label);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .plain .ends dd{margin:2px 0 0;font:500 14.5px/1.45 var(--label);color:var(--ink)}
 @media (max-width:600px){.plain .ends{grid-template-columns:1fr}}
+.plain .contest{font:400 13.5px/1.5 var(--label);color:var(--ink-2);margin:10px 0 0;max-width:80ch}
+.plain .contest b{color:var(--sel);font-weight:600}
+.plain details.par{margin-top:8px;font:400 13.5px/1.5 var(--label);color:var(--ink-2)}
+.plain details.par summary{cursor:pointer;color:var(--ink)}
+.plain details.par small{color:var(--muted)}
 .plain .k{font:600 11.5px var(--label);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
 .about{max-width:72ch;padding-block:38px 40px}
 .about p,.about li{font-size:16.5px;line-height:1.6}
@@ -556,6 +561,7 @@ abbr.idr{text-decoration:underline dotted var(--muted);text-underline-offset:3px
 
 <footer class="foot"><div class="wrap">
   <span>Mechanist is a separate project that reads the skinpipe outputs of a study. Cell illustrations: NIH BioArt.</span>
+  <span id="builtwith"></span>
   <span id="runline"></span>
 </div></footer>
 
@@ -649,7 +655,12 @@ function cardHTML(k, n){ const part = (lab, v) => v && v !== "not stated" ? `<di
 function linkSteps(t){ return esc(t); }
 function plate(root, c){
   const tpl = document.getElementById("fig-" + c.rank);
-  root.innerHTML = (c.plain ? `<div class="plain"><p class="k">In plain terms</p><p class="gist">${esc(c.plain.gist)}</p>${c.plain.driver ? `<dl class="ends"><div><dt>Starts with</dt><dd>${esc(c.plain.driver)}</dd></div><div><dt>Ends in</dt><dd>${esc(c.plain.effector)}</dd></div></dl>` : ""}<ol>${c.plain.story.map(t => `<li>${esc(t)}</li>`).join("")}</ol></div>` : "")
+  const drv = c.driver || (c.plain && c.plain.driver) || "", eff = c.effector || (c.plain && c.plain.effector) || "";
+  const endsDl = (drv || eff) ? `<dl class="ends"><div><dt>Starts with</dt><dd>${esc(drv || "not named")}</dd></div><div><dt>Ends in</dt><dd>${esc(eff || "not named")}</dd></div></dl>` : "";
+  const byPair = {}; (c.contested || []).forEach(([a, b, g, n]) => { (byPair[a + " → " + b] = byPair[a + " → " + b] || []).push(`${g} (${n} of ${D.builders || 5})`); });
+  const contested = Object.keys(byPair).length ? `<p class="contest"><b>Contested steps</b>: independent builders disagreed here. ${Object.entries(byPair).map(([k, v]) => `${esc(k)}: ${esc(v.join(", "))}`).join("; ")}.</p>` : "";
+  const parallel = (c.parallel || []).length ? `<details class="par"><summary>${c.parallel.length} more processes present, not linked to this circuit</summary><ul>${c.parallel.map(p => `<li>${esc(p.title)}${p.support ? ` <small>${esc(p.support)} attempts</small>` : ""}</li>`).join("")}</ul></details>` : "";
+  root.innerHTML = ((c.plain || drv || eff) ? `<div class="plain"><p class="k">In plain terms</p>${c.plain ? `<p class="gist">${esc(c.plain.gist)}</p>` : ""}${endsDl}${c.plain ? `<ol>${c.plain.story.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : ""}${contested}${parallel}</div>` : "")
     + `<div class="pnl"><div class="pl">A <span>${c.rank === 1 ? `Lead circuit, proposed by ${esc(c.support)} attempts` : `Circuit ${c.rank}, proposed by ${esc(c.support)} attempts`}</span></div>
     <div class="fa"></div><div class="steps"><span class="k">Steps</span>${c.steps.map(s => `<button type="button" class="${s.status}" data-s="${s.i}" aria-pressed="false" title="${esc(WORD[s.status]||s.status)}: ${esc(s.source)} → ${esc(s.target)}">${s.i}</button>`).join("")}</div>
     <div class="legend">${D.version && D.version.version > 1 ? `<span>${line(4.4)}shown at the bench</span>` : ""}<span>${line(3.2)}seen in this data</span><span>${line(1.6)}inferred</span><span>${line(1.6,"6 4")}speculative</span><span>${line(1.6,"2 4")}published elsewhere</span>${D.version && D.version.version > 1 ? `<span>${line(1.6, "1 3", "var(--sel)")}refuted at the bench</span>` : ""}</div></div>
@@ -943,6 +954,10 @@ $("#evl").addEventListener("click", ev => { if (ev.target.id === "evmore") { evN
   $("#frec").addEventListener("toggle", ev => { const d = ev.target; if (!d.classList || !d.classList.contains("frs") || !d.open) return;
     const b = d.querySelector(".frb"); if (!b.childElementCount) b.innerHTML = by.get(d.dataset.k).map(row).join(""); }, true);
 })();
+if (D.code) { const R = D.code.runs || [], v = new Set(R.map(r => r.version));
+  $("#builtwith").textContent = `Built with Mechanist ${v.size === 1 ? [...v][0] : [...v].join(" and ")}`
+    + (R.length ? ` (${R.map(r => `${r.run}: ${r.version}${r.commit ? ", code " + r.commit + (r.dirty ? " with local edits" : "") : ""}`).join("; ")})` : "")
+    + (D.code.site && D.code.site.commit ? `; page built with code ${D.code.site.commit}.` : "."); }
 $("#runline").textContent = D.runline + (D.prose ? ` · text edited for readers (${D.prose.rewritten} of ${D.prose.passages} passages) and checked with everwrite's tells.py: ${D.prose.strong_before} strong and ${D.prose.weak_before} weak findings before, ${D.prose.strong_after} and ${D.prose.weak_after} after.` : "");
 
 /* ================= result drawer and gene card ================= */

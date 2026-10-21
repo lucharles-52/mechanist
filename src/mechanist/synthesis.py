@@ -16,6 +16,7 @@ every item, tag the evidence. Here the work is split:
 from __future__ import annotations
 
 import json
+from collections import Counter
 
 from mechanist.agents import WORKFLOW, parse_json
 
@@ -26,7 +27,9 @@ list the verified pieces they are made of. {WORKFLOW}
 An arm is one chain of steps about one process: a sender, the route it acts through, the receiver and its direct
 output. Two arms from different attempts are the same arm when they describe the same cells acting through the same
 route, however worded or bundled. For each arm give its steps (take the best-grounded wording; one step per arrow;
-keep each step's evidence tag and ids as the attempts gave them) and which attempts contain it. Do not build circuits.
+keep each step's evidence tag and ids as the attempts gave them) and which attempts contain it. Write each step's
+source and target as cell types (the data's names for them), never as a molecule or a state; the molecules go in via.
+Do not build circuits.
 Return JSON only:
 {{{{"answer": {{{{"arms": [{{{{"id": "A1", "title": str, "cells": [cell types], "attempts": [int], "steps":
 [{{{{"source": str, "target": str, "via": str, "status": "observed"|"likely"|"analogy"|"speculative",
@@ -67,7 +70,7 @@ plausible, from a root to the disease's features. Not proof, and no strained fit
 Return JSON only:
 {{{{"answer": {{{{"readings": [{{{{"rank": int, "title": str (the integrated claim), "summary": str (3 to 6 plain
 sentences: driver, the chain, parallel arms, how the effector produces the disease), "driver": {{{{"arm": arm id,
-"what": str}}}}, "effector": {{{{"arm": arm id, "cell": cell type, "genes": [genes], "what": str, "feature": str}}}},
+"what": str}}}}, "effector": {{{{"arm": arm id, "cell": cell type, "genes": [genes], "what": str, "feature": str (the observed feature in a few words, not an id)}}}},
 "root": str, "arms": [arm ids in the order of the story], "parallel": [arm ids], "links": [{{{{"from": arm id,
 "to": arm id, "sender": cell type, "signal": [genes], "receiver": cell type, "receptor": [genes], "response": [genes],
 "why": str}}}}], "produces": [{{{{"item": id, "how": str}}}}], "distinguishing": str}}}}]}}}}}}}}"""
@@ -223,12 +226,18 @@ def lit_check(llm, tb, links: list[dict], cache: dict, log=print) -> None:
         words = [str(x) for x in (ln.get("signal") or [])[:2] + (ln.get("receptor") or [])[:2]]
         cell = str(ln.get("receiver") or "").split("/")[0].lower().rstrip("s")
         q = " ".join(words + ([cell] if cell and cell not in {"", "none"} else []))
-        try:
-            _t, d = lit.search(q, 4)
-            found[_key(ln)] = d.get("papers") or []
-        except Exception as exc:  # noqa: BLE001
-            found[_key(ln)] = []
-            log(f"literature: '{q}' failed ({str(exc)[:80]})")
+        papers = []
+        for qq in dict.fromkeys([q, " ".join(words)]):  # with the receiving cell type, then without it
+            if not qq.strip():
+                continue
+            try:
+                _t, d = lit.search(qq, 4)
+                papers = d.get("papers") or []
+            except Exception as exc:  # noqa: BLE001
+                log(f"literature: '{qq}' failed ({str(exc)[:80]})")
+            if papers:
+                break
+        found[_key(ln)] = papers
     body = "\n\n".join(f"LINK {k}\n" + ("\n".join(f"PMID {p['pmid']} {p['title']}\n" + "\n".join(f'  "{x}"' for x in p["quotes"])
                                                   for p in ps) or "(no papers returned)")
                        for k, ps in found.items())
@@ -293,16 +302,48 @@ def unwired(readings: list[dict], arms: list[dict]) -> str:
             + "\n".join(out)) if out else ""
 
 
+def link_key(tb, ln: dict) -> list[tuple]:
+    """Exact keys of one link: (sender cell type, receiver cell type, ligand gene), one per ligand named."""
+    s, r = _lineage(tb, ln.get("sender")) or str(ln.get("sender")), _lineage(tb, ln.get("receiver")) or str(ln.get("receiver"))
+    return [(s, r, str(g).upper()) for g in (ln.get("signal") or [])[:3]]
+
+
+def vote_builds(tb, runs: list[list[dict]]) -> tuple[int, dict, list]:
+    """The builder run closest to the majority of the runs' lead links, the vote count of every lead link, and the
+    contested ones (chosen by at least two runs, but not by most)."""
+    n = len(runs)
+    ks = [{k for ln in (r[0].get("links") or [] if r else []) for k in link_key(tb, ln)} for r in runs]
+    cnt = Counter(x for s_ in ks for x in s_)
+    major = {x for x, v in cnt.items() if v > n / 2}
+    jac = lambda a, b: len(a & b) / max(1, len(a | b))  # noqa: E731
+    best = max((j for j in range(n) if runs[j]), key=lambda j: (jac(ks[j], major), len(ks[j])), default=0)
+    contested = sorted([list(x) + [v] for x, v in cnt.items() if 2 <= v <= n / 2], key=lambda x: -x[3])
+    return best, {"|".join(x): v for x, v in cnt.items()}, contested
+
+
 def run(llm, tb, phenotype: str, items: str, attempts: list[dict], rounds: int = 2, log=print,
-        literature: bool = True) -> dict:
+        literature: bool = True, builders: int = 1) -> dict:
     k = len(attempts)
     arms = curate(llm, "synthesis:curate", phenotype, attempts)
     log(f"curator: {len(arms)} arms")
     lineages = sorted(str(x) for x in tb.cells.obs.lineage.unique())
     readings, history, previous, litc = [], [], "", {}
     checks, kb, eff = {}, {}, {}
+    votes: dict = {"builders": 1}
     for n in range(1, rounds + 2):
-        readings = build(llm, f"synthesis:build{n}", phenotype, items, lineages, arms, k, previous) or readings
+        if n == 1 and builders > 1:  # several independent builders; code keeps the one closest to their majority
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=builders) as ex:
+                runs = list(ex.map(lambda j: build(llm, f"synthesis:build1.{j}", phenotype, items, lineages, arms, k),
+                                   range(1, builders + 1)))
+            best, counts, contested = vote_builds(tb, runs)
+            readings = runs[best]
+            votes = {"builders": builders, "chosen": best + 1, "counts": counts, "contested": contested,
+                     "leads": [r[0].get("title", "") if r else "" for r in runs]}
+            log(f"builders: {builders} runs, lead taken from run {best + 1}; "
+                f"{sum(v > builders / 2 for v in counts.values())} majority links, {len(contested)} contested")
+        else:
+            readings = build(llm, f"synthesis:build{n}", phenotype, items, lineages, arms, k, previous) or readings
         links = [((r.get("rank"), i), ln) for r in readings for i, ln in enumerate(r.get("links") or [], 1)]
         checks = {key: check_link(tb, ln) for key, ln in links}
         kb = {key: kb_pair(tb, ln) for key, ln in links}
@@ -326,10 +367,14 @@ def run(llm, tb, phenotype: str, items: str, attempts: list[dict], rounds: int =
         previous = ("YOUR PREVIOUS READINGS:\n" + json.dumps(readings, ensure_ascii=False)[:30000]
                     + f"\n\nCHECKS (code: data, curated pairs, literature):\n{ctext}\n\nTHE PI's DEMANDS (address each, "
                     "then give the full readings):\n" + "\n".join(f"- {d}" for d in demands))
+    if votes.get("counts"):  # how many first-round builders chose each final link (0: added in a revision)
+        for r in readings:
+            for ln in r.get("links") or []:
+                ln["votes"] = max([votes["counts"].get("|".join(x), 0) for x in link_key(tb, ln)] or [0])
     return {"arms": arms, "readings": readings, "history": history, "attempts": k,
             "checks": {f"{a}:{b}": v for (a, b), v in checks.items()},
             "pairs": {f"{a}:{b}": v for (a, b), v in kb.items()}, "effector_checks": eff,
-            "literature": litc}
+            "literature": litc, "votes": votes}
 
 
 def to_plan(res: dict) -> dict:
@@ -346,7 +391,9 @@ def to_plan(res: dict) -> dict:
                       else "analogy" if lt.get("verdict") == "supported" else "likely" if legs == 3 else "speculative")
             via = " → ".join(x for x in ("/".join(ln.get("signal") or []), "/".join(ln.get("receptor") or []),
                                          "/".join(ln.get("response") or [])) if x)
-            note = (f"{ln.get('why', '')} Checks: data {c.get('verdict', '?')}; {pair}; literature "
+            nb = (res.get("votes") or {}).get("builders", 1)
+            note = ((f"Chosen by {ln.get('votes', 0)} of {nb} builder runs. " if nb > 1 else "")
+                    + f"{ln.get('why', '')} Checks: data {c.get('verdict', '?')}; {pair}; literature "
                     f"{lt.get('verdict', 'not checked')}" + (f" (PMID {lt['pmid']})" if lt.get("pmid") else "") + ".")
             links.append({"from": ln.get("from"), "to": ln.get("to"), "relation": "drives",
                           "step": {"source": ln.get("sender"), "target": ln.get("receiver"), "via": via,

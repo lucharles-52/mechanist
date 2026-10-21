@@ -226,6 +226,9 @@ class RunConfig(BaseModel):
     parallel_attempts: bool = False  # run the circuit attempts side by side
     structured_edges: bool = False  # attempts give each edge in a structured form (kind, sender, signal, receiver, ...)
     builder_votes: int = 5  # merge=vote: independent builder runs on the voted links
+    builders: int = 1  # merge=synthesis: independent first-round builder runs, the lead taken from their majority
+    first_run_attempts: int = 0  # with pool_runs and no earlier run to pool: this many attempts (0: circuit_attempts)
+    circuit_view: str = "arms"  # arms: every arm's steps | spine: the reading drawn as cells (one arrow per cell pair)
     live: bool = True  # read messages sent from the portal while the run goes, and reply (docs/LIVE.md)
     scout_searches_per_hypothesis: int = 3
     scout_searches_total: int = 10
@@ -363,6 +366,10 @@ class Runner:
         ctx: dict = {"stages": stages}
         self._order = list(stages)
         (self.dir / "stages.json").write_text(json.dumps(self._order))
+        from mechanist import code_stamp  # which version and code built this run (stamped on its pages)
+        stamp = code_stamp()
+        self.event(stage="run", action="code", **stamp)
+        (self.dir / "code.json").write_text(json.dumps(stamp, indent=1))
         replier = None
         if self.cfg.live and self._backend is None:  # a test backend gets no reply thread
             replier = live.Replier(self.dir, self.cfg.llm, self.cfg.disease_phenotype)
@@ -1528,6 +1535,8 @@ class Runner:
             links = "\n".join(f"{i} {lk.get('source', '')} -> {lk.get('target', '')} via {lk.get('mediator', '')}"
                                for i, lk in zip(link_ids, link_rows)) or "(none)"
             k_all = max(1, self.cfg.circuit_attempts)
+            if self.cfg.pool_runs and self.cfg.first_run_attempts and not self._pooled_attempts():
+                k_all = max(k_all, self.cfg.first_run_attempts)  # nothing to pool yet: more attempts of its own
 
             def attempt(k: int) -> dict:
                 """One independent set of circuits: a draft from the evidence, an optional targeted search on its
@@ -1641,17 +1650,21 @@ class Runner:
                 synth = None
                 if self.cfg.merge == "synthesis":  # curator, builder, code checks (data, pairs, literature), PI
                     from mechanist import synthesis
-                    synth = synthesis.run(self.llm, tb, phen, items, pool,
+                    synth = synthesis.run(self.llm, tb, phen, items, pool, builders=max(1, self.cfg.builders),
                                           log=lambda m: self.event(stage="circuits", action="synthesis", note=m))
                     plan = synthesis.to_plan(synth) if synth.get("readings") else None
                 else:
                     plan = arms_merge.merge(self.llm, "circuits:arms", phen, items, pool)
                 if plan:
-                    built = arms_merge.circuits(plan, len(pool))
+                    built = (arms_merge.spine(plan, len(pool)) if self.cfg.circuit_view == "spine"
+                             else arms_merge.circuits(plan, len(pool)))
+                    contested = (synth or {}).get("votes", {}).get("contested") or []
                     cs = [c for c in (self._circuit(c, i) for i, c in enumerate(built, 1)) if c]
                     known = inv.known_ids({f.id for f in fs}, prior + results)
                     objs = inv.check_circuits(cs, known, self._lit_ok(prior) | self._lit_ok(results))
-                    extra = {c["rank"]: {k: c.get(k) for k in ("arms", "links", "distinguishing", "support", "driver", "effector")} for c in built}
+                    extra = {c["rank"]: {**{k: c.get(k) for k in ("arms", "links", "distinguishing", "support", "driver",
+                                                                 "effector", "parallel_arms", "inside")},
+                                         "contested": contested if c["rank"] == 1 else []} for c in built}
                     out = {"circuits": [c.model_dump() | extra.get(c.rank, {}) for c in sorted(cs, key=lambda c: c.rank)],
                            "ranking": "Readings ranked by the evidence for the links that tell them apart, then by how "
                                       "much of the disease they produce, then by how many attempts wired the arms that way.",
