@@ -224,6 +224,7 @@ class RunConfig(BaseModel):
     pool_root: str = ""  # where those runs are (default: this run's own run root)
     pool_max: int = 9  # earlier attempts at most, besides the run's own
     parallel_attempts: bool = False  # run the circuit attempts side by side
+    literature_exclude: list[str] = []  # PMIDs the literature tool never returns (a blinded replication's source paper)
     structured_edges: bool = False  # attempts give each edge in a structured form (kind, sender, signal, receiver, ...)
     builder_votes: int = 5  # merge=vote: independent builder runs on the voted links
     builders: int = 1  # merge=synthesis: independent first-round builder runs, the lead taken from their majority
@@ -323,7 +324,7 @@ class Runner:
             if self.cfg.literature:
                 forbidden = {self.cfg.study, *(x for ss in s.dataset.groups.values() for x in ss)}
                 lit = Literature(kb_dir / "lit_cache", forbidden, self.dir / "external_queries.jsonl",
-                                 fetch=self._lit_fetch)
+                                 fetch=self._lit_fetch, exclude=set(self.cfg.literature_exclude))
                 trials = Trials(lit, fetch=self._lit_fetch)
             ot = (OpenTargets(kb_dir / "lit_cache", lit, self.dir / "external_queries.jsonl", fetch=self._ot_fetch)
                   if lit is not None else None)

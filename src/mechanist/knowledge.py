@@ -299,7 +299,8 @@ class Literature:
     """Europe PMC search returning PMIDs, titles and verbatim abstract sentences that match the query."""
 
     def __init__(self, cache_dir: Path, forbidden: set[str], log_path: Path | None = None,
-                 fetch: Callable[[str], dict] | None = None):
+                 fetch: Callable[[str], dict] | None = None, exclude: set[str] | None = None):
+        self.exclude = {str(x) for x in exclude or ()}  # PMIDs never shown (a blinded replication's source paper)
         self.cache = cache_dir
         self.cache.mkdir(parents=True, exist_ok=True)
         self.forbidden = {f.lower() for f in forbidden if f}
@@ -349,7 +350,7 @@ class Literature:
         papers, lines = [], []
         for r in (body.get("resultList") or {}).get("result", [])[:n]:
             pmid = str(r.get("pmid") or "")
-            if not pmid:
+            if not pmid or pmid in self.exclude:
                 continue
             sents = _sentences(r.get("abstractText", ""))
             scored = sorted(sents, key=lambda s: -sum(t in s.lower() for t in terms))
