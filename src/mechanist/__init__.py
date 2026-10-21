@@ -1,6 +1,6 @@
 """Mechanist. __version__ names the method; docs/RELEASES.md lists what each version changed."""
 
-__version__ = "0.4"
+__version__ = "0.4.1"
 
 
 def code_stamp() -> dict:

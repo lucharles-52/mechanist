@@ -537,3 +537,54 @@ def text(res: dict) -> str:
     if last.get("critic"):
         out += ["", f"PI (last round): {last['critic'].get('verdict')}: {last['critic'].get('assessment')}"]
     return "\n".join(out)
+
+
+# ---- 0.4.1: the vote decides the mechanism; the circuit shown is one author's (2026-10-21) -------------------------
+def _genes_of(obj) -> set[str]:
+    import re
+    return set(re.findall(r"\b[A-Z][A-Z0-9]{1,}[0-9][A-Z0-9]*\b|\b[A-Z]{3,}[0-9A-Z]*\b", json.dumps(obj, ensure_ascii=False)))
+
+
+def select_circuits(synth: dict, own: list[dict]) -> list[dict]:
+    """For each voted reading, the circuit from the run's own attempts that best carries it, as its author wrote it.
+    The lead reading's core is the signals and receptors of the links most builders chose; a later reading's core is
+    its own links' signals and receptors. Each circuit is scored by the share of that core it names (ties: fewer
+    steps); a circuit is shown once. Each chosen circuit carries what the vote adds: the core links it does not name
+    ('also_supported'), the contested steps, and the reading's driver and effector."""
+    votes = synth.get("votes") or {}
+    nb = votes.get("builders", 1)
+    pool = [(a_i, c) for a_i, a in enumerate(own, 1) for c in a.get("circuits") or []]
+    used, out = set(), []
+    for r in synth.get("readings") or []:
+        links = r.get("links") or []
+        if r is (synth.get("readings") or [None])[0] and nb > 1:
+            core_links = [ln for ln in links if (ln.get("votes") or 0) > nb / 2] or links
+        else:
+            core_links = links
+        core = {str(g).upper() for ln in core_links for g in (ln.get("signal") or []) + (ln.get("receptor") or [])}
+        if not core:
+            continue
+        best = None
+        for a_i, c in pool:
+            key = (a_i, c.get("rank"))
+            if key in used:
+                continue
+            g = _genes_of([c.get("edges"), c.get("title"), c.get("root")])
+            score = len(core & g) / len(core)
+            cand = (score, -len(c.get("edges") or []), a_i, c)
+            if best is None or cand[:2] > best[:2]:
+                best = cand
+        if best is None:
+            continue
+        score, _neg, a_i, c = best
+        used.add((a_i, c.get("rank")))
+        named = _genes_of([c.get("edges"), c.get("title"), c.get("root")])
+        also = [ln for ln in core_links if not ({str(g).upper() for g in (ln.get("signal") or [])} & named)]
+        out.append({**c, "rank": len(out) + 1, "chosen_from": f"attempt {a_i}, circuit {c.get('rank')}",
+                    "core_match": round(score, 2), "driver": r.get("driver") or {}, "effector": r.get("effector") or {},
+                    "also_supported": [{"source": ln.get("sender"), "target": ln.get("receiver"),
+                                        "via": " → ".join(x for x in ("/".join(ln.get("signal") or []),
+                                                                      "/".join(ln.get("receptor") or [])) if x),
+                                        "votes": ln.get("votes")} for ln in also],
+                    "reading_title": r.get("title", "")})
+    return out

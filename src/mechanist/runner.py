@@ -229,7 +229,8 @@ class RunConfig(BaseModel):
     builders: int = 1  # merge=synthesis: independent first-round builder runs, the lead taken from their majority
     curators: int = 1  # merge=synthesis: independent curator runs; arms two of them find are kept
     first_run_attempts: int = 0  # with pool_runs and no earlier run to pool: this many attempts (0: circuit_attempts)
-    circuit_view: str = "arms"  # arms: every arm's steps | spine: the reading drawn as cells (one arrow per cell pair)
+    circuit_view: str = "arms"  # arms: every arm's steps | spine: the reading drawn as cells (one arrow per cell pair) |
+    # attempt: for each voted reading, the run's own attempt circuit that best carries it, as written (0.4.1)
     live: bool = True  # read messages sent from the portal while the run goes, and reply (docs/LIVE.md)
     scout_searches_per_hypothesis: int = 3
     scout_searches_total: int = 10
@@ -1657,14 +1658,19 @@ class Runner:
                 else:
                     plan = arms_merge.merge(self.llm, "circuits:arms", phen, items, pool)
                 if plan:
-                    built = (arms_merge.spine(plan, len(pool)) if self.cfg.circuit_view == "spine"
-                             else arms_merge.circuits(plan, len(pool)))
+                    if self.cfg.circuit_view == "attempt":  # 0.4.1: the vote picks; one author's circuit is shown
+                        own = [{"circuits": a["circuits"]} for a in attempts]
+                        built = synthesis.select_circuits(synth, own) or arms_merge.spine(plan, len(pool))
+                    else:
+                        built = (arms_merge.spine(plan, len(pool)) if self.cfg.circuit_view == "spine"
+                                 else arms_merge.circuits(plan, len(pool)))
                     contested = (synth or {}).get("votes", {}).get("contested") or []
                     cs = [c for c in (self._circuit(c, i) for i, c in enumerate(built, 1)) if c]
                     known = inv.known_ids({f.id for f in fs}, prior + results)
                     objs = inv.check_circuits(cs, known, self._lit_ok(prior) | self._lit_ok(results))
                     extra = {c["rank"]: {**{k: c.get(k) for k in ("arms", "links", "distinguishing", "support", "driver",
-                                                                 "effector", "parallel_arms", "inside")},
+                                                                 "effector", "parallel_arms", "inside", "chosen_from",
+                                                                 "core_match", "also_supported", "reading_title")},
                                          "contested": contested if c["rank"] == 1 else []} for c in built}
                     out = {"circuits": [c.model_dump() | extra.get(c.rank, {}) for c in sorted(cs, key=lambda c: c.rank)],
                            "ranking": "Readings ranked by the evidence for the links that tell them apart, then by how "

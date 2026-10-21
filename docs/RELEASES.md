@@ -3,6 +3,18 @@
 Every run records the version and the exact code that built it (`runs/<run>/code.json`, and a `code` event in
 `events.jsonl`); every page says "Built with Mechanist <version>" in its footer. Runs made before 0.4 carry no stamp.
 
+## 0.4.1 (2026-10-21, under test)
+
+- **Deeper investigation:** the chase runs until the PI signs off (no round cap), as before 0.4; the coverage pass
+  stays.
+- **The vote decides; one author's circuit is shown** (`circuit_view: attempt`). Curator (three runs), five builders
+  and the PI work as in 0.4, but only to decide which mechanism wins and which links recur. For each voted reading the
+  page shows the run's own attempt circuit that best carries it, as its author wrote it. Links most builders chose
+  that the circuit leaves out are listed under it ("also supported"); contested steps are noted.
+- Since 0.4: a failed curator or builder stops the run; cell names mapped to the data's lineages before each check;
+  links drawn one per step, majority links only.
+- Test plan and rubric: docs/tests/0.4.1_rubric.md.
+
 ## 0.4 (2026-10-21)
 
 The circuit step was rebuilt after a test grid showed that circuits changed from run to run (docs/ARMS.md;
