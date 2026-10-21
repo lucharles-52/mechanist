@@ -380,6 +380,8 @@ def run(llm, tb, phenotype: str, items: str, attempts: list[dict], rounds: int =
     k = len(attempts)
     arms = curate(llm, "synthesis:curate", phenotype, attempts)
     log(f"curator: {len(arms)} arms")
+    if not arms:  # a failed call (a usage limit) must stop the run, to resume here, never fall back silently
+        raise RuntimeError("synthesis: the curator returned no arms (model unavailable?)")
     lineages = sorted(str(x) for x in tb.cells.obs.lineage.unique())
     readings, history, previous, litc = [], [], "", {}
     checks, kb, eff = {}, {}, {}
@@ -390,6 +392,8 @@ def run(llm, tb, phenotype: str, items: str, attempts: list[dict], rounds: int =
             with ThreadPoolExecutor(max_workers=builders) as ex:
                 runs = list(ex.map(lambda j: build(llm, f"synthesis:build1.{j}", phenotype, items, lineages, arms, k),
                                    range(1, builders + 1)))
+            if not any(runs):
+                raise RuntimeError("synthesis: no builder returned a reading (model unavailable?)")
             best, counts, contested = vote_builds(tb, runs)
             readings = runs[best]
             votes = {"builders": builders, "chosen": best + 1, "counts": counts, "contested": contested,
@@ -398,6 +402,8 @@ def run(llm, tb, phenotype: str, items: str, attempts: list[dict], rounds: int =
                 f"{sum(v > builders / 2 for v in counts.values())} majority links, {len(contested)} contested")
         else:
             readings = build(llm, f"synthesis:build{n}", phenotype, items, lineages, arms, k, previous) or readings
+        if not readings:
+            raise RuntimeError("synthesis: the builder returned no reading (model unavailable?)")
         links = [((r.get("rank"), i), ln) for r in readings for i, ln in enumerate(r.get("links") or [], 1)]
         checks = {key: check_link(tb, ln) for key, ln in links}
         kb = {key: kb_pair(tb, ln) for key, ln in links}
