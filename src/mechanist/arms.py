@@ -214,19 +214,24 @@ def spine(plan: dict, k: int) -> list[dict]:
     out = []
     for r in sorted(plan.get("readings") or [], key=lambda x: x.get("rank") or 99):
         edges = []
+        minority = []
         for ln in r.get("links") or []:
             st = dict(ln.get("step") or {})
             if not st:
                 continue
             st.update(arm="link", link=[ln.get("from"), ln.get("to")])
+            nb, v = ln.get("builders") or 1, ln.get("votes")
+            if nb > 1 and v and v <= nb / 2:  # chosen by a minority of the builders: listed, not drawn
+                minority.append(st)
+                continue
             edges.append(st)
         # the chain starts with the driver arm's own steps and ends with the effector arm's (links join arms, so the
         # steps inside the first and last arm are part of the story, not detail)
         darm = str((r.get("driver") or {}).get("arm") or r.get("root") or "")
         earm = str((r.get("effector") or {}).get("arm") or "")
-        head = [{**x, "arm": darm} for x in (arms.get(darm) or {}).get("steps") or []]
-        tail = [{**x, "arm": earm} for x in (arms.get(earm) or {}).get("steps") or []] if earm != darm else []
-        edges = head + edges + tail
+        if not edges:  # a reading with no voted links falls back to its driver and effector arms' own steps
+            edges = [{**x, "arm": darm} for x in (arms.get(darm) or {}).get("steps") or []] + \
+                    ([{**x, "arm": earm} for x in (arms.get(earm) or {}).get("steps") or []] if earm != darm else [])
         e = r.get("effector") or {}
         if e.get("cell") and e.get("what"):
             edges.append({"source": e.get("cell"), "target": str(e.get("feature") or "the observed lesion")[:80],
@@ -239,6 +244,8 @@ def spine(plan: dict, k: int) -> list[dict]:
                     "root": r.get("root", ""), "edges": edges, "links": r.get("links") or [],
                     "arms": [{"id": a, "title": arms[a].get("title", ""), "support": sup(a), "parallel": False} for a in wired],
                     "arm_steps": {a: arms[a].get("steps") or [] for a in wired}, "inside": inside,
+                    "minority": [{"source": x.get("source"), "target": x.get("target"), "via": x.get("via"),
+                                  "note": x.get("note", "")} for x in minority],
                     "parallel_arms": [{"id": a, "title": arms[a].get("title", ""), "support": sup(a),
                                        "steps": arms[a].get("steps") or []} for a in par],
                     "distinguishing": r.get("distinguishing", ""), "driver": r.get("driver") or {},

@@ -498,7 +498,8 @@ def to_plan(res: dict) -> dict:
                      else "Added after the PI's review. " if nb > 1 else "")
                     + f"{ln.get('why', '')} Checks: data {c.get('verdict', '?')}; {pair}; literature "
                     f"{lt.get('verdict', 'not checked')}" + (f" (PMID {lt['pmid']})" if lt.get("pmid") else "") + ".")
-            links.append({"from": ln.get("from"), "to": ln.get("to"), "relation": "drives",
+            links.append({"from": ln.get("from"), "to": ln.get("to"), "relation": "drives", "votes": ln.get("votes"),
+                          "builders": nb,
                           "step": {"source": ln.get("sender"), "target": ln.get("receiver"), "via": via,
                                    "status": status, "ids": [], "note": note.strip()}})
         arms = {a["id"]: set(a.get("attempts") or []) for a in res["arms"]}
