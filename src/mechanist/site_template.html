@@ -956,7 +956,7 @@ $("#evl").addEventListener("click", ev => { if (ev.target.id === "evmore") { evN
 })();
 if (D.code) { const R = D.code.runs || [], v = new Set(R.map(r => r.version));
   $("#builtwith").textContent = `Built with Mechanist ${v.size === 1 ? [...v][0] : [...v].join(" and ")}`
-    + (R.length ? ` (${R.map(r => `${r.run}: ${r.version}${r.commit ? ", code " + r.commit + (r.dirty ? " with local edits" : "") : ""}`).join("; ")})` : "")
+    + (R.length ? ` (${R.map(r => `${r.run}: ${r.version}${r.commit ? ", code " + r.commit + (r.dirty ? " with local edits" : "") : ""}${r.patched ? " (" + r.patched + ")" : ""}`).join("; ")})` : "")
     + (D.code.site && D.code.site.commit ? `; page built with code ${D.code.site.commit}.` : "."); }
 $("#runline").textContent = D.runline + (D.prose ? ` · text edited for readers (${D.prose.rewritten} of ${D.prose.passages} passages) and checked with everwrite's tells.py: ${D.prose.strong_before} strong and ${D.prose.weak_before} weak findings before, ${D.prose.strong_after} and ${D.prose.weak_after} after.` : "");
 
