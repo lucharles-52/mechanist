@@ -71,6 +71,10 @@ def main() -> None:
             r.fps[name] = hashlib.sha256(text.encode()).hexdigest()  # stand-in fingerprint: taken as done
     if not a.report_only:
         r.event(stage=todo[0], action="inputs", source=str(a.src), loaded=[k for k in ctx if k != "stages"])
+        from mechanist import code_stamp  # the version and code of this partial rerun (stamped on its pages)
+        stamp = code_stamp()
+        r.event(stage=todo[0], action="code", **stamp)
+        (a.out / "code.json").write_text(json.dumps(stamp, indent=1))
     for name in todo:
         if a.report_only:
             ctx[name] = json.loads((a.out / f"{name}.json").read_text())

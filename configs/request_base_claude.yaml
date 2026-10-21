@@ -32,3 +32,15 @@ llm:
   effort: medium
   external_ok: true
 lab_tables: false
+
+# Mechanist 0.4 (docs/RELEASES.md): coverage check, pooling, role-split synthesis with builder voting, cells view
+coverage: true
+chase_max_rounds: 4
+merge: synthesis
+pool_runs: true
+pool_max: 9
+parallel_attempts: true
+circuit_attempts: 3
+first_run_attempts: 5
+builders: 5
+circuit_view: spine
