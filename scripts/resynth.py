@@ -1,5 +1,6 @@
 """Redo only the synthesis of a finished run's circuit step on the same attempts (its own and the pooled ones), with
-the current code; the source run is never written.   python scripts/resynth.py RUN OUT CONFIG"""
+the current code; the source run is never written.   python scripts/resynth.py RUN OUT CONFIG [--no-pool]
+--no-pool: the run's own attempts only, no earlier run's."""
 import json
 import sys
 from pathlib import Path
@@ -14,8 +15,10 @@ ctx, _ = load_run(src)
 cfg = RunConfig.from_yaml(cfgp)
 c = json.loads((src / "circuits.json").read_text())
 r = Runner(cfg, src)  # its own folder, so the pool is rebuilt exactly as the run built it
-pooled = r._pooled_attempts() if cfg.pool_runs else []
-assert [p.get("source") for p in pooled] == (c.get("pooled_from") or []), "pool differs from the run's"
+nopool = "--no-pool" in sys.argv
+pooled = [] if nopool else (r._pooled_attempts() if cfg.pool_runs else [])
+if not nopool:
+    assert [p.get("source") for p in pooled] == (c.get("pooled_from") or []), "pool differs from the run's"
 pool = [{"circuits": a["circuits"], "ranking": a.get("ranking", "")} for a in c["attempts"]] + pooled
 _ds, fs, _ = r._findings(ctx)
 tb = r.toolbox(fs)
@@ -26,6 +29,7 @@ synth = synthesis.run(llm, tb, cfg.disease_phenotype or "(not given)", items, po
                       curators=max(1, cfg.curators), log=lambda m: print(m, flush=True))
 plan = synthesis.to_plan(synth)
 built = arms_merge.spine(plan, len(pool))
+c["pooled_from"] = [p.get("source") for p in pooled]
 contested = (synth.get("votes") or {}).get("contested") or []
 cs = []
 for i, x in enumerate(built, 1):
