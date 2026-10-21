@@ -227,6 +227,7 @@ class RunConfig(BaseModel):
     structured_edges: bool = False  # attempts give each edge in a structured form (kind, sender, signal, receiver, ...)
     builder_votes: int = 5  # merge=vote: independent builder runs on the voted links
     builders: int = 1  # merge=synthesis: independent first-round builder runs, the lead taken from their majority
+    curators: int = 1  # merge=synthesis: independent curator runs; arms two of them find are kept
     first_run_attempts: int = 0  # with pool_runs and no earlier run to pool: this many attempts (0: circuit_attempts)
     circuit_view: str = "arms"  # arms: every arm's steps | spine: the reading drawn as cells (one arrow per cell pair)
     live: bool = True  # read messages sent from the portal while the run goes, and reply (docs/LIVE.md)
@@ -1650,7 +1651,7 @@ class Runner:
                 synth = None
                 if self.cfg.merge == "synthesis":  # curator, builder, code checks (data, pairs, literature), PI
                     from mechanist import synthesis
-                    synth = synthesis.run(self.llm, tb, phen, items, pool, builders=max(1, self.cfg.builders),
+                    synth = synthesis.run(self.llm, tb, phen, items, pool, builders=max(1, self.cfg.builders), curators=max(1, self.cfg.curators),
                                           log=lambda m: self.event(stage="circuits", action="synthesis", note=m))
                     plan = synthesis.to_plan(synth) if synth.get("readings") else None
                 else:

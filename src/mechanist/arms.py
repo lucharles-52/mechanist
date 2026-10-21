@@ -186,30 +186,22 @@ def _order(edges: list[dict], r: dict, arms: dict | None = None) -> list[dict]:
 
 
 def _cell_level(edges: list[dict]) -> tuple[list[dict], dict[str, list[dict]]]:
-    """The circuit as a person draws it: one arrow per pair of cell types, carrying every signal between them (its
-    steps kept as parts), in first-seen order; a step that stays inside one cell type, or names a gene or state rather
-    than a receiving cell, is noted on that cell instead ('inside'). The effector step stays last."""
-    order = ["speculative", "analogy", "likely", "observed"]
-    pairs: dict[tuple[str, str], dict] = {}
-    inside: dict[str, list[dict]] = {}
+    """The steps a cell-level drawing shows: every cell-to-cell link as its own step (the drawing merges the arrows of
+    one cell pair and keeps each step's signal), a link within one cell type kept (drawn on that cell), and the effector
+    step last. An arm's step that is not between two cell types, or stays inside one cell without being a link, is a
+    note on its cell ('inside')."""
+    out, inside = [], {}
     eff = [e for e in edges if e.get("arm") == "effector"]
     for e in edges:
         if e.get("arm") == "effector":
             continue
         a, b = _cell(e.get("source")), _cell(e.get("target"))
-        if a not in CELLS or b not in CELLS or a == b:
-            inside.setdefault(a if a in CELLS else (b if b in CELLS else "other"), []).append(e)
-            continue
-        if (a, b) not in pairs:
-            pairs[(a, b)] = {**e, "source": e.get("source"), "target": e.get("target"), "parts": [e]}
+        link = e.get("arm") == "link"
+        if a in CELLS and b in CELLS and (a != b or link):
+            out.append(e)
         else:
-            p = pairs[(a, b)]
-            p["parts"].append(e)
-            p["via"] = f"{p.get('via', '')}; {e.get('via', '')}"
-            p["status"] = max(p.get("status", "speculative"), e.get("status", "speculative"),
-                              key=lambda x: order.index(x) if x in order else 0)
-            p["branch"] = bool(p.get("branch")) and bool(e.get("branch"))
-    return list(pairs.values()) + eff, inside
+            inside.setdefault(a if a in CELLS else (b if b in CELLS else "other"), []).append(e)
+    return out + eff, inside
 
 
 def spine(plan: dict, k: int) -> list[dict]:
@@ -242,17 +234,6 @@ def spine(plan: dict, k: int) -> list[dict]:
                           "note": str(e.get("what"))})
         wired = [a for a in r.get("arms") or [] if a in arms]
         par = [a for a in r.get("parallel") or [] if a in arms and a not in wired]
-        # a 'parallel' arm that starts from a cell already in the chain is a branch of it, not a separate process
-        cells = {_cell(x) for st in edges for x in (st.get("source"), st.get("target"))}
-        for a in list(par):
-            # its first cell-to-cell step out of a cell already in the chain
-            st0 = next((x for x in arms[a].get("steps") or [] if _cell(x.get("source")) in cells
-                        and _cell(x.get("target")) in CELLS and _cell(x.get("target")) != _cell(x.get("source"))), None)
-            if st0:
-                edges.insert(-1 if edges and edges[-1].get("arm") == "effector" else len(edges),
-                             {**st0, "arm": a, "branch": True})
-                par.remove(a)
-                wired.append(a)
         edges, inside = _cell_level(_order(_fold_within(edges), r, arms))
         out.append({"rank": len(out) + 1, "title": r.get("title", ""), "summary": r.get("summary", ""),
                     "root": r.get("root", ""), "edges": edges, "links": r.get("links") or [],

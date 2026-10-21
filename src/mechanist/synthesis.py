@@ -61,6 +61,9 @@ plausible, from a root to the disease's features. Not proof, and no strained fit
   next arm). A step within one cell type (autocrine, or a state change) is a link with sender = receiver. Use the cell
   type names exactly as listed. Example of the standard: cell A makes ligand L, cell B carries receptor R and switches
   on product P, P recruits cell C: that is a circuit.
+- A signal the comparators share is not why this disease differs, but when the circuit needs it (its receptor is on
+  the receiver and the receiver responds), keep it as a link and say it is shared; do not leave it out because it is
+  not specific.
 - Every arm found in two or more attempts is a key player. Wire it into the chain wherever a plausible link exists;
   'parallel' is only for an arm with no plausible link to the chain. An arm the summary says drives or feeds another
   must have that link written out.
@@ -356,6 +359,43 @@ def normalise(tb, readings: list[dict], arms: list[dict]) -> None:
                     st[k] = v
 
 
+def _arm_genes(a: dict) -> set[str]:
+    import re
+    t = " ".join(f"{s_.get('source', '')} {s_.get('target', '')} {s_.get('via', '')}" for s_ in a.get("steps") or [])
+    return {g for g in re.findall(r"\b[A-Z][A-Z0-9]{2,}[A-Z0-9-]*\b", t + " " + str(a.get("title", "")))}
+
+
+def _same_arm(a: dict, b: dict, at: float) -> bool:
+    ga, gb = _arm_genes(a), _arm_genes(b)
+    return bool(ga and gb) and len(ga & gb) / len(ga | gb) >= at
+
+
+def curate_voted(llm, phenotype: str, attempts: list[dict], n: int = 1, log=print) -> list[dict]:
+    """The curator n times independently. The first run's arms are the base; an arm the base lacks (no base arm shares
+    a third of its genes) is added when another run has the same arm (half its genes), so a piece two of the curator
+    runs saw cannot drop out by chance."""
+    if n <= 1:
+        return curate(llm, "synthesis:curate", phenotype, attempts)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=n) as ex:
+        runs = list(ex.map(lambda j: curate(llm, f"synthesis:curate{j}", phenotype, attempts), range(1, n + 1)))
+    runs = [r for r in runs if r]
+    if not runs:
+        return []
+    base, added = [dict(a) for a in runs[0]], []
+    for j, r in enumerate(runs[1:], 1):
+        for a in r:
+            if any(_same_arm(a, b, 1 / 3) for b in base + added):
+                continue
+            if any(_same_arm(a, b, 0.5) for k, other in enumerate(runs) if k not in (0, j) for b in other):
+                added.append(dict(a))
+    for i, a in enumerate(added, len(base) + 1):
+        a["id"] = f"A{i}"
+        a["title"] = str(a.get("title", "")) + " (found by two curator runs, not the first)"
+    log(f"curators: {[len(r) for r in runs]} arms; {len(added)} added from the other runs")
+    return base + added
+
+
 def link_key(tb, ln: dict) -> list[tuple]:
     """Exact keys of one link: (sender cell type, receiver cell type, ligand gene), one per ligand named."""
     s, r = norm_cell(tb, ln.get("sender")), norm_cell(tb, ln.get("receiver"))
@@ -376,9 +416,9 @@ def vote_builds(tb, runs: list[list[dict]]) -> tuple[int, dict, list]:
 
 
 def run(llm, tb, phenotype: str, items: str, attempts: list[dict], rounds: int = 2, log=print,
-        literature: bool = True, builders: int = 1) -> dict:
+        literature: bool = True, builders: int = 1, curators: int = 1) -> dict:
     k = len(attempts)
-    arms = curate(llm, "synthesis:curate", phenotype, attempts)
+    arms = curate_voted(llm, phenotype, attempts, curators, log)
     log(f"curator: {len(arms)} arms")
     if not arms:  # a failed call (a usage limit) must stop the run, to resume here, never fall back silently
         raise RuntimeError("synthesis: the curator returned no arms (model unavailable?)")
