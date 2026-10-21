@@ -218,10 +218,12 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
                          "summary": c.get("summary", ""), "status": cnt, "merged_from": c.get("merged_from") or [],
                          "steps": b["steps"], "cells": b["cells"], "ends": b["ends"], "has_fig": bool(b["svg"])})
     figs = "".join(f'<template id="fig-{c["rank"]}">{b["svg"]}</template>' for c, b in zip(circs, blocks) if b["svg"])
-    cards = {(cc.get("rank"), k["step"]): k for cc in (ctx.get("cards") or {}).get("circuits") or [] for k in cc["cards"]}
-    for c in circuits:  # the mechanism card of each step (stage "cards"), when the run has one
+    cards = {(str(cc.get("rank")), str(k["step"])): k for cc in (ctx.get("cards") or {}).get("circuits") or [] for k in cc["cards"]}
+    for c, raw in zip(circuits, circs):  # the mechanism card of each step (stage "cards"), when the run has one; a
+        edges = [e for e in raw.get("edges") or [] if isinstance(e, dict)]  # redrawn circuit keeps each step's card
         for st_ in c["steps"]:
-            st_["card"] = cards.get((c["rank"], st_["i"]))
+            e = edges[st_["i"] - 1] if st_["i"] <= len(edges) else {}
+            st_["card"] = cards.get((str(c["rank"]), str(e.get("card_step") or st_["i"])))
 
     ex, th = ctx.get("experiment") or {}, ctx.get("therapy") or {}
     ms = {m["id"]: m for m in ex.get("missing_links") or th.get("missing_links") or []}
