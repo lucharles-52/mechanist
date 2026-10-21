@@ -1805,3 +1805,16 @@ def sweep_plan(llm, tag: str, phenotype: str, ledger: str, differences: str, ite
                 out.append({"query": str(q["query"]).strip()[:200], "kind": str(q.get("kind", "")),
                             "why": str(q.get("why", ""))[:300]})
     return out[:n]
+
+
+# ---- structured circuit edges (config structured_edges, 2026-10-21): attempts that code can vote on ---------------
+STRUCTURED_EDGES = """
+STRUCTURED EDGES (required): give every edge these fields as well, so independent attempts can be compared exactly.
+- kind: "signal" (a cell type acts on another, or on itself, through a ligand and its receptor), "within" (a change
+  inside one cell type: a program switched on, a state entered) or "state" (a feature that marks a cell type here: an
+  expanded population, a marker, a receptor with no sender in these data).
+- sender and receiver: cell types written exactly as in this list: {lineages}. For a within or state edge, sender and
+  receiver are the same cell type.
+- signal: the ligand genes (official symbols); receptor: the receptor genes; response: the genes raised in the
+  receiver that show it responded (for a state edge, its marker genes). Empty lists where a field does not apply.
+Write one edge per arrow: a ligand acting on two cell types is two edges."""

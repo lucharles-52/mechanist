@@ -224,6 +224,8 @@ class RunConfig(BaseModel):
     pool_root: str = ""  # where those runs are (default: this run's own run root)
     pool_max: int = 9  # earlier attempts at most, besides the run's own
     parallel_attempts: bool = False  # run the circuit attempts side by side
+    structured_edges: bool = False  # attempts give each edge in a structured form (kind, sender, signal, receiver, ...)
+    builder_votes: int = 5  # merge=vote: independent builder runs on the voted links
     live: bool = True  # read messages sent from the portal while the run goes, and reply (docs/LIVE.md)
     scout_searches_per_hypothesis: int = 3
     scout_searches_total: int = 10
@@ -1556,8 +1558,11 @@ class Runner:
                                                       exhausted=exhausted or "(none)", items=items, links=links,
                                                       sweep=st["sweep_text"], catalog=catalog,
                                                       previous=previous + note)
-                    ans, steps = agents.run_thread(self.llm, tag,
-                                                   agents.CIRCUIT_SYSTEM.format(steps=self.cfg.circuit_steps), user,
+                    system = agents.CIRCUIT_SYSTEM.format(steps=self.cfg.circuit_steps)
+                    if self.cfg.structured_edges and tb.has_cells:
+                        system += agents.STRUCTURED_EDGES.format(
+                            lineages=", ".join(sorted(str(x) for x in tb.cells.obs.lineage.unique())))
+                    ans, steps = agents.run_thread(self.llm, tag, system, user,
                                                    execute, self.cfg.circuit_steps, self.cfg.thread_result_cap)
                     st["steps"] += steps
                     if ans is None:
@@ -1614,7 +1619,20 @@ class Runner:
                 attempts = [attempt(k) for k in range(1, k_all + 1)]
             out = {"circuits": attempts[0]["circuits"], "ranking": attempts[0]["ranking"],
                    "objections": attempts[0]["objections"], "leads": [], "consensus": False}
-            if self.cfg.merge in ("arms", "synthesis"):
+            if self.cfg.merge == "vote":
+                # structured attempts: code votes on exact links across attempts, the builder wires the voted links
+                # several times, and code votes again (mechanist/vote.py)
+                from mechanist import vote
+                res = vote.run(self.llm, tb, phen, items, attempts, n=self.cfg.builder_votes,
+                               log=lambda m: self.event(stage="circuits", action="vote", note=m))
+                if res.get("circuits"):
+                    cs = [c for c in (self._circuit(c, i) for i, c in enumerate(res["circuits"], 1)) if c]
+                    extra = {c["rank"]: {k: c.get(k) for k in ("driver", "effector", "support", "votes")}
+                             for c in res["circuits"]}
+                    out = {"circuits": [c.model_dump() | extra.get(c.rank, {}) for c in sorted(cs, key=lambda c: c.rank)],
+                           "ranking": "Lead: the builder run closest to the majority of builder runs.",
+                           "objections": [], "leads": [], "consensus": True, "vote": res["vote"]}
+            elif self.cfg.merge in ("arms", "synthesis"):
                 # vote on arms, not on whole circuits, and build readings that keep every recurring arm and say how
                 # they fit together (mechanist/arms.py); with pool_runs, earlier runs' attempts join the vote
                 from mechanist import arms as arms_merge

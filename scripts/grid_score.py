@@ -39,6 +39,10 @@ def score(d: Path, study: str) -> dict:
     out = {"run": d.name, "lead": lead.get("title", "")[:150], "circuits": len(cs), "steps": len(lead.get("edges") or []),
            "tags": tags, "key": f"{sum(k in text for k in key)}/{len(key)}" if key else "-",
            "missing": [k for k in key if k not in text], "genes": sorted(genes(lead))}
+    if c.get("arms_plan"):
+        from mechanist import arms
+        sp = arms.spine(c["arms_plan"], 3 + len(c.get("pooled_from") or []))[0]
+        out["arrows"] = len(sp["edges"])
     s = c.get("synthesis")
     if s:
         r1 = (s.get("readings") or [{}])[0]
@@ -60,7 +64,8 @@ def main(studies: list[str]) -> None:
                 by.setdefault(d.name.split("_")[1], []).append(score(d, st))
         for v, rs in by.items():
             for r in rs:
-                print(f"{r['run']}: {r['circuits']} circuits; lead {r['steps']} steps {r['tags']}; key {r['key']}"
+                print(f"{r['run']}: {r['circuits']} circuits; lead {r['steps']} steps"
+                      + (f" ({r['arrows']} cell-level arrows)" if r.get("arrows") else "") + f" {r['tags']}; key {r['key']}"
                       + (f" missing {','.join(r['missing'])}" if r.get("missing") else ""))
                 print(f"    {r['lead']}")
                 if "links" in r:
