@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -68,7 +69,7 @@ STAGES = {"multi": ["load", "findings", "panel", "generate", "verify_r0", "scout
 LIT_TOOLS = {"literature_search", "gene_diseases", "find_findings", "known_regulators", "known_pairs", "receptor_paths"}
 DOSSIER_TOOLS = LIT_TOOLS | {"trial_search"}  # the dossier also reads what the field is trialling
 # fields added after runs began: left out of stage fingerprints while at these defaults, so older runs keep their cache
-FP_DEFAULTS = {"study_question": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120}
+FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120}
 DRUG_TOOLS = {"literature_search", "gene_diseases", "gene_drugs", "find_findings"}  # experiments and therapy
 # the hypothesizer checks its speculation with these (published analogues, a needed receptor or co-occurrence)
 CIRCUIT_TOOLS = {"literature_search", "gene_profile", "coexpression", "lineage_changes", "gene_by_state", "find_findings"}
@@ -215,6 +216,16 @@ class RunConfig(BaseModel):
     # give every stage the submitter's question (metadata/submission.yaml). Off by default: a blinded run's submission
     # can name the answer. While off it is left out of the stage fingerprints, so runs that predate it keep their cache.
     study_question: bool = False
+    coverage: bool = False  # after the chase, examine every top striking difference no question reached (docs/ARMS.md)
+    coverage_limit: int = 24
+    merge: str = "circuits"  # circuits (vote on whole circuits) | arms (vote on arms, build integrated readings) |
+    # synthesis (arms by a curator, wired by a builder, every link checked by code and the literature, judged by the PI)
+    pool_runs: bool = False  # the arms merge also reads the circuit attempts of earlier runs of the same study
+    pool_root: str = ""  # where those runs are (default: this run's own run root)
+    pool_max: int = 9  # earlier attempts at most, besides the run's own
+    parallel_attempts: bool = False  # run the circuit attempts side by side
+    structured_edges: bool = False  # attempts give each edge in a structured form (kind, sender, signal, receiver, ...)
+    builder_votes: int = 5  # merge=vote: independent builder runs on the voted links
     live: bool = True  # read messages sent from the portal while the run goes, and reply (docs/LIVE.md)
     scout_searches_per_hypothesis: int = 3
     scout_searches_total: int = 10
@@ -319,8 +330,8 @@ class Runner:
         return self._toolbox
 
     def stage(self, name: str, deps: list[str], fn: Callable[[], object], always: bool = False):
-        cfg = self.cfg.model_dump(exclude={"llm": {"timeout"}, **{k: True for k, v in FP_DEFAULTS.items()
-                                                                     if getattr(self.cfg, k) == v}})
+        cfg = self.cfg.model_dump(exclude={"llm": {"timeout"}, "parallel_attempts": True,  # how, not what
+                                           **{k: True for k, v in FP_DEFAULTS.items() if getattr(self.cfg, k) == v}})
         fp = _sha({"stage": name, "code": CODE_VERSION, "prompts": agents.PROMPT_VERSION, "config": cfg,
                    "deps": [self.fps[d] for d in deps]})
         out = self.dir / f"{name}.json"
@@ -1044,14 +1055,56 @@ class Runner:
                     if q is not None:
                         qs.append(q)
                 qs, results, objs = self._loop(ctx, qs, results, self.cfg.chase_rounds, 4, "investigator", "chase")
+            if self.cfg.coverage and self.cfg.investigation == "threads":
+                qs, results, more, cov = self._coverage_pass(ctx, fs, qs, results)
+                objs += more
+            else:
+                cov = None
             objs = [Objection.model_validate(o) for o in ctx["investigate"].get("answer_objections", [])] + objs
             reqs = self._reqs(ctx)
             return {"questions": qs, "results": results, "coverage": inv.coverage(reqs, qs, results, self._strict_chain(self._toolbox),
                                                                           self._chain_ctx()),
                     "answer_objections": objs, "pi_reviews": reviews, "pi_objections": last_objs, "model": model,
                     "stop": stop, "open_demands": [str(x.get("text", "")) for x in (seeds or []) if isinstance(x, dict)],
-                    "deferred": list(self._deferred)}
+                    "deferred": list(self._deferred), "striking": cov}
         return self.stage("chase", ["critique"], fn)
+
+    @staticmethod
+    def _mentions(gene: str, qs: list[Question], results: list[ToolResult]) -> bool:
+        pat = re.compile(r"(?<![A-Za-z0-9])" + re.escape(gene) + r"(?![A-Za-z0-9])", re.I)
+        return (any(pat.search(" ".join([q.text, *q.genes])) for q in qs)
+                or any(pat.search(json.dumps(r.args)) for r in results))
+
+    def _coverage_pass(self, ctx, fs, qs: list[Question], results: list[ToolResult]):
+        """Code's coverage check: the top striking differences (computed, tools.striking) that no question or tool
+        call has reached are put to the investigators as questions, a few per round, until each has been examined.
+        The investigation is open-ended and path-dependent; without this, a run can miss a real difference simply
+        because no question led to it (p044: S1 never looked at ZBP1/MLKL, S3 never at IL-18)."""
+        tb = self.toolbox(fs)
+        if not tb.has_cells:
+            return qs, results, [], None
+        items = tb.striking(limit=self.cfg.coverage_limit)
+        before = [x for x in items if not self._mentions(x["gene"], qs, results)]
+        objs: list = []
+        todo = list(before)
+        per = max(self.cfg.critic_questions, 4)
+        n = 0
+        while todo:
+            batch, todo = todo[:per], todo[per:]
+            n += 1
+            seeds = [{"kind": "function", "cells": [x["lineage"]], "genes": [x["gene"]], "hypothesis_ids": [],
+                      "text": (f"Striking difference not yet examined: {x['gene']} is {x['direction']} in {x['lineage']} "
+                               f"beyond every sample of every other group. Is it real in these cells, what is it doing "
+                               f"here, what drives it, and how does it relate to the circuits under consideration?"),
+                      "calls": [{"tool": "gene_profile", "args": {"gene": x["gene"], "lineage": x["lineage"]}}]}
+                     for x in batch]
+            qs, results, more = self._thread_loop(ctx, qs, results, 1, len(seeds), "critic", f"coverage{n}", seeds)
+            objs += more
+        after = [x for x in items if not self._mentions(x["gene"], qs, results)]
+        self.event(stage="chase", action="coverage", striking=len(items), unexamined_before=len(before),
+                   unexamined_after=len(after), rounds=n)
+        return qs, results, objs, {"items": items, "unexamined_before": [x["gene"] for x in before],
+                                   "unexamined_after": [x["gene"] for x in after]}
 
     @staticmethod
     def _model_score(syn: Synthesis) -> tuple[int, int]:
@@ -1192,14 +1245,17 @@ class Runner:
         catalog = "\n".join(line for line in tb.catalog_text(staged=True).splitlines()
                             if any(line.startswith(f"- {t}(") for t in allowed))
 
+        lock = threading.Lock()  # parallel circuit attempts share one numbering
+
         def execute(tool, args):
-            rid = f"R{start + len(results):04d}"
-            if tool not in allowed:
-                r = ToolResult(id=rid, tool=tool, args=args, ok=False,
-                               summary=f"{tool} is not available in this stage; tools: {', '.join(sorted(allowed))}")
-            else:
-                r = tb.run(ToolCall(tool=tool, args=args), rid)
-            results.append(r)
+            with lock:
+                rid = f"R{start + len(results):04d}"
+                if tool not in allowed:
+                    r = ToolResult(id=rid, tool=tool, args=args, ok=False,
+                                   summary=f"{tool} is not available in this stage; tools: {', '.join(sorted(allowed))}")
+                else:
+                    r = tb.run(ToolCall(tool=tool, args=args), rid)
+                results.append(r)
             return r
         return execute, catalog
 
@@ -1502,8 +1558,11 @@ class Runner:
                                                       exhausted=exhausted or "(none)", items=items, links=links,
                                                       sweep=st["sweep_text"], catalog=catalog,
                                                       previous=previous + note)
-                    ans, steps = agents.run_thread(self.llm, tag,
-                                                   agents.CIRCUIT_SYSTEM.format(steps=self.cfg.circuit_steps), user,
+                    system = agents.CIRCUIT_SYSTEM.format(steps=self.cfg.circuit_steps)
+                    if self.cfg.structured_edges and tb.has_cells:
+                        system += agents.STRUCTURED_EDGES.format(
+                            lineages=", ".join(sorted(str(x) for x in tb.cells.obs.lineage.unique())))
+                    ans, steps = agents.run_thread(self.llm, tag, system, user,
                                                    execute, self.cfg.circuit_steps, self.cfg.thread_result_cap)
                     st["steps"] += steps
                     if ans is None:
@@ -1552,10 +1611,54 @@ class Runner:
                         "objections": [o.model_dump() if hasattr(o, "model_dump") else o for o in st["objections"]],
                         "steps": st["steps"], "reviews": reviews, "sweep": st["sweep"], "accounting": st["accounting"]}
 
-            attempts = [attempt(k) for k in range(1, k_all + 1)]
+            if self.cfg.parallel_attempts and k_all > 1:  # independent attempts side by side (wall time / k)
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(max_workers=k_all) as ex:
+                    attempts = list(ex.map(attempt, range(1, k_all + 1)))
+            else:
+                attempts = [attempt(k) for k in range(1, k_all + 1)]
             out = {"circuits": attempts[0]["circuits"], "ranking": attempts[0]["ranking"],
                    "objections": attempts[0]["objections"], "leads": [], "consensus": False}
-            if k_all > 1:
+            if self.cfg.merge == "vote":
+                # structured attempts: code votes on exact links across attempts, the builder wires the voted links
+                # several times, and code votes again (mechanist/vote.py)
+                from mechanist import vote
+                res = vote.run(self.llm, tb, phen, items, attempts, n=self.cfg.builder_votes,
+                               log=lambda m: self.event(stage="circuits", action="vote", note=m))
+                if res.get("circuits"):
+                    cs = [c for c in (self._circuit(c, i) for i, c in enumerate(res["circuits"], 1)) if c]
+                    extra = {c["rank"]: {k: c.get(k) for k in ("driver", "effector", "support", "votes")}
+                             for c in res["circuits"]}
+                    out = {"circuits": [c.model_dump() | extra.get(c.rank, {}) for c in sorted(cs, key=lambda c: c.rank)],
+                           "ranking": "Lead: the builder run closest to the majority of builder runs.",
+                           "objections": [], "leads": [], "consensus": True, "vote": res["vote"]}
+            elif self.cfg.merge in ("arms", "synthesis"):
+                # vote on arms, not on whole circuits, and build readings that keep every recurring arm and say how
+                # they fit together (mechanist/arms.py); with pool_runs, earlier runs' attempts join the vote
+                from mechanist import arms as arms_merge
+                pooled = self._pooled_attempts() if self.cfg.pool_runs else []
+                pool = [{"circuits": a["circuits"], "ranking": a.get("ranking", "")} for a in attempts] + pooled
+                synth = None
+                if self.cfg.merge == "synthesis":  # curator, builder, code checks (data, pairs, literature), PI
+                    from mechanist import synthesis
+                    synth = synthesis.run(self.llm, tb, phen, items, pool,
+                                          log=lambda m: self.event(stage="circuits", action="synthesis", note=m))
+                    plan = synthesis.to_plan(synth) if synth.get("readings") else None
+                else:
+                    plan = arms_merge.merge(self.llm, "circuits:arms", phen, items, pool)
+                if plan:
+                    built = arms_merge.circuits(plan, len(pool))
+                    cs = [c for c in (self._circuit(c, i) for i, c in enumerate(built, 1)) if c]
+                    known = inv.known_ids({f.id for f in fs}, prior + results)
+                    objs = inv.check_circuits(cs, known, self._lit_ok(prior) | self._lit_ok(results))
+                    extra = {c["rank"]: {k: c.get(k) for k in ("arms", "links", "distinguishing", "support", "driver", "effector")} for c in built}
+                    out = {"circuits": [c.model_dump() | extra.get(c.rank, {}) for c in sorted(cs, key=lambda c: c.rank)],
+                           "ranking": "Readings ranked by the evidence for the links that tell them apart, then by how "
+                                      "much of the disease they produce, then by how many attempts wired the arms that way.",
+                           "objections": objs, "leads": [], "consensus": True, "arms_plan": plan,
+                           **({"synthesis": synth} if synth else {}),
+                           "pooled_from": [a.get("source") for a in pooled]}
+            elif k_all > 1:
                 merged = agents.circuit_consensus(self.llm, "circuits:consensus", phen, items, attempts)
                 if merged:
                     built = inv.assemble_consensus(merged, attempts)
@@ -1576,6 +1679,43 @@ class Runner:
                     "accounting": attempts[0]["accounting"] if k_all == 1 else
                     {a_["attempt"]: a_["accounting"] for a_ in attempts}}
         return self.stage("circuits", ["revise"], fn)
+
+    def _pooled_attempts(self) -> list[dict]:
+        """Circuit attempts of earlier runs of the same study and disease in this run root (same data, other
+        investigations), each once: the arms merge reads them with this run's own attempts."""
+        out, seen = [], set()
+        root = Path(self.cfg.pool_root) if self.cfg.pool_root else self.dir.parent
+        for d in sorted(root.iterdir()):
+            f, cfg = d / "circuits.json", d / "config.yaml"
+            if d == self.dir or not f.is_file() or not cfg.is_file():
+                continue
+            try:
+                c = yaml.safe_load(cfg.read_text()) or {}
+                if c.get("study") != self.cfg.study or str(c.get("disease")) != str(self.cfg.disease):
+                    continue
+                # attempts built toward another phenotype answer another question: never pooled
+                if " ".join(str(c.get("disease_phenotype") or "").split()) != " ".join(self.cfg.disease_phenotype.split()):
+                    continue
+                data = json.loads(f.read_text())
+                # a run's own attempts; a single-attempt run (no attempt list) counts as one attempt
+                for a in data.get("attempts") or ([{"circuits": data.get("circuits"), "ranking": data.get("ranking", "")}]
+                                                  if data.get("circuits") and not data.get("consensus") else []):
+                    key = _sha(a.get("circuits"))
+                    if key not in seen and a.get("circuits"):
+                        seen.add(key)
+                        out.append({"circuits": a["circuits"], "ranking": a.get("ranking", ""), "source": d.name})
+            except (OSError, ValueError, yaml.YAMLError):
+                continue
+        # at most pool_max, taken round-robin across the earlier runs so no one run dominates the vote
+        by: dict[str, list[dict]] = {}
+        for a in out:
+            by.setdefault(a["source"], []).append(a)
+        picked: list[dict] = []
+        while len(picked) < self.cfg.pool_max and any(by.values()):
+            for src in list(by):
+                if by[src] and len(picked) < self.cfg.pool_max:
+                    picked.append(by[src].pop(0))
+        return picked
 
     def _agenda(self, ctx) -> tuple[list[dict], list[dict]]:
         """The final circuits and their missing links (untested edges, exhausted steps, leads), the agenda of the

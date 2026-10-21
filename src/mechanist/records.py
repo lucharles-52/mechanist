@@ -305,6 +305,13 @@ class CircuitEdge(BaseModel):
     status: Literal["bench", "refuted", "observed", "likely", "analogy", "speculative"] = "speculative"
     ids: list[str] = []  # observed: result/finding ids; analogy: ids of the searches that returned the precedent
     note: str = ""
+    # structured form (config structured_edges): what code can vote on across attempts
+    kind: str = ""  # signal (cell to cell, or a cell on itself) | within (a change inside one cell type) | state
+    sender: str = ""  # cell type, as the data name it
+    signal: list[str] = []  # ligand genes
+    receiver: str = ""
+    receptor: list[str] = []
+    response: list[str] = []  # genes raised in the receiver; for a state, its marker genes
 
 
 class Circuit(BaseModel):
