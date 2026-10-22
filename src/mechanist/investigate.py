@@ -1207,7 +1207,17 @@ def expand_target(name: str, symbols: set[str], receptors_of: Callable[[str], li
         for r in list(dict.fromkeys(u.upper() for r in recs for u in str(r).split("_") if u))[:per_ligand]:
             if r not in seen:
                 of.setdefault(r, []).append(lig)
-    return out + [{"gene": r, "via": "receptor of " + ", ".join(ligs), "known": True} for r, ligs in of.items()]
+    out += [{"gene": r, "via": "receptor of " + ", ".join(ligs), "known": True} for r, ligs in of.items()]
+    # the kinases a cytokine receptor signals through (mechanist.signalling): a JAK inhibitor acts downstream of the
+    # receptor, and the circuit's links name the receptor, never the JAK, so it would otherwise never be looked up
+    from mechanist.signalling import RECEPTORS
+    via: dict[str, list[str]] = {}
+    for x in out:
+        for j in RECEPTORS.get(x["gene"], ((), ()))[0]:
+            if j not in seen and j not in of:
+                via.setdefault(j, []).append(x["gene"])
+    return out + [{"gene": j, "via": "signals through " + ", ".join(dict.fromkeys(rs)), "known": True}
+                  for j, rs in via.items()]
 
 
 def considered_drugs(targets: list[dict], lookups: dict[str, dict], hyps: list[dict], objs: list,
