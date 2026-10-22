@@ -230,7 +230,7 @@ class RunConfig(BaseModel):
     builders: int = 1  # merge=synthesis: independent first-round builder runs, the lead taken from their majority
     curators: int = 1  # merge=synthesis: independent curator runs; arms two of them find are kept
     first_run_attempts: int = 0  # with pool_runs and no earlier run to pool: this many attempts (0: circuit_attempts)
-    circuit_view: str = "arms"  # arms: every arm's steps | spine: the reading drawn as cells (one arrow per cell pair) |
+    circuit_view: str = "spine"  # spine (default since 0.4.1): the reading drawn as cells | arms: every arm's steps |
     # attempt: for each voted reading, the run's own attempt circuit that best carries it, as written (0.4.1)
     live: bool = True  # read messages sent from the portal while the run goes, and reply (docs/LIVE.md)
     scout_searches_per_hypothesis: int = 3

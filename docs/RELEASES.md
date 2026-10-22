@@ -3,19 +3,31 @@
 Every run records the version and the exact code that built it (`runs/<run>/code.json`, and a `code` event in
 `events.jsonl`); every page says "Built with Mechanist <version>" in its footer. Runs made before 0.4 carry no stamp.
 
-## 0.4.1 (2026-10-21, under test)
+## 0.4.1 (2026-10-21)
 
-- **Chase capped at 5 rounds** (was 4 in 0.4). An uncapped chase was tried and stopped: on p033 the PI's depth score
-  for every core link stayed at 3 of 7 (co-occurrence) from round 2 to round 15, and on p061 it did not pass the capped
-  run. The extra rounds only tested rivals and corrected overclaims, and the run never stopped on its own, because
-  opening a new step counted as progress. The coverage pass stays.
-- **The vote decides; one author's circuit is shown** (`circuit_view: attempt`). Curator (three runs), five builders
-  and the PI work as in 0.4, but only to decide which mechanism wins and which links recur. For each voted reading the
-  page shows the run's own attempt circuit that best carries it, as its author wrote it. Links most builders chose
-  that the circuit leaves out are listed under it ("also supported"); contested steps are noted.
-- Since 0.4: a failed curator or builder stops the run; cell names mapped to the data's lineages before each check;
-  links drawn one per step, majority links only.
-- Test plan and rubric: docs/tests/0.4.1_rubric.md.
+0.4's method with the fixes made while rebuilding the studies on it. Every published page (p033, p044, p047, p057,
+p061) is built with 0.4.1 from evidence gathered by 0.4 runs; its footer names both.
+
+- **Chase capped at 5 rounds** (was 4). The evidence behind the current pages was gathered with 4; new runs use 5.
+- **Circuits drawn from majority links only.** Each link is its own step (links within one cell kept); links half
+  the builders or fewer chose are listed under the circuit, not drawn; the driver and effector arms' steps are used
+  only when no link covers them. `circuit_view: spine` is now the default.
+- **Cell names mapped to the data's lineages** before every check and in the drawing; a bare "Myeloid" lineage is
+  drawn as myeloid cells (it was a dashed box).
+- **JAK-STAT step drawn where the run named it:** when a link's receptor uses a JAK-STAT pair and the run's own text
+  for the link names the kinase or STAT, the receiving cell carries it (e.g. JAK1/2→STAT1). Steps known only from
+  receptor biology are not drawn.
+- **A failed curator or builder stops the run** instead of falling back to fewer attempts.
+- **Blinding:** `literature_exclude` lists PMIDs the literature tool never returns, so a replication cannot read its
+  own source paper.
+- **Footer:** "Built with" names the version that built the page, then each run it reads and that run's version.
+- **Tried and dropped** (docs/tests/0.4.1_rubric.md):
+  - *Uncapped chase.* On p033 the PI's depth score for every core link stayed at 3 of 7 (co-occurrence) from round
+    2 to round 15; on p061 it did not pass the capped run. The extra rounds tested rivals and corrected overclaims,
+    and the run never stopped on its own, because opening a new step counted as progress.
+  - *One author's circuit* (`circuit_view: attempt`, kept as an option). It read cleanly but dropped voted core links
+    (p033: CXCL13 → CXCR5 and the B/plasma arm; p061: the gamma-chain axis), 5 of 7 rubric items on each.
+  - *Simple drawing* (`build_site.py --simple`, kept as an option): main path only, one label per arrow.
 
 ## 0.4 (2026-10-21)
 

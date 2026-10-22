@@ -956,9 +956,10 @@ $("#evl").addEventListener("click", ev => { if (ev.target.id === "evmore") { evN
     const b = d.querySelector(".frb"); if (!b.childElementCount) b.innerHTML = by.get(d.dataset.k).map(row).join(""); }, true);
 })();
 if (D.code) { const R = D.code.runs || [], v = new Set(R.map(r => r.version));
-  $("#builtwith").textContent = `Built with Mechanist ${v.size === 1 ? [...v][0] : [...v].join(" and ")}`
-    + (R.length ? ` (${R.map(r => `${r.run}: ${r.version}${r.commit ? ", code " + r.commit + (r.dirty ? " with local edits" : "") : ""}${r.patched ? " (" + r.patched + ")" : ""}`).join("; ")})` : "")
-    + (D.code.site && D.code.site.commit ? `; page built with code ${D.code.site.commit}.` : "."); }
+  const S = D.code.site || {};  // the version that built this page leads; each run it reads follows with its own
+  $("#builtwith").textContent = `Built with Mechanist ${S.version || (v.size === 1 ? [...v][0] : [...v].join(" and "))}`
+    + (S.commit ? ` (code ${S.commit}${S.dirty ? " with local edits" : ""})` : "")
+    + (R.length ? `, from ${R.map(r => `${r.run}: ${r.version}${r.commit ? ", code " + r.commit + (r.dirty ? " with local edits" : "") : ""}${r.patched ? " (" + r.patched + ")" : ""}`).join("; ")}.` : "."); }
 $("#runline").textContent = D.runline + (D.prose ? ` · text edited for readers (${D.prose.rewritten} of ${D.prose.passages} passages) and checked with everwrite's tells.py: ${D.prose.strong_before} strong and ${D.prose.weak_before} weak findings before, ${D.prose.strong_after} and ${D.prose.weak_after} after.` : "");
 
 /* ================= result drawer and gene card ================= */
