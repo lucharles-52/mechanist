@@ -69,7 +69,8 @@ def page_genes(circs: list[dict], th: dict, ex: dict) -> list[str]:
     for x in ex.get("experiments") or []:
         out |= {str(g) for g in x.get("confirms") or []}
     sym = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)?")
-    return sorted(g for g in out if sym.fullmatch(g) and len(g) >= 3 and g not in cellfig.NOT_GENE)
+    return sorted(g for g in out if sym.fullmatch(g) and len(g) >= 3 and g not in cellfig.NOT_GENE
+                  and g not in {"GEO", "SRA", "TCGA", "PMID", "NCBI"})  # resource names, not genes
 
 
 def circuit_block(c: dict, groups: dict, gorder, samples, pdata) -> dict:
