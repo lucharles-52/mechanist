@@ -46,11 +46,17 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True, help="the new run folder")
     ap.add_argument("--report-only", action="store_true",
                     help="do not run the stages: take their outputs already in --out and only write the report")
-    ap.add_argument("--config", type=Path, default=Path("configs/p033_pg_claude.yaml"))
+    ap.add_argument("--config", type=Path, default=None,
+                    help="the run settings (default: the source run's own config.yaml; never another study's)")
     a = ap.parse_args()
     if a.out.resolve() == a.src.resolve():
         raise SystemExit("--out must be a new folder, not the source run")
+    # 2026-10-21: the default used to be p033's config, so a p061 rerun ran as p033 and published to p033's page
+    a.config = a.config or a.src / "config.yaml"
     cfg = RunConfig.from_yaml(a.config)
+    src_study = RunConfig.from_yaml(a.src / "config.yaml").study if (a.src / "config.yaml").exists() else cfg.study
+    if cfg.study != src_study:
+        raise SystemExit(f"--config is for {cfg.study} but the source run is {src_study}")
     r = Runner(cfg, a.out)
     order = STAGES["staged" if cfg.mode == "multi" and cfg.workflow == "staged" else cfg.mode]
     todo = [x.strip() for x in a.stage.split(",") if x.strip()]
