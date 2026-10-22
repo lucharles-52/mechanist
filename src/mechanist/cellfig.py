@@ -44,7 +44,9 @@ CELLS = [
     ("antibody", "Antibody", r"antibod|immunoglobulin|immune[ -]complex"),
     ("complement_c1", "Complement", r"complement"),
 ]
-FALLBACK = [("macrophage", r"myeloid (cells?|niche|compartment|lineage)")]  # only when nothing more specific is named
+FALLBACK = [("macrophage", r"myeloid (cells?|niche|compartment|lineage)"),  # only when nothing more specific is named
+            ("myeloid", r"^\s*myeloid\s*$")]  # the data's bare lineage name: myeloid cells, not only macrophages
+EXTRA = {"myeloid": ("Myeloid cells", "macrophage")}  # families outside CELLS: label and icon
 ICON_OF = {"neutrophil": ("activated_neutrophil", r"activat|primed|inflammatory"),
            "macrophage": ("activated_macrophage", r"activat|inflammatory|recruited|sender")}
 OUTCOME_RE = re.compile(r"ulcer|undermin|matrix|tissue|destruct|damage|necro|pathergy|wound|re-?epitheli|granulation|"
@@ -153,7 +155,94 @@ def _words(text: str) -> list[str]:
     return re.sub(r"[^0-9a-zα-ω]+", " ", _outside(text).lower()).split()
 
 
-def build_graph(edges: list[dict]) -> dict:
+def _lead_pair(via: str) -> str:
+    """'IL22/IL17A → IL22RA1/IL17RA → ...' -> 'IL22 → IL22RA1': the first ligand and its first receptor."""
+    parts = [p for p in re.split(r"\s*(?:→|->)\s*", (via or "").split(";")[0]) if p.strip()]
+    first = lambda t: (genes_in(t, 1) or [""])[0]  # noqa: E731
+    if len(parts) >= 2 and first(parts[0]) and first(parts[1]):
+        return f"{first(parts[0])} → {first(parts[1])}"
+    return first(parts[0]) if parts else ""
+
+
+def main_path(circuit: dict, edges: list[dict]) -> dict | None:
+    """The simple drawing of a circuit: the path from the driver's cell to the effector cell, every link between cells
+    on that path (its loops), and the effector's step into the lesion. Each arrow gets one label (its strongest link's
+    ligand -> receptor); only the driver and effector cells keep a state label. Other links stay in the step list.
+    Returns {"keep": set of edge indexes, "label": {index: str}, "subs": {cell key: [str]}}, or None when no two
+    cells connect (the full drawing is used)."""
+    votes = {}
+    for ln in circuit.get("links") or []:
+        st = ln.get("step") or {}
+        votes[(st.get("source"), st.get("target"), st.get("via"))] = int(ln.get("votes") or 0)
+    weight = lambda i: (votes.get((edges[i].get("source"), edges[i].get("target"), edges[i].get("via")), 0),  # noqa: E731
+                        STRENGTH.get(edges[i].get("status"), 0),  # then the link combining more ligands
+                        len(genes_in(re.split(r"\s*(?:→|->)\s*", edges[i].get("via") or "")[0], 6)))
+    ends = [(cells_in(e.get("source", "")), target_cells(e.get("target", ""))) for e in edges]
+    hop = {}  # (a, b) -> strongest edge index between two different cells
+    for i, (s, t) in enumerate(ends):
+        for a in s:
+            for b in t:
+                if a != b and ((a, b) not in hop or weight(i) > weight(hop[(a, b)])):
+                    hop[(a, b)] = i
+    eff = (circuit.get("effector") or {})
+    E = (cells_in(str(eff.get("cell") or "")) or [None])[0]
+    drv = circuit.get("driver") or {}
+
+    def route(d):  # shortest path d -> E over the strongest hops, or None
+        prev, todo = {d: None}, [d]
+        while todo and E not in prev:
+            nxt = []
+            for x in todo:
+                for (u, v), _i in sorted(hop.items(), key=lambda kv: weight(kv[1]), reverse=True):
+                    if u == x and v not in prev:
+                        prev[v] = x
+                        nxt.append(v)
+            todo = nxt
+        if E not in prev:
+            return None
+        out, c = [], E
+        while c is not None:
+            out.insert(0, c)
+            c = prev[c]
+        return out
+
+    cands = []
+    for ln in circuit.get("links") or []:  # the driver arm's own outgoing link names its cell
+        if drv.get("arm") and ln.get("from") == drv.get("arm"):
+            cands += cells_in((ln.get("step") or {}).get("source", ""))
+    cands += cells_in(str(drv.get("what") or ""))
+    path = next((r for c in cands if E and (r := route(c))), None)
+    if path is None and E:
+        into = [i for (u, v), i in hop.items() if v == E]
+        path = [ends[max(into, key=weight)][0][0], E] if into else [E]
+    path = path or []
+    D = path[0] if path else None
+    on = set(path)
+    for (u, v) in list(hop):  # a cell in a two-way loop with one path cell (receives from it and sends back to it)
+        if u in path and v not in on and (v, u) in hop:
+            on.add(v)
+    while len(on) < 3:  # too few cells to lay out around the lesion: add the strongest input into a drawn cell
+        into = [(u, i) for (u, v), i in hop.items() if v in on and u not in on]
+        if not into:
+            break
+        on.add(max(into, key=lambda x: weight(x[1]))[0])
+    if len(on) < 2:
+        return None  # no path between cells (e.g. parallel arms): the full drawing
+    keep = {i for (u, v), i in hop.items() if u in on and v in on}
+    keep |= {i for i, (s_, t_) in enumerate(ends) if E in s_ and not t_}  # the effector's step into the lesion
+    label = {i: _lead_pair(edges[i].get("via", "")) for i in keep}
+    subs = {}
+    if E:
+        subs[E] = [g for g in (eff.get("genes") or [])][:2]
+    if D and D != E:
+        into = [i for (a, b), i in hop.items() if b == D]
+        if into:
+            parts = [p for p in re.split(r"\s*(?:→|->)\s*", edges[max(into, key=weight)].get("via", "")) if p.strip()]
+            subs[D] = genes_in(parts[-1], 2) if len(parts) >= 3 else []
+    return {"keep": keep, "label": label, "subs": subs, "path": path}
+
+
+def build_graph(edges: list[dict], simple: dict | None = None) -> dict:
     """edges: [{source, target, via, status}] -> {"ring": [node], "centre": [str], "arrows": [arrow], "steps": [str]}.
 
     Every step is shown: as an arrow, as genes under a cell (a cell's product or state), or as a disease feature in the
@@ -166,7 +255,7 @@ def build_graph(edges: list[dict]) -> dict:
 
     def node(key: str, mention: str = "", trigger: bool = False) -> str:
         if key not in nodes:
-            label = next((lab for k, lab, _ in CELLS if k == key), key.split(":", 1)[-1])
+            label = next((lab for k, lab, _ in CELLS if k == key), EXTRA.get(key, (key.split(":", 1)[-1],))[0])
             nodes[key] = {"id": key, "label": label, "sub": [], "mentions": [], "trigger": trigger}
         if mention:
             nodes[key]["mentions"].append(mention)
@@ -197,6 +286,9 @@ def build_graph(edges: list[dict]) -> dict:
         return t
 
     for i, e in enumerate(edges):  # pass 1: who makes what, and cell states
+        if simple is not None and i not in simple["keep"]:
+            shown[i] = "list"  # simple drawing: listed under the figure, not drawn
+            continue
         s, t = cells_in(e.get("source", "")), target_cells(e.get("target", ""))
         tg = genes_in(e.get("target", ""), 8)
         if s and not t and not OUTCOME_RE.search(e.get("target", "")) and tg:
@@ -219,6 +311,8 @@ def build_graph(edges: list[dict]) -> dict:
         status = e.get("status") if e.get("status") in STYLE else "speculative"
         s, t = cells_in(src), target_cells(tgt)
         label = (genes_in(via, 2) or genes_in(_outside(src), 2)) if s else []
+        if simple is not None and simple["label"].get(i):
+            label = [simple["label"][i]]
         if not t and OUTCOME_RE.search(tgt):
             t = ["centre:" + outcome(tgt)]
         if not s:
@@ -248,7 +342,7 @@ def build_graph(edges: list[dict]) -> dict:
             arr = arrows.setdefault((a, b), {"from": a, "to": b, "labels": [], "status": status, "notes": [],
                                              "steps": []})
             for g in label or ([_short(via, 3)] if via else []):
-                if g and g not in arr["labels"] and len(arr["labels"]) < 3:
+                if g and g not in arr["labels"] and len(arr["labels"]) < (1 if simple is not None else 3):
                     arr["labels"].append(g)
             if STRENGTH[status] > STRENGTH[arr["status"]]:
                 arr["status"] = status
@@ -263,7 +357,12 @@ def build_graph(edges: list[dict]) -> dict:
                     j += [x for x in sig["jaks"] if x not in j]
                     st += [x for x in sig["stats"] if x not in st]
         shown[i] = "arrow"
+    if simple is not None:  # only the driver and effector keep a state label
+        for k, nd in nodes.items():
+            nd["sub"] = list(simple["subs"].get(k, []))
     for k, (j, st) in jak.items():  # e.g. JAK1/3→STAT5, first so it is always shown
+        if simple is not None and k not in simple["subs"]:
+            continue  # simple drawing: labels on the driver and effector only
         short = lambda xs, p: p + "/".join(sorted(x[len(p):] for x in xs if x.startswith(p)))  # noqa: E731
         lab = "/".join(filter(None, [short(j, "JAK") if any(x.startswith("JAK") for x in j) else "",
                                      "TYK2" if "TYK2" in j else ""])) + "→" + short(st, "STAT")
@@ -285,6 +384,7 @@ def icon_key(family: str, mentions: str = "") -> str:
     alt = ICON_OF.get(family)
     if alt and re.search(alt[1], mentions, re.IGNORECASE) and (ASSETS / f"{alt[0]}.png").exists():
         return alt[0]
+    family = EXTRA[family][1] if family in EXTRA else family
     return family if (ASSETS / f"{family}.png").exists() else ""
 
 
@@ -444,7 +544,7 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
                  f'stroke-width="{w}"{f" stroke-dasharray=\"{dash}\"" if dash else ""} stroke-linecap="round" '
                  f'marker-end="url(#{fid}-{a["status"]})"><title>{esc(a["status"])}: {esc("; ".join(a["notes"])[:600])}'
                  f"</title></path>")
-        shown = [x for x in a["labels"] if GENE_RE.fullmatch(x)]
+        shown = [x for x in a["labels"] if GENE_RE.fullmatch(x) or all(GENE_RE.fullmatch(y) for y in x.split(" → "))]
         if labels and shown:
             text = ", ".join(shown)
             half = 4.6 * len(text) + 6

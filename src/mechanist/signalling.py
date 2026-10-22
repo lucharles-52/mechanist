@@ -3,8 +3,8 @@
 A link is drawn as ligand -> receptor -> response; the JAK-STAT step between receptor and response has no slot of its
 own, so a circuit built on a gamma-chain or IL-22 receptor link never showed the kinases a JAK inhibitor acts on.
 This table is standard receptor biology, kept in code (prompts stay generic). For each link whose receptor is listed,
-`annotate` adds the step and says where it came from: "named" when the run's own text for the link names the kinase or
-STAT, "known" when only the table supplies it (receptor biology, not tested in this dataset).
+`annotate` adds the step only when the run's own text for the link names the kinase or STAT ("named"); a step only the
+table supplies ("known": receptor biology, not tested in this dataset) is not drawn (2026-10-21: it read as forced).
 """
 
 from __future__ import annotations
@@ -80,5 +80,5 @@ def annotate(edges: list[dict]) -> list[dict]:
     out = []
     for e in edges:
         s = step_for(str(e.get("via") or ""), str(e.get("note") or ""))
-        out.append({**e, "signalling": s} if s else e)
+        out.append({**e, "signalling": s} if s and s["source"] == "named" else e)  # only what the run itself named
     return out

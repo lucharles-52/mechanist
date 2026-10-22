@@ -50,10 +50,13 @@ def run_dirs(run: Path) -> list[Path]:
     return out
 
 
+SIMPLE = False  # --simple: draw the main path only (cellfig.main_path); every step stays in the list
+
+
 def circuit_block(c: dict, groups: dict, gorder, samples, pdata) -> dict:
     fid = f"c{c['rank']}"
     edges = signalling.annotate([e for e in c.get("edges") or [] if isinstance(e, dict)])
-    graph = cellfig.build_graph(edges)
+    graph = cellfig.build_graph(edges, cellfig.main_path(c, edges) if SIMPLE else None)
     if not graph["ring"]:
         return {"svg": "", "steps": [], "cells": {}, "ends": {}}
     svg = cellfig.figure(graph, fid, short_title(c["title"]))
@@ -578,7 +581,9 @@ if __name__ == "__main__":
     ap.add_argument("--out")
     ap.add_argument("--portal", action="store_true")
     ap.add_argument("--no-humanize", action="store_true", help="skip the prose pass (no model calls)")
+    ap.add_argument("--simple", action="store_true", help="draw each circuit's main path only (experimental)")
     a = ap.parse_args()
+    SIMPLE = a.simple
     run = Path(a.run)
     html = build(run, a.portal, not a.no_humanize)
     out = Path(a.out) if a.out else run / ("site" if a.portal else "site_artifact") / "index.html"
