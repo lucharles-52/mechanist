@@ -53,6 +53,25 @@ def run_dirs(run: Path) -> list[Path]:
 SIMPLE = False  # --simple: draw the main path only (cellfig.main_path); every step stays in the list
 
 
+def page_genes(circs: list[dict], th: dict, ex: dict) -> list[str]:
+    """Gene symbols the page marks for the gene card on hover: those on the circuits' steps, the drug targets and the
+    genes the experiments check. Only these are marked, so a word that looks like a symbol is never mistaken for one."""
+    out: set[str] = set()
+    for c in circs:
+        for e in c.get("edges") or []:
+            if isinstance(e, dict):
+                out |= set(cellfig.genes_in(f"{e.get('source', '')} {e.get('target', '')} {e.get('via', '')}", 60))
+    for t in th.get("targets") or []:
+        out.add(str(t.get("gene") or ""))
+        out |= {str(lk.get("gene") or "") for lk in t.get("lookups") or []}
+    for h in th.get("hypotheses") or []:
+        out.add(str(h.get("target") or ""))
+    for x in ex.get("experiments") or []:
+        out |= {str(g) for g in x.get("confirms") or []}
+    sym = re.compile(r"[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)?")
+    return sorted(g for g in out if sym.fullmatch(g) and len(g) >= 3 and g not in cellfig.NOT_GENE)
+
+
 def circuit_block(c: dict, groups: dict, gorder, samples, pdata) -> dict:
     fid = f"c{c['rank']}"
     edges = signalling.annotate([e for e in c.get("edges") or [] if isinstance(e, dict)])
@@ -307,6 +326,7 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
             "stages": stages, "record": record, "results": results, "chat": chat,
             "builders": (((ctx.get("circuits") or {}).get("synthesis") or {}).get("votes") or {}).get("builders", 1),
             "code": code_of(dirs),
+            "genes": page_genes(circs, th, ex),
             "counts": {"tools": len(res), "lit": sum(1 for r in res.values() if r.get("tool") == "literature_search"),
                        "gates": gates, "attempts": len(attempts) or 1},
             "runline": " · ".join(d.name for d in dirs)}

@@ -399,6 +399,13 @@ abbr.idr{text-decoration:underline dotted var(--muted);text-underline-offset:3px
   .merge{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+.gs{text-decoration:underline dotted;text-decoration-color:var(--muted);text-underline-offset:3px;cursor:help}
+.gcard{position:fixed;z-index:60;width:min(340px,calc(100vw - 24px));background:var(--plate);border:1px solid var(--rule);border-radius:6px;
+  padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.16);font:400 12.5px/1.45 var(--label);display:none;color:var(--ink)}
+.gcard .gname{display:block;font-weight:600;font-size:13.5px;color:var(--ink);text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}
+.gcard .gsub{color:var(--muted);font-size:11.5px;margin:1px 0 6px}
+.gcard p{margin:0 0 8px;color:var(--ink-2)}
+.gcard .glinks{display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px}.gcard .glinks a{color:var(--ink-2)}
 </style>
 <!--BODY-->
 <!--SPRITE-->
@@ -995,4 +1002,41 @@ document.addEventListener("focusin", ev => { const ie = ev.target.closest?.("[da
 document.addEventListener("mouseover", ev => { if (ev.target.closest?.("[data-idr]")) return; const el = ev.target.closest?.("[data-gs]"); if (el) { clearTimeout(gt); gShow(el); return; } if (ev.target.closest?.(".gcard")) { clearTimeout(gt); return; } clearTimeout(gt); gt = setTimeout(() => gcard.hidden = true, 220); });
 document.addEventListener("focusin", ev => { if (ev.target.closest?.("[data-idr]")) return; const el = ev.target.closest?.("[data-gs]"); if (el) gShow(el); else if (!ev.target.closest?.(".gcard")) gcard.hidden = true; });
 addEventListener("scroll", () => gcard.hidden = true, {passive:true});
+/* gene cards (as on the Results page): hovering or focusing a gene symbol the run uses shows its full name and a short
+   NCBI summary, with GeneCards, NCBI, UniProt and Protein Atlas links; looked up live from mygene.info, cached */
+(function geneCards(){ const G = new Set(D.genes || []); if (!G.size) return;
+  const RX = new RegExp(`(?<![A-Za-z0-9-])(${[...G].sort((a, b) => b.length - a.length).map(g => g.replace(/[-]/g, "\\-")).join("|")})(?![A-Za-z0-9-])`, "g");
+  const SKIP = "script,style,svg,button,a,input,select,textarea,pre,.gcard,.gs,[data-gs]";
+  function mark(root){ const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode: n =>
+      !n.nodeValue.trim() || (n.parentElement && n.parentElement.closest(SKIP)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
+    const todo = []; while (w.nextNode()) { RX.lastIndex = 0; if (RX.test(w.currentNode.nodeValue)) todo.push(w.currentNode); }
+    todo.forEach(n => { const f = document.createDocumentFragment(); let last = 0; const t = n.nodeValue; RX.lastIndex = 0; let m;
+      while ((m = RX.exec(t))) { if (m.index > last) f.appendChild(document.createTextNode(t.slice(last, m.index)));
+        const sp = document.createElement("span"); sp.className = "gs"; sp.dataset.gs = m[1]; sp.tabIndex = 0; sp.textContent = m[1]; f.appendChild(sp); last = m.index + m[1].length; }
+      if (last < t.length) f.appendChild(document.createTextNode(t.slice(last))); n.parentNode.replaceChild(f, n); }); }
+  let pend = null; const obs = new MutationObserver(() => { clearTimeout(pend); pend = setTimeout(() => { obs.disconnect(); mark(document.body); obs.observe(document.body, {childList: true, subtree: true}); }, 120); });
+  mark(document.body); obs.observe(document.body, {childList: true, subtree: true});
+  const gcard = document.createElement("div"); gcard.className = "gcard"; gcard.setAttribute("role", "dialog"); gcard.setAttribute("aria-label", "Gene information"); document.body.appendChild(gcard);
+  const info = {}; let forEl = null, tShow = null, tHide = null;
+  const look = sym => info[sym] ||= fetch(`https://mygene.info/v3/query?q=symbol:${encodeURIComponent(sym)}&species=human&fields=name,summary,entrezgene&size=1`)
+    .then(r => r.ok ? r.json() : {hits: []}).then(d => (d.hits || [])[0] || {}).catch(() => ({failed: true}));
+  const html = (sym, x) => { const e = encodeURIComponent(sym), gc = `https://www.genecards.org/cgi-bin/carddisp.pl?gene=${e}`;
+    const sum = (x.summary || "").replace(/\s*\[provided by[^\]]*\]\.?$/, "");
+    return `<a class="gname" href="${gc}" target="_blank" rel="noopener">${esc(x.name || sym)}</a><div class="gsub">${esc(sym)}${x.name ? "" : x.failed ? " · lookup unavailable" : " · no description found"}</div>`
+      + (sum ? `<p>${esc(sum.length > 300 ? sum.slice(0, 300).replace(/\s+\S*$/, "") + "…" : sum)}</p>` : "")
+      + `<div class="glinks"><a href="${gc}" target="_blank" rel="noopener">GeneCards</a>${x.entrezgene ? `<a href="https://www.ncbi.nlm.nih.gov/gene/${encodeURIComponent(x.entrezgene)}" target="_blank" rel="noopener">NCBI Gene</a>` : ""}<a href="https://www.uniprot.org/uniprotkb?query=gene_exact:${e}+AND+organism_id:9606" target="_blank" rel="noopener">UniProt</a><a href="https://www.proteinatlas.org/search/${e}" target="_blank" rel="noopener">Protein Atlas</a></div>`; };
+  const place = el => { const b = el.getBoundingClientRect(), w = gcard.offsetWidth, h = gcard.offsetHeight;
+    let x = Math.min(Math.max(8, b.left), innerWidth - w - 8), y = b.bottom + 6; if (y + h > innerHeight - 8) y = Math.max(8, b.top - h - 6);
+    gcard.style.left = x + "px"; gcard.style.top = y + "px"; };
+  const show = el => { const sym = el.dataset.gs; forEl = el; gcard.innerHTML = `<div class="gname" style="text-decoration:none">${esc(sym)}</div><div class="gsub">Looking up…</div>`;
+    gcard.style.display = "block"; place(el); look(sym).then(x => { if (forEl !== el) return; gcard.innerHTML = html(sym, x); place(el); }); };
+  const hide = () => { clearTimeout(tShow); gcard.style.display = "none"; forEl = null; };
+  document.addEventListener("mouseover", e => { const el = e.target.closest && e.target.closest(".gs");
+    if (el) { clearTimeout(tHide); if (el !== forEl) { clearTimeout(tShow); tShow = setTimeout(() => show(el), 350); } return; }
+    if (e.target.closest && e.target.closest(".gcard")) { clearTimeout(tHide); return; }
+    clearTimeout(tShow); if (forEl) { clearTimeout(tHide); tHide = setTimeout(hide, 250); } });
+  document.addEventListener("focusin", e => { const el = e.target.closest && e.target.closest(".gs"); if (el) show(el); else if (!(e.target.closest && e.target.closest(".gcard"))) hide(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && forEl) hide(); });
+  addEventListener("scroll", () => { if (forEl) hide(); }, {passive: true, capture: true});
+})();
 </script>
