@@ -299,7 +299,8 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
             break
     data = {"page": {k: page.get(k) for k in ("question", "answer", "points")}, "groups": dict(gorder), "case": case,
             "circuits": circuits, "experiments": ex.get("experiments") or [], "programmes": ex.get("programmes") or [],
-            "not_testable": ex.get("not_testable") or [], "therapy": th.get("hypotheses") or [], "missing": ms,
+            "not_testable": ex.get("not_testable") or [], "answered": ex.get("answered_in_data") or [],
+            "therapy": th.get("hypotheses") or [], "missing": ms,
             "considered": th.get("considered") or [], "trace": full_record(dirs, res), "design": design,
             "version": versions.info(run), "family": versions.family(run), "done": ex.get("done") or [], "chat": live.thread(run),
             "changes": changes(run, ctx), "portal": versions.portal_names(rcfg),

@@ -329,7 +329,7 @@ def test_missing_links_rank_experiments_and_check_therapies():
                            [{"text": "MERTK lost", "ids": ["R1"]}])
     # the shared untested edge is one link carried by circuits 1 and 2; circuit 3 (one attempt) adds none
     assert [m["kind"] for m in ms] == ["edge", "step", "lead"] and ms[0]["circuits"] == [1, 2]
-    exps = [{"title": "same", "tests": ["M1"], "tier": "in_data", "perturbation": "p",
+    exps = [{"title": "same", "tests": ["M1"], "tier": "archived_tissue", "perturbation": "p",
              "predictions": [{"circuit": 1, "outcome": "up"}, {"circuit": 2, "outcome": "up"}]},
             {"title": "split", "tests": ["M1", "M2"], "tier": "cohort", "perturbation": "p",
              "predictions": [{"circuit": 1, "outcome": "down"}, {"circuit": 2, "outcome": "no change"}]}]
@@ -337,6 +337,9 @@ def test_missing_links_rank_experiments_and_check_therapies():
     ranked = inv.rank_experiments(kept, circuits)
     assert [e["title"] for e in ranked] == ["split", "same"]  # circuits that agree decide nothing
     assert uncovered == ["M3"] and ranked[1]["discrimination"] == 0
+    # an analysis of this dataset is answered in the stage, never planned as an experiment
+    kept2, objs2, _u = inv.check_experiments([{**exps[0], "tier": "in_data"}], circuits, ms, set())
+    assert kept2 == [] and "analysis of this dataset" in objs2[0].text
     targets = inv.therapy_targets(circuits, ms)
     assert [t["gene"] for t in targets][:2] == ["CXCL13", "OSM"] and targets[0]["untested"] == ["M1"]
     lookups = {"CXCL13": {"drugs": [{"drug": "BLOCKMAB", "stage": "PHASE_2", "indications": ["lupus"],

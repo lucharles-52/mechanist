@@ -968,6 +968,33 @@ def missing_links_text(ms: list[dict]) -> str:
                      + f"] {m['text']}" for m in ms) or "(none)"
 
 
+def check_answered(items: list, ran: set[str], mids: set[str], ranks: set[int]) -> tuple[list[dict], list[Objection]]:
+    """The questions the experimentalist answered with this dataset: kept only when they cite a result it ran in the
+    stage; M ids and circuit ranks kept only when known."""
+    out, objs = [], []
+    for x in items:
+        if not isinstance(x, dict):
+            continue
+        ids = [i for i in (str(v).strip() for v in x.get("ids") or []) if i in ran]
+        q = str(x.get("question") or "").strip()
+        if not ids or not q:
+            objs.append(Objection(target="experiment", kind="unsupported_step", source="verifier",
+                                  text=f"Answered-in-data {q[:60]!r} cites no result run in this stage; dropped."))
+            continue
+        bears = []
+        for b in x.get("bears_on") or []:
+            try:
+                r = int(b.get("circuit"))
+            except (TypeError, ValueError, AttributeError):
+                continue
+            o = str(b.get("outcome") or "").strip().lower()
+            if r in ranks and o in ("supports", "against", "neutral"):
+                bears.append({"circuit": r, "outcome": o, "why": str(b.get("why") or "")})
+        out.append({"question": q, "ids": ids, "finding": str(x.get("finding") or ""),
+                    "tests": [m for m in (str(v).strip() for v in x.get("tests") or []) if m in mids], "bears_on": bears})
+    return out, objs
+
+
 def check_experiments(exps: list[dict], circuits: list[dict], ms: list[dict], lit_ok: set[str],
                       papers: dict[str, dict] | None = None) -> tuple[list[dict], list[Objection], list[str]]:
     """Keep only known circuit ranks, M ids, outcomes and tiers; precedent only when its search ran, and PMIDs only
@@ -978,6 +1005,11 @@ def check_experiments(exps: list[dict], circuits: list[dict], ms: list[dict], li
     out, objs = [], []
     for e in exps:
         if not isinstance(e, dict) or not (e.get("perturbation") or e.get("readout")):
+            continue
+        if str(e.get("tier") or "") == "in_data":  # a question for this dataset: answered in the stage, not planned
+            objs.append(Objection(target="experiment", kind="unsupported_step", source="verifier",
+                                  text=f"Experiment {str(e.get('title') or '')[:60]!r} is an analysis of this dataset: "
+                                       "answer it with the data tools (answered_in_data) instead of planning it; dropped."))
             continue
         preds = {}
         for p in e.get("predictions") or []:

@@ -1055,8 +1055,11 @@ EXPERIMENT_SYSTEM = f"""You are the team's experimentalist (stage 8). {WORKFLOW}
 You receive the final circuits (ranked, each with its support: how many independent attempts proposed it), their tagged
 edges and predictions, the evidence ledger behind them, MISSING LINKS (untested edges, exhausted causal steps and leads,
 ids M1, ...), the molecules the best-supported circuits rest on, and the papers the team already retrieved.
-These hypotheses came from single-cell transcripts in a few samples. Plan the work a lab would do to find out whether
-they are true, hypothesis by hypothesis: a sequence for each circuit in which every experiment builds on the ones before
+These hypotheses came from single-cell transcripts in a few samples. The plan is for the bench. First, answer with the
+data tools anything THIS dataset can settle now (a gene in a cell type or state, a correlation across samples, a
+program or pathway score, a contrast within samples): call the tool, read the result, and report it in
+"answered_in_data" with its R ids. Do not plan it as an experiment; the plan holds only work a lab must do. Then plan
+the work a lab would do to find out whether the hypotheses are true, hypothesis by hypothesis: a sequence for each circuit in which every experiment builds on the ones before
 it and says what happens next if it works and if it does not. Each experiment answers one of four questions, roughly in
 this order:
 - "presence": is it there? Check that the molecules and cells a hypothesis needs are really present in the tissue, at
@@ -1065,8 +1068,8 @@ this order:
   or spatial assays on biopsies, blood or explant supernatant). Say whether the protein may differ from what the RNA
   suggests (secreted and diffusing, needing cleavage or activation, stored, short-lived, or a published discordance)
   and what that means for the assay.
-- "rule_out": what could drop a hypothesis, or point to the one to pursue, quickly and cheaply? In this dataset now, on
-  archived tissue, or with a simple assay.
+- "rule_out": what could drop a hypothesis, or point to the one to pursue, quickly and cheaply? On archived tissue or
+  with a simple assay (what this dataset can answer goes in "answered_in_data" instead).
 - "mechanism": does the mechanism work? Test each hypothesis's central causal claims directly (MECHANISTIC). If it says
   a signal from one cell changes another cell, give that signal to the receiving cells and see whether the change
   appears, and block it where the cells meet and see whether the change goes. In vitro with primary cells of the
@@ -1085,12 +1088,13 @@ tell the hypotheses apart.
 Rules:
 - Every circuit proposed by at least two attempts gets its own sequence; others may share experiments or have a short
   one. Each sequence names the central causal claim it sets out to prove.
-- Account for every M id: an experiment that tests it, or a line in "not_testable" saying why no feasible experiment can.
+- Account for every M id: an experiment that tests it, an answer in "answered_in_data", or a line in "not_testable"
+  saying why no feasible experiment can.
 - For each experiment, say what EACH circuit predicts: "up", "down", "no change" or "not addressed", with a one-line
   reason.
-- Tier: "in_data" (this dataset, now), "archived_tissue" (staining existing sections), "spatial", "ex_vivo" (explants
-  or fresh tissue), "in_vitro" (primary or cultured cells), "in_vivo" (an animal or human model), "cohort" (an
-  independent cohort or public dataset). Prefer the cheapest tier that answers the question.
+- Tier: "archived_tissue" (staining existing sections), "spatial", "ex_vivo" (explants or fresh tissue), "in_vitro"
+  (primary or cultured cells), "in_vivo" (an animal or human model), "cohort" (new samples, or a public dataset this
+  team cannot query). Prefer the cheapest tier that answers the question.
 - Root each experiment in the literature: PAPERS ALREADY RETRIEVED lists what the team found in earlier stages (PMID,
   title, a quote). Prefer the models, perturbations, reagents and readouts those papers used, and cite their PMIDs in
   "precedent". Search for more only where they do not cover a link (literature_search: a few plain words).
@@ -1110,7 +1114,10 @@ Reply with ONE JSON object per turn: a tool call {{{{"purpose": str, "tool": str
 "programmes": [{{{{"circuit": int (rank), "claim": str (the central causal claim this sequence sets out to prove),
 "sequence": [{{{{"id": str (an E id), "why_now": str (why it comes at this point), "if_yes": str, "if_no": str,
 "adapt": str (how a shared experiment is changed for this hypothesis; "" when used as it is)}}}}]}}}}],
-"not_testable": [{{{{"id": str (M id), "why": str}}}}]}}}}}}}}"""
+"not_testable": [{{{{"id": str (M id), "why": str}}}}],
+"answered_in_data": [{{{{"question": str (plain words), "ids": [R ids of the results that answer it], "finding": str
+(what they show, with the numbers), "tests": [M ids it settles], "bears_on": [{{{{"circuit": int (rank),
+"outcome": "supports"|"against"|"neutral", "why": str}}}}]}}}}]}}}}}}}}"""
 
 EXPERIMENT_USER = """{context}
 

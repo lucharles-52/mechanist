@@ -71,6 +71,9 @@ DOSSIER_TOOLS = LIT_TOOLS | {"trial_search"}  # the dossier also reads what the 
 # fields added after runs began: left out of stage fingerprints while at these defaults, so older runs keep their cache
 FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120}
 DRUG_TOOLS = {"literature_search", "gene_diseases", "gene_drugs", "find_findings"}  # experiments and therapy
+# the experimentalist also queries the data: a question this dataset can answer is answered in the stage, not planned
+EXP_TOOLS = DRUG_TOOLS | {"gene_profile", "coexpression", "lineage_changes", "gene_by_state", "subset_contrast",
+                          "program_score", "pathway_footprint"}
 # the hypothesizer checks its speculation with these (published analogues, a needed receptor or co-occurrence)
 CIRCUIT_TOOLS = {"literature_search", "gene_profile", "coexpression", "lineage_changes", "gene_by_state", "find_findings"}
 SCOUT_TOOLS = {"literature_search", "known_regulators", "known_pairs", "receptor_paths"}
@@ -155,6 +158,7 @@ class RunConfig(BaseModel):
     dossier_steps: int = 12  # literature calls per dossier round
     check_threads: int = 5  # stage 2 threads
     experiment_steps: int = 14  # literature calls per experimentalist round
+    experiment_data_steps: int = 8  # extra calls per round for questions this dataset answers (not planned as experiments)
     experiment_papers: int = 120  # papers already retrieved, shown to the experimentalist (perturbations first)
     therapy_steps: int = 6  # the pharmacologist's own checks per round (drug lookups and searches beyond the targets')
     therapy_targets: int = 30  # circuit genes whose drugs are looked up by code before the pharmacologist writes
@@ -1784,9 +1788,10 @@ class Runner:
             prior = self._prior_results(ctx)
             start = max([int(r.id[1:]) for r in prior if r.id[1:].isdigit()] + [0]) + 1
             results: list[ToolResult] = []
-            execute, catalog = self._restricted(tb, DRUG_TOOLS, results, start)
+            execute, catalog = self._restricted(tb, EXP_TOOLS, results, start)
             st: dict = {"experiments": [], "not_testable": [], "uncovered": [m["id"] for m in ms], "objections": [],
-                        "steps": [], "seen": set(), "unconfirmed": [], "programmes": []}
+                        "steps": [], "seen": set(), "unconfirmed": [], "programmes": [], "answered": []}
+            nsteps = self.cfg.experiment_steps + self.cfg.experiment_data_steps
             terms = {g for c in circs for e in c.get("edges") or [] if isinstance(e, dict)
                      for g in inv._target_genes(f"{e.get('via', '')} {e.get('source', '')} {e.get('target', '')}")}
             terms |= {w for c in circs for e in c.get("edges") or [] if isinstance(e, dict)
@@ -1797,12 +1802,12 @@ class Runner:
                                  for m in molecules) or "(none)"
 
             def draft(previous: str, tag: str):
-                system = agents.EXPERIMENT_SYSTEM.format(steps=self.cfg.experiment_steps)
+                system = agents.EXPERIMENT_SYSTEM.format(steps=nsteps)
                 user = agents.EXPERIMENT_USER.format(context=context, phenotype=phen,
                                                      model=json.dumps(model, indent=1)[:24000] + self._linkage_text(ctx),
                                                      missing=inv.missing_links_text(ms), molecules=mol_text,
                                                      papers=shortlist, catalog=catalog, previous=previous)
-                ans, steps = agents.run_thread(self.llm, tag, system, user, execute, self.cfg.experiment_steps,
+                ans, steps = agents.run_thread(self.llm, tag, system, user, execute, nsteps,
                                                self.cfg.thread_result_cap)
                 st["steps"] += steps
                 if ans is None:
@@ -1813,10 +1818,15 @@ class Runner:
                 mids = {m["id"] for m in ms}
                 nt = [{"id": str(x.get("id")), "why": str(x.get("why") or "")} for x in ans.get("not_testable") or []
                       if isinstance(x, dict) and str(x.get("id")) in mids]
+                answered, aobjs = inv.check_answered(ans.get("answered_in_data") or [], {r.id for r in results},
+                                                     {m["id"] for m in ms}, {int(c.get("rank") or 0) for c in circs})
+                objs = objs + aobjs
+                done_m = {m for a in answered for m in a["tests"]}
+                uncovered = [m for m in uncovered if m not in done_m]
                 ranked = inv.rank_experiments(exps, circs)
                 progs, pobjs = inv.check_programmes(ans.get("programmes") or [], ranked, circs)
                 objs = objs + pobjs
-                st.update(experiments=ranked, not_testable=nt, objections=objs, programmes=progs,
+                st.update(experiments=ranked, not_testable=nt, objections=objs, programmes=progs, answered=answered,
                           uncovered=[m for m in uncovered if m not in {x["id"] for x in nt}],
                           unconfirmed=inv.uncovered_molecules(ranked, molecules))
 
@@ -1826,6 +1836,7 @@ class Runner:
                 return ("Each hypothesis's sequence of experiments (JSON, in the experimentalist's order):\n"
                         + json.dumps(st["programmes"], indent=1)[:9000]
                         + "\n\nThe experiments (JSON):\n" + json.dumps(st["experiments"], indent=1)[:20000]
+                        + "\n\nAnswered with this dataset in the stage (JSON):\n" + json.dumps(st["answered"], indent=1)[:6000]
                         + "\n\nCode checks on the plan:\n" + ("\n".join(f"- {o.text}" for o in st["objections"]) or "none")
                         + "\n\nMissing links no experiment covers and none marked not testable: "
                         + (", ".join(st["uncovered"]) or "none")
@@ -1835,7 +1846,8 @@ class Runner:
             def act(demands, n):
                 draft("Your previous plan (JSON):\n" + json.dumps({"experiments": st["experiments"],
                                                                   "programmes": st["programmes"],
-                                                                  "not_testable": st["not_testable"]})[:18000]
+                                                                  "not_testable": st["not_testable"],
+                                                                  "answered_in_data": st["answered"]})[:18000]
                       + "\n\nThe PI's demands (address each, then give the full revised plan):\n"
                       + "\n".join(f"- {d['text']}" for d in demands), f"experiment:r{n + 1}")
 
@@ -1847,6 +1859,7 @@ class Runner:
             reviews = self._gate(context, "8. Experiments", material, act, "experiment", progress=progress)
             done = [x for x in (ctx.get("refine") or {}).get("items") or [] if x["kind"] == "result"]
             return {"experiments": st["experiments"], "programmes": st["programmes"], "done": done,
+                    "answered_in_data": st["answered"],
                     "not_testable": st["not_testable"], "uncovered": st["uncovered"],
                     "molecules": molecules, "unconfirmed": st["unconfirmed"], "missing_links": ms,
                     "objections": st["objections"], "results": results, "steps": st["steps"], "reviews": reviews}
