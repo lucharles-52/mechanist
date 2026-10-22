@@ -370,7 +370,10 @@ pre.sum{white-space:pre-wrap;font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,C
 .gcard .gn{font:italic 600 17px var(--serif)}
 .gcard ul{margin:6px 0;padding-left:16px;color:var(--ink-2)}
 .gcard .lk{display:flex;gap:12px;flex-wrap:wrap}
-abbr.idr{text-decoration:underline dotted var(--muted);text-underline-offset:3px;cursor:help;font-variant-numeric:tabular-nums}
+abbr.idr{font:500 .7em/1 var(--label);vertical-align:sub;color:var(--muted);text-decoration:none;border-bottom:1px dotted var(--muted);
+  padding:0 1px;margin:0 1px;cursor:help;font-variant-numeric:tabular-nums;white-space:nowrap}
+abbr.idr[data-rid]{cursor:pointer}abbr.idr:hover,abbr.idr:focus{color:var(--ink);border-bottom-color:var(--ink)}
+.gcard .gfull{font:600 13.5px/1.35 var(--label);margin:2px 0 4px}.gcard .gsum{color:var(--ink-2);margin:0 0 6px}
 .gcard .ih{font:500 11.5px/1.3 var(--label);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
 [data-gs]{cursor:help;text-decoration:underline dotted var(--muted);text-underline-offset:3px}
 .foot{padding-block:24px 40px;font:400 12.5px var(--label);color:var(--muted);border-top:1px solid var(--rule);margin-top:40px}
@@ -399,13 +402,6 @@ abbr.idr{text-decoration:underline dotted var(--muted);text-underline-offset:3px
   .merge{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
-.gs{text-decoration:underline dotted;text-decoration-color:var(--muted);text-underline-offset:3px;cursor:help}
-.gcard{position:fixed;z-index:60;width:min(340px,calc(100vw - 24px));background:var(--plate);border:1px solid var(--rule);border-radius:6px;
-  padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.16);font:400 12.5px/1.45 var(--label);display:none;color:var(--ink)}
-.gcard .gname{display:block;font-weight:600;font-size:13.5px;color:var(--ink);text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}
-.gcard .gsub{color:var(--muted);font-size:11.5px;margin:1px 0 6px}
-.gcard p{margin:0 0 8px;color:var(--ink-2)}
-.gcard .glinks{display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px}.gcard .glinks a{color:var(--ink-2)}
 </style>
 <!--BODY-->
 <!--SPRITE-->
@@ -609,9 +605,16 @@ function idInfo(id){ const k = id[0];
   if (k === "E") { const e = (D.experiments || []).find(y => y.id === id); return e && {head: "experiment", text: e.title + (e.shows ? " — " + e.shows : "")}; }
   if (k === "X") { const x = ((D.version || {}).items || []).find(y => y.id === id); return x && {head: x.kind === "result" ? `bench result (${x.outcome})` : x.kind, text: x.found || x.text || x.title}; }
   if (k === "N") { const n = (D.chat || []).find(y => y.id === id); return n && {head: `${n.kind} from ${n.by || "a scientist"}, during the run`, text: n.text}; }
+  if (k === "R") { const r = D.results[id]; return r && {head: `result · ${(r.tool || "").replace(/_/g, " ")}`, text: `${r.args ? r.args + "\n" : ""}${(r.summary || "").split("\n").slice(0, 6).join("\n")}`, more: "click to open the full result"}; }
+  if (k === "Q") { const q = (D.record.chase || []).concat((D.record.check || {}).questions || []).find(y => y.id === id);
+    return q && {head: `question${q.conclusion ? " · " + q.conclusion : ""}`, text: q.text + (q.answer ? "\n\nAnswer: " + q.answer : "")}; }
+  if (k === "H") { const h = (D.record.candidates || []).find(y => y.id === id); return h && {head: "candidate mechanism", text: h.title + (h.summary ? "\n" + h.summary : "")}; }
+  if (k === "A") { for (const c of D.circuits) { const a = (c.arms || []).find(y => y.id === id); if (a) return {head: `arm · circuit ${c.rank}${a.support ? " · " + a.support : ""}`, text: a.title}; } return null; }
+  if (k === "L") { const l = (D.record.linkage || [])[+id.slice(1) - 1]; return l && {head: "disease linkage", text: l.link + (typeof l.suggests === "string" ? "\n" + l.suggests : "")}; }
   return null; }
-function linkIds(t){ return esc(t).replace(/\b(R\d{3,5})\b/g, (m, id) => D.results[id] ? `<button type="button" class="rid" data-rid="${id}">${id}</button>` : m)
-  .replace(/\b([PDMEXN]\d{1,3})\b/g, (m, id) => idInfo(id) ? `<abbr class="idr" data-idr="${id}" tabindex="0">${id}</abbr>` : m); }
+const ID_RX = /(?<![A-Za-z0-9-])(R\d{3,5}|[PDMEXNQHAL]\d{1,3})(?![A-Za-z0-9-])/g;
+const idMark = id => `<abbr class="idr" data-idr="${id}"${id[0] === "R" ? ` data-rid="${id}"` : ""} tabindex="0">${id}</abbr>`;
+function linkIds(t){ return esc(t).replace(ID_RX, (m, id) => idInfo(id) ? idMark(id) : m); }
 const ridBtns = ids => (ids || []).filter(i => D.results[i]).map(i => `<button type="button" class="rid" data-rid="${i}">${i}</button>`).join("");
 
 /* ================= theme: the same choice as the study portal (stored under clp:theme) ================= */
@@ -987,14 +990,21 @@ document.addEventListener("click", ev => { const b = ev.target.closest("[data-ri
   if (ev.target.closest(".drawer .x")) drawer.hidden = true; });
 const gcard = $("#gcard"); let gt;
 document.addEventListener("keydown", ev => { if (ev.key === "Escape") { drawer.hidden = true; gcard.hidden = true; } });
+const geneInfo = {};
+const geneLook = g => geneInfo[g] ||= fetch(`https://mygene.info/v3/query?q=symbol:${encodeURIComponent(g)}&species=human&fields=name,summary&size=1`)
+  .then(r => r.ok ? r.json() : {hits: []}).then(d => (d.hits || [])[0] || {}).catch(() => ({}));
 function gShow(el){ const g = el.dataset.gs, e = encodeURIComponent(g);
+  geneLook(g).then(x => { if (gcard.hidden || !gcard.querySelector(".gn") || gcard.querySelector(".gn").textContent !== g) return;
+    const sum = (x.summary || "").replace(/\s*\[provided by[^\]]*\]\.?$/, "");
+    gcard.querySelector(".gn").insertAdjacentHTML("afterend", (x.name ? `<div class="gfull">${esc(x.name)}</div>` : "")
+      + (sum ? `<p class="gsum">${esc(sum.length > 280 ? sum.slice(0, 280).replace(/\s+\S*$/, "") + "…" : sum)}</p>` : "")); });
   const st = []; D.circuits.forEach(c => c.steps.forEach(s => { if (s.genes.includes(g) || s.strips.some(x => x.gene === g)) st.push(`${c.rank}.${s.i}`); }));
   const dr = D.therapy.filter(d => d.target === g).map(d => cap(d.drug));
   gcard.innerHTML = `<div class="gn">${esc(g)}</div><ul><li>${st.length ? `Circuit steps ${st.slice(0, 10).join(", ")}` : "On no circuit step"}</li><li>${dr.length ? "Drugs in the panel: " + dr.join(", ") : "No drug in the panel targets it"}</li></ul><div class="lk"><a href="https://www.genecards.org/cgi-bin/carddisp.pl?gene=${e}" target="_blank" rel="noopener">GeneCards ↗</a><a href="https://www.uniprot.org/uniprotkb?query=gene_exact:${e}+AND+organism_id:9606" target="_blank" rel="noopener">UniProt ↗</a><a href="https://www.proteinatlas.org/search/${e}" target="_blank" rel="noopener">Protein Atlas ↗</a></div>`;
   gcard.hidden = false; const b = el.getBoundingClientRect(), w = 290, h = gcard.offsetHeight;
   gcard.style.left = Math.min(Math.max(8, b.left), innerWidth - w - 8) + "px"; let y = b.bottom + 6; if (y + h > innerHeight - 8) y = Math.max(8, b.top - h - 6); gcard.style.top = y + "px"; }
 function idShow(el){ const id = el.dataset.idr, x = idInfo(id); if (!x) return;
-  gcard.innerHTML = `<div class="ih">${esc(id)} · ${esc(x.head || "")}</div><div>${esc(String(x.text || "").slice(0, 700))}</div>`;
+  gcard.innerHTML = `<div class="ih">${esc(id)} · ${esc(x.head || "")}</div><div style="white-space:pre-line">${esc(String(x.text || "").slice(0, 700))}${String(x.text || "").length > 700 ? "…" : ""}</div>${x.more ? `<div class="ih" style="margin:6px 0 0">${esc(x.more)}</div>` : ""}`;
   gcard.hidden = false; const b = el.getBoundingClientRect(), w = 290, h = gcard.offsetHeight;
   gcard.style.left = Math.min(Math.max(8, b.left), innerWidth - w - 8) + "px"; let y = b.bottom + 6; if (y + h > innerHeight - 8) y = Math.max(8, b.top - h - 6); gcard.style.top = y + "px"; }
 document.addEventListener("mouseover", ev => { const ie = ev.target.closest?.("[data-idr]"); if (ie) { clearTimeout(gt); idShow(ie); return; } });
@@ -1002,41 +1012,21 @@ document.addEventListener("focusin", ev => { const ie = ev.target.closest?.("[da
 document.addEventListener("mouseover", ev => { if (ev.target.closest?.("[data-idr]")) return; const el = ev.target.closest?.("[data-gs]"); if (el) { clearTimeout(gt); gShow(el); return; } if (ev.target.closest?.(".gcard")) { clearTimeout(gt); return; } clearTimeout(gt); gt = setTimeout(() => gcard.hidden = true, 220); });
 document.addEventListener("focusin", ev => { if (ev.target.closest?.("[data-idr]")) return; const el = ev.target.closest?.("[data-gs]"); if (el) gShow(el); else if (!ev.target.closest?.(".gcard")) gcard.hidden = true; });
 addEventListener("scroll", () => gcard.hidden = true, {passive:true});
-/* gene cards (as on the Results page): hovering or focusing a gene symbol the run uses shows its full name and a short
-   NCBI summary, with GeneCards, NCBI, UniProt and Protein Atlas links; looked up live from mygene.info, cached */
-(function geneCards(){ const G = new Set(D.genes || []); if (!G.size) return;
-  const RX = new RegExp(`(?<![A-Za-z0-9-])(${[...G].sort((a, b) => b.length - a.length).map(g => g.replace(/[-]/g, "\\-")).join("|")})(?![A-Za-z0-9-])`, "g");
-  const SKIP = "script,style,svg,button,a,input,select,textarea,pre,.gcard,.gs,[data-gs]";
+/* gene symbols the run uses and every known ID, marked wherever they appear in the page's text (views render on demand,
+   so new content is marked as it appears) */
+(function markRefs(){ const G = [...new Set(D.genes || [])].sort((a, b) => b.length - a.length);
+  const GRX = G.length ? new RegExp(`(?<![A-Za-z0-9-])(${G.map(g => g.replace(/-/g, "\\-")).join("|")})(?![A-Za-z0-9-])`) : null;
+  const SKIP = "script,style,svg,button,input,select,textarea,pre,a,abbr,.gcard,[data-gs],[data-idr],.drawer pre";
   function mark(root){ const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode: n =>
       !n.nodeValue.trim() || (n.parentElement && n.parentElement.closest(SKIP)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
-    const todo = []; while (w.nextNode()) { RX.lastIndex = 0; if (RX.test(w.currentNode.nodeValue)) todo.push(w.currentNode); }
-    todo.forEach(n => { const f = document.createDocumentFragment(); let last = 0; const t = n.nodeValue; RX.lastIndex = 0; let m;
-      while ((m = RX.exec(t))) { if (m.index > last) f.appendChild(document.createTextNode(t.slice(last, m.index)));
-        const sp = document.createElement("span"); sp.className = "gs"; sp.dataset.gs = m[1]; sp.tabIndex = 0; sp.textContent = m[1]; f.appendChild(sp); last = m.index + m[1].length; }
-      if (last < t.length) f.appendChild(document.createTextNode(t.slice(last))); n.parentNode.replaceChild(f, n); }); }
-  let pend = null; const obs = new MutationObserver(() => { clearTimeout(pend); pend = setTimeout(() => { obs.disconnect(); mark(document.body); obs.observe(document.body, {childList: true, subtree: true}); }, 120); });
-  mark(document.body); obs.observe(document.body, {childList: true, subtree: true});
-  const gcard = document.createElement("div"); gcard.className = "gcard"; gcard.setAttribute("role", "dialog"); gcard.setAttribute("aria-label", "Gene information"); document.body.appendChild(gcard);
-  const info = {}; let forEl = null, tShow = null, tHide = null;
-  const look = sym => info[sym] ||= fetch(`https://mygene.info/v3/query?q=symbol:${encodeURIComponent(sym)}&species=human&fields=name,summary,entrezgene&size=1`)
-    .then(r => r.ok ? r.json() : {hits: []}).then(d => (d.hits || [])[0] || {}).catch(() => ({failed: true}));
-  const html = (sym, x) => { const e = encodeURIComponent(sym), gc = `https://www.genecards.org/cgi-bin/carddisp.pl?gene=${e}`;
-    const sum = (x.summary || "").replace(/\s*\[provided by[^\]]*\]\.?$/, "");
-    return `<a class="gname" href="${gc}" target="_blank" rel="noopener">${esc(x.name || sym)}</a><div class="gsub">${esc(sym)}${x.name ? "" : x.failed ? " · lookup unavailable" : " · no description found"}</div>`
-      + (sum ? `<p>${esc(sum.length > 300 ? sum.slice(0, 300).replace(/\s+\S*$/, "") + "…" : sum)}</p>` : "")
-      + `<div class="glinks"><a href="${gc}" target="_blank" rel="noopener">GeneCards</a>${x.entrezgene ? `<a href="https://www.ncbi.nlm.nih.gov/gene/${encodeURIComponent(x.entrezgene)}" target="_blank" rel="noopener">NCBI Gene</a>` : ""}<a href="https://www.uniprot.org/uniprotkb?query=gene_exact:${e}+AND+organism_id:9606" target="_blank" rel="noopener">UniProt</a><a href="https://www.proteinatlas.org/search/${e}" target="_blank" rel="noopener">Protein Atlas</a></div>`; };
-  const place = el => { const b = el.getBoundingClientRect(), w = gcard.offsetWidth, h = gcard.offsetHeight;
-    let x = Math.min(Math.max(8, b.left), innerWidth - w - 8), y = b.bottom + 6; if (y + h > innerHeight - 8) y = Math.max(8, b.top - h - 6);
-    gcard.style.left = x + "px"; gcard.style.top = y + "px"; };
-  const show = el => { const sym = el.dataset.gs; forEl = el; gcard.innerHTML = `<div class="gname" style="text-decoration:none">${esc(sym)}</div><div class="gsub">Looking up…</div>`;
-    gcard.style.display = "block"; place(el); look(sym).then(x => { if (forEl !== el) return; gcard.innerHTML = html(sym, x); place(el); }); };
-  const hide = () => { clearTimeout(tShow); gcard.style.display = "none"; forEl = null; };
-  document.addEventListener("mouseover", e => { const el = e.target.closest && e.target.closest(".gs");
-    if (el) { clearTimeout(tHide); if (el !== forEl) { clearTimeout(tShow); tShow = setTimeout(() => show(el), 350); } return; }
-    if (e.target.closest && e.target.closest(".gcard")) { clearTimeout(tHide); return; }
-    clearTimeout(tShow); if (forEl) { clearTimeout(tHide); tHide = setTimeout(hide, 250); } });
-  document.addEventListener("focusin", e => { const el = e.target.closest && e.target.closest(".gs"); if (el) show(el); else if (!(e.target.closest && e.target.closest(".gcard"))) hide(); });
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && forEl) hide(); });
-  addEventListener("scroll", () => { if (forEl) hide(); }, {passive: true, capture: true});
-})();
+    const todo = []; while (w.nextNode()) { const t = w.currentNode.nodeValue; ID_RX.lastIndex = 0; if (ID_RX.test(t) || (GRX && GRX.test(t))) todo.push(w.currentNode); }
+    todo.forEach(n => { const t = n.nodeValue; let html = esc(t), hit = false;
+      html = html.replace(ID_RX, (m, id) => { if (!idInfo(id)) return m; hit = true; return idMark(id); });
+      if (GRX) html = html.split(/(<abbr[^>]*>[^<]*<\/abbr>)/).map(part => part.startsWith("<abbr") ? part
+        : part.replace(new RegExp(GRX.source, "g"), (m, g) => { hit = true; return `<i class="g" data-gs="${g}" tabindex="0">${g}</i>`; })).join("");
+      if (!hit) return; const sp = document.createElement("span"); sp.innerHTML = html; n.parentNode.replaceChild(sp, n); }); }
+  const obs = new MutationObserver(ms => { const add = [];
+    ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1 && !n.closest(".gcard,.drawer")) add.push(n); }));
+    if (!add.length) return; obs.disconnect(); add.forEach(n => n.isConnected && mark(n)); obs.observe(document.body, {childList: true, subtree: true}); });
+  mark(document.body); obs.observe(document.body, {childList: true, subtree: true}); })();
 </script>
