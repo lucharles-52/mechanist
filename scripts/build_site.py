@@ -311,12 +311,9 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
             "runline": " · ".join(d.name for d in dirs)}
     if human:
         plain = plain_circuits(circs, rcfg, run, run / "site")
-        raw = {c.get("rank"): c for c in circs}
-        pws = (ctx.get("therapy") or {}).get("pathways") or []
         for c in circuits:
             if plain.get(c["rank"]):
-                c["plain"] = {**plain[c["rank"]],
-                              "tags": story_tags(plain[c["rank"]]["story"], raw.get(c["rank"]) or {}, pws)}
+                c["plain"] = plain[c["rank"]]
         rep = humanize(data, run, run / "site")
         print(f"prose: rewrote {rep['rewritten']} of {rep['passages']} passages; everwrite checker strong findings "
               f"{rep['strong_before']} -> {rep['strong_after']}, weak {rep['weak_before']} -> {rep['weak_after']}")
@@ -511,40 +508,6 @@ def humanize(data: dict, run: Path, cache_dir: Path) -> dict:
 # when every gene-like name it uses is in the circuit itself, so the retelling cannot add a molecule.
 _NAME = re.compile(r"\b[A-Z][A-Z0-9]*[0-9A-Z]{2,}(?:-[A-Z0-9]+)?\b")
 _COMMON = {"DNA", "RNA", "PI", "JSON"}
-
-
-def story_tags(story: list[str], circ: dict, pathways: list[dict]) -> list[list[dict]]:
-    """For each plain-terms sentence, what it touches: "drug" when a gene it names is in a treatment pathway the run found
-    drugs for, "new" when the circuit links it describes (by the ligands and receptors it names) found no paper in the
-    literature check and none was supported. Matching is by gene names, in code; nothing is added to the text."""
-    def genes(text: str) -> set[str]:
-        g = {cellfig.norm(x) for x in cellfig.genes_in(text, 40)}
-        up = text.upper()
-        return g | ({"TNFSF14"} if "LIGHT" in up else set()) | ({"TNFRSF14"} if "HVEM" in up else set())
-    links = []
-    for e in circ.get("edges") or []:
-        parts = [x for x in re.split(r"\s*(?:→|->)\s*", str(e.get("via") or "")) if x.strip()]
-        m = re.search(r"literature (supported|mixed|contradicted|not found)", str(e.get("note") or ""))
-        if len(parts) >= 2 and m:
-            links.append((genes(parts[0]) | genes(parts[1]), m.group(1)))
-    drugged = [(set(cellfig.norm(g) for g in pw.get("genes") or []), pw) for pw in pathways if pw.get("drugs")]
-    out = []
-    for t in story:
-        g, tags = genes(t), []
-        hits = [v for lg, v in links if len(lg & g) >= 2 or (lg & g and len(lg) <= 2)]
-        if hits and all(v == "not found" for v in hits):
-            tags.append({"kind": "new", "label": "No published report",
-                         "title": f"The literature check found no paper on {'this link' if len(hits) == 1 else f'these {len(hits)} links'}: "
-                                  "a candidate new mechanism, to be confirmed by a fuller search."})
-        pws = [pw for gs, pw in sorted(drugged, key=lambda x: -len(x[0] & g)) if gs & g]  # best-matching pathway first
-        if pws:
-            names = [pw["drugs"][0] for pw in pws]  # one drug per pathway first, then the rest
-            names = list(dict.fromkeys(names + [d for pw in pws for d in pw["drugs"]]))
-            tags.append({"kind": "drug", "label": "Druggable: " + ", ".join(d.capitalize() for d in names[:2])
-                         + (f" +{len(names) - 2}" if len(names) > 2 else ""),
-                         "title": "; ".join(f"{pw['name']}: {', '.join(d.capitalize() for d in pw['drugs'])}" for pw in pws)})
-        out.append(tags)
-    return out
 
 
 def plain_circuits(circs: list[dict], rcfg, run: Path, cache_dir: Path) -> dict[int, dict]:
