@@ -132,6 +132,7 @@ p.secsub{font-size:15.5px;color:var(--ink-2);max-width:70ch;margin:0 0 16px}
 .legend .dotk{width:9px;height:9px;border-radius:50%;display:inline-block}
 .sh{font:600 19px/1.28 var(--serif);margin:2px 0 4px;text-wrap:balance}
 .via{font:400 14px var(--label);color:var(--ink-2);margin:0 0 10px}
+.via.sig{margin-top:-6px}.via.sig small{color:var(--muted);margin-left:4px}
 .ev{display:inline-flex;align-items:center;gap:8px;font:600 12.5px var(--label);color:var(--ink-2)}
 .strips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin:12px 0 4px}
 .strip{margin:0;min-width:0}
@@ -682,7 +683,7 @@ function plate(root, c){
       : s.card ? "" : `<p class="quiet">No per-sample measurement stands behind this step${s.ids.length ? "; it rests on the results below" : ", which rests on reasoning alone"}.</p>`;
     pb.innerHTML = `<div class="pl">B <span>Step ${s.i} of ${c.steps.length}</span></div>
       <div class="ev">${sline(s.status)}${esc(WORD[s.status]||s.status)}${ms.length ? ` · open question ${ms.join(", ")}` : ""}</div>
-      <h3 class="sh">${esc(s.source)} → ${esc(s.target)}</h3>${s.via ? `<p class="via">via ${esc(s.via)}</p>` : ""}
+      <h3 class="sh">${esc(s.source)} → ${esc(s.target)}</h3>${s.via ? `<p class="via">via ${esc(s.via)}</p>` : ""}${s.signalling ? `<p class="via sig">inside the receiving cell: ${esc(s.signalling.text)} <small>${esc(s.signalling.why)}</small></p>` : ""}
       ${s.card ? cardHTML(s.card, c.steps.length) : ""}${strips}${s.note && !s.card ? `<p class="found"><b>Team note.</b> ${linkIds(s.note)}</p>` : ""}
       ${s.ids.length ? `<div class="ids">${ridBtns(s.ids)}${s.ids.filter(i => !D.results[i]).map(i => `<span class="lab" style="color:var(--muted);font-size:12px">${esc(i)}</span>`).join("")}</div>` : ""}
       <div class="sub2">Experiments that would test it</div>${exps.length ? `<ul class="lst">${exps.slice(0,3).map(x => `<li><span class="n">${esc(x.id)}</span><div><a href="#experiments" data-open="${esc(x.id)}">${esc(x.title)}</a><small>${esc(QWORD[x.question] || x.kind || "")} · ${esc(TIER[x.tier] || x.setting || "")}</small></div></li>`).join("")}</ul>` : `<p class="quiet">No experiment in the plan addresses this step.</p>`}

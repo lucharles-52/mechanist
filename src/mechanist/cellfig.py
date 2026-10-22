@@ -211,6 +211,7 @@ def build_graph(edges: list[dict]) -> dict:
                 node(k, e.get("target", ""))
             shown[i] = "cell"
     arrows: dict[tuple[str, str], dict] = {}
+    jak: dict[str, tuple[list, list]] = {}
     for i, e in enumerate(edges):  # pass 2: arrows
         if shown[i]:
             continue
@@ -254,7 +255,20 @@ def build_graph(edges: list[dict]) -> dict:
             arr["notes"].append(f"{src} → {tgt}" + (f" ({via})" if via else ""))
             if i + 1 not in arr["steps"]:
                 arr["steps"].append(i + 1)
+        sig = e.get("signalling")  # mechanist.signalling: the receiving cell's JAK-STAT step, one label per cell
+        if sig:
+            for k in t:
+                if not k.startswith("centre:"):
+                    j, st = jak.setdefault(k, ([], []))
+                    j += [x for x in sig["jaks"] if x not in j]
+                    st += [x for x in sig["stats"] if x not in st]
         shown[i] = "arrow"
+    for k, (j, st) in jak.items():  # e.g. JAK1/3→STAT5, first so it is always shown
+        short = lambda xs, p: p + "/".join(sorted(x[len(p):] for x in xs if x.startswith(p)))  # noqa: E731
+        lab = "/".join(filter(None, [short(j, "JAK") if any(x.startswith("JAK") for x in j) else "",
+                                     "TYK2" if "TYK2" in j else ""])) + "→" + short(st, "STAT")
+        if lab not in nodes[k]["sub"]:
+            nodes[k]["sub"].insert(0, lab)
     used = {a["from"] for a in arrows.values()} | {a["to"] for a in arrows.values()}
     ring = [n for k, n in nodes.items() if k in used or n["sub"]]
     for n in ring:

@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from mechanist import agents, cellfig, live, mark, versions  # noqa: E402
+from mechanist import agents, cellfig, live, mark, signalling, versions  # noqa: E402
 from mechanist.present import load_run, panel_data, holds_in  # noqa: E402
 
 TEMPLATE = ROOT / "src" / "mechanist" / "site_template.html"
@@ -52,7 +52,7 @@ def run_dirs(run: Path) -> list[Path]:
 
 def circuit_block(c: dict, groups: dict, gorder, samples, pdata) -> dict:
     fid = f"c{c['rank']}"
-    edges = [e for e in c.get("edges") or [] if isinstance(e, dict)]
+    edges = signalling.annotate([e for e in c.get("edges") or [] if isinstance(e, dict)])
     graph = cellfig.build_graph(edges)
     if not graph["ring"]:
         return {"svg": "", "steps": [], "cells": {}, "ends": {}}
@@ -111,7 +111,8 @@ def circuit_block(c: dict, groups: dict, gorder, samples, pdata) -> dict:
         genes = [g for g in cellfig.genes_in(text, 8) if re.fullmatch(r"[A-Z0-9]{3,}[A-Z0-9-]*", g) and g not in samples]
         steps.append({"i": i, "source": raw["source"], "target": raw["target"], "via": raw.get("via", ""),
                       "status": raw.get("status", "speculative"), "note": raw.get("note", ""), "ids": ids,
-                      "genes": genes, "arrows": on_arrows, "cells": on_cells, "strips": strips[:4]})
+                      "genes": genes, "arrows": on_arrows, "cells": on_cells, "strips": strips[:4],
+                      "signalling": raw.get("signalling")})
     return {"svg": svg, "steps": steps, "ends": {i: [a["from"], a["to"]] for i, a in enumerate(arrows)},
             "cells": {n["id"]: {"label": n["label"], "sub": n["sub"]} for n in graph["ring"]}}
 
