@@ -171,11 +171,11 @@ class RunConfig(BaseModel):
     gate_cap: int = 40  # reviews per gate: a guard against a broken loop, not a design limit
     # chase (staged): what counts as progress for the stop rule. "model": the integrated model gained tested steps or
     # depth over its best so far (a PI that always finds more to ask cannot keep the loop alive); "pi": the PI's own
-    # counts of new tests and predictions. chase_max_rounds: 0 = no cap.
+    # counts of new tests and predictions. chase_max_rounds: 0 = no cap (default 5: deeper rounds stopped firming links, 2026-10-21).
     # what counts as progress in a chase round: "steps" (a causal step newly settled on data or literature, or a new
     # step opened), "model" (the interim model gained tested steps or depth), "pi" (the PI named new tests)
     chase_progress: Literal["steps", "model", "pi"] = "steps"
-    chase_max_rounds: int = 0
+    chase_max_rounds: int = 5
     # prompt budgets (characters) for the investigation log and the cited results shown to the synthesizer, the PI
     # and the critic, so a long investigation never overflows the model's context (the synthesis then fails)
     log_budget: int = 120_000

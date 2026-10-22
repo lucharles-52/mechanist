@@ -5,8 +5,10 @@ Every run records the version and the exact code that built it (`runs/<run>/code
 
 ## 0.4.1 (2026-10-21, under test)
 
-- **Deeper investigation:** the chase runs until the PI signs off (no round cap), as before 0.4; the coverage pass
-  stays.
+- **Chase capped at 5 rounds** (was 4 in 0.4). An uncapped chase was tried and stopped: on p033 the PI's depth score
+  for every core link stayed at 3 of 7 (co-occurrence) from round 2 to round 15, and on p061 it did not pass the capped
+  run. The extra rounds only tested rivals and corrected overclaims, and the run never stopped on its own, because
+  opening a new step counted as progress. The coverage pass stays.
 - **The vote decides; one author's circuit is shown** (`circuit_view: attempt`). Curator (three runs), five builders
   and the PI work as in 0.4, but only to decide which mechanism wins and which links recur. For each voted reading the
   page shows the run's own attempt circuit that best carries it, as its author wrote it. Links most builders chose
