@@ -12,7 +12,7 @@
 :root{
   --page:#f4f2ed; --plate:#ffffff; --rule:#d8d4ca; --hair:#e8e5de;
   --ink:#161513; --ink-2:#4b4842; --muted:#6f6b62;
-  --sel:#8c1d18; --sel-wash:#f5e3df; --logo:#2b6cd4;
+  --sel:#8c1d18; --sel-wash:#f5e3df; --logo:#2b6cd4; --bench:#1f7a4d;
   --g0:#c4561a; --g1:#178a6b; --g2:#6b4fc9; --g3:#9a7400;
   --accent:#161513; --accent-soft:#f1efe9; --surface:#ffffff;
   --serif:"Source Serif 4","Source Serif Pro",Georgia,"Times New Roman",serif;
@@ -21,13 +21,13 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --page:#11100e; --plate:#1a1916; --rule:#38352f; --hair:#2a2824;
   --ink:#f1eee6; --ink-2:#c2bdb1; --muted:#a19c91;
-  --sel:#ef8a7c; --sel-wash:#3a1d19; --logo:#8db4ec;
+  --sel:#ef8a7c; --sel-wash:#3a1d19; --logo:#8db4ec; --bench:#6cc795;
   --g0:#e07a45; --g1:#3fbf98; --g2:#9d86f0; --g3:#d6a83a;
   --accent:#f1eee6; --accent-soft:#24221e; --surface:#1a1916; color-scheme:dark}}
 :root[data-theme="dark"]{
   --page:#11100e; --plate:#1a1916; --rule:#38352f; --hair:#2a2824;
   --ink:#f1eee6; --ink-2:#c2bdb1; --muted:#a19c91;
-  --sel:#ef8a7c; --sel-wash:#3a1d19; --logo:#8db4ec;
+  --sel:#ef8a7c; --sel-wash:#3a1d19; --logo:#8db4ec; --bench:#6cc795;
   --g0:#e07a45; --g1:#3fbf98; --g2:#9d86f0; --g3:#d6a83a;
   --accent:#f1eee6; --accent-soft:#24221e; --surface:#1a1916; color-scheme:dark}
 *{box-sizing:border-box}
@@ -675,7 +675,7 @@ function plate(root, c){
   root.innerHTML = ((c.plain || drv || eff) ? `<div class="plain"><p class="k">In plain terms</p>${c.plain ? `<p class="gist">${esc(c.plain.gist)}</p>` : ""}${endsDl}${c.plain ? `<ol>${c.plain.story.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : ""}${contested}${parallel}</div>` : "")
     + `<div class="pnl"><div class="pl">A <span>${c.rank === 1 ? `Lead circuit, proposed by ${esc(c.support)} attempts` : `Circuit ${c.rank}, proposed by ${esc(c.support)} attempts`}</span></div>
     <div class="fa"></div><div class="steps"><span class="k">Steps</span>${c.steps.map(s => `<button type="button" class="${s.status}" data-s="${s.i}" aria-pressed="false" title="${esc(WORD[s.status]||s.status)}: ${esc(s.source)} → ${esc(s.target)}">${s.i}</button>`).join("")}</div>
-    <div class="legend">${D.version && D.version.version > 1 ? `<span>${line(4.4)}shown at the bench</span>` : ""}<span>${line(3.2)}seen in this data</span><span>${line(1.6)}inferred</span><span>${line(1.6,"6 4")}speculative</span><span>${line(1.6,"2 4")}published elsewhere</span>${D.version && D.version.version > 1 ? `<span>${line(1.6, "1 3", "var(--sel)")}refuted at the bench</span><span><b style="color:var(--logo)">✓</b>&nbsp;shown at the bench, <b style="color:var(--sel)">✕</b>&nbsp;argued against, <b style="color:var(--logo)">new</b>&nbsp;added in version ${D.version.version}</span>` : ""}</div></div>
+    <div class="legend">${D.version && D.version.version > 1 ? `<span>${line(4.4, "", "var(--bench)")}shown at the bench</span><span>${line(2.4, "", "var(--logo)")}new in version ${D.version.version}</span>` : ""}<span>${line(3.2)}seen in this data</span><span>${line(1.6)}inferred</span><span>${line(1.6,"6 4")}speculative</span><span>${line(1.6,"2 4")}published elsewhere</span>${D.version && D.version.version > 1 ? `<span>${line(1.6, "1 3", "var(--sel)")}refuted at the bench</span>` : ""}</div></div>
     <div class="pnl pb" aria-live="polite"></div>`;
   const fa = root.querySelector(".fa"), pb = root.querySelector(".pb");
   if (tpl) fa.appendChild(tpl.content.cloneNode(true)); else fa.innerHTML = `<p class="quiet">This circuit names no cells to draw: ${esc(c.steps.map(s => s.source + " → " + s.target).join("; "))}.</p>`;

@@ -60,6 +60,8 @@ MARKER_RE = re.compile(r"CD\d+[A-Z]?|HLA-?\w*|MHC-?\w*")  # cell markers name th
 NOT_GENE = {"PG", "DE", "UP", "DOWN", "AND", "OR", "NOT", "TLS", "IBD", "DAMP", "DAMPS", "RNA", "DNA", "II", "NB", "MHC",
             "HLA", "JAK", "STAT", "ECM", "ROS", "NET", "NETS", "AS", "IS", "OF", "THE", "FC", "CD", "NK", "DC", "T",
             "B", "PMID", "SSP", "UMAP", "QC"}
+# a later version's changes are shown by line colour (the step's own status still sets width and dash)
+CHANGE_LINE = {"c-bench": ("var(--bench, #1f7a4d)", 0, ""), "c-new": ("var(--logo, #2b6cd4)", 0, "")}
 STRENGTH = {"bench": 4, "observed": 3, "analogy": 2, "likely": 1, "speculative": 0, "refuted": -1}
 # bench / refuted: a version's submitted result shows the step or argues against it (docs/VERSIONS.md)
 STYLE = {"bench": ("var(--ink)", 4.4, ""), "observed": ("var(--accent)", 3.2, ""), "likely": ("var(--ink-2)", 1.8, ""),
@@ -313,7 +315,7 @@ def build_graph(edges: list[dict], simple: dict | None = None) -> dict:
         label = (genes_in(via, 2) or genes_in(_outside(src), 2)) if s else []
         if simple is not None and simple["label"].get(i):
             label = [simple["label"][i]]
-        if not t and OUTCOME_RE.search(tgt):
+        if not t and s and (OUTCOME_RE.search(tgt) or not CELLISH_RE.search(tgt)):  # a cell acting on no cell: the lesion
             t = ["centre:" + outcome(tgt)]
         if not s:
             mol = genes_in(src)
@@ -454,18 +456,40 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
     ring, centre, arrows = graph["ring"], graph["centre"], graph["arrows"]
     if not ring:
         return ""
-    W, H = 900, 760
-    cx, cy = W / 2, H / 2 - 4
+    W, H = 1100, 760  # the loop on the left, the lesion box to its right
+    cx, cy = (W / 2 - 110 if centre else W / 2), H / 2 - 4
     ring = ring_order(ring, arrows)
     n = len(ring)
     R = 268 if n >= 6 else 250 if n >= 4 else 215 if n == 3 else 180
-    pos = {}
-    for i, nd in enumerate(ring):
-        tilt = math.pi / n if (n % 2 == 0 and centre and n > 2) else 0.0  # keep cells off the centre box's sides
-        a = -math.pi / 2 + tilt + 2 * math.pi * i / n if n > 1 else -math.pi / 2
-        if n == 2:
-            a = math.pi if i == 0 else 0.0
-        pos[nd["id"]] = (cx + R * math.cos(a), cy + R * math.sin(a))
+    bx, by = cx + R + 190, cy  # the lesion box, to the right of the loop
+    def seat_pos(rot: int, mirror: int) -> dict:
+        out = {}
+        for i, nd in enumerate(ring):
+            j = (rot + mirror * i) % n if n > 2 else i
+            a = 2 * math.pi * j / n if n > 1 else 0.0  # seat 0 at the right edge, next to the lesion box
+            if n == 2:
+                a = math.pi if i == 0 else 0.0
+            out[nd["id"]] = (cx + R * math.cos(a), cy + R * math.sin(a))
+        return out
+
+    def imbalance(p: dict) -> float:
+        """How lopsided the drawing is: the arrows' midpoints (busier arrows weigh more) pulled to one side."""
+        sx_ = sy_ = 0.0
+        for a in arrows:
+            if a["from"] not in p:
+                continue
+            x2, y2 = p[a["to"]] if a["to"] in p else (bx, by)
+            w_ = len(a.get("notes") or [1])
+            sx_ += w_ * ((p[a["from"]][0] + x2) / 2 - cx)
+            sy_ += w_ * ((p[a["from"]][1] + y2) / 2 - cy)
+        return sx_ ** 2 + 0.5 * sy_ ** 2
+
+    # the cells form a loop and the disease features sit to its right: of the ring order's rotations and mirror images,
+    # the one that seats the cells feeding the lesion box at the right edge, then the best balanced, is drawn
+    feeders = {a["from"] for a in arrows if a["to"].startswith("centre:")}
+    options = [(rot, m) for rot in range(max(n, 1)) for m in (1, -1)] if n > 2 else [(0, 1)]
+    pos = seat_pos(*min(options, key=lambda o: (-round(sum(x for k, (x, _y) in seat_pos(*o).items() if k in feeders), 1),
+                                                round(imbalance(seat_pos(*o)), 3), o != (0, 1))))
     lines = [_wrap(c, 22)[:2] for c in centre[:4]]
     bh = (24 + sum(len(x) for x in lines) * 15 + 8) if centre else 0
     bw = 176
@@ -473,20 +497,20 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
          "<defs>" + "".join(
              f'<marker id="{fid}-{k}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="{6 if k == "observed" else 7}" '
              f'markerHeight="{6 if k == "observed" else 7}" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" '
-             f'fill="{col}"/></marker>' for k, (col, _w, _d) in STYLE.items()) + "</defs>"]
+             f'fill="{col}"/></marker>' for k, (col, _w, _d) in {**STYLE, **CHANGE_LINE}.items()) + "</defs>"]
     if centre:
-        s.append(f'<rect x="{cx - bw / 2}" y="{cy - bh / 2}" width="{bw}" height="{bh}" rx="12" fill="var(--accent-soft)" '
+        s.append(f'<rect x="{bx - bw / 2}" y="{by - bh / 2}" width="{bw}" height="{bh}" rx="12" fill="var(--accent-soft)" '
                  f'stroke="var(--accent)" stroke-width="1"/>')
-        s.append(f'<text x="{cx}" y="{cy - bh / 2 + 17}" font-size="10.5" font-weight="700" letter-spacing=".08em" '
+        s.append(f'<text x="{bx}" y="{by - bh / 2 + 17}" font-size="10.5" font-weight="700" letter-spacing=".08em" '
                  f'text-anchor="middle" fill="var(--ink-2)">DISEASE</text>')
-        y = cy - bh / 2 + 34
+        y = by - bh / 2 + 34
         for ls in lines:
             for ln in ls:
-                s.append(f'<text x="{cx}" y="{y}" font-size="12.5" text-anchor="middle" fill="var(--ink)">{esc(ln)}</text>')
+                s.append(f'<text x="{bx}" y="{y}" font-size="12.5" text-anchor="middle" fill="var(--ink)">{esc(ln)}</text>')
                 y += 15
 
     def endpoint(k: str) -> tuple[float, float]:
-        return (cx, cy) if k.startswith("centre:") else pos[k]
+        return (bx, by) if k.startswith("centre:") else pos[k]
 
     pairs = {(a["from"], a["to"]) for a in arrows}
     # half-width of each cell's footprint: its icon, or its name and the genes under it when wider
@@ -523,8 +547,8 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
         d = math.hypot(dx, dy) or 1
         ux, uy = dx / d, dy / d
         r1 = edge(a["from"], ux, uy, 56)
-        r2 = ((min(bw / 2, bh / 2) + 14 if centre else 30) if a["to"].startswith("centre:")
-              else edge(a["to"], ux, uy, 58))
+        r2 = ((min(bw / 2 / abs(ux) if ux else 1e9, bh / 2 / abs(uy) if uy else 1e9) + 10 if centre else 30)
+              if a["to"].startswith("centre:") else edge(a["to"], ux, uy, 58))  # stop at the lesion box's border
         sx, sy, ex, ey = x1 + ux * r1, y1 + uy * r1, x2 - ux * r2, y2 - uy * r2
         hx, hy = (sx + ex) / 2, (sy + ey) / 2
         ox, oy = hx - cx, hy - cy
@@ -544,7 +568,7 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
         else:  # across the ring: bend until the middle clears the centre box
             nx, ny = uy, -ux
             side = 1.0 if reverse or (hx - cx) * nx + (hy - cy) * ny >= 0 else -1.0
-            clear = (math.hypot(bw / 2, bh / 2) + 18 if centre else 40)
+            clear = 40  # the ring's middle is empty: the lesion box sits to the side
             off = side * d * (0.16 if reverse else 0.08)
             for _ in range(40):
                 if math.hypot(hx + nx * off / 2 - cx, hy + ny * off / 2 - cy) >= clear:
@@ -552,13 +576,17 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
                 off += side * 12
             mx, my = hx + nx * off, hy + ny * off
         col, w, dash = STYLE[a["status"]]
+        kinds = {k for _m, k in a.get("marks") or []}
+        mk = "c-bench" if "bench" in kinds else "c-new" if "new" in kinds else a["status"]
+        if mk.startswith("c-"):
+            col = CHANGE_LINE[mk][0]
         paths.setdefault(ai, []).append(f'<path d="M{sx:.1f},{sy:.1f} Q{mx:.1f},{my:.1f} {ex:.1f},{ey:.1f}" fill="none" stroke="{col}" '
                  f'stroke-width="{w}"{f" stroke-dasharray=\"{dash}\"" if dash else ""} stroke-linecap="round" '
-                 f'marker-end="url(#{fid}-{a["status"]})"><title>{esc(a["status"])}: {esc("; ".join(a["notes"])[:600])}'
+                 f'marker-end="url(#{fid}-{mk})"><title>{esc(a["status"])}: {esc("; ".join(a["notes"])[:600])}'
                  f"</title></path>")
         shown = [x for x in a["labels"] if GENE_RE.fullmatch(x) or all(GENE_RE.fullmatch(y) for y in x.split(" → "))]
         marks = a.get("marks") or []
-        MK = {"bench": "\u00a0✓", "refuted": "\u00a0✕", "new": "\u00a0new", "regraded": ""}
+        MK = {"bench": "", "refuted": "", "new": "", "regraded": ""}  # the line colour says it (CHANGE_LINE)
         if marks:  # the changed steps lead the label; the arrow's other genes follow while room is left
             mk_names = {m for m, _k in marks}
             light = any("LIGHT" in m for m in mk_names)
@@ -576,7 +604,7 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
             def clash(x: float, y: float, half=half) -> int:
                 n_ = sum(1 for k_, (px, py) in pos.items()
                          if abs(x - px) < half + foot[k_][0] and foot[k_][1] < y - py < foot[k_][2])
-                if centre and abs(x - cx) < bw / 2 + half and abs(y - cy) < bh / 2 + 12:
+                if centre and abs(x - bx) < bw / 2 + half and abs(y - by) < bh / 2 + 12:
                     n_ += 1
                 return n_ + sum(1 for qx, qy, qh in placed if abs(x - qx) < half + qh and abs(y - qy) < 18)
 
@@ -593,16 +621,15 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
             placed.append((lx, ly, half))
             kind = {m: k for m, k in marks}
             # quiet marks: the name keeps its ink (a refuted one is struck through in grey); only the small mark has colour
-            MARK = {"bench": "var(--logo, #2b6cd4)", "refuted": "var(--sel)", "new": "var(--logo, #2b6cd4)"}
             spans = []
             for j, x in enumerate(shown):
                 k = kind.get(x)
                 name = (f'<tspan fill="var(--muted)" text-decoration="line-through">{esc(x)}</tspan>' if k == "refuted"
                         else esc(x))
-                spans.append((", " if j else "") + name + (f'<tspan fill="{MARK[k]}" font-size="12" font-weight="500">'
-                                                           f'{esc(MK[k])}</tspan>' if k in MARK else ""))
+                spans.append((", " if j else "") + name)
+            lab_col = CHANGE_LINE[mk][0] if mk.startswith("c-") else "var(--ink)"  # a coloured line's label shares its colour
             (label_top if marks else label_svg).append(f'<text x="{lx:.1f}" y="{ly + 4:.1f}" font-size="15" font-weight="650" text-anchor="middle" '
-                             f'fill="var(--ink)" stroke="var(--surface)" stroke-width="5" paint-order="stroke" '
+                             f'fill="{lab_col}" stroke="var(--surface)" stroke-width="5" paint-order="stroke" '
                              f'stroke-linejoin="round">{"".join(spans)}</text>')
     for ai in range(len(arrows)):
         s.extend(paths.get(ai, []))
@@ -636,8 +663,8 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
                      f'stroke="var(--surface)" stroke-width="4" paint-order="stroke">{esc(", ".join(nd["sub"][:4]))}</text>')
     # crop the canvas to what is drawn: the cells with their names and genes, the centre box, and the arrows' labels
     xs = ([x + d for k, (x, _) in pos.items() for d in (-namew[k] - 14, namew[k] + 14)]
-          + ([cx - bw / 2 - 10, cx + bw / 2 + 10] if centre else []) + [x + d for x, _, h in placed for d in (-h - 6, h + 6)])
-    ys = [y for _, y in pos.values()] + ([cy - bh / 2, cy + bh / 2] if centre else []) + [y for _, y, _ in placed]
+          + ([bx - bw / 2 - 10, bx + bw / 2 + 10] if centre else []) + [x + d for x, _, h in placed for d in (-h - 6, h + 6)])
+    ys = [y for _, y in pos.values()] + ([by - bh / 2, by + bh / 2] if centre else []) + [y for _, y, _ in placed]
     x0, x1 = max(0.0, min(xs)), min(float(W), max(xs))
     y0, y1 = max(0.0, min(ys) - 64), min(float(H), max(ys) + 96)
     MW, MH = 640, 540  # a floor on the canvas, so a two-cell figure is drawn at the same scale as a busy one
