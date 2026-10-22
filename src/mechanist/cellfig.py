@@ -456,40 +456,19 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
     ring, centre, arrows = graph["ring"], graph["centre"], graph["arrows"]
     if not ring:
         return ""
-    W, H = 1100, 760  # the loop on the left, the lesion box to its right
-    cx, cy = (W / 2 - 110 if centre else W / 2), H / 2 - 4
+    W, H = 900, 760
+    cx, cy = W / 2, H / 2 - 4
     ring = ring_order(ring, arrows)
     n = len(ring)
     R = 268 if n >= 6 else 250 if n >= 4 else 215 if n == 3 else 180
-    bx, by = cx + R + 190, cy  # the lesion box, to the right of the loop
-    def seat_pos(rot: int, mirror: int) -> dict:
-        out = {}
-        for i, nd in enumerate(ring):
-            j = (rot + mirror * i) % n if n > 2 else i
-            a = 2 * math.pi * j / n if n > 1 else 0.0  # seat 0 at the right edge, next to the lesion box
-            if n == 2:
-                a = math.pi if i == 0 else 0.0
-            out[nd["id"]] = (cx + R * math.cos(a), cy + R * math.sin(a))
-        return out
-
-    def imbalance(p: dict) -> float:
-        """How lopsided the drawing is: the arrows' midpoints (busier arrows weigh more) pulled to one side."""
-        sx_ = sy_ = 0.0
-        for a in arrows:
-            if a["from"] not in p:
-                continue
-            x2, y2 = p[a["to"]] if a["to"] in p else (bx, by)
-            w_ = len(a.get("notes") or [1])
-            sx_ += w_ * ((p[a["from"]][0] + x2) / 2 - cx)
-            sy_ += w_ * ((p[a["from"]][1] + y2) / 2 - cy)
-        return sx_ ** 2 + 0.5 * sy_ ** 2
-
-    # the cells form a loop and the disease features sit to its right: of the ring order's rotations and mirror images,
-    # the one that seats the cells feeding the lesion box at the right edge, then the best balanced, is drawn
-    feeders = {a["from"] for a in arrows if a["to"].startswith("centre:")}
-    options = [(rot, m) for rot in range(max(n, 1)) for m in (1, -1)] if n > 2 else [(0, 1)]
-    pos = seat_pos(*min(options, key=lambda o: (-round(sum(x for k, (x, _y) in seat_pos(*o).items() if k in feeders), 1),
-                                                round(imbalance(seat_pos(*o)), 3), o != (0, 1))))
+    bx, by = cx, cy  # the lesion box, in the middle of the ring
+    pos = {}
+    for i, nd in enumerate(ring):
+        tilt = math.pi / n if (n % 2 == 0 and centre and n > 2) else 0.0  # keep cells off the centre box's sides
+        a = -math.pi / 2 + tilt + 2 * math.pi * i / n if n > 1 else -math.pi / 2
+        if n == 2:
+            a = math.pi if i == 0 else 0.0
+        pos[nd["id"]] = (cx + R * math.cos(a), cy + R * math.sin(a))
     lines = [_wrap(c, 22)[:2] for c in centre[:4]]
     bh = (24 + sum(len(x) for x in lines) * 15 + 8) if centre else 0
     bw = 176
@@ -547,8 +526,8 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
         d = math.hypot(dx, dy) or 1
         ux, uy = dx / d, dy / d
         r1 = edge(a["from"], ux, uy, 56)
-        r2 = ((min(bw / 2 / abs(ux) if ux else 1e9, bh / 2 / abs(uy) if uy else 1e9) + 10 if centre else 30)
-              if a["to"].startswith("centre:") else edge(a["to"], ux, uy, 58))  # stop at the lesion box's border
+        r2 = ((min(bw / 2, bh / 2) + 14 if centre else 30) if a["to"].startswith("centre:")
+              else edge(a["to"], ux, uy, 58))
         sx, sy, ex, ey = x1 + ux * r1, y1 + uy * r1, x2 - ux * r2, y2 - uy * r2
         hx, hy = (sx + ex) / 2, (sy + ey) / 2
         ox, oy = hx - cx, hy - cy
@@ -568,7 +547,7 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
         else:  # across the ring: bend until the middle clears the centre box
             nx, ny = uy, -ux
             side = 1.0 if reverse or (hx - cx) * nx + (hy - cy) * ny >= 0 else -1.0
-            clear = 40  # the ring's middle is empty: the lesion box sits to the side
+            clear = (math.hypot(bw / 2, bh / 2) + 18 if centre else 40)
             off = side * d * (0.16 if reverse else 0.08)
             for _ in range(40):
                 if math.hypot(hx + nx * off / 2 - cx, hy + ny * off / 2 - cy) >= clear:
