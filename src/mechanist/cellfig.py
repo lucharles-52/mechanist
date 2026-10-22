@@ -552,9 +552,6 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
                 off += side * 12
             mx, my = hx + nx * off, hy + ny * off
         col, w, dash = STYLE[a["status"]]
-        if a.get("changed"):  # changed in this version: a light halo under the arrow
-            paths.setdefault(ai, []).append(f'<path d="M{sx:.1f},{sy:.1f} Q{mx:.1f},{my:.1f} {ex:.1f},{ey:.1f}" fill="none" stroke="var(--logo, #2b6cd4)" '
-                     f'stroke-opacity=".22" stroke-width="{w + 11:.1f}" stroke-linecap="round"/>')
         paths.setdefault(ai, []).append(f'<path d="M{sx:.1f},{sy:.1f} Q{mx:.1f},{my:.1f} {ex:.1f},{ey:.1f}" fill="none" stroke="{col}" '
                  f'stroke-width="{w}"{f" stroke-dasharray=\"{dash}\"" if dash else ""} stroke-linecap="round" '
                  f'marker-end="url(#{fid}-{a["status"]})"><title>{esc(a["status"])}: {esc("; ".join(a["notes"])[:600])}'
@@ -595,13 +592,15 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
             _, _, _, lx, ly = min(cands)
             placed.append((lx, ly, half))
             kind = {m: k for m, k in marks}
-            FILL = {"bench": "var(--logo, #2b6cd4)", "refuted": "var(--sel)", "new": "var(--logo, #2b6cd4)"}
+            # quiet marks: the name keeps its ink (a refuted one is struck through in grey); only the small mark has colour
+            MARK = {"bench": "var(--logo, #2b6cd4)", "refuted": "var(--sel)", "new": "var(--logo, #2b6cd4)"}
             spans = []
             for j, x in enumerate(shown):
                 k = kind.get(x)
-                deco = ' text-decoration="line-through"' if k == "refuted" else ""
-                spans.append((", " if j else "") + (f'<tspan fill="{FILL[k]}"{deco}>{esc(x)}</tspan><tspan fill="{FILL[k]}" font-size="13">'
-                                                      f'{esc(MK[k])}</tspan>' if k in FILL else esc(x)))
+                name = (f'<tspan fill="var(--muted)" text-decoration="line-through">{esc(x)}</tspan>' if k == "refuted"
+                        else esc(x))
+                spans.append((", " if j else "") + name + (f'<tspan fill="{MARK[k]}" font-size="12" font-weight="500">'
+                                                           f'{esc(MK[k])}</tspan>' if k in MARK else ""))
             (label_top if marks else label_svg).append(f'<text x="{lx:.1f}" y="{ly + 4:.1f}" font-size="15" font-weight="650" text-anchor="middle" '
                              f'fill="var(--ink)" stroke="var(--surface)" stroke-width="5" paint-order="stroke" '
                              f'stroke-linejoin="round">{"".join(spans)}</text>')
