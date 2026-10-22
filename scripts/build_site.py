@@ -73,6 +73,24 @@ def page_genes(circs: list[dict], th: dict, ex: dict) -> list[str]:
                   and g not in {"GEO", "SRA", "TCGA", "PMID", "NCBI"})  # resource names, not genes
 
 
+def mark_changes(run: Path, ctx: dict, circs: list[dict]) -> None:
+    """In a version after the first, mark each step the version changed, so the figure can show it: "bench" or "refuted"
+    (a submitted result shows it or argues against it), "new" (no step of the parent continues it), "regraded"."""
+    v = versions.info(run)
+    if v["version"] < 2 or not v.get("parent"):
+        return
+    try:
+        parent_ctx, _ = load_run(run.parent / v["parent"])
+    except Exception:  # noqa: BLE001 - no parent to compare with: nothing marked
+        return
+    by = {c.get("rank"): c for c in circs}
+    for g in versions.diff(parent_ctx, ctx)["grades"]:
+        edges = [e for e in (by.get(g["rank"]) or {}).get("edges") or [] if isinstance(e, dict)]
+        if 0 < g["step"] <= len(edges):
+            e = edges[g["step"] - 1]
+            e["change"] = (g["to"] if g["to"] in ("bench", "refuted") else "new" if g["from"] == "new step" else "regraded")
+
+
 def circuit_block(c: dict, groups: dict, gorder, samples, pdata) -> dict:
     fid = f"c{c['rank']}"
     edges = signalling.annotate([e for e in c.get("edges") or [] if isinstance(e, dict)])
@@ -224,6 +242,7 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
     samples = {x for _, v in gorder for x in v}
     circs = ctx["circuits"]["circuits"]
     pdata = panel_data(res)
+    mark_changes(run, ctx, circs)
     blocks = [circuit_block(c, groups, gorder, samples, pdata) for c in circs]
     keys = {n["icon"] for c in circs for n in cellfig.build_graph([e for e in c["edges"] if isinstance(e, dict)])["ring"]
             if n["icon"]}

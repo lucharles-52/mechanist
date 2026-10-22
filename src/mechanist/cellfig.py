@@ -346,6 +346,15 @@ def build_graph(edges: list[dict], simple: dict | None = None) -> dict:
                     arr["labels"].append(g)
             if STRENGTH[status] > STRENGTH[arr["status"]]:
                 arr["status"] = status
+            ch = e.get("change")  # a later version's change to this step (build_site.mark_changes)
+            if ch in ("bench", "refuted", "new"):  # a regrade alone is listed in the page's changes, not marked here
+                arr["changed"] = True
+                lig = re.split(r"\s*(?:→|->)\s*", via)[0] if via else ""
+                names = ["LIGHT" if norm(g) == "TNFSF14" else g for g in genes_in(re.sub(r"\(LIGHT\)", "", lig), 3)]
+                names = list(dict.fromkeys(n for n in names if n))
+                lab = "+".join(names[:2]) or (label[0] if label else _short(via, 2))
+                if lab and (lab, ch) not in arr.setdefault("marks", []):
+                    arr["marks"].append((lab, ch))
             arr["notes"].append(f"{src} → {tgt}" + (f" ({via})" if via else ""))
             if i + 1 not in arr["steps"]:
                 arr["steps"].append(i + 1)
@@ -501,9 +510,12 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
         return r
 
     nodes_by = {nd["id"]: nd for nd in ring}
-    label_svg = []
+    label_svg, label_top = [], []  # labels of steps a version changed are drawn last, on top
     placed: list[tuple[float, float, float]] = []
-    for a in arrows:
+    paths: dict[int, list[str]] = {}  # each arrow's paths, written in the arrows' own order after the loop
+    # changed steps' labels are placed first, so the others make room for them
+    for ai in sorted(range(len(arrows)), key=lambda i: not arrows[i].get("marks")):
+        a = arrows[ai]
         if a["from"] not in pos or (a["to"] not in pos and not a["to"].startswith("centre:")):
             continue
         (x1, y1), (x2, y2) = endpoint(a["from"]), endpoint(a["to"])
@@ -540,13 +552,24 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
                 off += side * 12
             mx, my = hx + nx * off, hy + ny * off
         col, w, dash = STYLE[a["status"]]
-        s.append(f'<path d="M{sx:.1f},{sy:.1f} Q{mx:.1f},{my:.1f} {ex:.1f},{ey:.1f}" fill="none" stroke="{col}" '
+        if a.get("changed"):  # changed in this version: a light halo under the arrow
+            paths.setdefault(ai, []).append(f'<path d="M{sx:.1f},{sy:.1f} Q{mx:.1f},{my:.1f} {ex:.1f},{ey:.1f}" fill="none" stroke="var(--logo, #2b6cd4)" '
+                     f'stroke-opacity=".22" stroke-width="{w + 11:.1f}" stroke-linecap="round"/>')
+        paths.setdefault(ai, []).append(f'<path d="M{sx:.1f},{sy:.1f} Q{mx:.1f},{my:.1f} {ex:.1f},{ey:.1f}" fill="none" stroke="{col}" '
                  f'stroke-width="{w}"{f" stroke-dasharray=\"{dash}\"" if dash else ""} stroke-linecap="round" '
                  f'marker-end="url(#{fid}-{a["status"]})"><title>{esc(a["status"])}: {esc("; ".join(a["notes"])[:600])}'
                  f"</title></path>")
         shown = [x for x in a["labels"] if GENE_RE.fullmatch(x) or all(GENE_RE.fullmatch(y) for y in x.split(" → "))]
+        marks = a.get("marks") or []
+        MK = {"bench": "\u00a0✓", "refuted": "\u00a0✕", "new": "\u00a0new", "regraded": ""}
+        if marks:  # the changed steps lead the label; the arrow's other genes follow while room is left
+            mk_names = {m for m, _k in marks}
+            light = any("LIGHT" in m for m in mk_names)
+            shown = [m for m, _k in marks] + [x for x in shown if x not in mk_names and not any(x in m for m in mk_names)
+                                              and not (light and norm(x) == "TNFSF14")]
+            shown = shown[:3]
         if labels and shown:
-            text = ", ".join(shown)
+            text = ", ".join(x + next((MK[k] for m, k in marks if m == x), "") for x in shown)
             half = 4.6 * len(text) + 6
 
             def at(t: float, sx=sx, sy=sy, mx=mx, my=my, ex=ex, ey=ey) -> tuple[float, float]:
@@ -560,24 +583,40 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
                     n_ += 1
                 return n_ + sum(1 for qx, qy, qh in placed if abs(x - qx) < half + qh and abs(y - qy) < 18)
 
-            ts = [0.35, 0.25, 0.45, 0.18] if to_centre else [0.5, 0.4, 0.6, 0.3, 0.7, 0.22, 0.78]
+            ts = [0.35, 0.25, 0.45, 0.18, 0.55, 0.65] if to_centre else [0.5, 0.4, 0.6, 0.3, 0.7, 0.22, 0.78]
             nx_, ny_ = uy, -ux
             cands = []
             for k, t in enumerate(ts):
                 x_, y_ = at(t)
                 if gap == 1:
                     x_, y_ = x_ + ox * 12 * (1 if off > 0 else -1), y_ + oy * 12 * (1 if off > 0 else -1)
-                for j, sh in enumerate((0, 16, -16, 30, -30, 44, -44)):
+                for j, sh in enumerate((0, 16, -16, 30, -30, 44, -44, 58, -58)):
                     cands.append((clash(x_ + nx_ * sh, y_ + ny_ * sh), j, k, x_ + nx_ * sh, y_ + ny_ * sh))
             _, _, _, lx, ly = min(cands)
             placed.append((lx, ly, half))
-            label_svg.append(f'<text x="{lx:.1f}" y="{ly + 4:.1f}" font-size="15" font-weight="650" text-anchor="middle" '
+            kind = {m: k for m, k in marks}
+            FILL = {"bench": "var(--logo, #2b6cd4)", "refuted": "var(--sel)", "new": "var(--logo, #2b6cd4)"}
+            spans = []
+            for j, x in enumerate(shown):
+                k = kind.get(x)
+                deco = ' text-decoration="line-through"' if k == "refuted" else ""
+                spans.append((", " if j else "") + (f'<tspan fill="{FILL[k]}"{deco}>{esc(x)}</tspan><tspan fill="{FILL[k]}" font-size="13">'
+                                                      f'{esc(MK[k])}</tspan>' if k in FILL else esc(x)))
+            (label_top if marks else label_svg).append(f'<text x="{lx:.1f}" y="{ly + 4:.1f}" font-size="15" font-weight="650" text-anchor="middle" '
                              f'fill="var(--ink)" stroke="var(--surface)" stroke-width="5" paint-order="stroke" '
-                             f'stroke-linejoin="round">{esc(text)}</text>')
+                             f'stroke-linejoin="round">{"".join(spans)}</text>')
+    for ai in range(len(arrows)):
+        s.extend(paths.get(ai, []))
+    touching = {}
+    for a in arrows:
+        for k in (a["from"], a["to"]):
+            touching.setdefault(k, []).append(a["status"])
+    gone = {k for k, sts in touching.items() if sts and all(st == "refuted" for st in sts)}  # only refuted links left
     for nd in ring:
         x, y = pos[nd["id"]]
         if nd.get("icon"):
-            s.append(f'<use href="#bio-{nd["icon"]}" x="{x - 44:.1f}" y="{y - 46:.1f}" width="88" height="88"/>')
+            s.append(f'<use href="#bio-{nd["icon"]}" x="{x - 44:.1f}" y="{y - 46:.1f}" width="88" height="88"'
+                     + (' opacity=".35"' if nd["id"] in gone else "") + "/>")
             ty = y + 58
         else:
             label = nd["label"]
@@ -608,7 +647,7 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
     if y1 - y0 < MH:
         y0, y1 = max(0.0, (y0 + y1 - MH) / 2), min(float(H), (y0 + y1 + MH) / 2)
     s[0] = s[0].replace(f'viewBox="0 0 {W} {H}"', f'viewBox="{x0:.0f} {y0:.0f} {x1 - x0:.0f} {y1 - y0:.0f}"')
-    return "\n".join(s + label_svg + ["</svg>"])
+    return "\n".join(s + label_svg + label_top + ["</svg>"])
 
 
 LEGEND = """<div class="legend">
