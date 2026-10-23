@@ -281,3 +281,16 @@ def test_compute_runs_a_snippet_isolated_and_registers_its_result(study, finding
                  "R0101")
     assert not net.ok  # no network inside the sandbox
     assert not tb.run(ToolCall(tool="compute", args={"code": "x = 1\n" * 2000}), "R0102").ok  # too long
+
+
+def test_overlapping_groups_get_a_rank_test_when_large_enough():
+    import pandas as pd
+
+    from mechanist.tools import _agreement
+    samples = pd.DataFrame({"sample": [f"c{i}" for i in range(6)] + [f"r{i}" for i in range(6)] + ["s0", "s1"],
+                            "group": ["Case"] * 6 + ["Ref"] * 6 + ["Small"] * 2})
+    vals = {**{f"c{i}": v for i, v in enumerate([58, 60, 66, 40, 70, 55])},
+            **{f"r{i}": v for i, v in enumerate([36, 20, 45, 61, 30, 25])}, "s0": 50.0, "s1": 52.0}
+    text = _agreement(vals, samples, ["Case", "Ref", "Small"])
+    assert text.startswith("Case overlaps Ref (rank test: median 59 vs 33, p=")
+    assert text.endswith("Case overlaps Small")  # two samples: the overlap is reported, but no rank test

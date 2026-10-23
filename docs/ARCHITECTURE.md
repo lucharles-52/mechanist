@@ -325,6 +325,8 @@ planned spatial and cell-culture work for the link instead.
   partly settled, not settled) and what it means for each circuit; `check_drylab_summary` drops sentences whose
   numbers are not in the test's results.
 - The PI gate reviews; its demands run as new tests. `drylab_tests` (40 per round) only guards a runaway triage.
+- Per-sample tools now add a group rank test (Mann-Whitney, both medians) beside "overlaps" once both groups have at
+  least 5 samples (`tools.RANK_MIN`); in p043 the read-out had called T-cell LTB "not raised" from overlap alone.
 - `covary` takes `control=` (one feature or a list): a partial Spearman correlation across samples and within each
   group, so a "does A track B once C is accounted for" test is one call.
 - Downstream: the results join every later stage's results; experiment, therapy and novelty read "SETTLED IN THIS

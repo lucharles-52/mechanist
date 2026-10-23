@@ -175,8 +175,22 @@ def _fmt(values: dict[str, float | None], samples: pd.DataFrame, order: list[str
     return " | ".join(parts)
 
 
+RANK_MIN = 5  # samples per group before a group-level rank test is reported beside the per-sample overlap
+
+
+def _rank_test(cv: list[float], rv: list[float]) -> str:
+    """Two-sided Mann-Whitney of the case samples against one other group, with both medians: overlapping samples can
+    still differ as groups once each group has enough samples."""
+    if len(cv) < RANK_MIN or len(rv) < RANK_MIN:
+        return ""
+    from scipy import stats
+    p = stats.mannwhitneyu(cv, rv, alternative="two-sided").pvalue
+    return f" (rank test: median {np.median(cv):.3g} vs {np.median(rv):.3g}, p={p:.2g}, n={len(cv)} vs {len(rv)})"
+
+
 def _agreement(values: dict[str, float | None], samples: pd.DataFrame, order: list[str]) -> str:
-    """Do all case samples lie above / below every sample of each other group?"""
+    """Do all case samples lie above / below every sample of each other group? With >= RANK_MIN samples in both
+    groups, also the group-level rank test."""
     def vals(g):
         return [values[s] for s in samples[samples.group == g]["sample"] if values.get(s) is not None
                 and not np.isnan(values[s])]
@@ -192,11 +206,11 @@ def _agreement(values: dict[str, float | None], samples: pd.DataFrame, order: li
         if len(rv) < _inv.MIN_N:
             continue
         if min(cv) > max(rv):
-            out.append(f"all {case} > all {g}")
+            out.append(f"all {case} > all {g}" + _rank_test(cv, rv))
         elif max(cv) < min(rv):
-            out.append(f"all {case} < all {g}")
+            out.append(f"all {case} < all {g}" + _rank_test(cv, rv))
         else:
-            out.append(f"{case} overlaps {g}")
+            out.append(f"{case} overlaps {g}" + _rank_test(cv, rv))
     return "; ".join(out)
 
 

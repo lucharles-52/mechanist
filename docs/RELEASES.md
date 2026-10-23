@@ -11,6 +11,9 @@ Every run records the version and the exact code that built it (`runs/<run>/code
   found for each circuit, and the PI reviews. The experiment stage gains `covary` and `compute` and may no longer plan
   lab work for a link the data answered unless it says what it adds beyond that answer. `covary` takes `control=`
   (partial correlation).
+- **Group rank test beside per-sample overlap.** Per-sample tools (gene_profile, lineage and state shares) add a
+  two-sided Mann-Whitney test with both medians when the case and the other group each have at least 5 samples, so
+  "overlaps" no longer reads as "no difference" for groups that differ as a whole (p043: T-cell LTB).
 
 - **Stage 10, novelty and publishability** (docs/ARCHITECTURE.md). After the treatments, code searches every piece of
   the circuits (whole circuits, links, genes) with and without the disease; a senior-author agent grades what is
