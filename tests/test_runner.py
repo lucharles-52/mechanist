@@ -409,6 +409,15 @@ def test_staged_workflow_gates_every_stage(projects, findings, tmp_path):
                                          {"drug": "INVENTED", "target": "CXCL13", "circuits": [1]}],
                              pathways=[{"name": "chemokine niche", "genes": ["CXCL13"], "note": "one antibody"}]),
         "therapy:gate1": gate("pass"),
+        "novelty:r1": [call("literature_search", "recent work", query="CXCL13 fibroblast", since=2024),
+                       answer(pieces=[{"id": "N01", "status": "not_found", "note": "nothing on it in this disease"},
+                                      {"id": "N99", "status": "known_in_disease"}],
+                              circuits=[{"rank": 1, "verdict": "new_combination", "new_in_whole": "the B-cell arm"}],
+                              claims=[{"claim": "Fibroblast CXCL13 builds the ulcer niche", "novelty": "new_in_disease",
+                                       "pieces": ["N01"], "experiments": ["E1", "E77"], "risk": "two samples"}],
+                              publishability={"verdict": "needs_validation", "story": "A stromal niche.",
+                                              "minimal_package": ["E1"], "venue": "a field journal"})],
+        "novelty:gate1": gate("pass"),
         "linkage1:L1": [call("literature_search", query="CXCL13 fibroblast tertiary lymphoid structure rheumatoid"),
                         answer(findings=[{"aspect": "other tissue", "text": "CXCL13+ fibroblasts in synovium",
                                           "ids": ["R5006"]},  # the search this thread ran
@@ -485,6 +494,11 @@ def test_staged_workflow_gates_every_stage(projects, findings, tmp_path):
     assert h["depends_on"] == ["M1"] and h["improves"] == []  # D99 is not a dossier item
     assert any("not in any drug lookup" in o["text"] for o in th["objections"])
     assert th["pathways"][0]["drugs"] == ["TESTMAB"] and th["targets"][0]["gene"] == "CXCL13"
+    nv = json.loads((run_dir / "novelty.json").read_text())
+    assert nv["results"][0]["args"]["query"] == "CXCL13 PG" and nv["reviews"][-1]["closed_by"] == "pass"
+    assert nv["pieces"][0]["status"] == "not_found" and nv["pieces"][0]["searches"] == [nv["results"][0]["id"]]
+    assert nv["claims"][0]["experiments"] == ["E1"] and any("E77" in o for o in nv["objections"])
+    assert any(d["why"] == "no such piece" for d in nv["dropped"])
     ci = json.loads((run_dir / "circuits.json").read_text())
     assert [c["rank"] for c in ci["circuits"]] == [1, 2] and ci["reviews"][-1]["closed_by"] == "pass"
     assert ci["circuits"][0]["edges"][0]["status"] == "likely"  # observed without a valid id
@@ -505,6 +519,9 @@ def test_staged_workflow_gates_every_stage(projects, findings, tmp_path):
     assert "## The PI's gates" in report and "| 6 Integrated model | 3 | no progress |" in report
     assert "## Stage 1: pathology dossier" in report and "### Experiments that would decide between the circuits" in report
     assert "## Therapeutic hypotheses (research only, not recommendations)" in report and "TESTMAB" in report
+    assert "## Novelty and publishability" in report and "**Verdict: needs validation.**" in report
+    assert "| 10 Novelty and publishability | 1 | pass |" in report
+    assert ends.index("therapy") < ends.index("novelty") < ends.index("report")
     assert "## Final model: proposed circuits" in report and "```mermaid" in report
     assert report.index("## Final model: proposed circuits") < report.index("## Evidence ledger")
     assert ends.index("circuits") < ends.index("experiment")

@@ -304,6 +304,39 @@ symbol leaves the cluster (the literature guard's check); responses are cached a
 - The page shows the therapeutic hypotheses (drug × circuit, evidence badges, "depends on M3: test first") and a
   pathway chart.
 
+**Novelty and publishability stage (stage 10, 2026-10-23).** The question a PI or a graduate student asks of
+finished circuits: what here is new, and what is publishable? A circuit can be new as a whole when every piece is
+published, and a striking piece can already be someone else's paper, so both are judged.
+```
+… → therapy ─PI→ novelty ─PI→ report
+```
+- Code (`investigate.novelty_pieces`) splits the circuits into pieces (N01, …): each circuit's core genes together,
+  with and without the disease (`circuit_disease`, `circuit_elsewhere`); each step of an edge's signalling chain with
+  the disease, and without it but with the receiving cell (`link_disease`, `link_elsewhere`); each gene with the
+  disease (`gene_disease`). Whole circuits are never cut by `novelty_pieces` (the cap).
+- Before any model call, code searches every piece (`literature_search`, logged and cached like every query). Europe
+  PMC's total hit count is now part of every literature result (`hits`), and `since=YEAR` limits a search to recent
+  papers. `sweep_status` reads each search: `none` (no abstract matches), `co-mentioned` (abstracts match but no paper
+  shown names all of the piece), `reported` (a paper shown names every gene, and the disease for a disease piece).
+- The senior author (tool loop: literature_search, gene_diseases, find_findings; main model) grades each piece
+  (known in this disease, known elsewhere only, partly known, not found), each circuit as a whole (known, incremental,
+  new combination, new), writes ranked claims (novelty, the pieces and evidence ids they rest on, what reviewers will
+  ask, the experiments that answer them, the risk), searches recent work (`since`), and gives a publishability verdict
+  (ready, needs validation, not yet) with a pitch, the minimal experiment package and the kind of venue.
+- Code checks (`investigate.check_novelty`): a citation is kept only with a verbatim quote and a PMID from a search
+  that ran; "known in this disease" needs a kept citation naming the disease (else known elsewhere); "not found"
+  needs a search that ran for the piece, and is marked contested when the sweep's papers name all of it; a circuit
+  called new whose core genes the sweep found reported together is objected to; claims keep only existing pieces,
+  experiment ids and evidence ids; recent work must come from a `since` search; pieces the author skips keep the
+  sweep's reading, marked "code".
+- Config: `novelty` (on by default in the staged workflow), `novelty_steps`, `novelty_pieces`, `disease_terms` (the
+  words the literature uses; default the study's disease name), `novelty_since` (default two years ago). These fields
+  enter only the novelty and report fingerprints, so setting them never reruns earlier stages.
+- `report.md` gains "Novelty and publishability": the verdict and pitch, the claims table, each circuit as a whole,
+  every piece with its abstract count and status, and recent work. The website gains a "What's new" view (for the
+  paper): verdict and pitch, claims with the pieces they rest on, each circuit as a whole, recent work, every piece
+  with a status filter, the code's checks, and the stage's correspondence; Reasoning gains stage 9, "What is new".
+
 **Cache safety.** New config fields are left out of stage fingerprints while at their defaults, so runs that predate
 them keep their saved stages. Prompt edits change only the calls of the stages they belong to.
 

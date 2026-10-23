@@ -305,9 +305,9 @@ LONG_OUTPUT = {"circuits:consensus": 64000}
 
 
 def _judgement(tag: str) -> bool:
-    """Tool loops whose answer is a judgement (designing experiments) stay on the main model even though they are
-    multi-step; the investigation's tool steps go to thread_model."""
-    return tag.startswith(("experiment", "circuits"))
+    """Tool loops whose answer is a judgement (designing experiments, judging what is new) stay on the main model even
+    though they are multi-step; the investigation's tool steps go to thread_model."""
+    return tag.startswith(("experiment", "circuits", "novelty"))
 
 
 # USD per million tokens (platform.claude.com/docs/en/about-claude/pricing, read 2026-10-17):

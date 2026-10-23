@@ -65,11 +65,11 @@ STAGES = {"multi": ["load", "findings", "panel", "generate", "verify_r0", "scout
           # the team workflow: dossier -> do we see it -> candidates -> chase -> experiments -> model, a PI gate after each
           "staged": ["load", "findings", "dossier", "check", "panel", "generate", "candidates", "verify_r0", "scout",
                      "investigate", "synthesize", "critique", "chase", "linkage", "revise", "circuits", "cards",
-                     "experiment", "therapy", "report"]}
+                     "experiment", "therapy", "novelty", "report"]}
 LIT_TOOLS = {"literature_search", "gene_diseases", "find_findings", "known_regulators", "known_pairs", "receptor_paths"}
 DOSSIER_TOOLS = LIT_TOOLS | {"trial_search"}  # the dossier also reads what the field is trialling
 # fields added after runs began: left out of stage fingerprints while at these defaults, so older runs keep their cache
-FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120}
+FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0}
 DRUG_TOOLS = {"literature_search", "gene_diseases", "gene_drugs", "find_findings"}  # experiments and therapy
 # the experimentalist also queries the data: a question this dataset can answer is answered in the stage, not planned
 EXP_TOOLS = DRUG_TOOLS | {"gene_profile", "coexpression", "lineage_changes", "gene_by_state", "subset_contrast",
@@ -77,6 +77,8 @@ EXP_TOOLS = DRUG_TOOLS | {"gene_profile", "coexpression", "lineage_changes", "ge
 # the hypothesizer checks its speculation with these (published analogues, a needed receptor or co-occurrence)
 CIRCUIT_TOOLS = {"literature_search", "gene_profile", "coexpression", "lineage_changes", "gene_by_state", "find_findings"}
 SCOUT_TOOLS = {"literature_search", "known_regulators", "known_pairs", "receptor_paths"}
+NOVELTY_TOOLS = {"literature_search", "gene_diseases", "find_findings"}  # the senior author reads, never queries cells
+NOVELTY_FIELDS = ("novelty", "novelty_steps", "novelty_pieces", "disease_terms", "novelty_since")
 
 
 # The artifact sceptic sits on every panel, derived or configured: no panel goes without the non-biological view.
@@ -162,6 +164,11 @@ class RunConfig(BaseModel):
     experiment_papers: int = 120  # papers already retrieved, shown to the experimentalist (perturbations first)
     therapy_steps: int = 6  # the pharmacologist's own checks per round (drug lookups and searches beyond the targets')
     therapy_targets: int = 30  # circuit genes whose drugs are looked up by code before the pharmacologist writes
+    novelty: bool = True  # stage 10: what is new and publishable (staged workflow); false leaves the stage out
+    novelty_steps: int = 12  # the senior author's own searches per round, beyond the code's sweep
+    novelty_pieces: int = 40  # circuit pieces (whole circuits, links, genes) code searches before the author reads
+    disease_terms: list[str] = []  # words the literature uses for the disease (e.g. dermatofibrosarcoma); default: disease
+    novelty_since: int = 0  # 'recent' = published this year or later; 0: two years before today
     linkage_steps: int = 10  # literature / Open Targets calls per link in the disease-linkage stage
     circuit_steps: int = 8  # the hypothesizer's checks per round (literature, a receptor, a co-occurrence)
     # 2026-10-18: the circuits stage is back to v29 by default (the sweep handed the hypothesizer framings to chase,
@@ -341,7 +348,9 @@ class Runner:
 
     def stage(self, name: str, deps: list[str], fn: Callable[[], object], always: bool = False):
         cfg = self.cfg.model_dump(exclude={"llm": {"timeout"}, "parallel_attempts": True,  # how, not what
-                                           **{k: True for k, v in FP_DEFAULTS.items() if getattr(self.cfg, k) == v}})
+                                           **{k: True for k, v in FP_DEFAULTS.items() if getattr(self.cfg, k) == v},
+                                           # stage 10's settings change only stage 10 (and the report that reads it)
+                                           **({k: True for k in NOVELTY_FIELDS} if name not in ("novelty", "report") else {})})
         fp = _sha({"stage": name, "code": CODE_VERSION, "prompts": agents.PROMPT_VERSION, "config": cfg,
                    "deps": [self.fps[d] for d in deps]})
         out = self.dir / f"{name}.json"
@@ -370,6 +379,8 @@ class Runner:
         stages = STAGES["staged" if self.cfg.mode == "multi" and self.cfg.workflow == "staged" else self.cfg.mode]
         if self.cfg.max_revisions == 0:
             stages = [s for s in stages if s not in ("critique", "chase", "revise")]
+        if not self.cfg.novelty:
+            stages = [s for s in stages if s != "novelty"]
         ctx: dict = {"stages": stages}
         self._order = list(stages)
         (self.dir / "stages.json").write_text(json.dumps(self._order))
@@ -2086,6 +2097,99 @@ class Runner:
                     "missing_links": ms, "objections": st["objections"], "results": results, "steps": st["steps"],
                     "reviews": reviews}
         return self.stage("therapy", ["experiment" if "experiment" in ctx else "circuits"], fn)
+
+    def _s_novelty(self, ctx):
+        """Stage 10: what is new and publishable. Code splits the circuits into pieces (whole circuits, links, genes)
+        and searches each with and without the disease before any model call; the senior author reads that sweep,
+        searches further (recent work with since=YEAR), grades every piece and circuit, and writes ranked claims and a
+        publishability verdict; code checks every citation and verdict; the PI reviews."""
+        _ds, fs, context = self._findings(ctx, self.cfg.investigate_digest)
+        context += self._bench_text(ctx)
+        phen = self.cfg.disease_phenotype or "(not given)"
+        terms = [t for t in self.cfg.disease_terms if str(t).strip()] or [self.cfg.disease]
+        since = self.cfg.novelty_since or dt.date.today().year - 2
+
+        def fn():
+            circs, _ms = self._agenda(ctx)
+            final = (ctx.get("revise") or {}).get("synthesis") if "revise" in ctx else None
+            ledger = final or (ctx.get("chase") or {}).get("model") or (ctx.get("synthesize") or {}).get("synthesis") or {}
+            exps = [e for e in (ctx.get("experiment") or {}).get("experiments") or [] if isinstance(e, dict)]
+            tb = self.toolbox(fs)
+            prior = self._prior_results(ctx) + [ToolResult.model_validate(r)
+                                                for r in (ctx.get("therapy") or {}).get("results", []) or []]
+            start = max([int(r.id[1:]) for r in prior if r.id[1:].isdigit()] + [0]) + 1
+            results: list[ToolResult] = []
+            execute, catalog = self._restricted(tb, NOVELTY_TOOLS, results, start)
+            pieces = inv.novelty_pieces(circs, terms[0], self.cfg.novelty_pieces, self._sample_ids())
+            for p in pieces:  # the sweep runs before any model call, so every piece has a logged search behind it
+                r = execute("literature_search", {"query": p["query"], "n": 5})
+                p["rid"] = r.id
+                p["sweep"] = inv.sweep_status(p, r, terms)
+            self.event(stage="novelty", action="sweep", pieces=len(pieces),
+                       found={s: sum((p["sweep"]["code_status"] == s) for p in pieces)
+                              for s in ("reported", "co-mentioned", "none", "search failed")})
+            genes = {g for p in pieces for g in p["genes"]} | {t.lower() for t in terms}
+            papers = inv.papers_text(inv.retrieved_papers(results, genes, 80))
+            exp_text = "\n".join(f"- {e.get('id')}: {e.get('title', '')} [{e.get('tier', '')}] tests "
+                                 f"{', '.join(map(str, e.get('tests') or [])) or '-'}; adds: {e.get('adds', '')}"
+                                 for e in exps) or "(no experiments stage)"
+            exp_ids = {str(e.get("id")) for e in exps if e.get("id")}
+            st: dict = {"answer": {}, "objections": [], "dropped": [], "steps": [], "seen": set()}
+
+            def known() -> tuple[dict, set[str]]:
+                every = {r.id: r for r in prior + results}
+                return every, set(every) | {f.id for f in fs}
+
+            def draft(previous: str, tag: str):
+                system = agents.NOVELTY_SYSTEM.format(steps=self.cfg.novelty_steps)
+                user = agents.NOVELTY_USER.format(
+                    context=context, phenotype=phen, disease_terms=", ".join(terms), since=since,
+                    circuits=json.dumps(circs, indent=1)[:20000],
+                    ledger=json.dumps(ledger, indent=1, default=str)[:10000], experiments=exp_text,
+                    matrix=inv.novelty_matrix_text(pieces), papers=papers, catalog=catalog, previous=previous)
+                ans, steps = agents.run_thread(self.llm, tag, system, user, execute, self.cfg.novelty_steps,
+                                               self.cfg.thread_result_cap)
+                st["steps"] += steps
+                if ans is None:
+                    return
+                every, ids = known()
+                out, objs, dropped = inv.check_novelty(ans, pieces, every, exp_ids, ids,
+                                                       {int(c.get("rank") or 0) for c in circs}, terms)
+                st.update(answer=out, objections=objs, dropped=st["dropped"] + dropped)
+
+            draft("", "novelty:r1")
+
+            def material():
+                a = st["answer"]
+                return ("Novelty and publishability (JSON; citations checked by code, verdicts the code could not back "
+                        "are changed and flagged):\n" + json.dumps({k: a.get(k) for k in ("circuits", "claims", "recent",
+                                                                                         "publishability")},
+                                                                  indent=1)[:16000]
+                        + "\n\nPieces (status | flag):\n" + "\n".join(
+                            f"- {p['id']} {p['kind']} {' + '.join(p['genes'])}: {p['status']} ({p['by']})"
+                            + (f" | {p['flag']}" if p["flag"] else "") for p in a.get("pieces") or [])
+                        + "\n\nCode objections:\n" + ("\n".join(f"- {o}" for o in st["objections"]) or "- none")
+                        + f"\n\nCitations dropped by code: {len(st['dropped'])}"
+                        + "\n\nHow citations are recorded: R ids are searches, and one search returns several papers, "
+                          "so papers from the same search share its R id; that is correct, not an error. The tools "
+                          "read abstracts only; a full text cannot be retrieved, so do not demand one.")
+
+            def act(demands, n):
+                draft("Your previous answer (JSON):\n" + json.dumps(st["answer"], default=str)[:14000]
+                      + "\n\nThe PI's demands (address each, then give the full revised answer):\n"
+                      + "\n".join(f"- {d['text']}" for d in demands), f"novelty:r{n + 1}")
+
+            def progress():
+                a = st["answer"]
+                now = {c["pmid"] for p in a.get("pieces") or [] for c in p["prior"]} | {
+                    c["pmid"] for c in a.get("recent") or []}
+                new, st["seen"] = len(now - st["seen"]), st["seen"] | now
+                return new
+            reviews = self._gate(context, "10. Novelty and publishability", material, act, "novelty", progress=progress)
+            return {**st["answer"], "disease_terms": terms, "since": since, "objections": st["objections"],
+                    "dropped": st["dropped"], "results": results, "steps": st["steps"], "reviews": reviews}
+        deps = [d for d in ("circuits", "experiment", "therapy") if d in ctx]
+        return self.stage("novelty", deps, fn)
 
     def _s_report(self, ctx):
         def fn():

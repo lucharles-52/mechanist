@@ -302,6 +302,15 @@ p.secsub{font-size:15.5px;color:var(--ink-2);max-width:70ch;margin:0 0 16px}
 .dtab td{padding:9px 8px;border-bottom:1px solid var(--rule);vertical-align:top;font-size:14.5px;line-height:1.4}
 .dtab tr[data-dd]{cursor:pointer}.dtab tr[data-dd]:hover td,.dtab tr.on td{background:var(--accent-soft)}
 .dtab .dn{font:600 15.5px var(--serif)}
+.pitch{margin:18px 0 8px;padding:14px 18px;border-left:3px solid var(--accent);background:var(--accent-soft);font:400 16.5px/1.55 var(--serif);max-width:72ch}
+.vbadge{display:inline-block;font:700 11.5px var(--label);letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:3px;border:1px solid var(--rule);color:var(--ink-2);margin-right:6px;white-space:nowrap}
+.vbadge.new,.vbadge.not_found,.vbadge.ready{border-color:var(--accent);color:var(--accent)}
+.vbadge.contested,.vbadge.not_yet{border-color:var(--sel);color:var(--sel)}
+.pcs{display:inline-block;font:600 11.5px var(--label);padding:1px 5px;margin:0 3px 3px 0;border:1px solid var(--rule);border-radius:3px;color:var(--ink-2);cursor:help}
+.nfilt{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.nfilt button{font:600 12.5px var(--label);padding:4px 10px;border:1px solid var(--rule);background:none;color:var(--ink-2);border-radius:3px;cursor:pointer}
+.nfilt button[aria-pressed="true"]{border-color:var(--ink);color:var(--ink)}
+.dtab td .refs{display:block;font-size:12.5px;color:var(--muted);margin-top:3px}
 .dtab small{display:block;font:400 12.5px/1.4 var(--label);color:var(--muted)}
 .mkr{display:inline-flex;align-items:center;gap:5px;margin:3px 0 0;font:500 11.5px/1.3 var(--label);letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2)}
 .mkr i{font-style:normal;color:var(--sel)}.dtab .mkr{display:flex}
@@ -417,6 +426,7 @@ abbr.idr[data-rid]{cursor:pointer}abbr.idr:hover,abbr.idr:focus{color:var(--ink)
       <a href="#overview" data-nav="overview">Overview<span class="for">for everyone</span></a>
       <a href="#experiments" data-nav="experiments">Experiments<span class="for">for the bench</span></a>
       <a href="#treatments" data-nav="treatments">Treatments<span class="for">for the clinic</span></a>
+      <a href="#novelty" data-nav="novelty" id="navnov">What's new<span class="for">for the paper</span></a>
       <a href="#reasoning" data-nav="reasoning">Reasoning<span class="for">every decision</span></a>
       <a href="#about" data-nav="about">About<span class="for">how Mechanist works</span></a>
     </nav>
@@ -489,6 +499,35 @@ abbr.idr[data-rid]{cursor:pointer}abbr.idr:hover,abbr.idr:focus{color:var(--ink)
       <div id="dconsid"></div>
     </article>
     <aside class="margin"><div id="dcorr" class="corr"></div></aside>
+  </div>
+</div>
+
+<!-- ===================== WHAT'S NEW ===================== -->
+<div class="wrap" data-view="novelty" hidden>
+  <div class="article">
+    <article class="main">
+      <h1 class="view">What is new here, and what could be published</h1>
+      <p class="stand" id="nstand"></p>
+      <blockquote class="pitch" id="npitch" hidden></blockquote>
+      <div id="npack"></div>
+      <h2 class="sec">Publishable claims</h2>
+      <p class="secsub">Ranked by how new and how well supported each is. Each claim names the pieces it rests on, what a reviewer will ask, the experiments that answer it, and its main risk. Point at a piece label to see its genes.</p>
+      <div id="nclaims"></div>
+      <h2 class="sec">Each circuit as a whole</h2>
+      <p class="secsub">A circuit can be new as a whole even when every piece of it is published: known, incremental (adds a step to a reported pathway), a new combination of known pieces, or new (its central link is unreported).</p>
+      <div id="ncircs"></div>
+      <h2 class="sec">Recent work to cite or watch</h2>
+      <p class="secsub" id="nrecsub"></p>
+      <ul class="lst" id="nrecent"></ul>
+      <h2 class="sec">Every piece and what the literature says</h2>
+      <p class="secsub" id="npiecesub"></p>
+      <div class="nfilt" id="nfilt" role="group" aria-label="Filter pieces by status"></div>
+      <div class="tbw"><table class="dtab" id="npieces"></table></div>
+    </article>
+    <aside class="margin">
+      <div class="brief"><div class="mhead">How this was checked</div><dl id="nbrief"></dl></div>
+      <div id="ncorr" class="corr" style="margin-top:30px"></div>
+    </aside>
   </div>
 </div>
 
@@ -628,7 +667,7 @@ const ridBtns = ids => (ids || []).filter(i => D.results[i]).map(i => `<button t
   apply(now(), false); })();
 
 /* ================= router ================= */
-const VIEWS = ["overview","experiments","treatments","reasoning","about"];
+const VIEWS = ["overview","experiments","treatments","novelty","reasoning","about"];
 function route(){ const h = (location.hash || "#overview").slice(1); const v = VIEWS.includes(h) ? h : "overview";
   $$("[data-view]").forEach(el => el.hidden = el.dataset.view !== v);
   $$("[data-nav]").forEach(a => a.dataset.nav === v ? a.setAttribute("aria-current","page") : a.removeAttribute("aria-current"));
@@ -729,6 +768,7 @@ $("#others").innerHTML = D.circuits.slice(1).map(c => { const [k, m] = c.support
 $$("#others .oc").forEach(d => d.addEventListener("toggle", () => { if (d.open && !d.dataset.done) { d.dataset.done = 1; plate(d.querySelector(".plate"), C[+d.dataset.r]); } }));
 $("#where").innerHTML = [["Experiments","For the bench: what to do first, and how each hypothesis's experiments build on each other.","experiments"],
   ["Treatments","For the clinic: the drugs that could act on each hypothesis, and what each depends on.","treatments"],
+  ...(D.novelty ? [["What's new","For the paper: what is already published, what is new, and what could be published.","novelty"]] : []),
   ["Reasoning","For anyone checking the work: every stage, review and result.","reasoning"]].map(([t, s, h]) => `<li><span class="n">→</span><div><a href="#${h}">${t}</a><small>${s}</small></div></li>`).join("");
 
 /* ================= details opened in place ================= */
@@ -900,15 +940,16 @@ drugChart();
 
 /* ================= correspondence (the margin of experiments and treatments) ================= */
 function letter(m){ const isPI = m.role === "PI", isPh = m.stage === "therapy";
-  const who = isPI ? "PI" : isPh ? "Pharmacologist" : "Experimentalist"; let t = (m.head || "") + m.text + (m.call ? " → " + m.call : ""), body = "", q = "", dec = "";
+  const who = isPI ? "PI" : isPh ? "Pharmacologist" : m.stage === "novelty" ? "Senior author" : "Experimentalist"; let t = (m.head || "") + m.text + (m.call ? " → " + m.call : ""), body = "", q = "", dec = "";
   const v = t.match(/^VERDICT (\w+):\s*/);
   if (v) { dec = `<span class="dec ${v[1]}">${v[1] === "pass" ? "Accepted" : "Revise"}</span>`; body = t.slice(v[0].length); }
+  else if (t.startsWith("ANSWER:") && m.stage === "novelty") body = "Submitted the novelty verdicts and claims.";
   else if (t.startsWith("ANSWER:")) body = isPh ? "Submitted drug hypotheses: " + (t.match(/"drug":\s*"([A-Z]+)"/g) || []).map(s => cap(s.split('"')[3])).slice(0, 6).join(", ") + "." : "Submitted a revised plan.";
   else if (t.startsWith("PLAN:")) body = `Submitted a revised plan of ${t.split("|").length} experiments.`;
   else { const [a, b] = t.split(" → "); body = a; if (b) { const mm = b.match(/^(\w+)\(([\s\S]*)\)$/); q = mm ? `<b>${esc(mm[1].replace(/_/g, " "))}</b> ${esc(mm[2].replace(/^\{|\}$/g, "").replace(/"/g, ""))}` : esc(b); } }
   return `<div class="lt ${isPI ? "pi" : ""}"><div class="who">${who}${dec}<span class="t">${esc(m.time)}</span></div><p class="${body.length > 280 ? "clamp" : ""}">${linkIds(body)}</p>${body.length > 280 ? `<button type="button" class="more">Read in full</button>` : ""}${q ? `<div class="q">Query: ${q}</div>` : ""}</div>`; }
 function corr(stage){ const ls = D.chat.filter(m => m.stage === stage && !/^subscription .* out of usage|claude CLI failed/.test(m.text));
-  return `<div class="mhead">Correspondence<small>${stage === "therapy" ? "The treatment stage" : "The experiment stage"}, ${esc(ls[0]?.time || "")}–${esc(ls[ls.length-1]?.time || "")} · ${ls.length} letters <button type="button" class="btn replay">Replay</button></small></div>
+  return `<div class="mhead">Correspondence<small>${{therapy: "The treatment stage", novelty: "The novelty stage"}[stage] || "The experiment stage"}, ${esc(ls[0]?.time || "")}–${esc(ls[ls.length-1]?.time || "")} · ${ls.length} letters <button type="button" class="btn replay">Replay</button></small></div>
     <div class="letters">${ls.map(letter).join("")}</div>
     <form class="add" onsubmit="return false"><label for="cmt-${stage}">Add a reviewer comment</label><textarea id="cmt-${stage}" placeholder="Live runs only" disabled></textarea><div class="row"><small>Every agent reads it; the PI answers and turns it into demands.</small><button type="submit" disabled>Send</button></div></form>`; }
 function wireCorr(root){ root.querySelector(".letters")?.addEventListener("click", ev => { const m = ev.target.closest(".more"); if (m) { const p = m.previousElementSibling; m.textContent = p.classList.toggle("clamp") ? "Read in full" : "Show less"; } });
@@ -916,6 +957,54 @@ function wireCorr(root){ root.querySelector(".letters")?.addEventListener("click
     els.forEach((e, i) => setTimeout(() => { e.classList.remove("hid"); box.scrollTop = box.scrollHeight; }, 380 * (i + 1))); }); }
 $("#xcorr").innerHTML = corr("experiment"); wireCorr($("#xcorr"));
 $("#dcorr").innerHTML = corr("therapy"); wireCorr($("#dcorr"));
+
+/* ================= what's new (stage 10): every paper was returned by a logged search; quotes are verbatim ================= */
+(function novelty(){ const N = D.novelty; if (!N) { $("#navnov").hidden = true; return; }
+  const P = Object.fromEntries(N.pieces.map(p => [p.id, p]));
+  const KIND = {circuit_disease: "whole circuit, in this disease", circuit_elsewhere: "whole circuit, anywhere", link_disease: "link, in this disease",
+    link_elsewhere: "link, elsewhere", gene_disease: "gene, in this disease"};
+  const STATUS = {known_in_disease: "known in this disease", known_elsewhere: "known elsewhere only", partly_known: "partly known",
+    not_found: "not found", contested: "contested"};
+  const VERD = {known: "known", incremental: "incremental", new_combination: "new combination", new: "new",
+    ready: "ready to publish", needs_validation: "needs validation", not_yet: "not yet publishable"};
+  const NOV = {new: "new", new_in_disease: "new in this disease", new_combination: "new combination", confirms: "confirms"};
+  const pm = x => `<a href="https://pubmed.ncbi.nlm.nih.gov/${esc(x.pmid)}/" target="_blank" rel="noopener">PMID ${esc(x.pmid)}</a>${x.year ? " " + esc(x.year) : ""}`;
+  const paper = x => `<li><span class="n">ref</span><div>${pm(x)}${x.title ? ` · ${esc(x.title)}` : ""}<small>“${esc(x.quote)}”${x.context ? ` ${esc(x.context)}` : ""} ${x.id ? idMark(x.id) : ""}</small></div></li>`;
+  const pcs = ids => (ids || []).map(i => P[i] ? `<span class="pcs" title="${esc(P[i].genes.join(" + ") + " · " + (STATUS[P[i].status] || P[i].status))}">${esc(i)}</span>` : "").join("");
+  const pub = N.publishability || {};
+  $("#nstand").innerHTML = `<span class="vbadge ${esc(pub.verdict || "")}">${esc(VERD[pub.verdict] || pub.verdict || "no verdict")}</span> ${linkIds(pub.why || "")}`;
+  if (pub.story) { $("#npitch").hidden = false; $("#npitch").textContent = pub.story; }
+  $("#npack").innerHTML = [(pub.minimal_package || []).length ? `<p class="secsub" style="margin-top:12px"><b>The minimal experiment package:</b> ${pub.minimal_package.map(idMark).join(", ")} (see <a href="#experiments">Experiments</a>).</p>` : "",
+    pub.venue ? `<p class="secsub"><b>Fits:</b> ${esc(pub.venue)}</p>` : "",
+    (pub.gaps || []).length ? `<div class="sub2">What still stands in the way</div><ul class="lst">${pub.gaps.map(g => `<li><span class="n">·</span><div>${linkIds(g)}</div></li>`).join("")}</ul>` : ""].join("");
+  $("#nclaims").innerHTML = (N.claims || []).length ? `<div class="tbw"><table class="dtab"><tr><th>#</th><th>Claim</th><th>Novelty</th><th>Reviewers will ask</th><th>Experiments</th><th>Risk</th></tr>${N.claims.map(c => `<tr>
+      <td>${c.rank}</td><td>${linkIds(c.claim)}<span class="refs">rests on ${pcs(c.pieces) || "—"}</span></td>
+      <td><span class="vbadge ${esc(c.novelty)}">${esc(NOV[c.novelty] || c.novelty)}</span></td>
+      <td>${(c.reviewers_will_ask || []).length ? `<ul class="lst" style="margin:0">${c.reviewers_will_ask.map(q => `<li><span class="n">?</span><div style="font-size:13.5px">${linkIds(q)}</div></li>`).join("")}</ul>` : "—"}</td>
+      <td>${(c.experiments || []).map(idMark).join(", ") || "—"}</td><td style="font-size:13.5px">${linkIds(c.risk || "—")}</td></tr>`).join("")}</table></div>` : `<p class="quiet">No claim was stated.</p>`;
+  $("#ncircs").innerHTML = (N.circuits || []).map(c => { const dc = D.circuits.find(x => x.rank === c.rank);
+    return `<section class="hyp"><h3 class="hh">Circuit ${c.rank}<span>${esc(dc ? dc.short : "")}</span><small><span class="vbadge ${esc(c.verdict)}">${esc(VERD[c.verdict] || c.verdict)}</span></small></h3>
+      <p style="font-size:15px;max-width:80ch">${linkIds(c.new_in_whole || "")}</p>${(c.pieces || []).length ? `<p class="refs" style="font-size:12.5px">pieces ${pcs(c.pieces)}</p>` : ""}
+      ${(c.closest_prior || []).length ? `<div class="sub2">Closest prior work</div><ul class="lst">${c.closest_prior.map(paper).join("")}</ul>` : ""}</section>`; }).join("") || `<p class="quiet">No circuit verdict.</p>`;
+  $("#nrecsub").textContent = `Papers from ${N.since || "recent years"} on, returned by searches limited to recent work: a scooping risk or a must-cite.`;
+  $("#nrecent").innerHTML = (N.recent || []).map(x => paper({...x, context: x.context})).join("") || `<li class="quiet">None found.</li>`;
+  const cnt = {}; N.pieces.forEach(p => cnt[p.status] = (cnt[p.status] || 0) + 1);
+  $("#npiecesub").innerHTML = `Code split the circuits into ${N.pieces.length} pieces and searched each one${(N.terms || []).length ? ` with and without “${esc(N.terms.join(", "))}”` : ""} before the senior author read them. Abstracts is how many match the piece's search: they mention its words together, which is not the same as reporting it. Status is the senior author's reading, checked by code; “code” marks a piece the author did not assess. ${N.dropped ? `${N.dropped} citations were dropped because the quote was not verbatim or the search did not return that PMID.` : ""}`;
+  let only = "";
+  const draw = () => { $$("#nfilt button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.s === only)));
+    $("#npieces").innerHTML = `<tr><th>Piece</th><th>Genes</th><th>Kind</th><th>Circuits</th><th>Abstracts</th><th>Status</th><th>Prior work and note</th></tr>` + N.pieces.filter(p => !only || p.status === only).map(p => `<tr>
+      <td>${esc(p.id)}</td><td><b>${p.genes.map(gene).join(" + ")}</b></td><td style="font-size:13px">${esc(KIND[p.kind] || p.kind)}</td><td>${esc(p.circuits.join(", "))}</td>
+      <td>${p.hits ?? "?"} ${(p.searches || []).slice(0, 1).map(idMark).join("")}</td>
+      <td><span class="vbadge ${esc(p.status)}">${esc(STATUS[p.status] || p.status)}</span>${(p.by || "").startsWith("code") ? `<span class="refs">code</span>` : ""}</td>
+      <td style="font-size:13.5px">${(p.prior || []).map(pm).join("; ")}${(p.prior || []).length && (p.note || p.flag) ? "<br>" : ""}${linkIds([p.note, p.flag].filter(Boolean).join(" · "))}</td></tr>`).join(""); };
+  $("#nfilt").innerHTML = `<button type="button" data-s="">All ${N.pieces.length}</button>` + Object.keys(STATUS).filter(k => cnt[k]).map(k => `<button type="button" data-s="${k}">${esc(STATUS[k])} ${cnt[k]}</button>`).join("");
+  $("#nfilt").addEventListener("click", ev => { const b = ev.target.closest("button"); if (b) { only = b.dataset.s; draw(); } });
+  draw();
+  $("#nbrief").innerHTML = [["Pieces searched", N.pieces.length], ["Not found in the literature", cnt.not_found || 0], ["Known in this disease", cnt.known_in_disease || 0],
+    ["Contested by code", cnt.contested || 0], ["Citations dropped", N.dropped || 0]].map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join("")
+    + ((N.objections || []).length ? `<dt>Code objections</dt><dd style="font-size:13px">${N.objections.map(linkIds).join("<br>")}</dd>` : "");
+  $("#ncorr").innerHTML = corr("novelty"); wireCorr($("#ncorr"));
+})();
 
 /* ================= reasoning ================= */
 const VD = v => ({pass:"Passed", revise:"Sent back", sign_off:"Signed off", weak:"Weak", ok:"Adequate"}[v] || v);
@@ -938,6 +1027,7 @@ const RENDER = {
       <h4 style="font:700 13px var(--label);margin:24px 0 4px">How the merged circuits were ranked</h4><p style="max-width:80ch;font-size:15px">${esc(D.record.ranking)}</p>`; },
   experiment: () => `<p class="secsub">The plan itself is in <a href="#experiments">Experiments</a>.</p>`,
   therapy: () => `<p class="secsub">The drug hypotheses are in <a href="#treatments">Treatments</a>.</p>`,
+  novelty: () => `<p class="secsub">The verdict, claims and every piece are in <a href="#novelty">What's new</a>.</p>`,
 };
 function showStage(k){ const s = D.stages.find(x => x.key === k);
   $$(".stg").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.k === k)));
@@ -961,7 +1051,7 @@ $("#evl").addEventListener("click", ev => { if (ev.target.id === "evmore") { evN
   const NAME = {dossier: "Pathology dossier", check: "Do we see the pathology?", panel: "Expert panel", generate: "First hypotheses",
     candidates: "Candidate mechanisms", verify_r: "Verification", scout: "Literature scout", investigate: "Investigation", chase: "Chase",
     synthesize: "Synthesis", critique: "Critique", linkage: "Disease linkage", revise: "Revision", circuits: "Circuits",
-    refine: "Refining after new input", experiment: "Experiments", therapy: "Treatments", harness: "Accounts and limits"};
+    refine: "Refining after new input", experiment: "Experiments", therapy: "Treatments", novelty: "What is new", harness: "Accounts and limits"};
   const by = new Map(); T.forEach(r => { const k = r[1] || "other"; if (!by.has(k)) by.set(k, []); by.get(k).push(r); });
   const row = r => { const [t, , who, kind, text, full, rid] = r;
     const head = `<span class="tt">${esc(t.slice(11, 16))}</span><b>${esc(kind === "result" ? rid : who)}</b>`;

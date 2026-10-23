@@ -330,11 +330,16 @@ class Literature:
                 time.sleep(2 * (attempt + 1))
         return {}
 
-    def search(self, query: str, n: int = 5) -> tuple[str, dict]:
+    def search(self, query: str, n: int = 5, since: int | None = None) -> tuple[str, dict]:
+        """since: only papers published from that year on (a recent-work check). The data carry `hits`, Europe PMC's
+        count of all matching abstracts, so a search can show that a combination has (almost) never been reported."""
         q = self.check_query(query)
         n = max(1, min(int(n), 12))
-        params = {"query": f"({q}) AND SRC:MED AND HAS_ABSTRACT:y", "format": "json", "resultType": "core",
-                  "pageSize": str(n)}
+        year = int(since) if since else None
+        if year is not None and not 1900 < year < 2200:
+            raise KnowledgeError("since must be a publication year")
+        params = {"query": f"({q}) AND SRC:MED AND HAS_ABSTRACT:y" + (f" AND PUB_YEAR:[{year} TO 3000]" if year else ""),
+                  "format": "json", "resultType": "core", "pageSize": str(n)}
         url = EPMC + "?" + urllib.parse.urlencode(params)
         key = hashlib.sha256(url.encode()).hexdigest()
         hit = self.cache / f"{key}.json"
@@ -360,9 +365,11 @@ class Literature:
             papers.append(paper)
             lines.append(f"PMID {pmid} ({paper['year']}) {paper['title']}"
                          + "".join(f'\n  "{s}"' for s in quotes))
-        text = (f"Europe PMC, query '{q}' — {len(papers)} papers (other studies, not this one). Quotes are verbatim "
-                f"from abstracts:\n" + ("\n".join(lines) or "no matching papers"))
-        return text, {"query": q, "papers": papers}
+        hits = int(body.get("hitCount") or 0)
+        text = (f"Europe PMC, query '{q}'" + (f" (published {year} or later)" if year else "")
+                + f" — {hits} matching abstracts in all; {len(papers)} shown (other studies, not this one). Quotes are "
+                f"verbatim from abstracts:\n" + ("\n".join(lines) or "no matching papers"))
+        return text, {"query": q, "papers": papers, "hits": hits, "since": year}
 
 
 class Trials:

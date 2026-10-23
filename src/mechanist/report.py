@@ -238,6 +238,7 @@ def _tree(qs: list[Question], results: dict[str, ToolResult]) -> list[str]:
 GATED = (("dossier", "reviews", "1 Pathology dossier"), ("check", "reviews", "2 Do we see the pathology?"),
          ("candidates", "reviews", "3 Candidates"), ("linkage", "reviews", "6a Disease linkage"),
          ("experiment", "reviews", "8 Experiments"), ("therapy", "reviews", "9 Therapeutic hypotheses"),
+         ("novelty", "reviews", "10 Novelty and publishability"),
          ("revise", "final_reviews", "6 Integrated model"), ("circuits", "reviews", "7 Circuits"))
 
 
@@ -483,6 +484,8 @@ def build(cfg, ctx: dict, run_dir: Path) -> tuple[str, dict]:
     if circ and (ctx.get("experiment") or {}).get("experiments") and any("tests" in e for e in ctx["experiment"]["experiments"]):
         L += experiments_section(ctx) + [""]
     L += therapy_section(ctx) + ([""] if (ctx.get("therapy") or {}).get("hypotheses") else [])
+    nov = novelty_section(ctx)
+    L += nov + ([""] if nov else [])
     L += ["## Evidence ledger (the grounded model behind the circuits)" if circ else "## Integrated model", ""]
     if syn is None:
         L += ["_No usable synthesis was produced._", ""]
@@ -688,4 +691,71 @@ def therapy_section(ctx: dict) -> list[str]:
         L += ["", "**Pathways the circuits converge on** (weight: summed support of the circuits carrying them):", ""]
         L += [f"- {p['name']} ({p['weight']}): {', '.join(p['genes'])}; drugs: {', '.join(p['drugs']) or 'none checked'}"
               + (f". {p['note']}" if p.get("note") else "") for p in th["pathways"]]
+    return L
+
+
+NOVELTY_WORDS = {"known_in_disease": "known in this disease", "known_elsewhere": "known elsewhere only",
+                 "partly_known": "partly known", "not_found": "not found", "contested": "contested (see objections)"}
+VERDICT_WORDS = {"known": "known", "incremental": "incremental", "new_combination": "new combination of known pieces",
+                 "new": "new", "ready": "ready", "needs_validation": "needs validation", "not_yet": "not yet"}
+
+
+def _papers(cs: list[dict], n: int = 3) -> str:
+    return "; ".join(f"PMID {c['pmid']} ({c.get('year') or '?'})" for c in cs[:n]) or "—"
+
+
+def novelty_section(ctx: dict) -> list[str]:
+    """Stage 10: what is new and what is publishable, from a literature sweep code ran over every piece of the
+    circuits and the senior author's reading of it. Every cited paper was returned by a search that ran."""
+    nv = ctx.get("novelty") or {}
+    if not nv.get("pieces"):
+        return []
+    pub = nv.get("publishability") or {}
+    L = ["", "## Novelty and publishability", "",
+         (f"Code searched every piece of the circuits (whole circuits, links, genes) with and without "
+          f"'{', '.join(nv.get('disease_terms') or [])}'; the senior author read the results, searched further "
+          f"(recent work: {nv.get('since')} on) and graded each piece. Every paper below was returned by a logged search; "
+          f"a quote that was not verbatim, or a PMID the search did not return, was dropped "
+          f"({len(nv.get('dropped') or [])} dropped)."), ""]
+    if pub:
+        L += [f"**Verdict: {VERDICT_WORDS.get(pub.get('verdict'), pub.get('verdict'))}.** {pub.get('why', '')}", ""]
+        if pub.get("story"):
+            L += [f"> {pub['story']}", ""]
+        if pub.get("minimal_package"):
+            L += [f"Minimal experiment package: {', '.join(pub['minimal_package'])}."]
+        if pub.get("venue"):
+            L += [f"Fits: {pub['venue']}"]
+        if pub.get("gaps"):
+            L += ["", "Gaps:"] + [f"- {g}" for g in pub["gaps"]]
+        L += [""]
+    if nv.get("claims"):
+        L += ["### Publishable claims", "", "| # | Claim | Novelty | Rests on | Reviewers will ask | Experiments | Risk |",
+              "|---|---|---|---|---|---|---|"]
+        L += [f"| {c['rank']} | {c['claim']} | {c['novelty'].replace('_', ' ')} | {', '.join(c['pieces']) or '—'} | "
+              f"{'; '.join(c['reviewers_will_ask']) or '—'} | {', '.join(c['experiments']) or '—'} | {c['risk'] or '—'} |"
+              for c in nv["claims"]]
+        L += [""]
+    if nv.get("circuits"):
+        L += ["### Each circuit as a whole", "", "| Circuit | Verdict | What the whole adds | Closest prior work |",
+              "|---|---|---|---|"]
+        L += [f"| {c['rank']} | {VERDICT_WORDS.get(c['verdict'], c['verdict'])} | {c['new_in_whole'] or '—'} | "
+              f"{_papers(c['closest_prior'])} |" for c in nv["circuits"]]
+        L += [""]
+    L += ["### The pieces", "", ("Abstracts: how many match the piece's search (co-mention, not a report). "
+                                 "Status: the senior author's reading, checked by code; 'code' means the author did not "
+                                 "assess it and the sweep's reading stands."), "",
+          "| Piece | Kind | Genes | Circuits | Abstracts | Status | Prior work | Note |", "|---|---|---|---|---|---|---|---|"]
+    for p in nv["pieces"]:
+        sw = p.get("sweep") or {}
+        note = "; ".join(x for x in (p.get("note"), p.get("flag")) if x)
+        L.append(f"| {p['id']} | {p['kind'].replace('_', ' ')} | {' + '.join(p['genes'])} | "
+                 f"{', '.join(map(str, p['circuits']))} | {sw.get('hits', '?')} | "
+                 f"{NOVELTY_WORDS.get(p['status'], p['status'])}{' (code)' if p.get('by', '').startswith('code') else ''} | "
+                 f"{_papers(p.get('prior') or [])} | {note or '—'} |")
+    if nv.get("recent"):
+        L += ["", "### Recent work to cite or watch", ""]
+        L += [f"- PMID {c['pmid']} ({c.get('year')}): {c['title']}. \"{c['quote']}\" {c.get('context', '')}"
+              for c in nv["recent"]]
+    if nv.get("objections"):
+        L += ["", "Code objections: " + " ".join(nv["objections"])]
     return L

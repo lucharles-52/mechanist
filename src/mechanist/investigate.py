@@ -8,6 +8,7 @@ its steps relate, how it explains the disease, whether it is specific, and wheth
 
 from __future__ import annotations
 
+import itertools
 import json
 import math
 import re
@@ -1537,3 +1538,292 @@ def retrieved_papers(results: list, terms: set[str], limit: int = 120) -> list[d
 def papers_text(papers: list[dict]) -> str:
     return "\n".join(f"- PMID {p['pmid']} ({p['year']}; search {p['rid']}) {p['title']}"
                      + (f' "{p["quote"]}"' if p["quote"] else "") for p in papers) or "(none retrieved)"
+
+
+# ---- stage 10: novelty and publishability ----------------------------------------------------------------------
+NOVELTY_STATUS = ("known_in_disease", "known_elsewhere", "partly_known", "not_found")
+CIRCUIT_VERDICTS = ("known", "incremental", "new_combination", "new")
+CLAIM_NOVELTY = ("new", "new_in_disease", "new_combination", "confirms")
+PUB_VERDICTS = ("ready", "needs_validation", "not_yet")
+ARROW = re.compile(r"\s*(?:→|->|⟶|=>)\s*")
+
+
+def _cell_word(name: str) -> str:
+    """'Pericyte/Mural' -> 'pericyte'; 'T cell' -> 'T'... a plain search word for a cell type, or ''."""
+    w = re.split(r"[\s/()]+", str(name or "").strip())
+    w = [x for x in w if x and x.lower() not in STOP_CELL]
+    return w[0].lower() if w and len(w[0]) > 2 else ""
+
+
+STOP_CELL = {"cell", "cells", "other", "unknown", "and", "the", "like", "state"}
+
+
+def novelty_pieces(circuits: list[dict], disease_term: str, limit: int = 40, exclude=()) -> list[dict]:
+    """The pieces of the circuits whose novelty can be searched, each with the literature query code will run.
+
+    - circuit_disease / circuit_elsewhere: each circuit's core genes (effector and driver genes first, then the genes
+      its edges name most), three together, with and without the disease: is the assembled circuit reported?
+    - link_disease / link_elsewhere: each step of an edge's signalling chain (ligand -> receptor, receptor -> response
+      gene) with the disease, and without it but with the receiving cell type: is the link known here, or elsewhere?
+    - gene_disease: each gene on the edges with the disease: is the gene itself known in this disease?
+    Ordered whole circuits first, then links, then genes; ties by how much circuit support carries the piece."""
+    dz = str(disease_term or "").strip()
+    by: dict[tuple, dict] = {}
+
+    def add(kind, genes, rank, weight, cells=(), edge=""):
+        genes = list(dict.fromkeys(genes))
+        key = (kind, tuple(sorted(genes)))
+        p = by.setdefault(key, {"kind": kind, "genes": genes, "cells": [], "circuits": [], "edges": [], "weight": 0.0})
+        if rank not in p["circuits"]:
+            p["circuits"].append(rank)
+            p["weight"] += weight
+        for c in cells:
+            if c and c not in p["cells"]:
+                p["cells"].append(c)
+        if edge and edge not in p["edges"]:
+            p["edges"].append(edge)
+
+    for c in circuits:
+        rank = int(c.get("rank") or 0)
+        n, k = support_n(c)
+        w = n / max(1, k)
+        counts: dict[str, int] = {}
+        for e in c.get("edges") or []:
+            if not isinstance(e, dict):
+                continue
+            src, tgt = str(e.get("source") or ""), str(e.get("target") or "")
+            label = f"{src} → {tgt}"
+            for chain in re.split(r"[;\n]", str(e.get("via") or "")):
+                parts = [_target_genes(x, exclude) for x in ARROW.split(chain) if x.strip()]
+                heads = [p[0] for p in parts if p]
+                for g in {g for p in parts for g in p}:
+                    counts[g] = counts.get(g, 0) + 1
+                    add("gene_disease", [g], rank, w, edge=label)
+                for a, b in itertools.pairwise(heads):
+                    if a != b:
+                        add("link_disease", [a, b], rank, w, cells=[_cell_word(src), _cell_word(tgt)], edge=label)
+                        add("link_elsewhere", [a, b], rank, w, cells=[_cell_word(tgt)], edge=label)
+        core = [g for g in _target_genes(" ".join(str(x) for x in ((c.get("effector") or {}).get("genes") or [])), exclude)]
+        core += _target_genes(str((c.get("driver") or {}).get("what") or ""), exclude)[:2]
+        core += [g for g, _n in sorted(counts.items(), key=lambda x: -x[1])]
+        core = [g for g in dict.fromkeys(core) if g in counts or g in core[:4]][:3]
+        if len(core) >= 2:
+            add("circuit_disease", core, rank, w + 10)
+            add("circuit_elsewhere", core, rank, w + 9)
+    order = {"circuit_disease": 0, "circuit_elsewhere": 1, "link_disease": 2, "link_elsewhere": 3, "gene_disease": 4}
+    out = sorted(by.values(), key=lambda p: (order[p["kind"]], -p["weight"], p["genes"]))
+    for p in out:  # links and genes before whole circuits would starve the circuits; keep every circuit piece
+        words = list(p["genes"])
+        if p["kind"].endswith("_disease") and dz:
+            words.append(dz)
+        elif p["kind"] == "link_elsewhere" and p["cells"]:
+            words.append(p["cells"][0])
+        p["query"] = " ".join(words)
+        p["weight"] = round(p["weight"], 3)
+    circ = [p for p in out if p["kind"].startswith("circuit")]
+    rest = [p for p in out if not p["kind"].startswith("circuit")]
+    # interleave links and genes so a small limit still reaches some of each
+    links = [p for p in rest if p["kind"] != "gene_disease"]
+    genes = [p for p in rest if p["kind"] == "gene_disease"]
+    mixed: list[dict] = []
+    while links or genes:
+        mixed += links[:2]
+        links = links[2:]
+        mixed += genes[:1]
+        genes = genes[1:]
+    picked = (circ + mixed)[:max(limit, len(circ))]
+    for i, p in enumerate(picked, 1):
+        p["id"] = f"N{i:02d}"
+    return picked
+
+
+def _names(text: str, word: str) -> bool:
+    w = str(word or "").strip()
+    if not w:
+        return False
+    if w.isupper() or any(ch.isdigit() for ch in w):  # a gene symbol: a whole word, case as written
+        return re.search(r"(?<![\w-])" + re.escape(w) + r"(?![\w])", text) is not None
+    return w.lower() in text.lower()
+
+
+def sweep_status(piece: dict, result, disease_terms: list[str]) -> dict:
+    """What code reads from the piece's own search: how many abstracts match, and how many of the papers shown name
+    every gene (and, for a disease piece, the disease) in their title or quoted sentences."""
+    data = (getattr(result, "data", None) or {}) if result is not None else {}
+    ok = bool(result is not None and getattr(result, "ok", False))
+    papers = data.get("papers") or []
+    need_dz = piece["kind"].endswith("_disease")
+    naming = []
+    for p in papers:
+        text = f"{p.get('title', '')} {' '.join(p.get('quotes') or [])}"
+        if all(_names(text, g) for g in piece["genes"]) and (not need_dz or any(_names(text, d) for d in disease_terms)):
+            naming.append(str(p.get("pmid")))
+    hits = int(data.get("hits") or 0)
+    status = ("search failed" if not ok else "none" if hits == 0 else "reported" if naming else "co-mentioned")
+    return {"hits": hits, "shown": len(papers), "naming": naming, "code_status": status}
+
+
+def novelty_matrix_text(pieces: list[dict]) -> str:
+    lines = []
+    for p in pieces:
+        s = p.get("sweep") or {}
+        lines.append(f"- {p['id']} {p['kind']} | {' + '.join(p['genes'])}"
+                     + (f" | cells: {', '.join(c for c in p['cells'] if c)}" if any(p["cells"]) else "")
+                     + f" | circuits {', '.join(map(str, p['circuits']))} | query '{p['query']}' ({p.get('rid', '-')}): "
+                     + f"{s.get('hits', '?')} abstracts; {len(s.get('naming') or [])} of {s.get('shown', 0)} shown name "
+                     + f"all of it [{s.get('code_status', '?')}]"
+                     + (f" | edges: {'; '.join(p['edges'][:3])}" if p.get("edges") else ""))
+    return "\n".join(lines) or "(no pieces)"
+
+
+def _cite(x: dict, results: dict, since: bool = False) -> tuple[dict | None, str]:
+    """A prior-work citation is kept only if its quote is verbatim in a literature result that ran, and that result
+    returned its PMID; since=True also needs a recent-only search (a scoop check)."""
+    r = results.get(str(x.get("id") or ""))
+    q = str(x.get("quote") or "").strip().strip('"')
+    pmid = re.sub(r"\D", "", str(x.get("pmid") or ""))
+    papers = ((getattr(r, "data", None) or {}).get("papers") or []) if r is not None else []
+    pm = {str(p.get("pmid")): p for p in papers}
+    why = ("no such literature result" if r is None or r.tool != "literature_search" or not r.ok
+           else "quote not in that result" if not q or _norm(q) not in _norm(r.summary)
+           else "PMID not in that result" if pmid not in pm
+           else "not a recent-only search (use since=YEAR)" if since and not (r.data or {}).get("since") else "")
+    if why:
+        return None, why
+    p = pm[pmid]
+    return {"pmid": pmid, "quote": q, "id": r.id, "year": str(p.get("year") or ""), "title": str(p.get("title") or ""),
+            "context": str(x.get("context") or x.get("why") or "")}, ""
+
+
+def check_novelty(ans: dict, pieces: list[dict], results: dict, experiment_ids: set[str], known_ids: set[str],
+                  ranks: set[int], disease_terms: list[str]) -> tuple[dict, list[str], list[dict]]:
+    """Code checks on the senior author's novelty answer. Returns (checked answer, objections, dropped items).
+
+    - every prior-work citation: verbatim quote and PMID from a literature search that ran (else dropped);
+    - known_in_disease needs a kept citation whose paper names the disease (else it becomes known_elsewhere, or
+      partly_known without any citation);
+    - not_found needs a search that ran for the piece (its own sweep counts); when the sweep's shown papers name every
+      gene of the piece (and the disease), the verdict is contested, not accepted;
+    - pieces the answer skips keep the code's reading of the sweep, marked as such;
+    - claims cite existing pieces, experiments and evidence ids only; unknown ones are removed and noted."""
+    by_id = {p["id"]: p for p in pieces}
+    objections: list[str] = []
+    dropped: list[dict] = []
+
+    def cites(items, where, since=False):
+        kept = []
+        for x in items or []:
+            if not isinstance(x, dict):
+                continue
+            c, why = _cite(x, results, since)
+            if c is None:
+                dropped.append({"where": where, "why": why, "pmid": str(x.get("pmid") or ""), "quote": str(x.get("quote") or "")[:200]})
+            else:
+                kept.append(c)
+        return kept
+
+    assessed: dict[str, dict] = {}
+    for x in ans.get("pieces") or []:
+        if not isinstance(x, dict) or str(x.get("id")) not in by_id:
+            if isinstance(x, dict):
+                dropped.append({"where": "pieces", "why": "no such piece", "pmid": "", "quote": str(x.get("id"))})
+            continue
+        p = by_id[str(x["id"])]
+        status = str(x.get("status") or "")
+        if status not in NOVELTY_STATUS:
+            status = "partly_known"
+        prior = cites(x.get("prior"), p["id"])
+        note = str(x.get("note") or "")
+        searches = [str(s) for s in x.get("searches") or [] if str(s) in results]
+        if p.get("rid"):
+            searches = list(dict.fromkeys([p["rid"], *searches]))
+        flag = ""
+        if status == "known_in_disease":
+            in_dz = [c for c in prior if any(_names(f"{c['title']} {c['quote']}", d) for d in disease_terms)]
+            if not in_dz:
+                status = "known_elsewhere" if prior else "partly_known"
+                flag = "no kept citation names the disease"
+        elif status == "not_found":
+            ran = [s for s in searches if results[s].tool == "literature_search" and results[s].ok]
+            sw = p.get("sweep") or {}
+            if not ran:
+                status, flag = "partly_known", "no search that ran backs 'not found'"
+            elif sw.get("code_status") == "reported":
+                status = "contested"
+                flag = (f"the sweep's papers name all of it: PMID {', '.join(sw['naming'][:4])}")
+                objections.append(f"{p['id']} ({' + '.join(p['genes'])}) is called not found, but {flag}.")
+        elif status in ("known_elsewhere", "partly_known") and not prior and not searches:
+            flag = "no citation and no search"
+        assessed[p["id"]] = {**{k: p[k] for k in ("id", "kind", "genes", "circuits", "query")},
+                             "sweep": p.get("sweep") or {}, "status": status, "prior": prior, "searches": searches,
+                             "note": note, "flag": flag, "by": "senior author"}
+    for p in pieces:  # pieces the answer skipped keep the code's reading
+        if p["id"] not in assessed:
+            sw = p.get("sweep") or {}
+            code = {"reported": "known_in_disease" if p["kind"].endswith("_disease") else "known_elsewhere",
+                    "co-mentioned": "partly_known", "none": "not_found"}.get(sw.get("code_status"), "partly_known")
+            assessed[p["id"]] = {**{k: p[k] for k in ("id", "kind", "genes", "circuits", "query")}, "sweep": sw,
+                                 "status": code, "prior": [], "searches": [p["rid"]] if p.get("rid") else [],
+                                 "note": "", "flag": "", "by": "code (sweep only)"}
+
+    circs = []
+    for x in ans.get("circuits") or []:
+        if not isinstance(x, dict):
+            continue
+        try:
+            rank = int(x.get("rank"))
+        except (TypeError, ValueError):
+            continue
+        if rank not in ranks:
+            dropped.append({"where": "circuits", "why": "no such circuit", "pmid": "", "quote": str(rank)})
+            continue
+        v = str(x.get("verdict") or "")
+        circs.append({"rank": rank, "verdict": v if v in CIRCUIT_VERDICTS else "incremental",
+                      "closest_prior": cites(x.get("closest_prior"), f"circuit {rank}"),
+                      "new_in_whole": str(x.get("new_in_whole") or ""),
+                      "pieces": [s for s in map(str, x.get("pieces") or []) if s in by_id]})
+    for c in circs:  # a circuit called new whose own circuit-level piece the sweep found reported is contested
+        own = [p for p in pieces if p["kind"] == "circuit_disease" and c["rank"] in p["circuits"]]
+        if c["verdict"] == "new" and any((p.get("sweep") or {}).get("code_status") == "reported" for p in own):
+            objections.append(f"Circuit {c['rank']} is called new, but its core genes with the disease are named "
+                              f"together in papers the sweep found.")
+    claims = []
+    for i, x in enumerate(ans.get("claims") or [], 1):
+        if not isinstance(x, dict) or not str(x.get("claim") or "").strip():
+            continue
+        nv = str(x.get("novelty") or "")
+        exps = [str(e) for e in x.get("experiments") or []]
+        ev = [str(e) for e in x.get("evidence_ids") or []]
+        bad_e = [e for e in exps if e not in experiment_ids]
+        bad_ev = [e for e in ev if e not in known_ids]
+        ps = [s for s in map(str, x.get("pieces") or []) if s in by_id]
+        if bad_e:
+            objections.append(f"Claim {i} names experiments that do not exist: {', '.join(bad_e)}.")
+        if bad_ev:
+            objections.append(f"Claim {i} cites evidence ids that do not exist: {', '.join(bad_ev[:6])}.")
+        if not ps:
+            objections.append(f"Claim {i} rests on no assessed piece.")
+        if nv in ("new", "new_combination") and any(assessed[s]["status"] == "known_in_disease" for s in ps):
+            objections.append(f"Claim {i} is called {nv}, but its pieces "
+                              f"{', '.join(s for s in ps if assessed[s]['status'] == 'known_in_disease')} are known in "
+                              f"this disease.")
+        claims.append({"rank": i, "claim": str(x["claim"]), "novelty": nv if nv in CLAIM_NOVELTY else "new_combination",
+                       "pieces": ps, "evidence": str(x.get("evidence") or ""), "evidence_ids": [e for e in ev if e in known_ids],
+                       "reviewers_will_ask": [str(q) for q in x.get("reviewers_will_ask") or []][:5],
+                       "experiments": [e for e in exps if e in experiment_ids], "risk": str(x.get("risk") or "")})
+    recent = cites(ans.get("recent"), "recent", since=True)
+    pub = ans.get("publishability") if isinstance(ans.get("publishability"), dict) else {}
+    verdict = str(pub.get("verdict") or "")
+    package = [str(e) for e in pub.get("minimal_package") or []]
+    out = {"pieces": [assessed[p["id"]] for p in pieces], "circuits": circs, "claims": claims, "recent": recent,
+           "publishability": {"verdict": verdict if verdict in PUB_VERDICTS else "not_yet",
+                              "story": str(pub.get("story") or ""), "why": str(pub.get("why") or ""),
+                              "venue": str(pub.get("venue") or ""),
+                              "minimal_package": [e for e in package if e in experiment_ids],
+                              "gaps": [str(g) for g in pub.get("gaps") or []][:8]}}
+    if [e for e in package if e not in experiment_ids]:
+        objections.append("The minimal package names experiments that do not exist: "
+                          + ", ".join(e for e in package if e not in experiment_ids) + ".")
+    if not claims:
+        objections.append("No publishable claim was stated.")
+    return out, objections, dropped

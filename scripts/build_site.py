@@ -209,6 +209,24 @@ def changes(run: Path, ctx: dict) -> dict | None:
             "accounting": rf.get("accounting") or [], "parent_version": versions.number(run.parent / v["parent"])}
 
 
+def novelty_data(nv: dict) -> dict | None:
+    """Stage 10 for the page: the verdict and pitch, claims, each circuit as a whole, every piece with its search, and
+    recent work. Papers carry PMID, year, title and the verbatim sentence the code checked; nothing else is added."""
+    if not nv.get("pieces"):
+        return None
+    paper = lambda c: {k: c.get(k, "") for k in ("pmid", "year", "title", "quote", "context", "id")}  # noqa: E731
+    return {"publishability": nv.get("publishability") or {}, "claims": nv.get("claims") or [],
+            "circuits": [{**c, "closest_prior": [paper(x) for x in c.get("closest_prior") or []]}
+                         for c in nv.get("circuits") or []],
+            "pieces": [{"id": p["id"], "kind": p["kind"], "genes": p["genes"], "circuits": p["circuits"],
+                        "query": p.get("query", ""), "hits": (p.get("sweep") or {}).get("hits"),
+                        "sweep": (p.get("sweep") or {}).get("code_status", ""), "status": p["status"], "by": p.get("by", ""),
+                        "note": p.get("note", ""), "flag": p.get("flag", ""), "searches": p.get("searches") or [],
+                        "prior": [paper(x) for x in p.get("prior") or []]} for p in nv["pieces"]],
+            "recent": [paper(x) for x in nv.get("recent") or []], "objections": nv.get("objections") or [],
+            "dropped": len(nv.get("dropped") or []), "since": nv.get("since"), "terms": nv.get("disease_terms") or []}
+
+
 def reviews(v) -> list[dict]:
     out = []
     for r in v or []:
@@ -269,6 +287,7 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
             st_["card"] = cards.get((str(c["rank"]), str(e.get("card_step") or st_["i"])))
 
     ex, th = ctx.get("experiment") or {}, ctx.get("therapy") or {}
+    nv = ctx.get("novelty") or {}
     ms = {m["id"]: m for m in ex.get("missing_links") or th.get("missing_links") or []}
     dossier = [{"id": i, "section": sec, "text": t}
                for i, sec, t in agents.run_items(ctx, design)]
@@ -300,6 +319,10 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
          "reviews": reviews(ex.get("reviews")), "asks": "What would show whether each circuit is true?"},
         {"key": "therapy", "n": 8, "name": "Treatments", "count": f"{len(th.get('hypotheses') or [])} drugs", "reviews": reviews(th.get("reviews")),
          "asks": "Which drugs act on the circuits, how sure is each to break them, what does each depend on?"},
+        *([{"key": "novelty", "n": 9, "name": "What is new", "count": f"{len(nv.get('claims') or [])} claims",
+            "reviews": reviews(nv.get("reviews")),
+            "asks": "Which pieces of the circuits are already published, is each circuit new as a whole, and what could be published?"}]
+          if nv.get("pieces") else []),
     ]
     record = {"dossier": dossier, "check": {"summary": st("check").get("summary"), "questions": check_q},
               "candidates": [{k: h.get(k) for k in ("id", "title", "summary")} for h in st("candidates").get("hypotheses") or []],
@@ -318,7 +341,8 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
         for line in tp.read_text().splitlines():
             t = json.loads(line)
             tag = str(t.get("tag", ""))
-            stg = "therapy" if tag.startswith("therapy") else "experiment" if tag.startswith("experiment") else ""
+            stg = ("therapy" if tag.startswith("therapy") else "experiment" if tag.startswith("experiment")
+                   else "novelty" if tag.startswith("novelty") else "")
             if t["role"] == "tool" or not stg or stg in have:
                 continue
             rows.append({"stage": stg, "role": t["role"], "time": t["time"][11:16], "text": t["text"]})
@@ -339,7 +363,7 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
     data = {"page": {k: page.get(k) for k in ("question", "answer", "points")}, "groups": dict(gorder), "case": case,
             "circuits": circuits, "experiments": ex.get("experiments") or [], "programmes": ex.get("programmes") or [],
             "not_testable": ex.get("not_testable") or [], "answered": ex.get("answered_in_data") or [],
-            "therapy": th.get("hypotheses") or [], "missing": ms,
+            "therapy": th.get("hypotheses") or [], "missing": ms, "novelty": novelty_data(nv),
             "considered": th.get("considered") or [], "trace": full_record(dirs, res), "design": design,
             "version": versions.info(run), "family": versions.family(run), "done": ex.get("done") or [], "chat": live.thread(run),
             "changes": changes(run, ctx), "portal": versions.portal_names(rcfg),

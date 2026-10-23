@@ -393,11 +393,12 @@ class Toolbox:
                  self.receptor_paths),
             Tool("known_pairs", "gene", "curated DATABASE ligand-receptor pairs (LIANA consensus, more complete than "
                  "the study's LIANA run): receptors of a ligand or ligands of a receptor.", self.known_pairs),
-            Tool("literature_search", "query, n=8", "search PubMed abstracts (Europe PMC) with a few plain words — "
-                 "gene symbols, cell types, pathways and disease names, never sample names (up to 12 papers; OR "
-                 "between alternatives is allowed). Returns PMIDs and verbatim sentences about OTHER studies: use "
-                 "them to propose mechanisms, then test them in this data. Search related diseases and other "
-                 "tissues too, not only this disease.", self.literature_search),
+            Tool("literature_search", "query, n=8, since=None", "search PubMed abstracts (Europe PMC) with a few plain "
+                 "words — gene symbols, cell types, pathways and disease names, never sample names (up to 12 papers; "
+                 "OR between alternatives is allowed; since=YEAR keeps only papers from that year on). Returns the "
+                 "number of matching abstracts, PMIDs and verbatim sentences about OTHER studies: use them to propose "
+                 "mechanisms, then test them in this data. Search related diseases and other tissues too, not only "
+                 "this disease.", self.literature_search),
             Tool("trial_search", "condition, n=10", "ClinicalTrials.gov: registered trials for a disease (plain "
                  "words), newest first, with phase, status, whether results are posted, and the drugs tested. "
                  "Answers: what is being tried in this disease now, and so which mechanisms the field is betting "
@@ -1651,9 +1652,9 @@ class Toolbox:
             raise ToolError(str(exc)) from None
         return text, data, ["curated database knowledge, not evidence from this study"]
 
-    def literature_search(self, query: str, n: int = 5):
+    def literature_search(self, query: str, n: int = 5, since: int | None = None):
         try:
-            text, data = self.lit.search(query, n)
+            text, data = self.lit.search(query, n, since=since)
         except KnowledgeError as exc:
             raise ToolError(str(exc)) from None
         except OSError as exc:

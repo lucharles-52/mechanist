@@ -3,6 +3,14 @@
 Every run records the version and the exact code that built it (`runs/<run>/code.json`, and a `code` event in
 `events.jsonl`); every page says "Built with Mechanist <version>" in its footer. Runs made before 0.4 carry no stamp.
 
+## Unreleased
+
+- **Stage 10, novelty and publishability** (docs/ARCHITECTURE.md). After the treatments, code searches every piece of
+  the circuits (whole circuits, links, genes) with and without the disease; a senior-author agent grades what is
+  published, what is new as a whole, the publishable claims, recent work and a publishability verdict; code checks
+  every citation and verdict; the PI reviews. Shown in `report.md` and in a new "What's new" view on the website.
+- Literature results carry Europe PMC's total hit count, and `literature_search` takes `since=YEAR`.
+
 ## 0.4.1 (2026-10-21)
 
 0.4's method with the fixes made while rebuilding the studies on it. Every published page (p033, p044, p047, p057,

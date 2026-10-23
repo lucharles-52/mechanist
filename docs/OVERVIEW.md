@@ -52,7 +52,10 @@ Agents never talk to each other directly. Each one reads the records the previou
 11. **Experiments** (experimentalist, PI review). A plan per circuit; each experiment says what it would show.
 12. **Treatments** (pharmacologist, PI review). Drugs for circuit steps and cell types, checked against a drug
     database.
-13. **Website** (code). Published to the study's report on the portal.
+13. **Novelty and publishability** (senior author, PI review). Code searches every piece of the circuits (whole
+    circuits, links, genes) with and without the disease; the senior author grades what is already published, what
+    is new as a whole, the publishable claims and the experiments a paper would need.
+14. **Website** (code). Published to the study's report on the portal.
 
 A run takes a few hours on one compute node. Each stage saves its output, so a rerun only redoes stages whose inputs
 changed.
