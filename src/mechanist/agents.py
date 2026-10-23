@@ -1100,6 +1100,9 @@ Rules:
   "precedent". Search for more only where they do not cover a link (literature_search: a few plain words).
 - Drugs already in use can serve as perturbations (gene_drugs gives drugs acting on a gene, with their action).
 - Every experiment has controls, and says which result would count against the hypothesis.
+- SETTLED IN THIS DATA (in the context) lists what the dry-lab stage already answered with this dataset. Do not plan
+  lab work to re-ask it. An experiment that tests one of those links must say in "beyond_data" what it adds beyond
+  the data's answer (protein, place in the tissue, causation); code takes the link off any experiment that does not.
 Each turn: call ONE tool, or give the plan. At most {{steps}} tool calls.
 Reply with ONE JSON object per turn: a tool call {{{{"purpose": str, "tool": str, "args": {{{{...}}}}}}}} or the plan
 {{{{"answer": {{{{"experiments": [{{{{"id": str ("E1", "E2", ...), "title": str (the claim it shows, plain words),
@@ -1108,6 +1111,7 @@ Reply with ONE JSON object per turn: a tool call {{{{"purpose": str, "tool": str
 "tests": [M ids], "confirms": [genes it checks are present, if any], "rna_vs_protein": str, "tier": str,
 "model": str, "perturbation": str, "perturbation_kind": [str], "readout": str, "controls": str, "refutes_if": str,
 "caveat": str (what could make the result misleading), "feasibility": str,
+"beyond_data": str (only for a link SETTLED IN THIS DATA: what this adds beyond that answer; else ""),
 "precedent": [{{{{"what": str (what that paper did and found), "pmids": [PMIDs], "ids": [R ids of searches]}}}}],
 "done_before": [{{{{"pmid": str, "what": str}}}}],
 "predictions": [{{{{"circuit": int (rank), "outcome": str, "why": str}}}}]}}}}],
@@ -1237,6 +1241,77 @@ CELL-TYPE TARGETS (a cell type the circuits use | circuits | its markers in this
 Tools (args as named):
 {catalog}
 {previous}"""
+
+DRYLAB_TRIAGE_SYSTEM = f"""You are the team's lead computational analyst (stage 7a, dry-lab completion). {WORKFLOW}
+The circuits are drawn. Before anyone plans lab work, every analysis that THIS dataset can do must be done: a test the
+team named and did not run is a gap, not a result. You receive CANDIDATES (C ids): the missing links, the decisive
+observations the investigators said this data can make, sentences in the circuits and step cards that call a test
+unrun or untested, and the PI's demands at every gate. Many are lab work or need other data; many were met later.
+Account for EVERY candidate, once:
+- "tests": analyses to run now with the data tools listed below (per-sample profiles against every comparator, cell
+  states, coexpression, covariation and partial correlation across samples (covary), pathway and program scores,
+  within-sample contrasts, and compute for anything the named tools do not do). Merge candidates that need the same
+  analysis into one test and list them in "covers". Write each test as a concrete question an analyst can run: the
+  genes, cell types, groups, the statistic and what result would count for or against the step.
+- "answered": candidates a result that already ran settles (give its R ids and what it showed).
+- "not_in_data": only what this dataset truly cannot answer: protein, spatial position, a perturbation, cells or
+  samples it does not contain. Say exactly what is missing. Hard to do is not the same as impossible here.
+Be generous with tests: if a transcript-level trace of the question exists in these cells, it is a test.
+Reply with JSON only: {{"tests": [{{"text": str, "kind": "presence"|"function"|"upstream"|"relation"|"disease_link"|
+"specificity"|"artifact", "cells": [cell types], "how": str (the analysis and the statistic), "covers": [C ids],
+"m_ids": [M ids it settles], "circuits": [ranks]}}], "answered": [{{"id": C id, "ids": [R ids], "finding": str}}],
+"not_in_data": [{{"id": C id, "why": str}}]}}"""
+
+DRYLAB_TRIAGE_USER = """{context}
+
+Disease phenotype (from configuration): {phenotype}
+
+The final circuits:
+{circuits}
+
+CANDIDATES:
+{candidates}
+
+What the investigation already ran (question | conclusion | result ids):
+{log}
+
+The data tools the analysts will have:
+{catalog}
+{previous}"""
+
+DRYLAB_SUMMARY_SYSTEM = f"""You are the team's lead computational analyst (stage 7a). {WORKFLOW}
+The dry-lab tests have run. For each test, read its question's answer and the results it ran, and say what it found:
+- "finding": what the analysis showed, with the numbers exactly as the results give them (a sentence whose numbers are
+  not in the results is dropped by code);
+- "verdict": "settled" (the data answer the question), "partly settled" (an answer, with a stated limit), or
+  "not settled" (the analysis ran and could not answer it; say why);
+- "bears_on": for each circuit the test bears on, "supports", "against" or "neutral", with one line why.
+Reply with JSON only: {{"readout": [{{"test": T id, "finding": str, "verdict": str, "bears_on": [{{"circuit": int,
+"outcome": str, "why": str}}]}}]}}"""
+
+DRYLAB_SUMMARY_USER = """The circuits (rank: title):
+{circuits}
+
+The tests and their answers:
+{answers}"""
+
+
+def triage_drylab(llm: LoggedLLM, tag: str, user: str) -> dict:
+    def parse(d):
+        if not isinstance(d, dict):
+            raise TypeError("expected an object")
+        return d
+    return _ask(llm, tag, DRYLAB_TRIAGE_SYSTEM, user, parse) or {}
+
+
+def summarize_drylab(llm: LoggedLLM, tag: str, user: str) -> list[dict]:
+    def parse(d):
+        items = d.get("readout") if isinstance(d, dict) else d
+        if not isinstance(items, list):
+            raise TypeError("expected a list")
+        return [x for x in items if isinstance(x, dict)]
+    return _ask(llm, tag, DRYLAB_SUMMARY_SYSTEM, user, parse) or []
+
 
 NOVELTY_SYSTEM = f"""You are the team's senior author (stage 10), reading the finished circuits the way a PI or a graduate
 student who wants to publish them would. {WORKFLOW}

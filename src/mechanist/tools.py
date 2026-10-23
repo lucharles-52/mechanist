@@ -341,12 +341,14 @@ class Toolbox:
                  "the same cells, or separate? (For two different cell types use covary.)", self.coexpression, True),
             Tool("program_score", "lineage, genes", "mean % of the given genes expressed per cell, per sample. "
                  "Answers: is a whole program (gene set) up, not just one gene?", self.program_score, True),
-            Tool("covary", "a, b", "Spearman correlation across samples between two per-sample features, written "
+            Tool("covary", "a, b, control=None", "Spearman correlation across samples between two per-sample features, written "
                  "'gene@lineage' (% expressing), 'score:<TF or PROGENy pathway>@lineage' (target-gene score), "
                  "'state:<state>' (% of all cells) or 'lineage:<lineage>' (% of all cells); b may be a list of up to "
                  "4. Also within each group of ≥4 samples, and a NULL: how many genes that are simply up in the "
-                 "disease in b's lineage correlate with a as strongly. Answers: do two observations rise and fall "
-                 "together more than any two disease-up features would?", self.covary, True),
+                 "disease in b's lineage correlate with a as strongly. control: one feature or a list, held "
+                 "constant (partial Spearman: a and b ranked, each with the control features' ranks regressed out), "
+                 "e.g. does a track b once c is accounted for, and does it track c once b is? Answers: do two "
+                 "observations rise and fall together more than any two disease-up features would?", self.covary, True),
             Tool("compute", "code, purpose=''", "LAST RESORT, when no other tool can answer: run a short Python "
                  "snippet on this study's cells, e.g. a lineage's share x its per-cell rate (which cells contribute "
                  "most of a gene), gating cells, a custom gene set, a per-state statistic, a small regression. Inside: "
@@ -664,10 +666,13 @@ class Toolbox:
         li, ti = self._lineage_index(e, lineage), ts.names.index(n)
         return {e.samples[i]: (None if np.isnan(v := ts.scores[li, i, ti]) else float(v)) for i in range(len(e.samples))}
 
-    def covary(self, a: str, b):
+    def covary(self, a: str, b, control=None):
         if isinstance(b, (list, tuple)):
-            parts = [self.covary(a, str(x)) for x in b[:4]]
+            parts = [self.covary(a, str(x), control) for x in b[:4]]
             return "\n\n".join(p[0] for p in parts), {str(x): p[1] for x, p in zip(b, parts)}, parts[0][2]
+        if control:
+            return self._partial(a, str(b), [str(x) for x in (control if isinstance(control, (list, tuple))
+                                                              else [control])][:3])
         c = self.cells
         fa, fb = self._feature(a), self._feature(b)
         df = pd.DataFrame({"a": fa, "b": fb}).dropna()
@@ -695,6 +700,36 @@ class Toolbox:
                  "null": null},
                 [("across-sample correlation is driven by group differences; within-group values are the less "
                  "confounded ones, and n is tiny")])
+
+    def _partial(self, a: str, b: str, ctrl: list[str]):
+        """Partial Spearman of a and b holding the control features constant: ranks of a and b, each with the
+        controls' ranks regressed out, correlated; across all samples and within each group of >= 5 samples."""
+        from scipy import stats
+        c = self.cells
+        cols = {"a": self._feature(a), "b": self._feature(b), **{f"c{i}": self._feature(x) for i, x in enumerate(ctrl)}}
+        df = pd.DataFrame(cols).dropna()
+        df["group"] = c.samples.set_index("sample").loc[df.index, "group"]
+        cc = [k for k in df.columns if k.startswith("c")]
+
+        def pr(sub):
+            if len(sub) < len(cc) + 4:
+                return None
+            r = sub[["a", "b", *cc]].rank()
+            z = np.column_stack([np.ones(len(r)), r[cc].to_numpy()])
+            res = lambda v: v - z @ np.linalg.lstsq(z, v, rcond=None)[0]
+            t = stats.pearsonr(res(r["a"].to_numpy()), res(r["b"].to_numpy()))
+            return len(sub), float(t.statistic), float(t.pvalue)
+        allr = pr(df)
+        within = {g: v for g in self.order if (v := pr(df[df.group == g])) is not None}
+        fmt = lambda v: f"partial rho {v[1]:+.2f} (p={v[2]:.2g}, n={v[0]})"
+        text = (f"Partial Spearman of A and B holding {', '.join(ctrl)} constant: "
+                + (fmt(allr) if allr else "too few samples") + " across samples; "
+                + ("; ".join(f"within {g} only: {fmt(v)}" for g, v in within.items()) or "no group has enough samples")
+                + f".\nA={a}: {_fmt(cols['a'], c.samples, self.order)}\nB={b}: {_fmt(cols['b'], c.samples, self.order)}"
+                + "".join(f"\nC={x}: {_fmt(cols[f'c{i}'], c.samples, self.order)}" for i, x in enumerate(ctrl)))
+        return (text, {"partial_all": allr, "partial_within": within, "control": ctrl, "a": cols["a"], "b": cols["b"]},
+                [("partial correlation across samples, n is small; it holds the named features constant, not every "
+                  "confounder")])
 
     # ---- discriminating tests -------------------------------------------------------------------------------
     def _expr(self):

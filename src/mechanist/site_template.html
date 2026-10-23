@@ -1028,6 +1028,9 @@ const RENDER = {
   experiment: () => `<p class="secsub">The plan itself is in <a href="#experiments">Experiments</a>.</p>`,
   therapy: () => `<p class="secsub">The drug hypotheses are in <a href="#treatments">Treatments</a>.</p>`,
   novelty: () => `<p class="secsub">The verdict, claims and every piece are in <a href="#novelty">What's new</a>.</p>`,
+  drylab: () => `<p class="secsub">Every analysis of this dataset the run had named but not done, run with the full data toolset after the circuits were drawn. Their findings also appear in <a href="#experiments">Experiments</a>, beside what the experimentalist answered in the data.</p>
+    <ul class="lst">${(D.record.drylab || []).map(a => `<li><span class="n">${esc(a.test)}</span><div><b style="font-weight:600">${linkIds(a.question)}</b> <span class="vbadge">${esc(a.verdict)}</span><small>${linkIds(a.finding || "")}${(a.bears_on || []).length ? " · " + a.bears_on.map(b => `circuit ${b.circuit} ${esc(b.outcome)}`).join(", ") : ""} ${(a.ids || []).slice(0, 6).map(idMark).join(" ")}</small></div></li>`).join("")}</ul>
+    ${(D.record.drylab_not || []).length ? `<h4 style="font:700 13px var(--label);margin:24px 0 4px">Not answerable in this dataset</h4><ul class="lst">${D.record.drylab_not.map(x => `<li><span class="n">${esc(x.id)}</span><div>${esc(x.text)}<small>${esc(x.why)}</small></div></li>`).join("")}</ul>` : ""}`,
 };
 function showStage(k){ const s = D.stages.find(x => x.key === k);
   $$(".stg").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.k === k)));
@@ -1051,7 +1054,7 @@ $("#evl").addEventListener("click", ev => { if (ev.target.id === "evmore") { evN
   const NAME = {dossier: "Pathology dossier", check: "Do we see the pathology?", panel: "Expert panel", generate: "First hypotheses",
     candidates: "Candidate mechanisms", verify_r: "Verification", scout: "Literature scout", investigate: "Investigation", chase: "Chase",
     synthesize: "Synthesis", critique: "Critique", linkage: "Disease linkage", revise: "Revision", circuits: "Circuits",
-    refine: "Refining after new input", experiment: "Experiments", therapy: "Treatments", novelty: "What is new", harness: "Accounts and limits"};
+    refine: "Refining after new input", experiment: "Experiments", therapy: "Treatments", novelty: "What is new", drylab: "Dry-lab completion", harness: "Accounts and limits"};
   const by = new Map(); T.forEach(r => { const k = r[1] || "other"; if (!by.has(k)) by.set(k, []); by.get(k).push(r); });
   const row = r => { const [t, , who, kind, text, full, rid] = r;
     const head = `<span class="tt">${esc(t.slice(11, 16))}</span><b>${esc(kind === "result" ? rid : who)}</b>`;

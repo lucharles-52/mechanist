@@ -304,6 +304,38 @@ symbol leaves the cluster (the literature guard's check); responses are cached a
 - The page shows the therapeutic hypotheses (drug × circuit, evidence badges, "depends on M3: test first") and a
   pathway chart.
 
+**Dry-lab completion stage (stage 7a, 2026-10-23).** Rule: every analysis this dataset can do is done before lab work
+is planned. In p043 the circuits said "T-cell lymphotoxin has not been shown higher than comparator lesional skin; the
+decisive unrun test is a partial correlation…": the PI asked for it at the circuits gate, after the chase had ended,
+and neither the circuits nor the experiment stage had the tools (`covary`, `compute`) to run it. The experiment stage
+planned spatial and cell-culture work for the link instead.
+```
+… → circuits → cards ─→ drylab ─PI→ experiment ─PI→ therapy ─PI→ novelty ─PI→ report
+```
+- Code (`investigate.unrun_candidates`) collects candidates C01, …: the missing links (M ids); questions whose decisive
+  observation the investigator marked observable in this dataset and that were not settled; sentences in the circuits
+  and step cards that call a test unrun, untested or not shown (`UNRUN`); and the PI's demands at every gate, latest
+  first. Code does not judge which are analyses of this dataset.
+- The analyst triages every candidate: a test to run now (concrete: genes, cells, groups, statistic), already answered
+  (with result ids that exist), or not answerable in this dataset (saying what is missing: protein, space, a
+  perturbation, cells or samples it lacks). `check_triage` lists any candidate left out and objects when one the
+  investigator marked observable here is waved off.
+- Each test runs as its own thread through `_thread_loop` with the full toolset (asked by "dry-lab analyst"; seeds carry
+  `new_approach`, so a step marked exhausted is still run). A read-out gives each test a finding, a verdict (settled,
+  partly settled, not settled) and what it means for each circuit; `check_drylab_summary` drops sentences whose
+  numbers are not in the test's results.
+- The PI gate reviews; its demands run as new tests. `drylab_tests` (40 per round) only guards a runaway triage.
+- `covary` takes `control=` (one feature or a list): a partial Spearman correlation across samples and within each
+  group, so a "does A track B once C is accounted for" test is one call.
+- Downstream: the results join every later stage's results; experiment, therapy and novelty read "SETTLED IN THIS
+  DATA". The experiment stage now has `covary` and `compute`; an experiment that tests a link the dry-lab stage settled
+  must say in `beyond_data` what it adds (protein, place in the tissue, causation), or `strip_settled` takes the link
+  off it (and drops it when nothing is left). Settled links no longer count as uncovered.
+- `report.md`: "Settled in the data after the circuits"; site: a "Dry-lab completion" tile in Reasoning, and the
+  read-out beside "Answered in this data" in Experiments.
+- Not done: the circuits are not regraded from the read-out (their text can still say "untested" for a link the
+  read-out settled); the read-out is shown beside them.
+
 **Novelty and publishability stage (stage 10, 2026-10-23).** The question a PI or a graduate student asks of
 finished circuits: what here is new, and what is publishable? A circuit can be new as a whole when every piece is
 published, and a striking piece can already be someone else's paper, so both are judged.

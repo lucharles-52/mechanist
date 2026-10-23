@@ -38,6 +38,9 @@ def test_covary_and_table_tools(study, findings, cells):
     tb = Toolbox(study, findings, cells)
     c = _run(tb, "covary", a="CXCL13@Fibroblast", b="lineage:B cell")
     assert c.ok and c.data["rho_all"] > 0.5
+    pc = _run(tb, "covary", a="CXCL13@Fibroblast", b="lineage:B cell", control="lineage:Fibroblast")
+    assert pc.ok and "holding lineage:Fibroblast constant" in pc.summary and pc.data["control"] == ["lineage:Fibroblast"]
+    assert pc.data["partial_all"] is None or -1 <= pc.data["partial_all"][1] <= 1
     s = _run(tb, "incoming_signals", lineage="Fibroblast")
     assert s.ok and "IL1B->IL1R1" in s.summary
     f = _run(tb, "find_findings", query="CXCL13")

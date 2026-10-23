@@ -1067,6 +1067,7 @@ def check_experiments(exps: list[dict], circuits: list[dict], ms: list[dict], li
                     "done_before": done,
                     "setting": str(e.get("setting") or e.get("tier") or "").strip()[:60],
                     "refutes_if": str(e.get("refutes_if") or ""), "caveat": str(e.get("caveat") or ""),
+                    "beyond_data": str(e.get("beyond_data") or ""),
                     "priority": e.get("priority"), "tests": tests,
                     "confirms": [str(g).upper() for g in e.get("confirms") or [] if str(g).strip()],
                     "predictions": [preds[r] for r in sorted(preds)], "precedent": [p for p in prec if p["ids"]]})
@@ -1827,3 +1828,182 @@ def check_novelty(ans: dict, pieces: list[dict], results: dict, experiment_ids: 
     if not claims:
         objections.append("No publishable claim was stated.")
     return out, objections, dropped
+
+
+# ---- stage 7a: dry-lab completion --------------------------------------------------------------------------------
+# a sentence that says an analysis of this dataset was named but not done
+UNRUN = re.compile(r"\b(?:unrun|not (?:yet )?(?:been )?(?:run|tested|shown|checked|done)|untested|decisive (?:unrun )?test"
+                   r"|has not been (?:shown|tested|run)|remains? (?:open|untested)|not excluded|would decide|"
+                   r"could be tested here|testable (?:here|in (?:this|these) data))\b", re.IGNORECASE)
+
+
+def _sentences_of(text: str) -> list[str]:
+    return [s.strip() for s in re.split(r"(?<=[.;])\s+(?=[A-Z(])", str(text or "")) if s.strip()]
+
+
+def unrun_candidates(circuits: list[dict], ms: list[dict], questions: list[Question], gate_reviews: dict[str, list],
+                     cards: list[dict], limit: int = 120) -> list[dict]:
+    """Every place the run named an analysis it did not do, as candidates C01, ... for the triage. Sources, in order:
+    missing links (M ids), questions whose decisive observation this dataset can make but which were not settled,
+    sentences in the circuits and step cards that say a test is unrun or untested, and the PI's demands at every gate.
+    Code does not judge which are analyses of this dataset; the triage does, and code checks it accounts for each."""
+    out: list[dict] = []
+    seen: set[str] = set()
+
+    def add(source, text, circuits_=(), m=""):
+        t = " ".join(str(text or "").split())
+        key = re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()[:160]
+        if len(t) < 12 or key in seen:
+            return
+        seen.add(key)
+        out.append({"source": source, "text": t[:600], "circuits": sorted({int(c) for c in circuits_ if c}), "m": m})
+
+    for m in ms:
+        add(f"missing link {m['id']}", m.get("text", ""), m.get("circuits") or [], m["id"])
+    for q in questions:
+        if q.observable_here == "yes" and q.decisive_observation and q.conclusion != "observed":
+            add(f"question {q.id} (decisive observation, possible here)", q.decisive_observation)
+    for c in circuits:
+        rank = int(c.get("rank") or 0)
+        texts = [c.get("summary"), c.get("root"), c.get("distinguishing")]
+        texts += [e.get("note") for e in c.get("edges") or [] if isinstance(e, dict)]
+        for t in texts:
+            for s in _sentences_of(t):
+                if UNRUN.search(s):
+                    add(f"circuit {rank}", s, [rank])
+    for cc in cards:
+        rank = int(cc.get("rank") or 0)
+        for k in cc.get("cards") or []:
+            for s in _sentences_of(k.get("must_hold")):
+                if UNRUN.search(s):
+                    add(f"circuit {rank}, step card {k.get('step')}", s, [rank])
+    for stage, revs in gate_reviews.items():
+        for r in reversed(revs or []):  # the latest demands first: earlier ones were often met in later rounds
+            for d in r.get("demands") if isinstance(r.get("demands"), list) else []:
+                add(f"PI demand at {stage}", d.get("text") if isinstance(d, dict) else d)
+    for i, x in enumerate(out[:limit], 1):
+        x["id"] = f"C{i:02d}"
+    return out[:limit]
+
+
+def candidates_text(cands: list[dict]) -> str:
+    return "\n".join(f"- {c['id']} [{c['source']}]" + (f" circuits {', '.join(map(str, c['circuits']))}" if c["circuits"]
+                                                         else "") + f": {c['text']}" for c in cands) or "(none)"
+
+
+def check_triage(ans: dict, cands: list[dict], known: set[str], mids: set[str], ranks: set[int]
+                 ) -> tuple[dict, list[str]]:
+    """Code checks on the triage. Every candidate must be accounted for: a test to run now, already answered (with
+    result ids that exist), or not answerable in this dataset (with what is missing). A candidate from a question the
+    investigator marked observable here cannot be waved off as not in the data without an objection. Candidates left
+    out are listed, so the PI sees them."""
+    by = {c["id"]: c for c in cands}
+    objs: list[str] = []
+    tests, answered, not_here = [], [], []
+    covered: set[str] = set()
+    for i, t in enumerate(ans.get("tests") or [], 1):
+        if not isinstance(t, dict) or not str(t.get("text") or "").strip():
+            continue
+        cov = [c for c in map(str, t.get("covers") or []) if c in by]
+        ms_ = sorted({str(m) for m in t.get("m_ids") or [] if str(m) in mids} | {by[c]["m"] for c in cov if by[c]["m"]})
+        circs = sorted({int(r) for r in t.get("circuits") or [] if str(r).isdigit() and int(r) in ranks}
+                       | {r for c in cov for r in by[c]["circuits"]})
+        tests.append({"id": f"T{len(tests) + 1:02d}", "text": str(t["text"]).strip(), "kind": str(t.get("kind") or "relation"),
+                      "cells": [str(x) for x in t.get("cells") or []], "how": str(t.get("how") or ""),
+                      "covers": cov, "m_ids": ms_, "circuits": circs})
+        covered |= set(cov)
+    for x in ans.get("answered") or []:
+        if not isinstance(x, dict) or str(x.get("id")) not in by:
+            continue
+        ids = [i for i in map(str, x.get("ids") or []) if i in known]
+        if not ids:
+            objs.append(f"{x.get('id')} is called already answered but cites no result that exists; it must be run.")
+            continue
+        answered.append({"id": str(x["id"]), "ids": ids, "finding": str(x.get("finding") or "")})
+        covered.add(str(x["id"]))
+    for x in ans.get("not_in_data") or []:
+        if not isinstance(x, dict) or str(x.get("id")) not in by:
+            continue
+        why = str(x.get("why") or "").strip()
+        if not why:
+            objs.append(f"{x.get('id')} is called not answerable in this data without saying what is missing.")
+            continue
+        if by[str(x["id"])]["source"].startswith("question") and "possible here" in by[str(x["id"])]["source"]:
+            objs.append(f"{x['id']} was marked observable in this dataset by the investigator, but the triage says it "
+                        f"is not: {why[:160]}")
+        not_here.append({"id": str(x["id"]), "why": why})
+        covered.add(str(x["id"]))
+    left = [c["id"] for c in cands if c["id"] not in covered]
+    if left:
+        objs.append(f"Candidates not accounted for (run, answered or not in the data): {', '.join(left)}.")
+    return {"tests": tests, "answered": answered, "not_in_data": not_here, "unaccounted": left}, objs
+
+
+def check_drylab_summary(items: list, tests: list[dict], questions: dict, results: dict, ranks: set[int]
+                         ) -> tuple[list[dict], list[str]]:
+    """The read-out of the tests that ran, in the experiment stage's answered-in-data shape. A finding keeps only the
+    sentences whose numbers appear in the results its question ran; a verdict on a circuit needs a known rank."""
+    by = {t["id"]: t for t in tests}
+    out, objs = [], []
+    for x in items or []:
+        if not isinstance(x, dict) or str(x.get("test")) not in by:
+            continue
+        t = by[str(x["test"])]
+        q = questions.get(t.get("question_id") or "")
+        rids = [i for i in (q.result_ids if q is not None else []) if i in results and results[i].ok]
+        src = " ".join(results[i].summary for i in rids) + " " + (q.answer if q is not None else "")
+        kept, dropped = [], []
+        for s in _sentences_of(x.get("finding")):
+            bad = [n for n in _numbers(s) if n not in src]
+            (dropped if bad else kept).append(s)
+        if dropped:
+            objs.append(f"{t['id']}: {len(dropped)} sentence(s) dropped from the finding, numbers not in its results.")
+        bears = []
+        for b in x.get("bears_on") or []:
+            try:
+                r = int(b.get("circuit"))
+            except (TypeError, ValueError, AttributeError):
+                continue
+            o = str(b.get("outcome") or "").strip().lower()
+            if r in ranks and o in ("supports", "against", "neutral"):
+                bears.append({"circuit": r, "outcome": o, "why": str(b.get("why") or "")})
+        verdict = str(x.get("verdict") or "").strip().lower()
+        out.append({"test": t["id"], "question": t["text"], "question_id": t.get("question_id", ""), "ids": rids,
+                    "finding": " ".join(kept), "tests": t["m_ids"], "bears_on": bears,
+                    "verdict": verdict if verdict in ("settled", "partly settled", "not settled") else "not settled",
+                    "source": "dry-lab completion"})
+    missing = [t["id"] for t in tests if t["id"] not in {o["test"] for o in out}]
+    if missing:
+        objs.append(f"No read-out for tests {', '.join(missing)}.")
+    return out, objs
+
+
+def settled_links(drylab: dict) -> dict[str, str]:
+    """M ids the dry-lab stage settled or partly settled in this dataset -> the test that did."""
+    out: dict[str, str] = {}
+    for a in drylab.get("readout") or []:
+        if a.get("verdict") in ("settled", "partly settled"):
+            for m in a.get("tests") or []:
+                out.setdefault(m, a["test"])
+    return out
+
+
+def strip_settled(exps: list[dict], settled: dict[str, str]) -> tuple[list[dict], list[Objection]]:
+    """A wet experiment may test a link the data already answered only if it says what it adds beyond that answer
+    (protein, place in the tissue, causation): `beyond_data`. Otherwise the link is taken off the experiment, and an
+    experiment left testing nothing is dropped."""
+    out, objs = [], []
+    for e in exps:
+        hit = [m for m in e.get("tests") or [] if m in settled]
+        if hit and not str(e.get("beyond_data") or "").strip():
+            e = {**e, "tests": [m for m in e["tests"] if m not in settled]}
+            objs.append(Objection(target="experiment", kind="unsupported_step", source="verifier",
+                                  text=f"Experiment {str(e.get('title') or '')[:60]!r} plans lab work for "
+                                       f"{', '.join(hit)}, which this dataset already answered "
+                                       f"({', '.join(sorted({settled[m] for m in hit}))}); it does not say what it adds "
+                                       f"beyond that answer (beyond_data), so "
+                                       + ("those links were taken off it." if e["tests"] else "it was dropped.")))
+            if not e["tests"]:
+                continue
+        out.append(e)
+    return out, objs

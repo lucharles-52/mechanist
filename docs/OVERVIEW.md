@@ -49,6 +49,9 @@ Agents never talk to each other directly. Each one reads the records the previou
 8. **Evidence ledger.** One record of every link with its evidence, and which disease features it explains.
 9. **Circuits** (circuit builder, PI review). Assemble the verified pieces into two to four competing circuits.
 10. **Step cards.** One card per circuit step: sender cell, signal, receptor, receiving cell, effect, evidence.
+10a. **Dry-lab completion** (computational analyst, PI review). Every analysis of this dataset the run named but did not
+    do (missing links, decisive observations the data can make, "untested" notes, the PI's demands) is run now with the
+    full data toolset, before anyone plans lab work.
 11. **Experiments** (experimentalist, PI review). A plan per circuit; each experiment says what it would show.
 12. **Treatments** (pharmacologist, PI review). Drugs for circuit steps and cell types, checked against a drug
     database.

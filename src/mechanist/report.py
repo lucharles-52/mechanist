@@ -238,7 +238,7 @@ def _tree(qs: list[Question], results: dict[str, ToolResult]) -> list[str]:
 GATED = (("dossier", "reviews", "1 Pathology dossier"), ("check", "reviews", "2 Do we see the pathology?"),
          ("candidates", "reviews", "3 Candidates"), ("linkage", "reviews", "6a Disease linkage"),
          ("experiment", "reviews", "8 Experiments"), ("therapy", "reviews", "9 Therapeutic hypotheses"),
-         ("novelty", "reviews", "10 Novelty and publishability"),
+         ("novelty", "reviews", "10 Novelty and publishability"), ("drylab", "reviews", "7a Dry-lab completion"),
          ("revise", "final_reviews", "6 Integrated model"), ("circuits", "reviews", "7 Circuits"))
 
 
@@ -481,6 +481,8 @@ def build(cfg, ctx: dict, run_dir: Path) -> tuple[str, dict]:
 
     circ = circuits_section(ctx)
     L += circ
+    dry = drylab_section(ctx)
+    L += dry + ([""] if dry else [])
     if circ and (ctx.get("experiment") or {}).get("experiments") and any("tests" in e for e in ctx["experiment"]["experiments"]):
         L += experiments_section(ctx) + [""]
     L += therapy_section(ctx) + ([""] if (ctx.get("therapy") or {}).get("hypotheses") else [])
@@ -758,4 +760,31 @@ def novelty_section(ctx: dict) -> list[str]:
               for c in nv["recent"]]
     if nv.get("objections"):
         L += ["", "Code objections: " + " ".join(nv["objections"])]
+    return L
+
+
+def drylab_section(ctx: dict) -> list[str]:
+    """Stage 7a: every analysis of this dataset the run named but did not do, and what each found once run."""
+    dl = ctx.get("drylab") or {}
+    if not dl.get("candidates"):
+        return []
+    cand = {c["id"]: c for c in dl["candidates"]}
+    L = ["", "## Settled in the data after the circuits (dry-lab completion)", "",
+         (f"Code collected {len(dl['candidates'])} places where the run named an analysis it did not do (missing links, "
+          f"decisive observations the investigators said this data can make, 'untested' notes in the circuits and "
+          f"step cards, the PI's demands). The analyst ran {len(dl.get('tests') or [])} of them as tests with the full "
+          f"data toolset, found {len(dl.get('answered') or [])} already answered, and called "
+          f"{len(dl.get('not_in_data') or [])} not answerable in this dataset."
+          + (f" Not accounted for: {', '.join(dl['unaccounted'])}." if dl.get("unaccounted") else "")), ""]
+    if dl.get("readout"):
+        L += ["| Test | Settles | Question | Verdict | Finding | Bears on | Results |", "|---|---|---|---|---|---|---|"]
+        L += [f"| {a['test']} | {', '.join(a['tests']) or '—'} | {a['question']} | {a['verdict']} | {a['finding'] or '—'} | "
+              + ("; ".join(f"circuit {b['circuit']} {b['outcome']}" for b in a["bears_on"]) or "—")
+              + f" | {', '.join(a['ids'][:8]) or '—'} |" for a in dl["readout"]]
+    if dl.get("not_in_data"):
+        L += ["", "Not answerable in this dataset:", ""]
+        L += [f"- {x['id']} ({cand.get(x['id'], {}).get('source', '')}): {cand.get(x['id'], {}).get('text', '')[:200]} "
+              f"— {x['why']}" for x in dl["not_in_data"]]
+    if dl.get("objections"):
+        L += ["", "Code objections: " + " ".join(dl["objections"][:12])]
     return L

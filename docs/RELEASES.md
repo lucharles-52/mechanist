@@ -5,6 +5,13 @@ Every run records the version and the exact code that built it (`runs/<run>/code
 
 ## Unreleased
 
+- **Stage 7a, dry-lab completion** (docs/ARCHITECTURE.md). After the step cards, code collects every analysis of this
+  dataset the run named but did not do (missing links, decisive observations the data can make, "untested" notes,
+  the PI's demands); the analyst triages each, every test runs with the full data toolset, a read-out says what each
+  found for each circuit, and the PI reviews. The experiment stage gains `covary` and `compute` and may no longer plan
+  lab work for a link the data answered unless it says what it adds beyond that answer. `covary` takes `control=`
+  (partial correlation).
+
 - **Stage 10, novelty and publishability** (docs/ARCHITECTURE.md). After the treatments, code searches every piece of
   the circuits (whole circuits, links, genes) with and without the disease; a senior-author agent grades what is
   published, what is new as a whole, the publishable claims, recent work and a publishability verdict; code checks

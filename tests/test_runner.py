@@ -418,6 +418,15 @@ def test_staged_workflow_gates_every_stage(projects, findings, tmp_path):
                               publishability={"verdict": "needs_validation", "story": "A stromal niche.",
                                               "minimal_package": ["E1"], "venue": "a field journal"})],
         "novelty:gate1": gate("pass"),
+        "drylab:triage": json.dumps({"tests": [{"text": "Is fibroblast CXCL13 higher in PG than in every comparator sample?",
+                                                "kind": "specificity", "cells": ["Fibroblast"], "covers": ["C02"],
+                                                "m_ids": ["M2"], "circuits": [1]}],
+                                     "not_in_data": [{"id": "C01", "why": "needs protein staining"}]}),
+        "drylab": [call("gene_profile", gene="CXCL13", lineage="Fibroblast"), thread_ans],
+        "drylab:readout": json.dumps({"readout": [{"test": "T01", "verdict": "settled",
+                                                   "finding": "B cells are 54.5% of P1 cells. Made up 77.7% here.",
+                                                   "bears_on": [{"circuit": 1, "outcome": "supports", "why": "higher"}]}]}),
+        "drylab:gate1": gate("pass"),
         "linkage1:L1": [call("literature_search", query="CXCL13 fibroblast tertiary lymphoid structure rheumatoid"),
                         answer(findings=[{"aspect": "other tissue", "text": "CXCL13+ fibroblasts in synovium",
                                           "ids": ["R5006"]},  # the search this thread ran
@@ -494,6 +503,11 @@ def test_staged_workflow_gates_every_stage(projects, findings, tmp_path):
     assert h["depends_on"] == ["M1"] and h["improves"] == []  # D99 is not a dossier item
     assert any("not in any drug lookup" in o["text"] for o in th["objections"])
     assert th["pathways"][0]["drugs"] == ["TESTMAB"] and th["targets"][0]["gene"] == "CXCL13"
+    dl = json.loads((run_dir / "drylab.json").read_text())
+    assert dl["candidates"][0]["source"].startswith("missing link") and dl["tests"][0]["question_id"]
+    assert dl["readout"][0]["finding"] == "B cells are 54.5% of P1 cells." and dl["readout"][0]["tests"] == ["M2"]
+    assert dl["questions"][0]["asked_by"] == "dry-lab analyst" and dl["reviews"][-1]["closed_by"] == "pass"
+    assert any("not accounted for" in o for o in dl["objections"])  # the triage left candidates out
     nv = json.loads((run_dir / "novelty.json").read_text())
     assert nv["results"][0]["args"]["query"] == "CXCL13 PG" and nv["reviews"][-1]["closed_by"] == "pass"
     assert nv["pieces"][0]["status"] == "not_found" and nv["pieces"][0]["searches"] == [nv["results"][0]["id"]]
@@ -522,6 +536,8 @@ def test_staged_workflow_gates_every_stage(projects, findings, tmp_path):
     assert "## Novelty and publishability" in report and "**Verdict: needs validation.**" in report
     assert "| 10 Novelty and publishability | 1 | pass |" in report
     assert ends.index("therapy") < ends.index("novelty") < ends.index("report")
+    assert ends.index("cards") < ends.index("drylab") < ends.index("experiment")
+    assert "## Settled in the data after the circuits (dry-lab completion)" in report
     assert "## Final model: proposed circuits" in report and "```mermaid" in report
     assert report.index("## Final model: proposed circuits") < report.index("## Evidence ledger")
     assert ends.index("circuits") < ends.index("experiment")

@@ -65,15 +65,15 @@ STAGES = {"multi": ["load", "findings", "panel", "generate", "verify_r0", "scout
           # the team workflow: dossier -> do we see it -> candidates -> chase -> experiments -> model, a PI gate after each
           "staged": ["load", "findings", "dossier", "check", "panel", "generate", "candidates", "verify_r0", "scout",
                      "investigate", "synthesize", "critique", "chase", "linkage", "revise", "circuits", "cards",
-                     "experiment", "therapy", "novelty", "report"]}
+                     "drylab", "experiment", "therapy", "novelty", "report"]}
 LIT_TOOLS = {"literature_search", "gene_diseases", "find_findings", "known_regulators", "known_pairs", "receptor_paths"}
 DOSSIER_TOOLS = LIT_TOOLS | {"trial_search"}  # the dossier also reads what the field is trialling
 # fields added after runs began: left out of stage fingerprints while at these defaults, so older runs keep their cache
-FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0}
+FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0, "drylab": True, "drylab_tests": 40, "drylab_candidates": 120}
 DRUG_TOOLS = {"literature_search", "gene_diseases", "gene_drugs", "find_findings"}  # experiments and therapy
 # the experimentalist also queries the data: a question this dataset can answer is answered in the stage, not planned
 EXP_TOOLS = DRUG_TOOLS | {"gene_profile", "coexpression", "lineage_changes", "gene_by_state", "subset_contrast",
-                          "program_score", "pathway_footprint"}
+                          "program_score", "pathway_footprint", "covary", "compute"}
 # the hypothesizer checks its speculation with these (published analogues, a needed receptor or co-occurrence)
 CIRCUIT_TOOLS = {"literature_search", "gene_profile", "coexpression", "lineage_changes", "gene_by_state", "find_findings"}
 SCOUT_TOOLS = {"literature_search", "known_regulators", "known_pairs", "receptor_paths"}
@@ -164,6 +164,9 @@ class RunConfig(BaseModel):
     experiment_papers: int = 120  # papers already retrieved, shown to the experimentalist (perturbations first)
     therapy_steps: int = 6  # the pharmacologist's own checks per round (drug lookups and searches beyond the targets')
     therapy_targets: int = 30  # circuit genes whose drugs are looked up by code before the pharmacologist writes
+    drylab: bool = True  # stage 7a: run every analysis of this dataset the run named but did not do (staged workflow)
+    drylab_tests: int = 40  # dry-lab tests run per round (a guard against a runaway triage, not a budget)
+    drylab_candidates: int = 120  # unrun-test candidates shown to the triage (missing links, questions, notes, demands)
     novelty: bool = True  # stage 10: what is new and publishable (staged workflow); false leaves the stage out
     novelty_steps: int = 12  # the senior author's own searches per round, beyond the code's sweep
     novelty_pieces: int = 40  # circuit pieces (whole circuits, links, genes) code searches before the author reads
@@ -381,6 +384,8 @@ class Runner:
             stages = [s for s in stages if s not in ("critique", "chase", "revise")]
         if not self.cfg.novelty:
             stages = [s for s in stages if s != "novelty"]
+        if not self.cfg.drylab:
+            stages = [s for s in stages if s != "drylab"]
         ctx: dict = {"stages": stages}
         self._order = list(stages)
         (self.dir / "stages.json").write_text(json.dumps(self._order))
@@ -1766,7 +1771,7 @@ class Runner:
         out = []
         for name, key in (("dossier", "results"), ("check", "results"), ("chase", "results"), ("linkage", "results"),
                           ("revise", "final_results"), ("circuits", "results"), ("refine", "results"),
-                          ("experiment", "results")):
+                          ("drylab", "results"), ("experiment", "results")):
             out += [ToolResult.model_validate(r) for r in (ctx.get(name) or {}).get(key, []) or []]
         return out
 
@@ -1786,7 +1791,8 @@ class Runner:
 
     def _s_experiment(self, ctx):
         _ds, fs, context = self._findings(ctx, self.cfg.investigate_digest)
-        context += self._bench_text(ctx)
+        context += self._bench_text(ctx) + self._drylab_text(ctx)
+        settled = inv.settled_links(ctx.get("drylab") or {})
         phen = self.cfg.disease_phenotype or "(not given)"
 
         def fn():
@@ -1826,6 +1832,10 @@ class Runner:
                 papers = {p["pmid"]: p for p in inv.retrieved_papers(prior + results, set(), limit=100000)}
                 exps, objs, uncovered = inv.check_experiments(ans.get("experiments") or [], circs, ms,
                                                               self._lit_ok(results) | self._lit_ok(prior), papers)
+                exps, sobjs = inv.strip_settled(exps, settled)  # no lab work re-asking what the data answered
+                objs = objs + sobjs
+                covered = {m for e in exps for m in e.get("tests") or []}
+                uncovered = [m["id"] for m in ms if m["id"] not in covered and m["id"] not in settled]
                 mids = {m["id"] for m in ms}
                 nt = [{"id": str(x.get("id")), "why": str(x.get("why") or "")} for x in ans.get("not_testable") or []
                       if isinstance(x, dict) and str(x.get("id")) in mids]
@@ -1876,7 +1886,133 @@ class Runner:
                     "objections": st["objections"], "results": results, "steps": st["steps"], "reviews": reviews}
         dep = ("circuits" if "circuits" in ctx else "revise" if "revise" in ctx else "linkage" if ctx.get("linkage")
                else "chase")
-        return self.stage("experiment", [dep], fn)
+        return self.stage("experiment", [dep] + (["drylab"] if "drylab" in ctx else []), fn)
+
+    def _drylab_text(self, ctx) -> str:
+        """What the dry-lab stage settled in this dataset after the circuits, for the stages that plan, treat and judge."""
+        dl = ctx.get("drylab") or {}
+        if not dl.get("readout") and not dl.get("not_in_data"):
+            return ""
+        lines = [f"- {a['test']}" + (f" ({', '.join(a['tests'])})" if a["tests"] else "") + f": {a['question']} -> "
+                 f"{a['verdict']}: {a['finding']} [{', '.join(a['ids'][:8])}]"
+                 + "".join(f" | circuit {b['circuit']} {b['outcome']}: {b['why']}" for b in a["bears_on"])
+                 for a in dl.get("readout") or []]
+        cand = {c["id"]: c for c in dl.get("candidates") or []}
+        nots = [f"- {x['id']} ({cand.get(x['id'], {}).get('text', '')[:160]}): {x['why']}" for x in dl.get("not_in_data") or []]
+        return ("\n\nSETTLED IN THIS DATA (stage 7a, dry-lab completion: every analysis of this dataset the run had named "
+                "but not done, run after the circuits; R ids are its results):\n" + ("\n".join(lines) or "(none)")
+                + ("\nNot answerable in this dataset (what is missing):\n" + "\n".join(nots) if nots else ""))
+
+    def _s_drylab(self, ctx):
+        """Stage 7a, dry-lab completion. Code collects every analysis the run named but did not do (missing links,
+        decisive observations the investigators said this data can make, 'untested'/'unrun' notes in the circuits and
+        step cards, the PI's demands at every gate); the analyst triages each (run now, already answered, or not in
+        this data, saying what is missing); every test runs as its own thread with the full toolset; a read-out says
+        what each found and how it bears on each circuit; code checks it; the PI reviews and may demand more tests."""
+        _ds, fs, context = self._findings(ctx, self.cfg.investigate_digest)
+        phen = self.cfg.disease_phenotype or "(not given)"
+
+        def fn():
+            circs, ms = self._agenda(ctx)
+            ranks = {int(c.get("rank") or 0) for c in circs}
+            prior_qs = [Question.model_validate(q) for q in (ctx.get("chase") or {}).get("questions") or []]
+            check_qs = [Question.model_validate(q) for q in (ctx.get("check") or {}).get("questions") or []]
+            gates = {"the pathology check": (ctx.get("check") or {}).get("reviews"),
+                     "candidates": (ctx.get("candidates") or {}).get("reviews"),
+                     "the chase": (ctx.get("chase") or {}).get("pi_reviews"),
+                     "disease linkage": (ctx.get("linkage") or {}).get("reviews"),
+                     "the integrated model": (ctx.get("revise") or {}).get("final_reviews"),
+                     "the circuits": (ctx.get("circuits") or {}).get("reviews")}
+            cards = (ctx.get("cards") or {}).get("circuits") or []
+            cands = inv.unrun_candidates(circs, ms, prior_qs + check_qs, gates, cards, self.cfg.drylab_candidates)
+            prior = self._prior_results(ctx)
+            tb = self.toolbox(fs)
+            catalog = tb.catalog_text()
+            log = "\n".join(f"- {q.id} | {q.text[:180]} | {q.conclusion} | {', '.join(q.result_ids[:6])}"
+                             for q in prior_qs + check_qs)[:24000] or "(none)"
+            st: dict = {"qs": list(prior_qs), "results": [], "tests": [], "readout": [], "objections": []}
+
+            def known() -> tuple[dict, set[str]]:
+                every = {r.id: r for r in prior + st["results"]}
+                return every, inv.known_ids({f.id for f in fs}, prior + st["results"])
+
+            def run(tests: list[dict], tag: str):
+                tests = tests[: self.cfg.drylab_tests]
+                if not tests:
+                    return
+                seeds = [{"kind": t["kind"], "text": t["text"] + (f" Analysis: {t['how']}" if t["how"] else ""),
+                          "cells": t["cells"], "new_approach": "dry-lab completion: the named test, run now",
+                          "why": "dry-lab completion" + (f"; covers {', '.join(t['covers'])}" if t["covers"] else "")}
+                         for t in tests]
+                n0 = len(st["qs"])
+                qs, res, objs = self._thread_loop(ctx, st["qs"], list(prior) + st["results"], 1, len(seeds),
+                                                  "dry-lab analyst", tag, seeds, hyps=None)
+                old = {r.id for r in prior} | {r.id for r in st["results"]}
+                st["results"] += [r for r in res if r.id not in old]
+                st["qs"] = qs
+                st["objections"] += [o.text for o in objs]
+                new = qs[n0:]
+                for t in tests:  # each test to the thread that ran it (a deferred seed has none)
+                    q = next((q for q in new if q.text.startswith(t["text"][:80])), None)
+                    t["question_id"] = q.id if q is not None else ""
+                    if q is None:
+                        st["objections"].append(f"{t['id']} did not run (its step was marked exhausted).")
+                st["tests"] += tests
+                every, _ids = known()
+                qmap = {q.id: q for q in qs}
+                user = agents.DRYLAB_SUMMARY_USER.format(
+                    circuits="\n".join(f"{c.get('rank')}: {c.get('title', '')}" for c in circs),
+                    answers="\n\n".join(
+                        f"{t['id']}: {t['text']}\nQuestion {t['question_id']}: "
+                        + (f"[{qmap[t['question_id']].status}; {qmap[t['question_id']].conclusion}] "
+                           f"{qmap[t['question_id']].answer[:2500]} (results: "
+                           f"{', '.join(qmap[t['question_id']].result_ids)})" if t["question_id"] in qmap else "did not run")
+                        for t in tests))
+                items = agents.summarize_drylab(self.llm, f"{tag}:readout", user)
+                ro, robjs = inv.check_drylab_summary(items, tests, qmap, every, ranks)
+                st["readout"] += ro
+                st["objections"] += robjs
+
+            _every, ids = known()
+            tri_user = agents.DRYLAB_TRIAGE_USER.format(
+                context=context, phenotype=phen, circuits=json.dumps(circs, indent=1)[:20000],
+                candidates=inv.candidates_text(cands), log=log, catalog=catalog, previous="")
+            tri, tobjs = inv.check_triage(agents.triage_drylab(self.llm, "drylab:triage", tri_user), cands, ids,
+                                          {m["id"] for m in ms}, ranks)
+            st["objections"] += tobjs
+            self.event(stage="drylab", action="triage", candidates=len(cands), tests=len(tri["tests"]),
+                       answered=len(tri["answered"]), not_in_data=len(tri["not_in_data"]),
+                       unaccounted=len(tri["unaccounted"]))
+            run(tri["tests"], "drylab")
+
+            def material():
+                cand = {c["id"]: c for c in cands}
+                return ("Candidates (every analysis the run named but did not do):\n" + inv.candidates_text(cands)
+                        + "\n\nTests run, with their read-out (JSON):\n" + json.dumps(st["readout"], indent=1)[:16000]
+                        + "\n\nAlready answered by earlier results:\n" + "\n".join(
+                            f"- {a['id']}: {a['finding']} [{', '.join(a['ids'])}]" for a in tri["answered"])
+                        + "\n\nCalled not answerable in this dataset:\n" + "\n".join(
+                            f"- {x['id']} ({cand[x['id']]['text'][:160]}): {x['why']}" for x in tri["not_in_data"])
+                        + "\n\nCode objections:\n" + ("\n".join(f"- {o}" for o in st["objections"]) or "- none")
+                        + "\n\nYour demands are run as new tests with the full data toolset; demand only analyses "
+                          "of this dataset (anything that needs a lab belongs to the experiment stage).")
+
+            def act(demands, n):
+                k = len(st["tests"])
+                run([{"id": f"T{k + i:02d}", "text": str(d.get("text") or ""), "kind": str(d.get("kind") or "relation"),
+                      "cells": [], "how": "", "covers": [], "m_ids": [], "circuits": []}
+                     for i, d in enumerate(demands, 1) if str(d.get("text") or "").strip()], f"drylab{n + 1}")
+
+            def progress():  # tests newly settled since the last review
+                now = {a["test"] for a in st["readout"] if a["verdict"] != "not settled"}
+                new, st["seen"] = len(now - st.get("seen", set())), st.get("seen", set()) | now
+                return new
+            reviews = self._gate(context, "7a. Dry-lab completion", material, act, "drylab", progress=progress)
+            return {"candidates": cands, "tests": st["tests"], "answered": tri["answered"],
+                    "not_in_data": tri["not_in_data"], "unaccounted": tri["unaccounted"], "readout": st["readout"],
+                    "questions": st["qs"][len(prior_qs):], "results": st["results"], "objections": st["objections"],
+                    "reviews": reviews}
+        return self.stage("drylab", [d for d in ("circuits", "cards") if d in ctx], fn)
 
     def _s_cards(self, ctx):
         """A mechanism card per circuit step: sender, signal, receptor, receiver, effect, how it links to its
@@ -1977,7 +2113,7 @@ class Runner:
 
     def _s_therapy(self, ctx):
         _ds, fs, context = self._findings(ctx, self.cfg.investigate_digest)
-        context += self._bench_text(ctx)
+        context += self._bench_text(ctx) + self._drylab_text(ctx)
         phen = self.cfg.disease_phenotype or "(not given)"
 
         def fn():
@@ -2104,7 +2240,7 @@ class Runner:
         searches further (recent work with since=YEAR), grades every piece and circuit, and writes ranked claims and a
         publishability verdict; code checks every citation and verdict; the PI reviews."""
         _ds, fs, context = self._findings(ctx, self.cfg.investigate_digest)
-        context += self._bench_text(ctx)
+        context += self._bench_text(ctx) + self._drylab_text(ctx)
         phen = self.cfg.disease_phenotype or "(not given)"
         terms = [t for t in self.cfg.disease_terms if str(t).strip()] or [self.cfg.disease]
         since = self.cfg.novelty_since or dt.date.today().year - 2

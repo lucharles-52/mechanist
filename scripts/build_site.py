@@ -288,6 +288,7 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
 
     ex, th = ctx.get("experiment") or {}, ctx.get("therapy") or {}
     nv = ctx.get("novelty") or {}
+    dl = ctx.get("drylab") or {}
     ms = {m["id"]: m for m in ex.get("missing_links") or th.get("missing_links") or []}
     dossier = [{"id": i, "section": sec, "text": t}
                for i, sec, t in agents.run_items(ctx, design)]
@@ -310,6 +311,11 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
         {"key": "circuits", "n": 6, "name": "Circuits", "count": f"{sum(len(a['circuits']) for a in attempts)} proposed, {len(circs)} after merging",
          "reviews": reviews(st("circuits").get("reviews")),
          "asks": "With the facts settled: which complete circuits could produce the disease as seen? Three attempts work blind, then merge."},
+        *([{"key": "drylab", "n": "6a", "name": "Dry-lab completion",
+            "count": f"{len(dl.get('readout') or [])} tests run",
+            "reviews": reviews(dl.get("reviews")),
+            "asks": "Which analyses of this dataset did the run name but not do? Run every one of them now."}]
+          if dl.get("candidates") else []),
         *([{"key": "refine", "n": "R", "name": "Refining after new input",
              "count": f"{len((ctx.get('refine') or {}).get('items') or [])} items",
              "reviews": reviews(st("refine").get("reviews")),
@@ -324,7 +330,12 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
             "asks": "Which pieces of the circuits are already published, is each circuit new as a whole, and what could be published?"}]
           if nv.get("pieces") else []),
     ]
-    record = {"dossier": dossier, "check": {"summary": st("check").get("summary"), "questions": check_q},
+    record = {"drylab": [{k: a.get(k) for k in ("test", "question", "verdict", "finding", "tests", "bears_on", "ids")}
+                         for a in dl.get("readout") or []],
+              "drylab_not": [{"id": x["id"], "why": x["why"], "text": next((c["text"] for c in dl.get("candidates") or []
+                                                                         if c["id"] == x["id"]), "")}
+                             for x in dl.get("not_in_data") or []],
+              "dossier": dossier, "check": {"summary": st("check").get("summary"), "questions": check_q},
               "candidates": [{k: h.get(k) for k in ("id", "title", "summary")} for h in st("candidates").get("hypotheses") or []],
               "chase": chase_q, "linkage": [{"link": x.get("link"), "suggests": x.get("suggests")} for x in st("linkage").get("links") or []],
               "attempts": attempts, "ranking": st("circuits").get("ranking", "")}
@@ -362,7 +373,9 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
             break
     data = {"page": {k: page.get(k) for k in ("question", "answer", "points")}, "groups": dict(gorder), "case": case,
             "circuits": circuits, "experiments": ex.get("experiments") or [], "programmes": ex.get("programmes") or [],
-            "not_testable": ex.get("not_testable") or [], "answered": ex.get("answered_in_data") or [],
+            "not_testable": ex.get("not_testable") or [],
+            # what the dry-lab stage settled shows beside what the experimentalist answered in the data
+            "answered": (dl.get("readout") or []) + (ex.get("answered_in_data") or []),
             "therapy": th.get("hypotheses") or [], "missing": ms, "novelty": novelty_data(nv),
             "considered": th.get("considered") or [], "trace": full_record(dirs, res), "design": design,
             "version": versions.info(run), "family": versions.family(run), "done": ex.get("done") or [], "chat": live.thread(run),
