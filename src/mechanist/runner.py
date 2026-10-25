@@ -2301,9 +2301,12 @@ class Runner:
             exp_ids = {str(e.get("id")) for e in exps if e.get("id")}
             st: dict = {"answer": {}, "objections": [], "dropped": [], "steps": [], "seen": set()}
 
+            qids = {str(q.get("id")) for k in ("check", "chase", "drylab") for q in (ctx.get(k) or {}).get("questions") or []
+                    if isinstance(q, dict)}
+
             def known() -> tuple[dict, set[str]]:
                 every = {r.id: r for r in prior + results}
-                return every, set(every) | {f.id for f in fs}
+                return every, set(every) | {f.id for f in fs} | qids
 
             def draft(previous: str, tag: str):
                 system = agents.NOVELTY_SYSTEM.format(steps=self.cfg.novelty_steps)
@@ -2319,7 +2322,7 @@ class Runner:
                     return
                 every, ids = known()
                 out, objs, dropped = inv.check_novelty(ans, pieces, every, exp_ids, ids,
-                                                       {int(c.get("rank") or 0) for c in circs}, terms)
+                                                       {int(c.get("rank") or 0) for c in circs}, terms, since)
                 st.update(answer=out, objections=objs, dropped=st["dropped"] + dropped)
 
             draft("", "novelty:r1")

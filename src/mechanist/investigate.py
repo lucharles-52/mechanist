@@ -1677,9 +1677,9 @@ def novelty_matrix_text(pieces: list[dict]) -> str:
     return "\n".join(lines) or "(no pieces)"
 
 
-def _cite(x: dict, results: dict, since: bool = False) -> tuple[dict | None, str]:
+def _cite(x: dict, results: dict, since: int = 0) -> tuple[dict | None, str]:
     """A prior-work citation is kept only if its quote is verbatim in a literature result that ran, and that result
-    returned its PMID; since=True also needs a recent-only search (a scoop check)."""
+    returned its PMID; with since (a year), the paper must be published that year or later, whichever search found it."""
     r = results.get(str(x.get("id") or ""))
     q = str(x.get("quote") or "").strip().strip('"')
     pmid = re.sub(r"\D", "", str(x.get("pmid") or ""))
@@ -1688,7 +1688,8 @@ def _cite(x: dict, results: dict, since: bool = False) -> tuple[dict | None, str
     why = ("no such literature result" if r is None or r.tool != "literature_search" or not r.ok
            else "quote not in that result" if not q or _norm(q) not in _norm(r.summary)
            else "PMID not in that result" if pmid not in pm
-           else "not a recent-only search (use since=YEAR)" if since and not (r.data or {}).get("since") else "")
+           else f"published before {since}" if since and str(pm[pmid].get("year") or "0")[:4].isdigit()
+           and int(str(pm[pmid].get("year"))[:4]) < since else "")
     if why:
         return None, why
     p = pm[pmid]
@@ -1697,7 +1698,7 @@ def _cite(x: dict, results: dict, since: bool = False) -> tuple[dict | None, str
 
 
 def check_novelty(ans: dict, pieces: list[dict], results: dict, experiment_ids: set[str], known_ids: set[str],
-                  ranks: set[int], disease_terms: list[str]) -> tuple[dict, list[str], list[dict]]:
+                  ranks: set[int], disease_terms: list[str], since: int = 0) -> tuple[dict, list[str], list[dict]]:
     """Code checks on the senior author's novelty answer. Returns (checked answer, objections, dropped items).
 
     - every prior-work citation: verbatim quote and PMID from a literature search that ran (else dropped);
@@ -1711,12 +1712,12 @@ def check_novelty(ans: dict, pieces: list[dict], results: dict, experiment_ids: 
     objections: list[str] = []
     dropped: list[dict] = []
 
-    def cites(items, where, since=False):
+    def cites(items, where, recent=False):
         kept = []
         for x in items or []:
             if not isinstance(x, dict):
                 continue
-            c, why = _cite(x, results, since)
+            c, why = _cite(x, results, since if recent else 0)
             if c is None:
                 dropped.append({"where": where, "why": why, "pmid": str(x.get("pmid") or ""), "quote": str(x.get("quote") or "")[:200]})
             else:
@@ -1812,7 +1813,7 @@ def check_novelty(ans: dict, pieces: list[dict], results: dict, experiment_ids: 
                        "pieces": ps, "evidence": str(x.get("evidence") or ""), "evidence_ids": [e for e in ev if e in known_ids],
                        "reviewers_will_ask": [str(q) for q in x.get("reviewers_will_ask") or []][:5],
                        "experiments": [e for e in exps if e in experiment_ids], "risk": str(x.get("risk") or "")})
-    recent = cites(ans.get("recent"), "recent", since=True)
+    recent = cites(ans.get("recent"), "recent", recent=True)
     pub = ans.get("publishability") if isinstance(ans.get("publishability"), dict) else {}
     verdict = str(pub.get("verdict") or "")
     package = [str(e) for e in pub.get("minimal_package") or []]

@@ -74,10 +74,10 @@ def test_check_novelty_backs_every_verdict():
            "claims": [{"claim": "PDGFB tracks the fusion", "novelty": "new", "pieces": [link["id"]],
                        "experiments": ["E1", "E77"], "evidence_ids": ["R10", "R404"]}],
            "recent": [{"pmid": "333", "quote": "CSF1R macrophages expand in fibrotic skin.", "id": "R12"},
-                      {"pmid": "111", "quote": q, "id": "R10"}],  # not a recent-only search
+                      {"pmid": "111", "quote": q, "id": "R10"}],  # a 2019 paper is not recent work
            "publishability": {"verdict": "needs_validation", "minimal_package": ["E1", "E5"], "story": "s"}}
     out, objs, dropped = inv.check_novelty(ans, ps, results, {"E1"}, {"R10", "R11", "R12", "R13"}, {1, 2},
-                                           ["dermatofibrosarcoma"])
+                                           ["dermatofibrosarcoma"], since=2024)
     st = {p["id"]: p for p in out["pieces"]}
     assert st[link["id"]]["status"] == "known_in_disease" and [c["pmid"] for c in st[link["id"]]["prior"]] == ["111"]
     assert st[csf["id"]]["status"] == "contested" and any("called not found" in o for o in objs)
@@ -92,7 +92,7 @@ def test_check_novelty_backs_every_verdict():
     assert [c["pmid"] for c in out["recent"]] == ["333"]
     assert out["publishability"]["minimal_package"] == ["E1"] and any("E5" in o for o in objs)
     whys = {d["why"] for d in dropped}
-    assert {"quote not in that result", "no such piece", "not a recent-only search (use since=YEAR)"} <= whys
+    assert {"quote not in that result", "no such piece", "published before 2024"} <= whys
 
 
 def test_known_in_disease_needs_a_paper_naming_the_disease():
