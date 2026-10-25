@@ -79,7 +79,8 @@ def plan(run: Path, n: int) -> dict:
     done = {}
     for r in chain(run):
         v = r / "version.json"
-        for x in (json.loads(v.read_text()).get("items") or []) if v.exists() else []:
+        rec = json.loads(v.read_text()) if v.exists() else {}
+        for x in list(rec.get("earlier") or []) + list(rec.get("items") or []):
             if x.get("kind") == "result" and x.get("experiment"):
                 done.setdefault(x["experiment"], x.get("outcome"))
     keys = ("id", "title", "question", "tier", "shows", "refutes_if", "readout")

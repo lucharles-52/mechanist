@@ -1782,9 +1782,11 @@ class Runner:
         rf = ctx.get("refine")
         if not rf:
             return ""
-        done = sorted({x["experiment"] for x in rf["items"] if x["kind"] == "result" and x.get("experiment")})
-        return ("\n\nNEW INPUT SINCE THE LAST VERSION (X items; results from the bench are the strongest evidence "
-                "there is, a dry-lab analysis is data, mostly from samples outside this run, notes are not data):\n" + versions.items_text(rf["items"])
+        every = list(rf.get("earlier") or []) + rf["items"]
+        done = sorted({x["experiment"] for x in every if x["kind"] == "result" and x.get("experiment")})
+        return ("\n\nINPUT FROM THE SCIENTISTS AFTER THE RUN (X items, by version; results from the bench are the "
+                "strongest evidence there is, a dry-lab analysis is data, mostly from samples outside this run, notes "
+                "are not data):\n" + versions.items_text(every)
                 + "\n\nHow the team read it:\n" + "\n".join(f"- {a.get('item')}: {a.get('verdict')} "
                 f"({'; '.join(a.get('bears_on') or [])}): {a.get('reason', '')}" for a in rf.get("accounting") or [])
                 + f"\nWhat changed: {rf.get('changes', '')}"
@@ -1880,7 +1882,8 @@ class Runner:
                 new, st["seen"] = len(now - st["seen"]), st["seen"] | now
                 return new
             reviews = self._gate(context, "8. Experiments", material, act, "experiment", progress=progress)
-            done = [x for x in (ctx.get("refine") or {}).get("items") or [] if x["kind"] == "result"]
+            rfx = ctx.get("refine") or {}
+            done = [x for x in list(rfx.get("earlier") or []) + list(rfx.get("items") or []) if x["kind"] == "result"]
             return {"experiments": st["experiments"], "programmes": st["programmes"], "done": done,
                     "answered_in_data": st["answered"],
                     "not_testable": st["not_testable"], "uncovered": st["uncovered"],
@@ -2086,14 +2089,18 @@ class Runner:
             start = max([int(r.id[1:]) for r in prior if r.id[1:].isdigit()] + [0]) + 1
             results: list[ToolResult] = []
             execute, catalog = self._restricted(tb, CIRCUIT_TOOLS, results, start)
-            xids = {x["id"] for x in ver["items"]}
+            old = list(ver.get("earlier") or [])  # earlier versions' items: still citable, their grades stand
+            xids = {x["id"] for x in old + ver["items"]}
             st: dict = {"circuits": [], "ranking": "", "accounting": [], "changes": "", "objections": [], "steps": [],
                         "dropped": []}
 
             def draft(previous: str, tag: str):
                 user = agents.REFINE_USER.format(context=context, phenotype=phen, version=ver.get("parent_version", 1),
                                                  circuits=json.dumps(parent, indent=1), plan=plan,
-                                                 items=versions.items_text(ver["items"]), catalog=catalog,
+                                                 items=versions.items_text(ver["items"]) + (
+                                                     "\n\nEARLIER INPUT (read in earlier versions; the grades it "
+                                                     "set stand unless the new input changes them):\n"
+                                                     + versions.items_text(old) if old else ""), catalog=catalog,
                                                  previous=previous)
                 ans, steps = agents.run_thread(self.llm, tag, agents.REFINE_SYSTEM.format(steps=self.cfg.circuit_steps),
                                                user, execute, self.cfg.circuit_steps, self.cfg.thread_result_cap)
@@ -2111,7 +2118,7 @@ class Runner:
                 st["dropped"] = dropped
                 known = inv.known_ids({f.id for f in fs}, prior + results) | xids
                 objs = inv.check_circuits([c for c in cs], known, self._lit_ok(prior) | self._lit_ok(results))
-                objs += inv.check_bench(cs, ver["items"], parent)
+                objs += inv.check_bench(cs, old + ver["items"], parent)
                 st["accounting"] = [x for x in ans.get("accounting") or [] if isinstance(x, dict)]
                 objs += inv.check_items(st["accounting"], ver["items"])
                 st.update(circuits=sorted(cs, key=lambda c: c.rank), ranking=str(ans.get("ranking") or ""),
@@ -2135,7 +2142,7 @@ class Runner:
             reviews = self._gate(context, "R. Refining after new input", material, act, "refine",
                                  cap=self.cfg.circuit_review_cap)
             return {"circuits": [c.model_dump() for c in st["circuits"]], "ranking": st["ranking"],
-                    "accounting": st["accounting"], "changes": st["changes"], "items": ver["items"],
+                    "accounting": st["accounting"], "changes": st["changes"], "items": ver["items"], "earlier": old,
                     "dropped": st["dropped"],
                     "objections": st["objections"], "steps": st["steps"], "reviews": reviews, "results": results}
         return self.stage("refine", ["circuits"], fn)

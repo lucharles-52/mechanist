@@ -106,3 +106,41 @@ def test_bench_grades_need_a_result_that_fits_and_a_refuted_step_costs_rank():
     acc = [{"item": "X1", "verdict": "supports", "reason": "stained"}, {"item": "X2", "verdict": "refutes", "reason": ""}]
     texts = [o.text for o in inv.check_items(acc, items)]
     assert any(t.startswith("X3") for t in texts) and any("X2: give the reason" in t for t in texts)
+
+
+def test_a_later_version_keeps_earlier_items_citable_and_numbers_after_them(tmp_path):
+    run = tmp_path / "runs" / "p1_X_multi_S1"
+    run.mkdir(parents=True)
+    inp = _inputs(tmp_path, "results:\n  - experiment: E1\n    outcome: positive\n    found: SIG1 at the edge\n")
+    v2 = versions.make(run, inp, versions.load_inputs(inp, {"E1"}))
+    (tmp_path / "code").mkdir()
+    (tmp_path / "code" / "a.py").write_text("print(1)\n")
+    ana = _inputs(tmp_path, """
+analyses:
+  - title: Blood cells
+    data: two patients
+    method: pseudobulk
+    found: SIG2 raised
+    files: [code/a.py]
+""")
+    before = versions.earlier(v2)
+    assert [(x["id"], x["version"]) for x in before] == [("X1", 2)]
+    got = versions.load_inputs(ana, set(), first=len(before) + 1)
+    assert [(x["id"], x["kind"]) for x in got["items"]] == [("X2", "analysis")]
+    v3 = versions.make(v2, ana, got)
+    rec = json.loads((v3 / "version.json").read_text())
+    assert rec["label"] == "after dry-lab analyses" and rec["blinded"] is False
+    assert [x["id"] for x in rec["earlier"]] == ["X1"] and (v3 / "files" / "code" / "a.py").exists()
+    assert "from version 2" in versions.items_text(rec["earlier"]) and "DRY-LAB ANALYSIS" in versions.items_text(got["items"])
+    # a bench grade citing the earlier result survives; an analysis can never make a step bench
+    c = Circuit.model_validate({"rank": 1, "title": "A", "summary": "", "edges": [
+        {"source": "c1", "target": "c2", "status": "bench", "ids": ["X1"]},
+        {"source": "c2", "target": "c3", "status": "bench", "ids": ["X2"]}]})
+    inv.check_bench([c], rec["earlier"] + got["items"])
+    assert [e.status for e in c.edges] == ["bench", "likely"]
+    for bad in ("files: [../x.py]", "files: [notes.txt]"):
+        p = _inputs(tmp_path, f"analyses:\n  - title: t\n    data: d\n    method: m\n    found: f\n    {bad}\n")
+        if "notes" in bad:
+            (tmp_path / "notes.txt").write_text("x")
+        with pytest.raises(versions.InputError):
+            versions.load_inputs(p, set())

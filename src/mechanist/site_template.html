@@ -650,7 +650,7 @@ function idInfo(id){ const k = id[0];
   if (k === "P" || k === "D") { const x = (D.record.dossier || []).find(y => y.id === id); return x && {head: x.section, text: x.text}; }
   if (k === "M") { const m = (D.missing || {})[id]; return m && {head: `untested link${(m.circuits || []).length ? ", circuit " + m.circuits.join(", ") : ""}`, text: m.text}; }
   if (k === "E") { const e = (D.experiments || []).find(y => y.id === id); return e && {head: "experiment", text: e.title + (e.shows ? " — " + e.shows : "")}; }
-  if (k === "X") { const x = ((D.version || {}).items || []).find(y => y.id === id); return x && {head: x.kind === "result" ? `bench result (${x.outcome})` : x.kind === "analysis" ? `analysis by the team: ${x.title}` : x.kind, text: x.found || x.text || x.title}; }
+  if (k === "X") { const x = [...((D.version || {}).earlier || []), ...((D.version || {}).items || [])].find(y => y.id === id); return x && {head: x.kind === "result" ? `bench result (${x.outcome})` : x.kind === "analysis" ? `analysis by the team: ${x.title}` : x.kind, text: x.found || x.text || x.title}; }
   if (k === "N") { const n = (D.chat || []).find(y => y.id === id); return n && {head: `${n.kind} from ${n.by || "a scientist"}, during the run`, text: n.text}; }
   if (k === "R") { const r = D.results[id]; return r && {head: `result · ${(r.tool || "").replace(/_/g, " ")}`, text: `${r.args ? r.args + "\n" : ""}${(r.summary || "").split("\n").slice(0, 6).join("\n")}`, more: "click to open the full result"}; }
   if (k === "Q") { const q = (D.record.chase || []).concat((D.record.check || {}).questions || []).find(y => y.id === id);
@@ -934,7 +934,7 @@ drugChart();
     ${C.text ? `<p class="what">${esc(C.text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")}</p>` : ""}<div class="cg">${col("New input", items)}${col("Steps regraded", grades)}${col("Circuits", circ)}${col("Drugs", drugs)}</div>`;
   $("#changed").hidden = false;
   const chat = D.chat || []; if (chat.length) $("#xchat").innerHTML = `<h2 class="sec">Messages during the run</h2><p class="secsub">Sent by the study's scientists from the portal while the run was going. Each was read by every stage from the one named on; a fact counts as literature, a steer was weighed against the data.</p><ul class="lst">${chat.map(m => `<li><span class="n">${esc(m.id)}</span><div><b>${esc(m.kind)}</b> from ${esc(m.by || "a scientist")}: ${esc(m.text)}${m.source ? ` <small>(source: ${esc(m.source)})</small>` : ""}<small>${m.from_stage ? `read from the ${esc(m.from_stage)} stage on` : "arrived after the last stage; not read by the run"}${m.reply ? ` · reply: ${esc(m.reply)}` : ""}</small></div></li>`).join("")}</ul>`;
-  const dry = (V.items || []).filter(x => x.kind === "analysis");
+  const dry = [...(V.earlier || []), ...(V.items || [])].filter(x => x.kind === "analysis");
   if (dry.length) { const fpath = f => "files/" + f.split("/").map(encodeURIComponent).join("/"), fname = f => f.split("/").pop();
     $("#xdry").innerHTML = `<h2 class="sec">Analyses by the team</h2><p class="secsub">Run by the study's scientists outside Mechanist, mostly on samples this run did not load, and read by the refine stage as data with their caveats. They can support or weaken a step but never count as bench results. Each comes with the code that ran it and its tables.</p>${dry.map(x => {
       const figs = x.files.filter(f => /\.(png|svg|jpe?g)$/i.test(f)), other = x.files.filter(f => !figs.includes(f));

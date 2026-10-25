@@ -77,14 +77,22 @@ def _pmid(pmid: str, fetch: Callable[[str], dict] | None) -> dict | None:
             "year": r.get("pubYear"), "abstract": re.sub(r"<[^>]+>", "", r.get("abstractText", ""))[:3000]}
 
 
-def load_inputs(path: Path, plan_ids: set[str], fetch: Callable[[str], dict] | None = None) -> dict:
+def earlier(parent: Path) -> list[dict]:
+    """Every item submitted in the versions up to and including `parent`, each tagged with its version: they stay
+    citable (a bench grade keeps its X id) and new items are numbered after them."""
+    v = info(parent)
+    return list(v.get("earlier") or []) + [{**x, "version": v["version"]} for x in v.get("items") or []]
+
+
+def load_inputs(path: Path, plan_ids: set[str], fetch: Callable[[str], dict] | None = None, first: int = 1) -> dict:
     """The version's input file, checked: X ids in order (results, then notes), outcomes from the list, experiment ids
     that the parent's plan has, files that exist, and each fact's PMID looked up (kept but marked unsourced when it
-    does not resolve). Raises InputError listing every problem when the file cannot be used."""
+    does not resolve). Ids start at X<first>, after the items of earlier versions. Raises InputError listing every
+    problem when the file cannot be used."""
     raw = yaml.safe_load(path.read_text()) or {}
     problems, items = [], []
     for r in raw.get("results") or []:
-        x = {"id": f"X{len(items) + 1}", "kind": "result", "experiment": str(r.get("experiment") or "").strip(),
+        x = {"id": f"X{len(items) + first}", "kind": "result", "experiment": str(r.get("experiment") or "").strip(),
              "title": str(r.get("title") or "").strip(), "outcome": str(r.get("outcome") or "").strip().lower(),
              "what": str(r.get("what") or "").strip(), "found": str(r.get("found") or "").strip(),
              "n": str(r.get("n") or "").strip(), "files": [str(f) for f in r.get("files") or []]}
@@ -103,7 +111,7 @@ def load_inputs(path: Path, plan_ids: set[str], fetch: Callable[[str], dict] | N
                 problems.append(f"{x['id']}: file {f} not found next to {path.name}")
         items.append(x)
     for a in raw.get("analyses") or []:  # dry-lab analyses the team ran outside the run: data, never bench
-        x = {"id": f"X{len(items) + 1}", "kind": "analysis", "title": str(a.get("title") or "").strip(),
+        x = {"id": f"X{len(items) + first}", "kind": "analysis", "title": str(a.get("title") or "").strip(),
              "question": str(a.get("question") or "").strip(), "data": str(a.get("data") or "").strip(),
              "method": str(a.get("method") or "").strip(), "found": str(a.get("found") or "").strip(),
              "caveats": str(a.get("caveats") or "").strip(), "files": [str(f) for f in a.get("files") or []]}
@@ -119,7 +127,7 @@ def load_inputs(path: Path, plan_ids: set[str], fetch: Callable[[str], dict] | N
                 problems.append(f"{x['id']}: file {f} not found next to {path.name}")
         items.append(x)
     for n in raw.get("notes") or []:
-        x = {"id": f"X{len(items) + 1}", "kind": str(n.get("kind") or "").strip().lower(),
+        x = {"id": f"X{len(items) + first}", "kind": str(n.get("kind") or "").strip().lower(),
              "text": str(n.get("text") or "").strip(), "source": str(n.get("source") or "").strip()}
         if x["kind"] not in NOTE_KINDS:
             problems.append(f"{x['id']}: kind must be one of {', '.join(NOTE_KINDS)}")
@@ -145,9 +153,11 @@ def make(parent: Path, inputs_path: Path, inputs: dict, label: str = "") -> Path
     child = root.with_name(f"{root.name}.v{n}")
     child.mkdir()
     shutil.copy2(inputs_path, child / "inputs.yaml")
+    if (parent / "files").is_dir():  # earlier versions' attachments, so their links keep working
+        shutil.copytree(parent / "files", child / "files")
     files = [f for x in inputs["items"] for f in x.get("files") or []]
     if files:
-        (child / "files").mkdir()
+        (child / "files").mkdir(exist_ok=True)
         for f in files:  # kept at their relative paths (an analysis's code/ and tables/)
             (child / "files" / f).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(inputs_path.parent / f, child / "files" / f)
@@ -158,7 +168,7 @@ def make(parent: Path, inputs_path: Path, inputs: dict, label: str = "") -> Path
     rec = {"version": n, "parent": parent.name, "date": inputs["date"], "by": inputs["by"],
            "label": label or "after " + " and ".join(words[k] for k in on),
            "kind": on,
-           "items": inputs["items"], "blinded": False if has["notes"] or has["analyses"] else info(parent).get("blinded")}
+           "items": inputs["items"], "earlier": earlier(parent), "blinded": False if has["notes"] or has["analyses"] else info(parent).get("blinded")}
     (child / "version.json").write_text(json.dumps(rec, indent=1, ensure_ascii=False))
     with (child / "events.jsonl").open("a") as fh:  # the chain every loader follows (present.load_run, run_stage)
         fh.write(json.dumps({"stage": "refine", "action": "inputs", "source": str(parent.resolve()),
@@ -167,9 +177,11 @@ def make(parent: Path, inputs_path: Path, inputs: dict, label: str = "") -> Path
 
 
 def items_text(items: list[dict]) -> str:
-    """The X items as the refine stage reads them."""
+    """The X items as the refine stage reads them. Items carried from an earlier version say so."""
     out = []
     for x in items:
+        if x.get("version"):
+            x = {**x, "id": f"{x['id']} (from version {x['version']}, already read there)"}
         if x["kind"] == "result":
             head = f"{x['id']} RESULT ({x['outcome']})" + (f" of plan experiment {x['experiment']}" if x["experiment"]
                                                              else f": {x['title']} (not in the plan)")

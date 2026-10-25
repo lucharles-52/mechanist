@@ -35,7 +35,8 @@ def main() -> None:
     pctx, _ = load_run(parent)
     plan = {e.get("id") for e in (pctx.get("experiment") or {}).get("experiments") or []}
     try:
-        inputs = versions.load_inputs(a.inputs.resolve(), plan)  # every problem listed; nothing made yet
+        before = versions.earlier(parent)  # numbered after them, so their ids (and the grades citing them) stay valid
+        inputs = versions.load_inputs(a.inputs.resolve(), plan, first=len(before) + 1)  # every problem listed first
     except versions.InputError as exc:
         print(f"input not usable: {exc}")
         raise SystemExit(2)
@@ -56,7 +57,7 @@ def main() -> None:
         if name in pctx:
             ctx[name] = pctx[name]
             r.fps[name] = hashlib.sha256(json.dumps(pctx[name], sort_keys=True, default=str).encode()).hexdigest()
-    ctx["inputs"] = {**inputs, "parent_version": versions.number(parent)}
+    ctx["inputs"] = {**inputs, "earlier": before, "parent_version": versions.number(parent)}
     rf = r._s_refine(ctx)
     ctx["refine"] = rf
     circuits = {**(pctx.get("circuits") or {}), "circuits": rf["circuits"], "ranking": rf["ranking"],
