@@ -14,7 +14,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-cells = ["anndata>=0.10", "scipy>=1.10"]  # cell-level investigation tools (reviewed single-cell objects)
+cells = [  # cell-level investigation tools (reviewed single-cell objects) and the analysis stack every run's
+         # compute snippets can import: a test the data can answer is never refused for want of a library
+  "anndata>=0.10", "scipy>=1.10",
+  "scanpy>=1.10", "scikit-learn>=1.4", "statsmodels>=0.14", "matplotlib>=3.8", "seaborn>=0.13",
+  "decoupler>=1.6", "gseapy>=1.1", "pydeseq2>=0.4", "liana>=1.4", "networkx>=3.2", "pingouin>=0.5",
+  "umap-learn>=0.5", "harmonypy>=0.0.9",
+]
 
 [dependency-groups]
 dev = ["pytest>=7.4", "ruff>=0.6", "anndata>=0.10", "scipy>=1.10"]

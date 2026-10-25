@@ -21,10 +21,10 @@ from pathlib import Path
 
 import numpy as np
 
-TIMEOUT_S = 180
+TIMEOUT_S = 900  # a test the data can answer is not cut short: 15 minutes
 MAX_CODE = 6000
 MAX_OUT = 6000
-MEM_BYTES = 24 * 1024 ** 3
+MEM_BYTES = 64 * 1024 ** 3
 
 RUNNER = r'''
 import io, json, sys, contextlib, traceback
@@ -32,6 +32,8 @@ import numpy as np, pandas as pd, scipy.sparse as sp
 from scipy import stats
 D = sys.argv[1]
 obs = pd.read_pickle(f"{D}/obs.pkl")
+import os as _os
+samples = pd.read_pickle(f"{D}/samples.pkl") if _os.path.exists(f"{D}/samples.pkl") else pd.DataFrame()
 X = sp.load_npz(f"{D}/X.npz").tocsc()
 genes = {g: i for i, g in enumerate(json.load(open(f"{D}/genes.json")))}
 umi = obs["umi"].to_numpy(float)
@@ -82,7 +84,7 @@ def tojson(x, depth=0):
     return str(x)[:500]
 
 code = open(f"{D}/snippet.py").read()
-ns = {"obs": obs, "X": X, "genes": genes, "umi": umi, "np": np, "pd": pd, "sp": sp, "stats": stats,
+ns = {"obs": obs, "samples": samples, "X": X, "genes": genes, "umi": umi, "np": np, "pd": pd, "sp": sp, "stats": stats,
       "col": col, "expr": expr, "mask": mask, "pct": pct, "kb": kb}
 buf = io.StringIO()
 try:
@@ -120,6 +122,9 @@ class ComputeSandbox:
         obs = c.obs.copy()
         obs["umi"] = np.asarray(X.sum(axis=1)).ravel()
         obs.to_pickle(d / "obs.pkl")
+        meta = getattr(c, "sample_meta", None)
+        if meta is not None:
+            meta.to_pickle(d / "samples.pkl")
         sp.save_npz(d / "X.npz", sp.csc_matrix(X), compressed=False)
         (d / "genes.json").write_text(json.dumps(list(c.gene_names)))
         (d / "meta.json").write_text(json.dumps({"kb": self.kb_dir}))
@@ -141,15 +146,17 @@ class ComputeSandbox:
         for b in sorted(binds):
             cmd += ["--ro-bind-try", b, b]
         cmd += ["--bind", str(work), str(work), "--chdir", str(work), "--setenv", "HOME", str(work),
-                "--setenv", "OMP_NUM_THREADS", "2", str(py), "-I", str(d / "runner.py"), str(work)]
+                "--setenv", "OMP_NUM_THREADS", "2", "--setenv", "NUMBA_CACHE_DIR", "/tmp",
+                "--setenv", "MPLCONFIGDIR", "/tmp", str(py), "-I", str(d / "runner.py"), str(work)]
         return cmd
 
     def run(self, code: str) -> dict:
         d = self._export()
         work = Path(tempfile.mkdtemp(prefix="snippet-", dir=d))
         try:
-            for f in ("obs.pkl", "X.npz", "genes.json", "meta.json"):
-                os.link(d / f, work / f)  # hard links: no copy of the data
+            for f in ("obs.pkl", "samples.pkl", "X.npz", "genes.json", "meta.json"):
+                if (d / f).exists():
+                    os.link(d / f, work / f)  # hard links: no copy of the data
             (work / "snippet.py").write_text(code)
 
             def limit():

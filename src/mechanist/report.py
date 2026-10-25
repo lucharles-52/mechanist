@@ -781,6 +781,17 @@ def drylab_section(ctx: dict) -> list[str]:
         L += [f"| {a['test']} | {', '.join(a['tests']) or '—'} | {a['question']} | {a['verdict']} | {a['finding'] or '—'} | "
               + ("; ".join(f"circuit {b['circuit']} {b['outcome']}" for b in a["bears_on"]) or "—")
               + f" | {', '.join(a['ids'][:8]) or '—'} |" for a in dl["readout"]]
+    ch = [c for c in dl.get("changes") or [] if c.get("edge")]
+    if ch or dl.get("change_text"):
+        L += ["", "**How the tests changed the circuits** (the circuits above are shown as regraded):", ""]
+        if dl.get("change_text"):
+            L += [dl["change_text"], ""]
+        if ch:
+            L += ["| Circuit | Step | Status | Tests | Outcome | Note |", "|---|---|---|---|---|---|"]
+            L += [f"| {c['circuit']} | {c['step']} | {c['from']} → {c['to']} | {', '.join(c['tests'])} | "
+                  f"{', '.join(c['outcome'])} | {c['note']} |" for c in ch]
+        if dl.get("regrade_objections"):
+            L += ["", "Regrade checks: " + " ".join(dl["regrade_objections"])]
     if dl.get("not_in_data"):
         L += ["", "Not answerable in this dataset:", ""]
         L += [f"- {x['id']} ({cand.get(x['id'], {}).get('source', '')}): {cand.get(x['id'], {}).get('text', '')[:200]} "

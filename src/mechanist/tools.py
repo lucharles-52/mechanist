@@ -16,6 +16,7 @@ import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -74,6 +75,67 @@ def _is_counts(X) -> bool:
     return bool(len(data) == 0 or np.allclose(data, np.round(data)))
 
 
+def _source_tech(path: str) -> dict:
+    """What a sample's own data folder says about how it was made: sample.yaml technology fields, Cell Ranger's
+    chemistry, and the share of reads mapping to introns (high in single-nucleus libraries)."""
+    import yaml
+    out: dict = {}
+    d = Path(str(path))
+    if not str(path) or not d.exists():
+        return out
+    y = d / "sample.yaml"
+    if y.exists():
+        try:
+            tech = (yaml.safe_load(y.read_text()) or {}).get("technology") or {}
+            out.update({f"tech_{k}": str(v) for k, v in tech.items() if v not in (None, "", [])})
+        except (OSError, yaml.YAMLError):
+            pass
+    ws = d / "outs" / "web_summary.html"
+    if ws.exists():
+        try:
+            with ws.open(errors="ignore") as fh:
+                m = re.search(r'\["Chemistry","([^"]+)"\]', fh.read(400_000))
+            if m:
+                out["chemistry"] = m.group(1)
+        except OSError:
+            pass
+    ms = d / "outs" / "metrics_summary.csv"
+    if ms.exists():
+        try:
+            row = pd.read_csv(ms).iloc[0]
+            for k in row.index:
+                if "intronic" in k.lower():
+                    out["intronic_read_pct"] = float(str(row[k]).rstrip("%").replace(",", ""))
+        except (OSError, ValueError, IndexError, pd.errors.ParserError):
+            pass
+    return out
+
+
+def collect_sample_metadata(obs: pd.DataFrame, sample: pd.Series) -> pd.DataFrame:
+    """Every cell-table column that is constant within each sample (condition, sex, batch, dataset, source path, ...),
+    plus what each sample's data folder records about its technology. Indexed by sample."""
+    df = obs.copy()
+    df["_sample"] = sample.astype(str).to_numpy()
+    keep = []
+    for c in df.columns:
+        t = df[c].dtype
+        if c == "_sample" or not (pd.api.types.is_string_dtype(t) or pd.api.types.is_object_dtype(t)
+                                  or isinstance(t, pd.CategoricalDtype) or pd.api.types.is_bool_dtype(t)):
+            continue
+        per = df.groupby("_sample", observed=True)[c].nunique(dropna=False)
+        if (per <= 1).all() and df[c].nunique(dropna=True) >= 1:
+            keep.append(c)
+    meta = df.groupby("_sample", observed=True)[keep].first() if keep else pd.DataFrame(index=sorted(set(df["_sample"])))
+    meta = meta.astype(object).where(meta.notna(), None)
+    src = next((c for c in meta.columns if c.lower() in ("source_path", "path", "data_path")), None)
+    if src is not None:
+        tech = pd.DataFrame({s: _source_tech(p) for s, p in meta[src].items() if p}).T
+        if len(tech):
+            meta = meta.join(tech, how="left")
+    meta.index.name = "sample"
+    return meta
+
+
 class CellData:
     """Reviewed single-cell object restricted to the study groups, CSC for gene access.
 
@@ -101,11 +163,13 @@ class CellData:
         })
         if spec.doublet_col and spec.doublet_col in a.obs:
             obs["doublet_score"] = pd.to_numeric(a.obs[spec.doublet_col], errors="coerce").to_numpy()[keep]
+        self.sample_meta = collect_sample_metadata(a.obs[keep], a.obs[spec.sample_col][keep])
         self._init(obs, X, list(a.var_names.astype(str)), str(spec.path))
 
     @classmethod
     def from_frame(cls, obs: pd.DataFrame, X, genes: list[str], path: str = "synthetic") -> CellData:
         self = cls.__new__(cls)
+        self.sample_meta = None
         self._init(obs.reset_index(drop=True), X, genes, path)
         return self
 
@@ -117,6 +181,9 @@ class CellData:
         # Neutral order here; the toolbox orders groups for display (primary disease first, reference last).
         self.samples = self.obs[["group", "sample"]].drop_duplicates().sort_values(["group", "sample"])
         self.path = path
+        if getattr(self, "sample_meta", None) is None:  # a synthetic object: whatever per-sample columns obs carries
+            extra = [c for c in self.obs.columns if c not in ("sample", "group", "state", "lineage", "doublet_score")]
+            self.sample_meta = collect_sample_metadata(self.obs[extra], self.obs["sample"])
         self.is_counts = _is_counts(self.X)
         self.libsize = np.asarray(self.X.sum(1)).ravel().astype(float) if self.is_counts else None
 
@@ -225,6 +292,21 @@ def sample_wide(up: dict[str, list[str]]) -> tuple[set[str], dict[str, int], int
     return ({g for g, n in rose.items() if n >= k} if len(up) >= 3 else set()), rose, k
 
 
+# tools asked for under another name, and parameters given under another name: run, not refused
+TOOL_ALIASES = {"state_share": "state_composition", "state_shares": "state_composition", "progeny": "pathway_footprint",
+                "pathway_score": "program_score", "gene_set_score": "program_score", "correlate": "covary",
+                "correlation": "covary", "partial_correlation": "covary", "markers": "state_markers",
+                "de": "lineage_changes", "differential_expression": "lineage_changes", "regulators": "known_regulators",
+                "pairs": "known_pairs", "ligand_receptor": "known_pairs", "metadata": "sample_metadata",
+                "python": "compute", "code": "compute", "pubmed": "literature_search", "search": "literature_search"}
+ARG_ALIASES = {"gene": ("genes", "gene1", "gene_a", "symbol", "ligand", "receptor", "target", "name"),
+               "lineage": ("cell_type", "celltype", "cell", "lin", "compartment", "lineages"),
+               "state": ("cell_state", "subset", "cluster"), "query": ("q", "terms", "text"),
+               "a": ("x", "feature_a", "feature1"), "b": ("y", "feature_b", "feature2", "features"),
+               "control": ("controls", "covariate", "covariates", "given"), "sets": ("set", "pathways", "regulons"),
+               "condition": ("disease",), "column": ("field", "by")}
+
+
 class Toolbox:
     def __init__(self, study: LoadedStudy, findings: list[Finding], cells: CellData | None = None,
                  kb: KnowledgeBase | None = None, literature: Literature | None = None, lab_tables: bool = True,
@@ -298,12 +380,22 @@ class Toolbox:
 
     def _run(self, call: ToolCall, rid: str) -> ToolResult:
         import inspect
-        tool = self.tools.get(call.tool)
+        alias = TOOL_ALIASES.get(call.tool) if call.tool not in self.tools else None
+        tool = self.tools.get(alias or call.tool)
+        if alias and tool is not None:  # a tool asked for under another name runs under its own
+            call = ToolCall(tool=alias, args=call.args)
         if tool is None:
             return ToolResult(id=rid, tool=call.tool, args=call.args, ok=False,
                               summary=f"unknown tool {call.tool!r}; tools: {', '.join(self.tools)}")
         # an argument the tool does not take (often the step's "purpose" put inside args) is dropped, and said so
         params = inspect.signature(tool.fn).parameters
+        given = dict(call.args)
+        for p, syns in ARG_ALIASES.items():  # a parameter given under another name (gene1, cell_type, ...)
+            if p in params and p not in given:
+                hit = next((k for k in syns if k in given and k not in params), None)
+                if hit is not None:
+                    given[p] = given.pop(hit)
+        call = ToolCall(tool=call.tool, args=given)
         takes_any = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
         extra = [] if takes_any else [k for k in call.args if k not in params]
         args = {k: v for k, v in call.args.items() if k not in extra}
@@ -333,8 +425,13 @@ class Toolbox:
                  "cell in every disease sample, and ligands whose expression separates disease from another group, "
                  "with the lineage that sends each. Returns ranked candidate inducers and what the data ruled out. "
                  "A screen, not an answer: judge and test the candidates next.", self.upstream_screen, True),
-            Tool("gene_profile", f"gene (one gene or a list of up to {MAX_GENES}), lineage=None",
-                 "% of cells expressing a gene per sample in each lineage (or one lineage), plus pipeline DE rows. "
+            Tool("sample_metadata", "column=None", "per-sample columns: condition, sex, batch, dataset, and the "
+                 "technology each sample's data folder records (platform, kit, chemistry, % intronic reads: high in "
+                 "single-nucleus libraries). Answers: could a difference be technical? Then compare within one value "
+                 "with gene_profile(stratify=...).", self.sample_metadata, True),
+            Tool("gene_profile", f"gene (one gene or a list of up to {MAX_GENES}), lineage=None, stratify=None",
+                 "% of cells expressing a gene per sample in each lineage (or one lineage), plus pipeline DE rows; "
+                 "stratify=<per-sample column> repeats the group comparison inside each value (e.g. one platform). "
                  f"Answers: who makes this gene, and is it changed in {self.case}? Omit lineage to see every lineage (do this "
                  "for candidate inducers, which are usually made by other cells).", self.gene_profile, True),
             Tool("lineage_share", "lineage", "the lineage's share of all cells per sample. Answers: is this "
@@ -366,11 +463,15 @@ class Toolbox:
             Tool("compute", "code, purpose=''", "LAST RESORT, when no other tool can answer: run a short Python "
                  "snippet on this study's cells, e.g. a lineage's share x its per-cell rate (which cells contribute "
                  "most of a gene), gating cells, a custom gene set, a per-state statistic, a small regression. Inside: "
-                 "obs (DataFrame per cell: sample, group, state, lineage, umi, doublet_score), X (CSC counts, cells x "
-                 "genes), genes (gene -> column), np, pd, stats (scipy.stats), col(gene), expr(gene) (log1p per "
-                 "10k), mask(**column=value), pct(gene, mask), kb(name) (curated tables). Assign the answer to "
-                 "`result` and print a short summary. Isolated: no network, no files, 180 s. Its output is a result "
-                 "with an id like any other; numbers worked out by hand are not results.", self.compute, True),
+                 "obs (DataFrame per cell: sample, group, state, lineage, umi, doublet_score), samples (DataFrame per "
+                 "sample: every per-sample column and the technology fields, see sample_metadata), X (scipy CSC "
+                 "sparse counts, cells x genes: X[:, genes[g]] for one gene; never densify all of X), genes (gene -> "
+                 "column), np, pd, sp (scipy.sparse), stats (scipy.stats), col(gene), expr(gene) (log1p per 10k), "
+                 "mask(**column=value), pct(gene, mask), kb(name) (curated tables). Importable: scanpy, anndata, "
+                 "sklearn, statsmodels, pingouin, decoupler, gseapy, pydeseq2, liana, networkx, umap, harmonypy. "
+                 "Aggregate per sample before modelling across samples. Assign the answer to `result` and print a "
+                 "short summary. Isolated: no network, no files, 15 minutes, 64 GB. Its output is a result with an id "
+                 "like any other; numbers worked out by hand are not results.", self.compute, True),
             Tool("subset_contrast", "lineage, gene, sets=None, state=None", "WITHIN each sample: target-gene scores "
                  "(TF regulons, PROGENy pathways) in the lineage's cells that express a gene vs those that do not "
                  "(optionally within one state). Answers: what regulation is active in the very cells that make this "
@@ -467,13 +568,14 @@ class Toolbox:
             raise ToolError("; ".join(texts))
         return "\n\n".join(texts), data, list(dict.fromkeys(cav))
 
-    def gene_profile(self, gene, lineage=None, top: int | None = None):
+    def gene_profile(self, gene, lineage=None, top: int | None = None, stratify=None):
         if isinstance(lineage, (list, tuple)):
-            parts = [self.gene_profile(gene, str(lin), top) for lin in lineage[:4]]
+            parts = [self.gene_profile(gene, str(lin), top, stratify) for lin in lineage[:4]]
             return "\n\n".join(p[0] for p in parts), {str(lin): p[1] for lin, p in zip(lineage, parts)}, parts[0][2]
         if isinstance(gene, (list, tuple)):
-            return self._each_gene(self.gene_profile, gene, lineage=lineage)
+            return self._each_gene(self.gene_profile, gene, lineage=lineage, stratify=stratify)
         c = self.cells
+        strata = self._strata(stratify) if stratify else None
         x = c.gene(gene)
         lins = [lineage] if lineage else sorted(c.obs.lineage.unique())
         rows, data = [], {}
@@ -486,6 +588,11 @@ class Toolbox:
             cv = [vals[s] for s in case if vals.get(s) is not None]
             rank = sum(cv) / len(cv) if cv else -1.0
             line = f"{lin}: {_fmt(vals, c.samples, self.order, '%')}" + (f" [{a}]" if (a := _agreement(vals, c.samples, self.order)) else "")
+            if strata:  # the same comparison inside each value of a per-sample column (e.g. platform)
+                for val, ss in strata.items():
+                    sub = c.samples[c.samples["sample"].isin(ss)]
+                    a2 = _agreement({k: v for k, v in vals.items() if k in ss}, sub, self.order)
+                    line += f"\n    within {stratify}={val} ({len(ss)} samples): {a2 or 'too few samples per group'}"
             rows.append((rank, line))
         shown = rows
         hidden = 0
@@ -502,6 +609,39 @@ class Toolbox:
                 text += f"\nPipeline DE ({self.contrast}): " + "; ".join(
                     f"{r.broad_group} log2FC {r.log2FoldChange:.1f} padj {r.padj:.1g}" for r in d.itertuples())
         return text, data, [f"cells with < {MIN_CELLS} in a sample shown as —"]
+
+    def _strata(self, column: str) -> dict[str, list[str]]:
+        meta = getattr(self.cells, "sample_meta", None)
+        if meta is None or column not in meta.columns:
+            cols = ", ".join(meta.columns) if meta is not None else "none"
+            raise ToolError(f"no per-sample column {column!r}; columns: {cols}")
+        return {str(v): list(g.index) for v, g in meta.groupby(meta[column].astype(str))}
+
+    def sample_metadata(self, column=None):
+        """Per-sample columns (constant within each sample) and what each sample's data folder says about its
+        technology: per group, how many samples take each value; with a column, every sample's value."""
+        c = self.cells
+        meta = getattr(c, "sample_meta", None)
+        if meta is None or meta.empty:
+            raise ToolError("no per-sample metadata for this study")
+        grp = c.samples.set_index("sample")["group"]
+        if column:
+            if column not in meta.columns:
+                raise ToolError(f"no per-sample column {column!r}; columns: {', '.join(meta.columns)}")
+            lines = [f"{g}: " + ", ".join(f"{s} {meta.at[s, column]}" for s in grp[grp == g].index if s in meta.index)
+                     for g in self.order]
+            return f"{column} per sample:\n" + "\n".join(lines), {"values": meta[column].to_dict()}, []
+        lines = []
+        for col in meta.columns:
+            vals = meta[col].astype(str)
+            if vals.nunique() > 12:
+                lines.append(f"- {col}: {vals.nunique()} distinct values (one per sample or nearly)")
+                continue
+            tab = pd.crosstab(grp.reindex(meta.index), vals)
+            lines.append(f"- {col}: " + " | ".join(f"{g}: " + ", ".join(f"{v} {n}" for v, n in tab.loc[g].items() if n)
+                                                    for g in self.order if g in tab.index))
+        return ("Per-sample columns (use one in gene_profile(stratify=...), or `samples` in compute):\n"
+                + "\n".join(lines)), {"columns": list(meta.columns)}, []
 
     def compute(self, code, purpose=""):
         from mechanist.compute import MAX_CODE, MAX_OUT, ComputeSandbox
@@ -572,10 +712,20 @@ class Toolbox:
 
     def state_markers(self, state: str, n: int = 20):
         c = self.cells
-        sm = c.state_mask(state)
-        st = c.obs.state[sm].iloc[0]
-        lin = c.obs.lineage[sm].iloc[0]
-        rest = (c.obs.lineage.to_numpy() == lin) & ~sm
+        gated = re.fullmatch(r"\s*([A-Za-z0-9.\-]+)\+\s*(?:@|in\s+|cells?\s+in\s+)?\s*(.*)", str(state))
+        if gated and gated.group(1) in c.genes:  # a gene-defined group: GENE+ cells of a lineage vs its GENE- cells
+            g, lin_ = gated.group(1), gated.group(2).strip()
+            lm = c.lineage_mask(lin_) if lin_ else np.ones(len(c.obs), bool)
+            sm = lm & (c.gene(g) > 0)
+            if sm.sum() < MIN_CELLS:
+                raise ToolError(f"only {int(sm.sum())} {g}+ cells{' in ' + lin_ if lin_ else ''}")
+            st, lin = f"{g}+", (c.obs.lineage[sm].iloc[0] if lin_ else "all")
+            rest = lm & ~sm
+        else:
+            sm = c.state_mask(state)
+            st = c.obs.state[sm].iloc[0]
+            lin = c.obs.lineage[sm].iloc[0]
+            rest = (c.obs.lineage.to_numpy() == lin) & ~sm
         if rest.sum() < MIN_CELLS:
             rest = ~sm
         Xi, Xr = c.normalised(np.where(sm)[0]), c.normalised(np.where(rest)[0])  # rank on log1p CP10k, not counts
@@ -681,6 +831,9 @@ class Toolbox:
         return {e.samples[i]: (None if np.isnan(v := ts.scores[li, i, ti]) else float(v)) for i in range(len(e.samples))}
 
     def covary(self, a: str, b, control=None):
+        if isinstance(a, (list, tuple)):
+            parts = [self.covary(str(x), b, control) for x in a[:4]]
+            return "\n\n".join(p[0] for p in parts), {str(x): p[1] for x, p in zip(a, parts)}, parts[0][2]
         if isinstance(b, (list, tuple)):
             parts = [self.covary(a, str(x), control) for x in b[:4]]
             return "\n\n".join(p[0] for p in parts), {str(x): p[1] for x, p in zip(b, parts)}, parts[0][2]
@@ -835,6 +988,9 @@ class Toolbox:
         return self._markers
 
     def subset_contrast(self, lineage: str, gene: str, sets=None, state: str | None = None, min_cells: int = 10):
+        if isinstance(gene, (list, tuple)):
+            parts = [self.subset_contrast(lineage, str(g), sets, state, min_cells) for g in gene[:4]]
+            return "\n\n".join(p[0] for p in parts), {str(g): p[1] for g, p in zip(gene, parts)}, parts[0][2]
         """Per sample: pseudobulk of gene+ and gene- cells (same lineage, optionally same state), difference of
         log2 CPM, scored on each gene set (signed weights, the gene itself removed), in units of the SD of that
         sample's per-gene differences. Ranked within the sample so a score can be read against all other sets."""
@@ -1451,7 +1607,7 @@ class Toolbox:
         everyone = {g: c.samples[c.samples.group == g]["sample"].tolist() for g in self.order}
         groups = {g: [x for x in everyone[g] if x in pct] for g in self.order}
         case = groups.get(self.case, [])
-        if len(case) < len(everyone[self.case]):
+        if len(case) < min(3, len(everyone[self.case])):  # below three disease samples there is nothing to separate
             raise ToolError(f"only {len(case)} of {len(everyone[self.case])} {self.case} samples have {MIN_CELLS}+ "
                             f"{lineage} cells: too few to compare")
         # a comparison group counts only with enough samples that have this lineage (two, or all it has)
@@ -1491,7 +1647,8 @@ class Toolbox:
         idx = {str(g): i for i, g in enumerate(names)}
         fold = {k: {g: float((fold_up if k == "up_all" else fold_dn)[idx[g]]) for _, g, _ in v}
                 for k, v in rows_out.items() if k in ("up_all", "down_all")}
-        return {"pct": pct, "groups": groups, "case": case, "others": others, "rows": rows_out, "depth": depth,
+        return {"left_out": {g: [x for x in everyone[g] if x not in pct] for g in self.order},
+                "pct": pct, "groups": groups, "case": case, "others": others, "rows": rows_out, "depth": depth,
                 "index": idx, "fold": fold}
 
     def _depth_note(self, ch: dict) -> str:
@@ -1554,6 +1711,11 @@ class Toolbox:
                     out.append("  ranked by fold instead (few-cell genes the point gap hides): "
                                + ", ".join(f"{g} (x{f:.1f})" for f, g in byf))
         data = {k: [{"gene": g, "beyond": grps, "gap": round(gap, 1)} for gap, g, grps in v] for k, v in ch["rows"].items()}
+        gone = {g: v for g, v in (ch.get("left_out") or {}).items() if v}
+        if gone:  # run on the samples that have the cells, and say which were left out
+            out.insert(0, f"Compared on the samples with {MIN_CELLS}+ {lineage} cells: "
+                          + "; ".join(f"{g} {len(groups.get(g, []))} (left out: {', '.join(v)})" for g, v in gone.items())
+                          + ".")
         return "\n".join(out), data, ["transcripts: a gene's mRNA, not its protein, secretion or activity",
                                        f"samples with < {MIN_CELLS} {lineage} cells are left out"]
 

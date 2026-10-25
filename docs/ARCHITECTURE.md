@@ -335,8 +335,27 @@ planned spatial and cell-culture work for the link instead.
   off it (and drops it when nothing is left). Settled links no longer count as uncovered.
 - `report.md`: "Settled in the data after the circuits"; site: a "Dry-lab completion" tile in Reasoning, and the
   read-out beside "Answered in this data" in Experiments.
-- Not done: the circuits are not regraded from the read-out (their text can still say "untested" for a link the
-  read-out settled); the read-out is shown beside them.
+- Regrade: after each round of tests the analyst regrades the circuits: each edge a test bears on gets a new status
+  and a note citing the T ids, and a summary that said a test was unrun is rewritten to state its result.
+  `check_regrade` enforces: only known edges change (no edge or title added or removed); every change cites a test
+  bearing on that circuit; "observed" needs a test that settled the step in its favour with results; a test against
+  the circuit cannot raise an edge; new numbers in a summary must come from the tests. The PI reviews the regrade
+  with the tests. `apply_regrade` puts the regraded circuits in place for every later stage, `run_stage.py`, the
+  report and the site (`present.load_run`); the drawn circuits are the regraded ones, and each changed edge keeps its
+  earlier note and status (`note_before_drylab`, `drylab.from`).
+- Tools run rather than refuse (2026-10-25). Across all runs, 1,067 tool calls had failed. Most were refusals, not
+  missing software: literature queries rejected for punctuation (232), tool or argument names the model varied (~80),
+  `lineage_changes` refusing when some disease samples lacked cells, `state_markers` accepting only named states, two
+  bugs (a list for `covary`'s `a`, for `subset_contrast`'s gene), and `compute` snippets without scanpy, sklearn or
+  statsmodels. Now: queries are cleaned (punctuation to spaces, first 16 words; study ids still refused);
+  `TOOL_ALIASES` and `ARG_ALIASES` map common variants; `lineage_changes` runs on the samples that have the cells (at
+  least 3 disease samples) and names those left out; `state_markers` takes a gene-defined group (`CHIT1+@Myeloid`);
+  both list bugs are fixed; `compute` has the analysis stack, 15 minutes and 64 GB.
+- Per-sample metadata: `CellData.sample_meta` holds every cell-table column constant within a sample, plus what each
+  sample's data folder records (`sample.yaml` technology fields, Cell Ranger chemistry, % intronic reads). Tools:
+  `sample_metadata`, `gene_profile(stratify=<column>)` (the group comparison inside each value, e.g. one platform),
+  and `samples` in `compute`. In p043 the same-platform test had been "not answerable" because the tools never saw
+  the platform.
 
 **Novelty and publishability stage (stage 10, 2026-10-23).** The question a PI or a graduate student asks of
 finished circuits: what here is new, and what is publishable? A circuit can be new as a whole when every piece is

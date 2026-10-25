@@ -63,6 +63,8 @@ def load_run(run: Path) -> tuple[dict, dict]:
                 ctx[p.stem] = json.loads(p.read_text())
             except json.JSONDecodeError:
                 continue
+    from mechanist import investigate as inv
+    inv.apply_regrade(ctx)  # the page shows the circuits as the dry-lab tests left them
     for v in ctx.values():
         if isinstance(v, dict):
             for k in ("results", "final_results"):

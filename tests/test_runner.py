@@ -426,6 +426,9 @@ def test_staged_workflow_gates_every_stage(projects, findings, tmp_path):
         "drylab:readout": json.dumps({"readout": [{"test": "T01", "verdict": "settled",
                                                    "finding": "B cells are 54.5% of P1 cells. Made up 77.7% here.",
                                                    "bears_on": [{"circuit": 1, "outcome": "supports", "why": "higher"}]}]}),
+        "drylab:regrade1": json.dumps({"circuits": [{"rank": 1, "summary": "", "edges": [
+            {"index": 1, "status": "observed", "note": "B cells are 54.5% of P1 cells", "tests": ["T01"]}]}],
+            "changes": "The test supports circuit 1's first step."}),
         "drylab:gate1": gate("pass"),
         "linkage1:L1": [call("literature_search", query="CXCL13 fibroblast tertiary lymphoid structure rheumatoid"),
                         answer(findings=[{"aspect": "other tissue", "text": "CXCL13+ fibroblasts in synovium",
@@ -508,6 +511,8 @@ def test_staged_workflow_gates_every_stage(projects, findings, tmp_path):
     assert dl["readout"][0]["finding"] == "B cells are 54.5% of P1 cells." and dl["readout"][0]["tests"] == ["M2"]
     assert dl["questions"][0]["asked_by"] == "dry-lab analyst" and dl["reviews"][-1]["closed_by"] == "pass"
     assert any("not accounted for" in o for o in dl["objections"])  # the triage left candidates out
+    assert dl["changes"][0]["to"] == "observed" and dl["circuits"][0]["edges"][0]["status"] == "observed"
+    assert ex["experiments"] is not None  # later stages ran on the regraded circuits
     nv = json.loads((run_dir / "novelty.json").read_text())
     assert nv["results"][0]["args"]["query"] == "CXCL13 PG" and nv["reviews"][-1]["closed_by"] == "pass"
     assert nv["pieces"][0]["status"] == "not_found" and nv["pieces"][0]["searches"] == [nv["results"][0]["id"]]

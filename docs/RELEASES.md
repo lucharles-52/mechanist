@@ -11,6 +11,14 @@ Every run records the version and the exact code that built it (`runs/<run>/code
   found for each circuit, and the PI reviews. The experiment stage gains `covary` and `compute` and may no longer plan
   lab work for a link the data answered unless it says what it adds beyond that answer. `covary` takes `control=`
   (partial correlation).
+- **Circuits regraded by the dry-lab tests.** Each edge a test bears on gets a new status and note, summaries that
+  said a test was unrun state its result, under code checks; every later stage, the report and the site use the
+  regraded circuits.
+- **Tools run rather than refuse.** The analysis stack (scanpy, sklearn, statsmodels, decoupler, liana, pydeseq2, …)
+  is installed for every run and importable in `compute` (now 15 minutes, 64 GB); literature queries are cleaned, not
+  rejected; tool and argument aliases; `lineage_changes` runs on the samples that have the cells; `state_markers`
+  takes gene-defined groups; per-sample metadata (platform, chemistry, % intronic reads) via `sample_metadata` and
+  `gene_profile(stratify=...)`.
 - **Group rank test beside per-sample overlap.** Per-sample tools (gene_profile, lineage and state shares) add a
   two-sided Mann-Whitney test with both medians when the case and the other group each have at least 5 samples, so
   "overlaps" no longer reads as "no difference" for groups that differ as a whole (p043: T-cell LTB).

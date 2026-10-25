@@ -294,3 +294,63 @@ def test_overlapping_groups_get_a_rank_test_when_large_enough():
     text = _agreement(vals, samples, ["Case", "Ref", "Small"])
     assert text.startswith("Case overlaps Ref (rank test: median 59 vs 33, p=")
     assert text.endswith("Case overlaps Small")  # two samples: the overlap is reported, but no rank test
+
+
+def test_compute_can_import_the_analysis_stack_and_sees_sample_metadata(study, findings, cells):
+    import shutil
+
+    import pytest
+    if not shutil.which("bwrap"):
+        pytest.skip("bubblewrap not installed")
+    from mechanist.records import ToolCall
+    tb = Toolbox(study, findings, cells)
+    code = ("import scanpy, sklearn, statsmodels.api, pingouin, decoupler, gseapy, pydeseq2, liana, networkx, umap\n"
+            "result = sorted(samples.index.tolist())[:2]\nprint('stack ok', len(samples))")
+    r = tb.run(ToolCall(tool="compute", args={"code": code, "purpose": "imports"}), "R0110")
+    assert r.ok and "stack ok" in r.summary, r.summary
+
+
+def test_sample_metadata_and_stratified_profiles(study, findings, cells):
+    import numpy as np
+
+    from mechanist.records import ToolCall
+    from mechanist.tools import CellData
+    obs = cells.obs.copy()
+    plat = {s: ("nuc" if i % 2 else "cell") for i, s in enumerate(sorted(obs["sample"].unique()))}
+    obs["platform"] = obs["sample"].map(plat)
+    obs["per_cell_noise"] = np.arange(len(obs)).astype(str)  # not constant within a sample: left out
+    c2 = CellData.from_frame(obs, cells.X, list(cells.gene_names))
+    assert "platform" in c2.sample_meta.columns and "per_cell_noise" not in c2.sample_meta.columns
+    tb = Toolbox(study, findings, c2)
+    m = tb.run(ToolCall(tool="sample_metadata", args={}), "R0120")
+    assert m.ok and "platform" in m.summary
+    g = tb.run(ToolCall(tool="gene_profile", args={"gene": "CXCL13", "lineage": "Fibroblast", "stratify": "platform"}),
+               "R0121")
+    assert g.ok and "within platform=cell" in g.summary and "within platform=nuc" in g.summary
+    bad = tb.run(ToolCall(tool="gene_profile", args={"gene": "CXCL13", "stratify": "chemistry"}), "R0122")
+    assert not bad.ok and "columns: platform" in bad.summary
+
+
+def test_tools_run_instead_of_refusing(study, findings, cells, tmp_path):
+    from mechanist.knowledge import Literature
+    from mechanist.records import ToolCall
+    tb = Toolbox(study, findings, cells)
+    run = lambda tool, **a: tb.run(ToolCall(tool=tool, args=a), "R0200")
+    # another tool name, another argument name
+    assert run("state_share", lineage="Fibroblast").ok
+    assert run("gene_profile", gene1="CXCL13", cell_type="Fibroblast").ok
+    # a list where one feature was expected
+    cv = run("covary", a=["CXCL13@Fibroblast", "lineage:Fibroblast"], b="lineage:B cell")
+    assert cv.ok and set(cv.data) == {"CXCL13@Fibroblast", "lineage:Fibroblast"}
+    # a gene-defined group of cells, not a named state
+    sm = run("state_markers", state="CXCL13+@Fibroblast")
+    assert sm.ok and sm.summary.startswith("CXCL13+ (Fibroblast) vs other Fibroblast cells")
+    # punctuation in a literature query is cleaned, a study identifier still refused
+    lit = Literature(tmp_path, {"pg4l"}, fetch=lambda url: {"hitCount": 0, "resultList": {"result": []}})
+    assert lit.check_query("CXCL13 (fibroblast), 'TLS': review?") == "CXCL13 fibroblast TLS review"
+    assert len(lit.check_query(" ".join(f"w{i}" for i in range(30))).split()) == 16
+    import pytest
+
+    from mechanist.knowledge import KnowledgeError
+    with pytest.raises(KnowledgeError):
+        lit.check_query("CXCL13 in PG4L")

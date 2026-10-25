@@ -2007,3 +2007,101 @@ def strip_settled(exps: list[dict], settled: dict[str, str]) -> tuple[list[dict]
                 continue
         out.append(e)
     return out, objs
+
+
+EDGE_STATUSES = ("observed", "likely", "analogy", "speculative")
+_RANK = {"speculative": 0, "analogy": 1, "likely": 2, "observed": 3}
+
+
+def check_regrade(ans: dict, circuits: list[dict], readout: list[dict]) -> tuple[list[dict], list[dict], list[str]]:
+    """Apply the analyst's regrade of the circuits after the dry-lab tests, under code's rules:
+    - only edges of known circuits change, and only their status and note (no edge or title is added or removed);
+    - every change cites tests that bear on that circuit;
+    - 'observed' needs a cited test that settled the step (settled or partly settled), supports this circuit and
+      has results; otherwise the edge becomes 'likely' at most;
+    - a test that went against the circuit cannot raise an edge;
+    - a rewritten summary keeps only sentences whose numbers are in the old summary or the cited tests' findings.
+    Returns (regraded circuits, the list of changes, objections)."""
+    import copy
+    tests = {a["test"]: a for a in readout}
+    out = copy.deepcopy(circuits)
+    by_rank = {int(c.get("rank") or 0): c for c in out}
+    changes, objs = [], []
+    for x in ans.get("circuits") or []:
+        if not isinstance(x, dict):
+            continue
+        try:
+            rank = int(x.get("rank"))
+        except (TypeError, ValueError):
+            continue
+        c = by_rank.get(rank)
+        if c is None:
+            objs.append(f"No circuit {rank}; its changes were dropped.")
+            continue
+        edges = [e for e in c.get("edges") or [] if isinstance(e, dict)]
+        for ch in x.get("edges") or []:
+            if not isinstance(ch, dict):
+                continue
+            try:
+                i = int(ch.get("index"))
+            except (TypeError, ValueError):
+                continue
+            if not 1 <= i <= len(edges):
+                objs.append(f"Circuit {rank} has no edge {i}.")
+                continue
+            e = edges[i - 1]
+            cited = [tests[t] for t in map(str, ch.get("tests") or []) if t in tests
+                     and any(b["circuit"] == rank for b in tests[t]["bears_on"])]
+            if not cited:
+                objs.append(f"Circuit {rank} edge {i}: the change cites no test that bears on this circuit; dropped.")
+                continue
+            old = str(e.get("status") or "speculative")
+            new = str(ch.get("status") or old).strip().lower()
+            new = new if new in EDGE_STATUSES else old
+            outcomes = {b["outcome"] for t in cited for b in t["bears_on"] if b["circuit"] == rank}
+            if new == "observed" and not any(t["verdict"] in ("settled", "partly settled") and t["ids"] and any(
+                    b["circuit"] == rank and b["outcome"] == "supports" for b in t["bears_on"]) for t in cited):
+                new = "likely" if _RANK.get(old, 0) <= _RANK["likely"] else old
+                objs.append(f"Circuit {rank} edge {i}: 'observed' needs a test that settled it in its favour; "
+                            f"kept at {new}.")
+            if "against" in outcomes and "supports" not in outcomes and _RANK.get(new, 0) > _RANK.get(old, 0):
+                new = old
+                objs.append(f"Circuit {rank} edge {i}: a test against the circuit cannot raise the edge; kept at {old}.")
+            note = str(ch.get("note") or "").strip()
+            ids = sorted({r for t in cited for r in t["ids"]})
+            rec = {"circuit": rank, "edge": i, "from": old, "to": new, "tests": [t["test"] for t in cited],
+                   "outcome": sorted(outcomes), "note": note, "ids": ids,
+                   "step": f"{e.get('source', '')} → {e.get('target', '')} ({e.get('via', '')})"}
+            e["drylab"] = rec
+            if note:
+                e["note_before_drylab"] = e.get("note", "")
+                e["note"] = f"Dry-lab {', '.join(rec['tests'])}: {note}" + (f" [{', '.join(ids[:6])}]" if ids else "")
+            e["status"] = new
+            changes.append(rec)
+        summ = str(x.get("summary") or "").strip()
+        if summ:
+            src = str(c.get("summary") or "") + " " + " ".join(t["finding"] for t in readout)
+            kept, bad = [], 0
+            for s in _sentences_of(summ):
+                if [n for n in _numbers(s) if n not in src]:
+                    bad += 1
+                else:
+                    kept.append(s)
+            if bad:
+                objs.append(f"Circuit {rank}: {bad} sentence(s) of the new summary dropped, numbers not in the tests.")
+            if kept:
+                c["summary_before_drylab"] = c.get("summary", "")
+                c["summary"] = " ".join(kept)
+                changes.append({"circuit": rank, "edge": 0, "from": "", "to": "", "tests": [],
+                                "outcome": [], "note": "summary rewritten after the dry-lab tests", "ids": [], "step": ""})
+        c["regraded_by"] = "dry-lab completion"
+    return out, changes, objs
+
+
+def apply_regrade(ctx: dict) -> dict:
+    """Downstream stages, the report and the site read the circuits as the dry-lab stage left them."""
+    dl = ctx.get("drylab") or {}
+    if dl.get("circuits") and isinstance(ctx.get("circuits"), dict) and not ctx["circuits"].get("regraded_by"):
+        ctx["circuits"] = {**ctx["circuits"], "circuits_before_drylab": ctx["circuits"].get("circuits"),
+                           "circuits": dl["circuits"], "regraded_by": "dry-lab completion"}
+    return ctx

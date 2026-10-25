@@ -1250,7 +1250,9 @@ unrun or untested, and the PI's demands at every gate. Many are lab work or need
 Account for EVERY candidate, once:
 - "tests": analyses to run now with the data tools listed below (per-sample profiles against every comparator, cell
   states, coexpression, covariation and partial correlation across samples (covary), pathway and program scores,
-  within-sample contrasts, and compute for anything the named tools do not do). Merge candidates that need the same
+  within-sample contrasts, per-sample metadata such as platform or chemistry (sample_metadata, and
+  gene_profile(stratify=...)), and compute, with scanpy, statsmodels, sklearn, decoupler, liana and pydeseq2, for
+  anything the named tools do not do). Merge candidates that need the same
   analysis into one test and list them in "covers". Write each test as a concrete question an analyst can run: the
   genes, cell types, groups, the statistic and what result would count for or against the step.
 - "answered": candidates a result that already ran settles (give its R ids and what it showed).
@@ -1294,6 +1296,33 @@ DRYLAB_SUMMARY_USER = """The circuits (rank: title):
 
 The tests and their answers:
 {answers}"""
+
+
+DRYLAB_REGRADE_SYSTEM = f"""You are the team's lead computational analyst (stage 7a). {WORKFLOW}
+The dry-lab tests have run. Revise the circuits so they say what the data now show. For every edge a test bears on,
+give its new evidence status ("observed": a test here shows it; "likely": the data point to it; "analogy";
+"speculative") and a one-line note saying what the test found, citing the T ids. A test that went against an edge
+lowers it (and the note says so); a test that supports it may raise it. Where a circuit's summary says something a test
+has now settled (a test "not run", a step "not shown", a source "not excluded"), rewrite the summary so it states the
+result instead; keep everything else as it was, and use only numbers from the tests' findings. Do not add or remove
+edges, and do not change titles.
+Reply with JSON only: {{"circuits": [{{"rank": int, "summary": str ("" to keep it), "edges": [{{"index": int (1-based
+position in the circuit's edges), "status": str, "note": str, "tests": [T ids]}}]}}], "changes": str (two or three
+sentences: what the tests changed)}}"""
+
+DRYLAB_REGRADE_USER = """The circuits (each edge numbered from 1, with its status and note):
+{circuits}
+
+The dry-lab read-out:
+{readout}"""
+
+
+def regrade_drylab(llm: LoggedLLM, tag: str, user: str) -> dict:
+    def parse(d):
+        if not isinstance(d, dict):
+            raise TypeError("expected an object")
+        return d
+    return _ask(llm, tag, DRYLAB_REGRADE_SYSTEM, user, parse) or {}
 
 
 def triage_drylab(llm: LoggedLLM, tag: str, user: str) -> dict:

@@ -30,7 +30,10 @@ Read `docs/PROJECT_CONTEXT.md` (what exists) and `docs/ARCHITECTURE.md` (design)
 
 ## Engineering
 - Python 3.12, uv. `uv sync`, `uv run pytest`, `uv run ruff check`.
-- Minimal deps: pandas, pyyaml, pydantic; extra `cells` = anndata + scipy for single-cell tools. No agent frameworks.
+- Core deps: pandas, pyyaml, pydantic. Extra `cells` (every run installs it) = the single-cell analysis stack the
+  tools and `compute` snippets use: anndata, scipy, scanpy, scikit-learn, statsmodels, pingouin, decoupler, gseapy,
+  pydeseq2, liana, networkx, umap, harmonypy, matplotlib, seaborn. A test the data can answer is never refused for want
+  of a library: add it to `cells`. No agent frameworks.
 - Agents must chase questions (why here / what doing / upstream / relation / disease link); never weaken the required-question list to raise coverage.
 - LLMs only in `agents.py`; everything else is deterministic and unit-tested.
 - Tests use synthetic tables and the `replay` backend: no network, no GPU, no real study data.

@@ -308,11 +308,12 @@ class Literature:
         self._fetch = fetch or self._http
 
     def check_query(self, query: str) -> str:
-        q = " ".join(str(query).split())
-        if not q or len(q) > 200 or len(q.split()) > 16:
+        """Punctuation becomes a space and a long query keeps its first 16 words, so a search is cleaned, not refused;
+        a query naming a sample, donor or the study is still refused (data never leave the cluster)."""
+        q = re.sub(r"[^A-Za-z0-9 \-+/αβγκ]", " ", str(query))
+        q = " ".join(q.split()[:16])[:200].strip()
+        if not q:
             raise KnowledgeError("query must be 1-16 plain words")
-        if not re.fullmatch(r"[A-Za-z0-9 \-+/αβγκ]+", q):
-            raise KnowledgeError("query may contain only gene symbols, cell-type and pathway words")
         hit = [w for w in re.split(r"[\s/]+", q.lower()) if w in self.forbidden]
         if hit:
             raise KnowledgeError(f"query refused: contains study identifiers ({', '.join(hit)})")

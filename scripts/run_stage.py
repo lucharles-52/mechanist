@@ -17,6 +17,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from mechanist import investigate as inv
 from mechanist import report
 from mechanist.runner import STAGES, RunConfig, Runner
 
@@ -75,6 +76,7 @@ def main() -> None:
             text = p.read_text()
             ctx[name] = json.loads(text)
             r.fps[name] = hashlib.sha256(text.encode()).hexdigest()  # stand-in fingerprint: taken as done
+    inv.apply_regrade(ctx)  # a dry-lab stage carried over from the source run regrades the circuits for what follows
     if not a.report_only:
         r.event(stage=todo[0], action="inputs", source=str(a.src), loaded=[k for k in ctx if k != "stages"])
         from mechanist import code_stamp  # the version and code of this partial rerun (stamped on its pages)
@@ -88,9 +90,11 @@ def main() -> None:
             ctx[name] = getattr(r, f"_s_{name}")(ctx)
         if name == "circuits":
             (a.out / "circuits.md").write_text("\n".join(report.circuits_section(ctx)))
+        inv.apply_regrade(ctx)  # stages after the dry-lab stage read the circuits as its tests left them
     later = [n for n in order[order.index(todo[-1]) + 1:] if n != "report" and find(n) is not None]
     for name in later:
         ctx[name] = json.loads(find(name).read_text())
+    inv.apply_regrade(ctx)
     md, _ = report.build(cfg, ctx, a.out)
     head, _, rest = md.partition("\n\n")
     ran = ", ".join(f"`{n}`" for n in todo)

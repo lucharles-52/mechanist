@@ -65,3 +65,40 @@ def test_lab_work_cannot_re_ask_what_the_data_answered():
     assert [e["title"] for e in out] == ["Stain LTB", "Spatial contact"]
     assert out[0]["tests"] == ["M2"] and out[1]["tests"] == ["M1"]
     assert len(objs) == 2 and "dropped" in objs[1].text
+
+
+def test_regrade_follows_the_tests_under_code_rules():
+    circuits = [{"rank": 1, "title": "T", "summary": "LTB induces the niche. The decisive test has not been run.",
+                 "edges": [{"source": "T cell", "target": "Fibroblast", "via": "LTB", "status": "likely", "note": "n"},
+                           {"source": "B cell", "target": "Myeloid", "via": "TNF", "status": "speculative", "note": "m"}]}]
+    readout = [{"test": "T01", "verdict": "settled", "finding": "Partial rho -0.03 once T-cell fraction is held.",
+                "ids": ["R9"], "tests": ["M1"], "bears_on": [{"circuit": 1, "outcome": "against", "why": ""}]},
+               {"test": "T02", "verdict": "not settled", "finding": "", "ids": [], "tests": [],
+                "bears_on": [{"circuit": 1, "outcome": "supports", "why": ""}]}]
+    ans = {"circuits": [{"rank": 1, "summary": "LTB tracks the niche only through T-cell abundance (rho -0.03). "
+                                               "It is 99.9% certain.",
+                         "edges": [{"index": 1, "status": "speculative", "note": "co-abundance only", "tests": ["T01"]},
+                                   {"index": 2, "status": "observed", "note": "x", "tests": ["T02"]},
+                                   {"index": 3, "status": "observed", "tests": ["T01"]}]},
+                        {"rank": 9, "edges": []}]}
+    new, _changes, objs = inv.check_regrade(ans, circuits, readout)
+    e1, e2 = new[0]["edges"]
+    assert e1["status"] == "speculative" and e1["note"].startswith("Dry-lab T01: co-abundance only")
+    assert e1["note_before_drylab"] == "n" and e1["drylab"]["from"] == "likely"
+    assert e2["status"] == "likely"  # 'observed' needs a test that settled it in its favour
+    assert new[0]["summary"] == "LTB tracks the niche only through T-cell abundance (rho -0.03)."
+    assert circuits[0]["edges"][0]["status"] == "likely"  # the input is not changed in place
+    assert any("no edge 3" in o for o in objs) and any("No circuit 9" in o for o in objs)
+    assert any("numbers not in the tests" in o for o in objs)
+    ctx = inv.apply_regrade({"circuits": {"circuits": circuits}, "drylab": {"circuits": new}})
+    assert ctx["circuits"]["circuits"] is new and ctx["circuits"]["circuits_before_drylab"] is circuits
+    assert inv.apply_regrade(ctx)["circuits"]["circuits"] is new  # applied once
+
+
+def test_against_cannot_raise_an_edge():
+    circuits = [{"rank": 1, "edges": [{"source": "A", "target": "B", "via": "X", "status": "speculative"}]}]
+    readout = [{"test": "T01", "verdict": "settled", "finding": "", "ids": ["R1"], "tests": [],
+                "bears_on": [{"circuit": 1, "outcome": "against", "why": ""}]}]
+    new, _c, objs = inv.check_regrade({"circuits": [{"rank": 1, "edges": [
+        {"index": 1, "status": "likely", "tests": ["T01"]}]}]}, circuits, readout)
+    assert new[0]["edges"][0]["status"] == "speculative" and any("cannot raise" in o for o in objs)

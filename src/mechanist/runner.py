@@ -408,6 +408,8 @@ class Runner:
                     if len(self._notes) != before:
                         self.event(stage=name, action="messages", ids=[m["id"] for m in self._notes[before:]])
                 ctx[name] = getattr(self, f"_s_{name}")(ctx)
+                if name == "drylab":  # every later stage reads the circuits as the dry-lab tests left them
+                    inv.apply_regrade(ctx)
                 if name == stop_after:
                     break
         finally:
@@ -1930,7 +1932,25 @@ class Runner:
             catalog = tb.catalog_text()
             log = "\n".join(f"- {q.id} | {q.text[:180]} | {q.conclusion} | {', '.join(q.result_ids[:6])}"
                              for q in prior_qs + check_qs)[:24000] or "(none)"
-            st: dict = {"qs": list(prior_qs), "results": [], "tests": [], "readout": [], "objections": []}
+            st: dict = {"qs": list(prior_qs), "results": [], "tests": [], "readout": [], "objections": [],
+                        "circuits": None, "changes": [], "change_text": "", "regrade_objections": []}
+
+            def regrade(tag: str):
+                """The circuits as the tests leave them: each edge a test bears on, regraded by the analyst under
+                code's rules (inv.check_regrade)."""
+                if not st["readout"]:
+                    return
+                text = "\n\n".join(
+                    f"Circuit {c.get('rank')}: {c.get('title', '')}\nSummary: {c.get('summary', '')}\n" + "\n".join(
+                        f"  {i}. {e.get('source', '')} -> {e.get('target', '')} | {e.get('via', '')} | "
+                        f"{e.get('status', '')} | {str(e.get('note') or '')[:300]}"
+                        for i, e in enumerate((e for e in c.get("edges") or [] if isinstance(e, dict)), 1))
+                    for c in circs)
+                ans = agents.regrade_drylab(self.llm, tag, agents.DRYLAB_REGRADE_USER.format(
+                    circuits=text[:30000], readout=json.dumps(st["readout"], indent=1)[:20000]))
+                new, changes, objs = inv.check_regrade(ans, circs, st["readout"])
+                st.update(circuits=new, changes=changes, regrade_objections=objs,
+                          change_text=str(ans.get("changes") or ""))
 
             def known() -> tuple[dict, set[str]]:
                 every = {r.id: r for r in prior + st["results"]}
@@ -1984,6 +2004,7 @@ class Runner:
                        answered=len(tri["answered"]), not_in_data=len(tri["not_in_data"]),
                        unaccounted=len(tri["unaccounted"]))
             run(tri["tests"], "drylab")
+            regrade("drylab:regrade1")
 
             def material():
                 cand = {c["id"]: c for c in cands}
@@ -1994,6 +2015,12 @@ class Runner:
                         + "\n\nCalled not answerable in this dataset:\n" + "\n".join(
                             f"- {x['id']} ({cand[x['id']]['text'][:160]}): {x['why']}" for x in tri["not_in_data"])
                         + "\n\nCode objections:\n" + ("\n".join(f"- {o}" for o in st["objections"]) or "- none")
+                        + "\n\nHow the tests regrade the circuits (status from -> to, with the tests cited):\n"
+                        + ("\n".join(f"- circuit {c['circuit']} edge {c['edge']} {c['step']}: {c['from']} -> {c['to']} "
+                                      f"({', '.join(c['tests'])}; {', '.join(c['outcome'])}) {c['note']}"
+                                      for c in st["changes"] if c["edge"]) or "- none")
+                        + (f"\nIn short: {st['change_text']}" if st["change_text"] else "")
+                        + ("\nRegrade checks: " + " ".join(st["regrade_objections"]) if st["regrade_objections"] else "")
                         + "\n\nYour demands are run as new tests with the full data toolset; demand only analyses "
                           "of this dataset (anything that needs a lab belongs to the experiment stage).")
 
@@ -2002,6 +2029,7 @@ class Runner:
                 run([{"id": f"T{k + i:02d}", "text": str(d.get("text") or ""), "kind": str(d.get("kind") or "relation"),
                       "cells": [], "how": "", "covers": [], "m_ids": [], "circuits": []}
                      for i, d in enumerate(demands, 1) if str(d.get("text") or "").strip()], f"drylab{n + 1}")
+                regrade(f"drylab:regrade{n + 1}")
 
             def progress():  # tests newly settled since the last review
                 now = {a["test"] for a in st["readout"] if a["verdict"] != "not settled"}
@@ -2011,7 +2039,8 @@ class Runner:
             return {"candidates": cands, "tests": st["tests"], "answered": tri["answered"],
                     "not_in_data": tri["not_in_data"], "unaccounted": tri["unaccounted"], "readout": st["readout"],
                     "questions": st["qs"][len(prior_qs):], "results": st["results"], "objections": st["objections"],
-                    "reviews": reviews}
+                    "circuits": st["circuits"], "changes": st["changes"], "change_text": st["change_text"],
+                    "regrade_objections": st["regrade_objections"], "reviews": reviews}
         return self.stage("drylab", [d for d in ("circuits", "cards") if d in ctx], fn)
 
     def _s_cards(self, ctx):
