@@ -95,7 +95,10 @@ def _clean(v):
     return v
 
 
-def rerun(run: Path) -> list[dict]:
+def rerun(run: Path, kept: dict | None = None) -> list[dict]:
+    """Every data result re-run by code. kept: rows of an earlier re-run (the parent's, copied into a new version) by
+    id; a row whose tool and arguments match is kept as it is, so a version re-runs only its own new results."""
+    kept = kept or {}
     ctx, res = load_run(run)
     cfg = RunConfig.from_yaml(run / "config.yaml")
     r = Runner(cfg, run / "analyses_work")
@@ -106,6 +109,10 @@ def rerun(run: Path) -> list[dict]:
     rows = []
     for rid, x in sorted(res.items(), key=lambda kv: int(kv[0][1:]) if kv[0][1:].isdigit() else 0):
         if x.get("tool") in NOT_DATA or not x.get("ok", True):
+            continue
+        old = kept.get(rid)
+        if old and old.get("tool") == x.get("tool") and old.get("args") == (x.get("args") or {}):
+            rows.append({**old, "cited_by": where.get(rid, [])})
             continue
         data = x.get("data")
         try:
@@ -475,6 +482,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("run", type=Path)
     ap.add_argument("--page-only", action="store_true", help="write the page from the saved re-run (no cells needed)")
+    ap.add_argument("--fresh", action="store_true", help="re-run every result, even ones a saved re-run already has")
     a = ap.parse_args()
     saved = a.run / "site" / "analyses.json"
     if a.page_only:
@@ -486,7 +494,9 @@ def main() -> None:
             if "data" not in r:
                 r["data"] = _clean((res.get(r["id"]) or {}).get("data"))
     else:
-        rows = rerun(a.run)
+        kept = {} if a.fresh or not saved.exists() else {r["id"]: r for r in json.loads(saved.read_text())}
+        rows = rerun(a.run, kept)
+        print(f"kept {sum(1 for r in rows if r['id'] in kept)} results from the saved re-run")
         saved.parent.mkdir(exist_ok=True)
         saved.write_text(json.dumps(rows, ensure_ascii=False, indent=1))
     out = write_page(a.run, rows)

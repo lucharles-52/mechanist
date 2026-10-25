@@ -30,7 +30,7 @@ import yaml
 from pydantic import BaseModel
 
 from mechanist import agents, cellfig, report
-from mechanist import live, versions
+from mechanist import live, stage_versions, versions
 from mechanist import findings as fnd
 from mechanist import investigate as inv
 from mechanist.adapters import p033, skinpipe
@@ -354,8 +354,9 @@ class Runner:
                                            **{k: True for k, v in FP_DEFAULTS.items() if getattr(self.cfg, k) == v},
                                            # stage 10's settings change only stage 10 (and the report that reads it)
                                            **({k: True for k in NOVELTY_FIELDS} if name not in ("novelty", "report") else {})})
+        sv = stage_versions.version_of(name)
         fp = _sha({"stage": name, "code": CODE_VERSION, "prompts": agents.PROMPT_VERSION, "config": cfg,
-                   "deps": [self.fps[d] for d in deps]})
+                   "deps": [self.fps[d] for d in deps], **({"stage_version": sv} if sv != 1 else {})})
         out = self.dir / f"{name}.json"
         prev = self.state.get(name, {})
         notes = live.applied(self._notes, name, self._order)
@@ -373,7 +374,7 @@ class Runner:
         os.replace(tmp, out)
         self.fps[name] = _sha(text)
         self.state[name] = {"fingerprint": fp, "status": "complete", "output_sha256": self.fps[name],
-                            "finished": dt.datetime.now().isoformat(timespec="seconds")}
+                            "finished": dt.datetime.now().isoformat(timespec="seconds"), "stage_version": sv}
         self.state_path.write_text(json.dumps(self.state, indent=1))
         self.event(stage=name, action="end", output=out.name)
         return data

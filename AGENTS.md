@@ -38,4 +38,8 @@ Read `docs/PROJECT_CONTEXT.md` (what exists) and `docs/ARCHITECTURE.md` (design)
 - LLMs only in `agents.py`; everything else is deterministic and unit-tested.
 - Tests use synthetic tables and the `replay` backend: no network, no GPU, no real study data.
 - Each stage writes its output + input fingerprint; reruns must resume, not recompute.
+- A change to what a stage produces (prompt, checks, tool behaviour that changes answers) bumps that stage's number in
+  `src/mechanist/stage_versions.py` in the same commit; a change to what a page shows bumps `SITE_VERSION`. When main
+  moves, published studies are back-updated from these numbers (docs/BACKUPDATE.md): stages after the circuits
+  automatically, anything that makes or changes the circuits as a candidate for review.
 - Reuse pipeline helpers by reading their outputs; import `Projects/scripts` only via the adapter, never copy logic.

@@ -176,6 +176,39 @@ def publish(run: Path, upload: bool = True) -> None:
     print(f"uploaded to {dest}")
 
 
+def restore(pid: str, backup: Path, upload: bool = True) -> None:
+    """Put a study's published Mechanist folder and live report files back as a publish_site backup holds them
+    (runs/published/_previous/<pid>_<time>/), then upload, as publishing would. The current ones are backed up first."""
+    pub = MECH / "runs" / "published" / pid
+    if not (backup / pid).is_dir():
+        raise SystemExit(f"{backup} holds no published folder for {pid}")
+    now = MECH / "runs" / "published" / "_previous" / f"{pid}_{time.strftime('%Y%m%d_%H%M%S')}"
+    keep(pub, now)
+    shutil.rmtree(pub, ignore_errors=True)
+    shutil.copytree(backup / pid, pub)
+    folders = sorted(PORTAL.glob(f"*__{pid}"))
+    if len(folders) != 1:
+        print(f"restored {pub}; no single portal folder for {pid}")
+        return
+    report = folders[0] / "report"
+    for f in ("index.html", "data/catalog.js", "mechanist"):
+        keep(report / f, now / "live" / Path(f).parent)
+    live = backup / "live"
+    if (live / "mechanist").is_dir():
+        shutil.rmtree(report / "mechanist", ignore_errors=True)
+        shutil.copytree(live / "mechanist", report / "mechanist")
+    for f in ("index.html", "data/catalog.js"):
+        if (live / f).exists():
+            shutil.copy2(live / f, report / f)
+    print(f"restored {pid} from {backup.name}")
+    if upload:
+        dest = f"{BOX}/{pid}/report"
+        for f in ("index.html", "data/catalog.js"):
+            subprocess.run([RCLONE, "copyto", str(report / f), f"{dest}/{f}"], check=True)
+        subprocess.run([RCLONE, "sync", str(report / "mechanist"), f"{dest}/mechanist"], check=True)
+        print(f"uploaded to {dest}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("run", type=Path)

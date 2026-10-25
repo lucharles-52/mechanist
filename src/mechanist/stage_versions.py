@@ -1,0 +1,53 @@
+"""What each stage's code is at, so published studies can be brought up to date when main changes (docs/BACKUPDATE.md).
+
+Bump a stage's number in the same commit that changes what the stage produces (its prompt, its checks, the tools it
+uses in a way that changes answers); bump SITE_VERSION when the page builder or template changes what a page shows.
+A study's published run records, per stage, the number its output was made with (state.json "stage_version"; an
+output from before this file counts as 1, a stage the run never had as 0). scripts/backupdate.py compares the two and
+reruns what is behind:
+
+- stages in CIRCUIT_STAGES set or change the circuits; a study behind on one of them gets a candidate that waits for
+  review before it is published;
+- every other stage works from the circuits without changing them, and is rerun and published automatically, with
+  the earlier version kept for rollback;
+- a page built with an older SITE_VERSION is rebuilt and republished automatically.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+STAGE_VERSIONS: dict[str, int] = {
+    # 2: recent work judged by the paper's year; question ids count as evidence (2026-10-25)
+    "novelty": 2,
+}
+SITE_VERSION = 1  # the page builder (scripts/build_site.py, site_template.html, present.py)
+
+# Stages up to the circuits make them; the dry-lab stage regrades them. A change to any of these needs review.
+CIRCUIT_STAGES = {"load", "findings", "dossier", "check", "panel", "generate", "candidates", "verify_r0", "scout",
+                  "investigate", "synthesize", "critique", "chase", "linkage", "revise", "circuits", "refine", "drylab",
+                  "single"}
+
+
+def version_of(stage: str) -> int:
+    return STAGE_VERSIONS.get(stage, 1)
+
+
+def recorded(chain: list[Path], stages: list[str]) -> dict[str, int]:
+    """Per stage, the version a run's output was made with: the newest folder in the chain that has the stage decides;
+    no 'stage_version' in its state means 1 (made before versions were recorded); a stage no folder has is 0."""
+    out: dict[str, int] = {}
+    for d in chain:
+        st = d / "state.json"
+        try:
+            state = json.loads(st.read_text()) if st.exists() else {}
+        except ValueError:
+            state = {}
+        for s in stages:
+            if s in out:
+                continue
+            rec = state.get(s)
+            if isinstance(rec, dict) and rec.get("status") == "complete" or (d / f"{s}.json").exists():
+                out[s] = int((rec or {}).get("stage_version") or 1) if isinstance(rec, dict) else 1
+    return {s: out.get(s, 0) for s in stages}

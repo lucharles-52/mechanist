@@ -398,6 +398,10 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
         data["prose"] = {k: rep[k] for k in ("passages", "rewritten", "strong_before", "strong_after", "weak_before", "weak_after")}
     study = ctx["load"].get("study", "")
     head = (f"{esc(study)} · {esc(', '.join(order))}" + ("" if portal else " · mockup"))
+    from mechanist import code_stamp, stage_versions
+    (run / "site").mkdir(parents=True, exist_ok=True)  # which page builder made this page (scripts/backupdate.py)
+    (run / "site" / "build.json").write_text(json.dumps({"site_version": stage_versions.SITE_VERSION,
+                                                         "code": code_stamp()}, indent=1))
     tpl = TEMPLATE.read_text()
     out = (tpl.replace("<!--SPRITE-->", cellfig.icon_defs(keys)).replace("<!--FIGS-->", figs)
            .replace("<!--RUNNINGHEAD-->", head).replace("<!--MARK-->", mark.svg())

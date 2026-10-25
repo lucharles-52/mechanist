@@ -50,13 +50,16 @@ def info(run: Path) -> dict:
     return {"version": 1, "parent": None, "label": "original run", "date": when, "items": [], "blinded": None}
 
 
-def family(run: Path) -> list[dict]:
-    """Every version of the run that exists on disk, oldest first: {version, folder, label, date}."""
+def family(run: Path, pending: bool = False) -> list[dict]:
+    """Every version of the run that exists on disk, oldest first: {version, folder, label, date}. A code-update
+    candidate still waiting for review (version.json "pending") is left out unless pending=True."""
     root = root_of(run)
     out = [{"version": 1, "folder": root.name, "label": "original run", "date": info(root)["date"]}] if root.exists() else []
     for p in sorted(root.parent.glob(root.name + ".v*"), key=number):
-        if (p / "version.json").exists():
+        if (p / "version.json").exists() and re.search(r"\.v\d+$", p.name):
             v = info(p)
+            if v.get("pending") and not pending:
+                continue
             out.append({"version": v["version"], "folder": p.name, "label": v.get("label", ""), "date": v.get("date", "")})
     return out
 
@@ -149,7 +152,7 @@ def make(parent: Path, inputs_path: Path, inputs: dict, label: str = "") -> Path
     """A new version folder after `parent`: the inputs and their files copied in, version.json written, and the
     parent named as its source so every loader reads the version as parent plus changes."""
     root = root_of(parent)
-    n = max([v["version"] for v in family(root)] + [1]) + 1
+    n = max([v["version"] for v in family(root, pending=True)] + [1]) + 1
     child = root.with_name(f"{root.name}.v{n}")
     child.mkdir()
     shutil.copy2(inputs_path, child / "inputs.yaml")
@@ -251,3 +254,19 @@ def diff(old: dict, new: dict) -> dict:
     out["drugs"] = {"added": [d for d in nd if d not in od], "dropped": [d for d in od if d not in nd],
                     "moved": [{"drug": d, "from": od[d], "to": r} for d, r in nd.items() if d in od and od[d] != r]}
     return out
+
+
+def make_update(parent: Path, label: str, update: dict) -> Path:
+    """A new version after `parent` made by a code update, not new input (docs/BACKUPDATE.md): no items; version.json
+    says which stages were rerun with which code. The parent stays as it was, so the update can be rolled back."""
+    root = root_of(parent)
+    n = max([v["version"] for v in family(root, pending=True)] + [1]) + 1
+    child = root.with_name(f"{root.name}.v{n}")
+    child.mkdir()
+    if (parent / "files").is_dir():  # earlier versions' attachments, so their links keep working
+        shutil.copytree(parent / "files", child / "files")
+    rec = {"version": n, "pending": bool(update.get("lane") == "review"), "parent": parent.name, "date": dt.date.today().isoformat(), "by": "Mechanist update",
+           "label": label, "kind": ["code update"], "items": [], "earlier": info(parent).get("earlier", [])
+           + info(parent).get("items", []), "update": update}
+    (child / "version.json").write_text(json.dumps(rec, indent=1, ensure_ascii=False))
+    return child

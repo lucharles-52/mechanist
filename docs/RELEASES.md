@@ -5,6 +5,11 @@ Every run records the version and the exact code that built it (`runs/<run>/code
 
 ## Unreleased
 
+- **Back-update** (docs/BACKUPDATE.md). Per-stage code versions (`stage_versions.py`) recorded with every output; when
+  main changes, a git hook queues one Slurm job that brings every published study up to date: stages after the
+  circuits rerun and publish automatically as a new version, circuit-changing stages build a candidate for review,
+  page-builder changes rebuild the page. `backupdate.py status | approve | reject | rollback`.
+
 - **Stage 7a, dry-lab completion** (docs/ARCHITECTURE.md). After the step cards, code collects every analysis of this
   dataset the run named but did not do (missing links, decisive observations the data can make, "untested" notes,
   the PI's demands); the analyst triages each, every test runs with the full data toolset, a read-out says what each
