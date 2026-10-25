@@ -134,12 +134,18 @@ def publish(run: Path, upload: bool = True) -> None:
     analyses = (run / "site" / "analyses.html").exists()  # scripts/build_analyses.py, when it has been run
     for f in ("index.html", "analyses.html") if analyses else ("index.html",):
         shutil.copy2(run / "site" / f, pub / f"v{n}" / f)
+    if (run / "files").is_dir():  # a version's attachments (bench images, team analyses' code and tables)
+        shutil.rmtree(pub / f"v{n}" / "files", ignore_errors=True)
+        shutil.copytree(run / "files", pub / f"v{n}" / "files")
     fam = [v for v in versions.family(run) if (pub / f"v{v['version']}" / "index.html").exists()]
     newest = max(v["version"] for v in fam)
     for f in ("index.html", "analyses.html"):
         src = pub / f"v{newest}" / f
         if src.exists():
             shutil.copy2(src, pub / f)
+    shutil.rmtree(pub / "files", ignore_errors=True)
+    if (pub / f"v{newest}" / "files").is_dir():
+        shutil.copytree(pub / f"v{newest}" / "files", pub / "files")
     man.write_text(json.dumps({"root": root, "newest": newest, "versions": fam}, indent=1))
     newest_run = run.with_name(next(v["folder"] for v in fam if v["version"] == newest))
     (pub / "plan.json").write_text(json.dumps(plan(newest_run, newest), indent=1, ensure_ascii=False))

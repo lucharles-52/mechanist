@@ -1,4 +1,4 @@
-"""Versions of a finished run: new input (bench results, facts, questions, steers) makes a new run folder that points
+"""Versions of a finished run: new input (bench results, dry-lab analyses, facts, questions, steers) makes a new run folder that points
 to its parent and reruns only the stages after the circuits (docs/VERSIONS.md). The parent is never written.
 
     runs/<run>/        v1, the original
@@ -97,7 +97,25 @@ def load_inputs(path: Path, plan_ids: set[str], fetch: Callable[[str], dict] | N
         if not x["found"]:
             problems.append(f"{x['id']}: say what was found")
         for f in x["files"]:
-            if not (path.parent / f).exists():
+            if Path(f).is_absolute() or ".." in Path(f).parts:
+                problems.append(f"{x['id']}: file {f} must be a path inside the input's folder")
+            elif not (path.parent / f).exists():
+                problems.append(f"{x['id']}: file {f} not found next to {path.name}")
+        items.append(x)
+    for a in raw.get("analyses") or []:  # dry-lab analyses the team ran outside the run: data, never bench
+        x = {"id": f"X{len(items) + 1}", "kind": "analysis", "title": str(a.get("title") or "").strip(),
+             "question": str(a.get("question") or "").strip(), "data": str(a.get("data") or "").strip(),
+             "method": str(a.get("method") or "").strip(), "found": str(a.get("found") or "").strip(),
+             "caveats": str(a.get("caveats") or "").strip(), "files": [str(f) for f in a.get("files") or []]}
+        for k in ("title", "data", "method", "found"):
+            if not x[k]:
+                problems.append(f"{x['id']}: an analysis needs '{k}'")
+        if not any(f.endswith((".py", ".R")) for f in x["files"]):
+            problems.append(f"{x['id']}: an analysis needs the code that ran it among its files")
+        for f in x["files"]:
+            if Path(f).is_absolute() or ".." in Path(f).parts:
+                problems.append(f"{x['id']}: file {f} must be a path inside the input's folder")
+            elif not (path.parent / f).exists():
                 problems.append(f"{x['id']}: file {f} not found next to {path.name}")
         items.append(x)
     for n in raw.get("notes") or []:
@@ -113,7 +131,7 @@ def load_inputs(path: Path, plan_ids: set[str], fetch: Callable[[str], dict] | N
             x["sourced"] = x["paper"] is not None
         items.append(x)
     if not items:
-        problems.append("no results and no notes")
+        problems.append("no results, analyses or notes")
     if problems:
         raise InputError("; ".join(problems))
     return {"by": str(raw.get("by") or ""), "date": str(raw.get("date") or dt.date.today().isoformat()), "items": items}
@@ -130,15 +148,17 @@ def make(parent: Path, inputs_path: Path, inputs: dict, label: str = "") -> Path
     files = [f for x in inputs["items"] for f in x.get("files") or []]
     if files:
         (child / "files").mkdir()
-        for f in files:
-            shutil.copy2(inputs_path.parent / f, child / "files" / Path(f).name)
+        for f in files:  # kept at their relative paths (an analysis's code/ and tables/)
+            (child / "files" / f).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(inputs_path.parent / f, child / "files" / f)
     kinds = {x["kind"] for x in inputs["items"]}
-    has_results, has_notes = "result" in kinds, bool(kinds - {"result"})
+    has = {"results": "result" in kinds, "analyses": "analysis" in kinds, "notes": bool(kinds - {"result", "analysis"})}
+    words = {"results": "bench results", "analyses": "dry-lab analyses", "notes": "notes"}
+    on = [k for k, v in has.items() if v]
     rec = {"version": n, "parent": parent.name, "date": inputs["date"], "by": inputs["by"],
-           "label": label or ("after bench results" if has_results and not has_notes else
-                              "after notes" if has_notes and not has_results else "after bench results and notes"),
-           "kind": [k for k, on in (("results", has_results), ("notes", has_notes)) if on],
-           "items": inputs["items"], "blinded": False if has_notes else info(parent).get("blinded")}
+           "label": label or "after " + " and ".join(words[k] for k in on),
+           "kind": on,
+           "items": inputs["items"], "blinded": False if has["notes"] or has["analyses"] else info(parent).get("blinded")}
     (child / "version.json").write_text(json.dumps(rec, indent=1, ensure_ascii=False))
     with (child / "events.jsonl").open("a") as fh:  # the chain every loader follows (present.load_run, run_stage)
         fh.write(json.dumps({"stage": "refine", "action": "inputs", "source": str(parent.resolve()),
@@ -155,6 +175,12 @@ def items_text(items: list[dict]) -> str:
                                                              else f": {x['title']} (not in the plan)")
             out.append(f"{head}\n  what was done: {x['what'] or '(not said)'}\n  found: {x['found']}"
                        + (f"\n  n: {x['n']}" if x["n"] else "") + (f"\n  files: {', '.join(x['files'])}" if x["files"] else ""))
+        elif x["kind"] == "analysis":
+            out.append(f"{x['id']} DRY-LAB ANALYSIS: {x['title']} (run by the team outside this run, mostly on samples this run "
+                       f"did not load; data, not bench)" + (f"\n  question: {x['question']}" if x["question"] else "")
+                       + f"\n  data: {x['data']}\n  method: {x['method']}\n  found: {x['found']}"
+                       + (f"\n  caveats: {x['caveats']}" if x["caveats"] else "")
+                       + (f"\n  files: {', '.join(x['files'])}" if x["files"] else ""))
         elif x["kind"] == "fact":
             p = x.get("paper")
             out.append(f"{x['id']} FACT (literature, not data): {x['text']}"

@@ -179,6 +179,13 @@ p.secsub{font-size:15.5px;color:var(--ink-2);max-width:70ch;margin:0 0 16px}
 .changed li small{display:block;font:400 12.5px var(--label);color:var(--muted)}
 .changed .xi b{font:600 12.5px var(--label);margin-right:6px}.changed .oc{font:600 11.5px var(--label);letter-spacing:.04em;text-transform:uppercase;margin-left:6px}
 .changed .oc.positive{color:var(--ink)}.changed .oc.negative{color:var(--sel)}.changed .oc.mixed,.changed .oc.inconclusive{color:var(--muted)}
+.dry{border-bottom:1px solid var(--hair);padding:14px 0 16px}.dry:first-of-type{border-top:1px solid var(--hair)}
+.dry h3{font:600 17px/1.3 var(--serif);margin:0 0 6px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.dry h3 .n{font:600 12.5px var(--label);color:var(--ink-2)}
+.dry dl{display:grid;grid-template-columns:7.5rem minmax(0,1fr);gap:4px 12px;margin:0;font-size:14.5px;line-height:1.45}
+.dry dt{font:600 11.5px var(--label);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding-top:3px}.dry dd{margin:0;max-width:70ch}
+.dry figure{margin:12px 0 0}.dry figure img{display:block;max-width:100%;height:auto;border:1px solid var(--hair);background:#fff}
+.dry .fl{display:flex;gap:6px 14px;flex-wrap:wrap;margin-top:10px;font:500 12.5px var(--label)}.dry .fl a{color:var(--ink-2)}
+@media (max-width:640px){.dry dl{grid-template-columns:1fr}.dry dt{padding-top:6px}}
 .inres{font:500 12px var(--label);color:var(--ink-2);text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:2px;margin-left:auto;white-space:nowrap}
 .inres:hover{color:var(--ink);text-decoration-color:currentColor}
 .consid>details{border-top:1px solid var(--hair)}.consid>details>summary{cursor:pointer;padding:9px 0;font:600 14.5px var(--label)}
@@ -477,6 +484,7 @@ abbr.idr[data-rid]{cursor:pointer}abbr.idr:hover,abbr.idr:focus{color:var(--ink)
       <div id="xans"></div>
       <div id="xnt"></div>
       <div id="xdone"></div>
+      <div id="xdry"></div>
       <div id="xchat"></div>
     </article>
     <aside class="margin"><div id="xcorr" class="corr"></div></aside>
@@ -642,7 +650,7 @@ function idInfo(id){ const k = id[0];
   if (k === "P" || k === "D") { const x = (D.record.dossier || []).find(y => y.id === id); return x && {head: x.section, text: x.text}; }
   if (k === "M") { const m = (D.missing || {})[id]; return m && {head: `untested link${(m.circuits || []).length ? ", circuit " + m.circuits.join(", ") : ""}`, text: m.text}; }
   if (k === "E") { const e = (D.experiments || []).find(y => y.id === id); return e && {head: "experiment", text: e.title + (e.shows ? " — " + e.shows : "")}; }
-  if (k === "X") { const x = ((D.version || {}).items || []).find(y => y.id === id); return x && {head: x.kind === "result" ? `bench result (${x.outcome})` : x.kind, text: x.found || x.text || x.title}; }
+  if (k === "X") { const x = ((D.version || {}).items || []).find(y => y.id === id); return x && {head: x.kind === "result" ? `bench result (${x.outcome})` : x.kind === "analysis" ? `analysis by the team: ${x.title}` : x.kind, text: x.found || x.text || x.title}; }
   if (k === "N") { const n = (D.chat || []).find(y => y.id === id); return n && {head: `${n.kind} from ${n.by || "a scientist"}, during the run`, text: n.text}; }
   if (k === "R") { const r = D.results[id]; return r && {head: `result · ${(r.tool || "").replace(/_/g, " ")}`, text: `${r.args ? r.args + "\n" : ""}${(r.summary || "").split("\n").slice(0, 6).join("\n")}`, more: "click to open the full result"}; }
   if (k === "Q") { const q = (D.record.chase || []).concat((D.record.check || {}).questions || []).find(y => y.id === id);
@@ -914,7 +922,7 @@ drugChart();
     $("#vsel").addEventListener("change", e => { location.href = `${pre}v${e.target.value}/index.html${location.hash}`; }); }
   const C = D.changes; if (!C) return;
   const oc = x => x.kind === "result" ? `<span class="oc ${esc(x.outcome)}">${esc(x.outcome)}</span>` : "";
-  const items = C.items.map(x => `<li class="xi"><b>${esc(x.id)}</b>${esc(x.kind === "result" ? (x.experiment ? "Experiment " + x.experiment + ": " : "") + (x.title || "") : x.kind)}${oc(x)}<small>${esc(x.kind === "result" ? x.found : x.text)}</small></li>`).join("");
+  const items = C.items.map(x => `<li class="xi"><b>${esc(x.id)}</b>${esc(x.kind === "result" ? (x.experiment ? "Experiment " + x.experiment + ": " : "") + (x.title || "") : x.kind === "analysis" ? "Analysis: " + x.title : x.kind)}${oc(x)}<small>${esc(x.kind === "result" || x.kind === "analysis" ? x.found : x.text)}</small></li>`).join("");
   const grades = C.diff.grades.map(g => `<li>Circuit ${g.rank}, step ${g.step}: ${esc(g.edge)}<small>${esc(WORD[g.from] || g.from)} → ${esc(WORD[g.to] || g.to)}${g.ids.length ? " · " + esc(g.ids.join(", ")) : ""}</small></li>`).join("");
   const circ = [...C.diff.moved.map(m => `<li>${esc(m.title)}<small>rank ${m.from} → ${m.to}</small></li>`),
                 ...C.diff.dropped.map(m => `<li>${esc(m.title)}<small>dropped (was ${m.rank})</small></li>`),
@@ -926,6 +934,12 @@ drugChart();
     ${C.text ? `<p class="what">${esc(C.text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")}</p>` : ""}<div class="cg">${col("New input", items)}${col("Steps regraded", grades)}${col("Circuits", circ)}${col("Drugs", drugs)}</div>`;
   $("#changed").hidden = false;
   const chat = D.chat || []; if (chat.length) $("#xchat").innerHTML = `<h2 class="sec">Messages during the run</h2><p class="secsub">Sent by the study's scientists from the portal while the run was going. Each was read by every stage from the one named on; a fact counts as literature, a steer was weighed against the data.</p><ul class="lst">${chat.map(m => `<li><span class="n">${esc(m.id)}</span><div><b>${esc(m.kind)}</b> from ${esc(m.by || "a scientist")}: ${esc(m.text)}${m.source ? ` <small>(source: ${esc(m.source)})</small>` : ""}<small>${m.from_stage ? `read from the ${esc(m.from_stage)} stage on` : "arrived after the last stage; not read by the run"}${m.reply ? ` · reply: ${esc(m.reply)}` : ""}</small></div></li>`).join("")}</ul>`;
+  const dry = (V.items || []).filter(x => x.kind === "analysis");
+  if (dry.length) { const fpath = f => "files/" + f.split("/").map(encodeURIComponent).join("/"), fname = f => f.split("/").pop();
+    $("#xdry").innerHTML = `<h2 class="sec">Analyses by the team</h2><p class="secsub">Run by the study's scientists outside Mechanist, mostly on samples this run did not load, and read by the refine stage as data with their caveats. They can support or weaken a step but never count as bench results. Each comes with the code that ran it and its tables.</p>${dry.map(x => {
+      const figs = x.files.filter(f => /\.(png|svg|jpe?g)$/i.test(f)), other = x.files.filter(f => !figs.includes(f));
+      const row = (k, v) => v ? `<dt>${k}</dt><dd>${linkIds(v)}</dd>` : "";
+      return `<section class="dry" id="dry-${esc(x.id)}"><h3><span class="n">${esc(x.id)}</span>${esc(x.title)}</h3><dl>${row("Question", x.question)}${row("Data", x.data)}${row("Method", x.method)}${row("Found", x.found)}${row("Caveats", x.caveats)}</dl>${figs.map(f => `<figure><img src="${esc(fpath(f))}" alt="${esc(x.title)}: ${esc(fname(f))}" loading="lazy"></figure>`).join("")}${other.length ? `<div class="fl">${other.map(f => `<a href="${esc(fpath(f))}" target="_blank" rel="noopener">${esc(fname(f))}</a>`).join("")}</div>` : ""}</section>`; }).join("")}`; }
   const done = D.done || []; if (done.length) $("#xdone").innerHTML = `<h2 class="sec">Done at the bench</h2><ul class="lst">${done.map(x => `<li><span class="n">${esc(x.experiment || x.id)}</span><div>${esc(x.title || (D.experiments.find(e => e.id === x.experiment) || {}).title || "")}<small><b>${esc(x.outcome)}</b>: ${esc(x.found)}</small></div></li>`).join("")}</ul>`;
 })();
 

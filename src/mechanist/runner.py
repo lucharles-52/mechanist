@@ -1784,7 +1784,7 @@ class Runner:
             return ""
         done = sorted({x["experiment"] for x in rf["items"] if x["kind"] == "result" and x.get("experiment")})
         return ("\n\nNEW INPUT SINCE THE LAST VERSION (X items; results from the bench are the strongest evidence "
-                "there is, notes are not data):\n" + versions.items_text(rf["items"])
+                "there is, a dry-lab analysis is data, mostly from samples outside this run, notes are not data):\n" + versions.items_text(rf["items"])
                 + "\n\nHow the team read it:\n" + "\n".join(f"- {a.get('item')}: {a.get('verdict')} "
                 f"({'; '.join(a.get('bears_on') or [])}): {a.get('reason', '')}" for a in rf.get("accounting") or [])
                 + f"\nWhat changed: {rf.get('changes', '')}"

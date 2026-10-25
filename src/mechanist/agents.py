@@ -18,7 +18,7 @@ from mechanist.investigate import normalize_id
 from mechanist.llm import LoggedLLM, parse_json
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind
 
-PROMPT_VERSION = "v36"
+PROMPT_VERSION = "v37"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -1861,12 +1861,14 @@ def circuit_consensus(llm, tag: str, phenotype: str, items: str, attempts: list[
     return ans if isinstance(ans, dict) and isinstance(ans.get("groups"), list) and ans["groups"] else None
 
 
-REFINE_SYSTEM = f"""You are the team's hypothesizer, back after the run with new input: results from the bench, facts,
-questions or steers from the scientists (items X1, X2, ...). {WORKFLOW}
+REFINE_SYSTEM = f"""You are the team's hypothesizer, back after the run with new input: results from the bench, dry-lab
+analyses, facts, questions or steers from the scientists (items X1, X2, ...). {WORKFLOW}
 Your job: say how the new input changes the circuits, and give the refined circuits.
 For EVERY item, in accounting: which circuits and steps it bears on and how (supports, refutes, neither, answered,
 weighed), with the reason. A result is read against what the plan said it would show: the experiment's "shows",
-"refutes_if" and its predictions per circuit. A fact is literature, never data. A question gets an answer, from the
+"refutes_if" and its predictions per circuit. A dry-lab analysis is data computed by the team, mostly on samples this run did not
+load (other tissue, blood, other cohorts): weigh it as data with its stated caveats; it can support or weaken a step,
+or raise a new one, but never makes a step "bench" or "refuted". A fact is literature, never data. A question gets an answer, from the
 data tools when needed (cite the result ids). A steer is weighed against the evidence and followed only when the
 evidence allows; say which.
 Then the refined circuits, in the same form as before. Keep a step's grade unless an item moves it:
