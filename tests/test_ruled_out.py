@@ -93,7 +93,7 @@ def test_report_groups_rejections_by_what_the_stress_test_left():
 def test_every_entry_makes_a_call_and_a_set_of_toss_ups_is_objected_to():
     items = inv.negatives(_ctx())
     res = {"R50": _res("R50", "partial rho 0.04")}
-    mk = lambda i, p: {"id": i, "verdict": "not_shown", "p": p, "because": "Underpowered."}  # noqa: E731
+    mk = lambda i, p: {"id": i, "verdict": "not_shown", "p": p, "because": "Underpowered."}
     out, objs = inv.check_ruled_out([mk("N01", "20%"), mk("N02", 0.45), mk("N03", 55), mk("N04", None)], items, {}, res)
     assert [o["p"] for o in out] == [0.2, 0.45, 0.55, None]
     assert any("N04" in o and "no probability" in o for o in objs) and not any("no_commitment" in o for o in objs)

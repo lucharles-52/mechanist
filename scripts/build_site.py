@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from mechanist import agents, cellfig, live, mark, signalling, versions  # noqa: E402
-from mechanist import investigate as inv  # noqa: E402
+from mechanist import investigate as inv
 from mechanist.present import load_run, panel_data, holds_in  # noqa: E402
 
 TEMPLATE = ROOT / "src" / "mechanist" / "site_template.html"
