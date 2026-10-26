@@ -69,7 +69,7 @@ STAGES = {"multi": ["load", "findings", "panel", "generate", "verify_r0", "scout
 LIT_TOOLS = {"literature_search", "gene_diseases", "find_findings", "known_regulators", "known_pairs", "receptor_paths"}
 DOSSIER_TOOLS = LIT_TOOLS | {"trial_search"}  # the dossier also reads what the field is trialling
 # fields added after runs began: left out of stage fingerprints while at these defaults, so older runs keep their cache
-FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0, "drylab": True, "drylab_tests": 40, "drylab_candidates": 120}
+FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0, "drylab": True, "drylab_tests": 40, "drylab_candidates": 120, "cell_annotations": []}
 DRUG_TOOLS = {"literature_search", "gene_diseases", "gene_drugs", "find_findings"}  # experiments and therapy
 # the experimentalist also queries the data: a question this dataset can answer is answered in the stage, not planned
 EXP_TOOLS = DRUG_TOOLS | {"gene_profile", "coexpression", "lineage_changes", "gene_by_state", "subset_contrast",
@@ -239,6 +239,9 @@ class RunConfig(BaseModel):
     pool_max: int = 9  # earlier attempts at most, besides the run's own
     parallel_attempts: bool = False  # run the circuit attempts side by side
     literature_exclude: list[str] = []  # PMIDs the literature tool never returns (a blinded replication's source paper)
+    # per-cell annotation tables (cell id, then columns such as a copy-number tumour call); runs/annotations/<study>/
+    # is read too (scripts/cnv_numbat.py writes there)
+    cell_annotations: list[str] = []
     structured_edges: bool = False  # attempts give each edge in a structured form (kind, sender, signal, receiver, ...)
     builder_votes: int = 5  # merge=vote: independent builder runs on the voted links
     builders: int = 1  # merge=synthesis: independent first-round builder runs, the lead taken from their majority
@@ -317,6 +320,9 @@ class Runner:
             if self.cfg.disease not in ds.groups or self.cfg.disease == ds.reference_group:
                 raise ValueError(f"{ds.study}: disease {self.cfg.disease!r} must be a non-reference group; groups: "
                                  f"{', '.join(ds.groups)} (reference {ds.reference_group})")
+            if s.cells is not None:  # per-cell labels made outside the pipeline (copy number, ...)
+                found = sorted((self.dir.parent / "annotations" / self.cfg.study).glob("*.tsv"))
+                s.cells.annotations = [Path(p) for p in self.cfg.cell_annotations] + found
             self._study = s
         return self._study
 

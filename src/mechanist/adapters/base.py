@@ -43,6 +43,8 @@ class CellSpec:
     lineage_col: str | None = None
     counts_layer: str | None = None
     doublet_col: str | None = "doublet_score"  # per-cell doublet score, used by contamination_check when present
+    # per-cell annotation tables (a cell id column, then any columns: e.g. copy-number tumour calls), joined by cell
+    annotations: list[Path] = field(default_factory=list)
 
 
 @dataclass
