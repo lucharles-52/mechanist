@@ -124,6 +124,15 @@ p.secsub{font-size:15.5px;color:var(--ink-2);max-width:70ch;margin:0 0 16px}
   font:600 12.5px var(--label);font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .steps button.observed{border-color:var(--ink);border-width:2px;color:var(--ink)}
 .steps button.speculative{border-style:dashed}
+.roles{margin-top:14px;border-top:1px solid var(--hair);padding-top:10px}
+.roles .k{font:600 11.5px var(--label);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.roles ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
+.roles li button{all:unset;cursor:pointer;display:grid;grid-template-columns:minmax(6.5rem,auto) 1fr;gap:2px 12px;width:100%;
+  padding:6px 8px;border:1px solid var(--rule);border-radius:6px;font-size:14px;line-height:1.4}
+.roles li button:hover,.roles li button:focus-visible{border-color:var(--ink)}
+.roles li button.speculative{border-style:dashed}.roles li button.observed{border-width:2px;border-color:var(--ink-2)}
+.roles .rc{font:600 13px var(--label)}.roles .rr{font-weight:600}.roles .rs{color:var(--muted);font-size:12.5px}
+.roles .rd{grid-column:2;color:var(--ink-2)}
 .steps button.analogy{border-style:dotted}
 .steps button[aria-pressed="true"]{background:var(--sel);border-color:var(--sel);color:var(--plate)}
 .steps .k{margin-right:6px}
@@ -731,9 +740,13 @@ function plate(root, c){
   const byPair = {}; (c.contested || []).forEach(([a, b, g, n]) => { (byPair[a + " → " + b] = byPair[a + " → " + b] || []).push(`${g} (${n} of ${D.builders || 5})`); });
   const contested = Object.keys(byPair).length ? `<p class="contest"><b>Contested steps</b>: independent builders disagreed here. ${Object.entries(byPair).map(([k, v]) => `${esc(k)}: ${esc(v.join(", "))}`).join("; ")}.</p>` : "";
   const parallel = (c.parallel || []).length ? `<details class="par"><summary>${c.parallel.length} more processes present, not linked to this circuit</summary><ul>${c.parallel.map(p => `<li>${esc(p.title)}${p.support ? ` <small>${esc(p.support)} attempts</small>` : ""}</li>`).join("")}</ul></details>` : "";
+  const RWORD = {antigen_presentation: "presents antigen", antibody: "makes antibody", cytokine_source: "makes cytokines",
+    regulatory: "regulates", organizer: "organizes", niche_support: "supports a niche", effector: "effector", matrix: "remodels matrix",
+    bystander: "bystander", other: "other"};
+  const roles = (c.roles || []).length ? `<div class="roles"><span class="k">What the cells are doing</span><ul>${c.roles.map((r, j) => `<li><button type="button" class="${esc(r.status)}" data-role="${j}" title="${esc(WORD[r.status] || r.status)}${r.support ? ", " + esc(r.support) + " attempts" : ""}"><span class="rc">${esc(r.cell)}</span><span><span class="rr">${esc(RWORD[r.role] || r.role)}</span>${r.state ? ` <span class="rs">· ${esc(r.state)}</span>` : ""} <span class="rs">· ${esc(WORD[r.status] || r.status)}${r.support ? ", " + esc(r.support) + " attempts" : ""}</span></span><span class="rd">${linkIds(r.does || "")}</span></button></li>`).join("")}</ul></div>` : "";
   root.innerHTML = ((c.plain || drv || eff) ? `<div class="plain"><p class="k">In plain terms</p>${c.plain ? `<p class="gist">${esc(c.plain.gist)}</p>` : ""}${endsDl}${c.plain ? `<ol>${c.plain.story.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : ""}${contested}${parallel}</div>` : "")
     + `<div class="pnl"><div class="pl">A <span>${c.rank === 1 ? `Lead circuit, proposed by ${esc(c.support)} attempts` : `Circuit ${c.rank}, proposed by ${esc(c.support)} attempts`}</span></div>
-    <div class="fa"></div><div class="steps"><span class="k">Steps</span>${c.steps.map(s => `<button type="button" class="${s.status}" data-s="${s.i}" aria-pressed="false" title="${esc(WORD[s.status]||s.status)}: ${esc(s.source)} → ${esc(s.target)}">${s.i}</button>`).join("")}</div>
+    <div class="fa"></div><div class="steps"><span class="k">Steps</span>${c.steps.map(s => `<button type="button" class="${s.status}" data-s="${s.i}" aria-pressed="false" title="${esc(WORD[s.status]||s.status)}: ${esc(s.source)} → ${esc(s.target)}">${s.i}</button>`).join("")}</div>${roles}
     <div class="legend">${D.version && D.version.version > 1 ? `<span>${line(4.4, "", "var(--bench)")}shown at the bench</span><span>${line(2.4, "", "var(--logo)")}new in version ${D.version.version}</span>` : ""}<span>${line(3.2)}seen in this data</span><span>${line(1.6)}inferred</span><span>${line(1.6,"6 4")}speculative</span><span>${line(1.6,"2 4")}published elsewhere</span>${D.version && D.version.version > 1 ? `<span>${line(1.6, "1 3", "var(--sel)")}refuted at the bench</span>` : ""}</div></div>
     <div class="pnl pb" aria-live="polite"></div>`;
   const fa = root.querySelector(".fa"), pb = root.querySelector(".pb");
@@ -765,6 +778,9 @@ function plate(root, c){
       <div class="sub2">Steps through this cell</div><ul class="lst">${touched.map(s => `<li><span class="n">${s.i}</span><div><button type="button" class="rid" style="font:inherit;text-align:left" data-goto="${s.i}">${esc(s.source)} → ${esc(s.target)}</button><small>${esc(WORD[s.status]||s.status)}</small></div></li>`).join("")}</ul>`; }
   root.addEventListener("click", ev => {
     const a = ev.target.closest(".arw"), ce = ev.target.closest(".chit"), b = ev.target.closest(".steps button"), g = ev.target.closest("[data-goto]");
+    const ro = ev.target.closest("[data-role]");
+    if (ro) { const r = c.roles[+ro.dataset.role], w = String(r.cell || "").toLowerCase().split(/[\s/]+/)[0].replace(/s$/, "");
+      const id = Object.keys(c.cells).find(k => String(c.cells[k].label || "").toLowerCase().startsWith(w)); if (id) showCell(id); return; }
     if (a) { const st = c.steps.filter(s => s.arrows.includes(+a.dataset.a)); if (st.length) { showStep(st[0].i); mark(st.map(s => s.i)); } }
     else if (ce) showCell(ce.dataset.c); else if (b) showStep(+b.dataset.s); else if (g) showStep(+g.dataset.goto); });
   root.addEventListener("keydown", ev => { if ((ev.key === "Enter" || ev.key === " ") && ev.target.closest?.(".chit")) { ev.preventDefault(); showCell(ev.target.dataset.c); } });
