@@ -2218,3 +2218,64 @@ def apply_regrade(ctx: dict) -> dict:
         ctx["circuits"] = {**ctx["circuits"], "circuits_before_drylab": ctx["circuits"].get("circuits"),
                            "circuits": dl["circuits"], "regraded_by": "dry-lab completion"}
     return ctx
+
+
+STATUS_RANK = {"observed": 0, "likely": 1, "analogy": 2, "speculative": 3}
+_WORD = re.compile(r"[A-Za-z][A-Za-z0-9-]+")
+_COMMON = {"the", "and", "cell", "cells", "via", "into", "from", "with", "that", "not", "are", "for", "its", "but",
+           "of", "by", "to", "in", "on", "an", "or", "is", "as", "at"}
+
+
+def _circuit_words(c: dict) -> set[str]:
+    text = " ".join([str(c.get("title") or ""), str(c.get("root") or "")]
+                    + [f"{e.get('source', '')} {e.get('via', '')} {e.get('target', '')}"
+                       for e in c.get("edges") or [] if isinstance(e, dict)])
+    return {w.lower() for w in _WORD.findall(text)} - _COMMON
+
+
+def _likeness(a: dict, b: dict) -> int:
+    """How much two circuits say the same thing: shared title words (the claim) count three times, then shared
+    words of the root and the edges."""
+    ta = {w.lower() for w in _WORD.findall(str(a.get("title") or ""))} - _COMMON
+    tb = {w.lower() for w in _WORD.findall(str(b.get("title") or ""))} - _COMMON
+    return 3 * len(ta & tb) + len(_circuit_words(a) & _circuit_words(b))
+
+
+def voted_roles(circuit: dict, attempts: list[dict], min_votes: int = 2, cap: int = 8) -> list[dict]:
+    """The roles a merged circuit carries when it is rebuilt from voted arms (which have no slot for them): for each
+    cell of the circuit, the roles the attempts proposed for it, kept when at least min_votes attempts did (all of
+    them with a single attempt). Of each kept role, the most widely held tag and the fullest wording; support says
+    how many attempts proposed it."""
+    cells = {cell_family(x) for e in circuit.get("edges") or [] if isinstance(e, dict)
+             for x in (e.get("source"), e.get("target")) if x}
+    cells.discard(None)
+    n = len(attempts)
+    seen: dict[tuple, dict] = {}
+    for i, a in enumerate(attempts):
+        # only the attempt's circuit that most resembles this one (shared genes and title words): a role from a
+        # rival reading of the same cells would contradict the circuit it is shown on
+        scored = [(_likeness(circuit, c), -j, c) for j, c in enumerate(a.get("circuits") or [])]
+        scored = [x for x in scored if x[0] > 0]
+        for _score, _j, c in sorted(scored, key=lambda x: x[:2], reverse=True)[:1]:
+            for r in c.get("roles") or []:
+                fam = cell_family(r.get("cell"))
+                if not isinstance(r, dict) or fam not in cells:
+                    continue
+                from mechanist.records import _role_kind
+                k = (fam, _role_kind(r.get("role")))
+                d = seen.setdefault(k, {"attempts": set(), "statuses": [], "best": r})
+                d["attempts"].add(i)
+                d["statuses"].append(str(r.get("status") or "speculative"))
+                if len(str(r.get("does") or "")) > len(str(d["best"].get("does") or "")):
+                    d["best"] = r
+    need = 1 if n <= 1 else min_votes
+    out = []
+    for (_fam, role), d in sorted(seen.items(), key=lambda kv: (-len(kv[1]["attempts"]), kv[0])):
+        if len(d["attempts"]) < need:
+            continue
+        st = min(d["statuses"], key=lambda s: (-d["statuses"].count(s), STATUS_RANK.get(s, 9)))
+        b = d["best"]
+        out.append({"cell": b.get("cell"), "state": b.get("state") or "", "role": role, "does": b.get("does") or "",
+                    "status": st if st in STATUS_RANK else "speculative", "ids": list(b.get("ids") or []),
+                    "support": f"{len(d['attempts'])} of {n}"})
+    return out[:cap]

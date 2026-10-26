@@ -374,6 +374,7 @@ class CircuitRole(BaseModel):
     does: str = ""
     status: Literal["bench", "refuted", "observed", "likely", "analogy", "speculative"] = "speculative"
     ids: list[str] = []
+    support: str = ""  # merged circuits: how many attempts proposed this role ("3 of 5")
 
     @field_validator("role", mode="before")
     @classmethod

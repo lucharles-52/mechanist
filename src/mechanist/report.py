@@ -287,8 +287,9 @@ def circuits_section(ctx: dict) -> list[str]:
         if c.roles:
             L += ["**What the cells are doing:**", "", "| Cell | State | Role | What it does | Known as | Ids |",
                   "|---|---|---|---|---|---|"]
-            L += [f"| {r.cell} | {r.state or '—'} | {r.role.replace('_', ' ')} | {r.does} | {r.status} | "
-                  f"{', '.join(r.ids) or '—'} |" for r in c.roles] + [""]
+            L += [f"| {r.cell} | {r.state or '—'} | {r.role.replace('_', ' ')} | {r.does} | {r.status}"
+                  + (f" ({r.support} attempts)" if r.support else "") + f" | {', '.join(r.ids) or '—'} |"
+                  for r in c.roles] + [""]
         for title, items in (("Loops", c.loops), ("Not used, and why", c.unused)):
             if items:
                 L += [f"**{title}:**", ""] + [f"- {x}" for x in items] + [""]
