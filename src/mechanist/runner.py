@@ -2117,25 +2117,32 @@ class Runner:
                 q = next((q for q in new_qs if f"Claim: {it['claim'][:60]}" in q.text), None)
                 it["question_id"] = q.id if q is not None else ""
             every = {r.id: r for r in prior + new_res}
-            qmap = {q.id: q for q in new_qs}
-            user = agents.RULED_OUT_USER.format(
-                circuits="\n".join(f"{c.get('rank')}: {c.get('title', '')}" for c in circs) or "(none)",
-                items="\n\n".join(
-                    f"{it['id']} [{it['kind']}] {it['claim']}\nRecorded: {it['recorded']} ({it['source']}). "
-                    f"Reason: {it['reason'] or '-'} Rested on: {', '.join(it['ids']) or '-'}\n"
-                    + (f"Stress test {it['question_id']} [{qmap[it['question_id']].status}]: "
-                       f"{qmap[it['question_id']].answer[:2500]}\nIts results:\n" + "\n".join(
-                           f"[{i}] {every[i].summary[:700]}" for i in qmap[it['question_id']].result_ids if i in every)
-                       if it["question_id"] in qmap else "Stress test: did not run.")
-                    for it in items)[:90000])
-            entries, robjs = inv.check_ruled_out(agents.summarize_ruled_out(self.llm, "ruled_out:readout", user),
-                                                 items, qmap, every)
-            self.event(stage="ruled_out", action="readout", items=len(items),
-                       verdicts={v: sum(e["verdict"] == v for e in entries) for v in inv.NEGATIVE_VERDICTS})
+            entries, robjs = self.readout_ruled_out(circs, items, new_qs, every)
             answers, aobjs = self._answer_question(ctx, circs, entries, every)
             return {"items": items, "entries": entries, "answers": answers, "questions": new_qs, "results": new_res,
                     "objections": [o.text for o in objs] + robjs + aobjs}
         return self.stage("ruled_out", [d for d in ("circuits", "drylab") if d in ctx], fn)
+
+    def readout_ruled_out(self, circs: list[dict], items: list[dict], new_qs: list[Question], every: dict
+                          ) -> tuple[list[dict], list[str]]:
+        """The read-out of the stress tests: one entry per item from its thread's answer and results, checked by code.
+        Needs no cell data, so a finished stage's threads can be read again (scripts/ruled_out_readout.py)."""
+        qmap = {q.id: q for q in new_qs}
+        user = agents.RULED_OUT_USER.format(
+            circuits="\n".join(f"{c.get('rank')}: {c.get('title', '')}" for c in circs) or "(none)",
+            items="\n\n".join(
+                f"{it['id']} [{it['kind']}] {it['claim']}\nRecorded: {it['recorded']} ({it['source']}). "
+                f"Reason: {it['reason'] or '-'} Rested on: {', '.join(it['ids']) or '-'}\n"
+                + (f"Stress test {it['question_id']} [{qmap[it['question_id']].status}]: "
+                   f"{qmap[it['question_id']].answer[:2500]}\nIts results:\n" + "\n".join(
+                       f"[{i}] {every[i].summary[:700]}" for i in qmap[it['question_id']].result_ids if i in every)
+                   if it["question_id"] in qmap else "Stress test: did not run.")
+                for it in items)[:90000])
+        entries, robjs = inv.check_ruled_out(agents.summarize_ruled_out(self.llm, "ruled_out:readout", user),
+                                             items, qmap, every)
+        self.event(stage="ruled_out", action="readout", items=len(items),
+                   verdicts={v: sum(e["verdict"] == v for e in entries) for v in inv.NEGATIVE_VERDICTS})
+        return entries, robjs
 
     def _answer_question(self, ctx, circs: list[dict], entries: list[dict], every: dict) -> tuple[list[dict], list[str]]:
         """The submitter's question answered with a committed call per part (docs/BETS.md): from the circuits, what

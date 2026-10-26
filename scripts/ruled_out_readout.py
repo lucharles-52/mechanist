@@ -1,0 +1,58 @@
+"""Read a finished ruled-out stage again: the read-out (each entry with its probability) and the answer to the
+submitter's question, from the stress tests the stage already ran. No data queries and no cell object, so it runs on
+a login node in minutes: two model calls.
+
+    uv run python scripts/ruled_out_readout.py --from runs/<run with ruled_out.json> --out runs/<new>
+
+The new folder records its source like a partial rerun (scripts/run_stage.py), so pages and reports built from it
+follow the earlier stages back through the source run.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+from mechanist import report
+from mechanist.present import load_run
+from mechanist.records import Question
+from mechanist.runner import RunConfig, Runner
+
+THREAD_CHECKS = ("Numbers not found",)  # objections from the stress-test threads themselves, kept as they were
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--from", dest="src", type=Path, required=True, help="a run folder with ruled_out.json")
+    ap.add_argument("--out", type=Path, required=True, help="the new run folder")
+    a = ap.parse_args()
+    src, out = a.src.resolve(), a.out.resolve()
+    if out == src:
+        raise SystemExit("--out must be a new folder, not the source run")
+    cfg = RunConfig.from_yaml(src / "config.yaml")
+    ctx, _res = load_run(src)
+    ro = ctx.get("ruled_out")
+    if not ro or not ro.get("items"):
+        raise SystemExit(f"{src} has no ruled-out stage to read")
+    r = Runner(cfg, out)
+    r.event(stage="ruled_out", action="inputs", source=str(src), loaded=[k for k in ctx if k != "ruled_out"])
+    circs, _ms = r._agenda(ctx)
+    every = {x.id: x for x in r._prior_results(ctx)}
+    qs = [Question.model_validate(q) for q in ro.get("questions") or []]
+    entries, robjs = r.readout_ruled_out(circs, ro["items"], qs, every)
+    answers, aobjs = r._answer_question(ctx, circs, entries, every)
+    new = {**ro, "entries": entries, "answers": answers,
+           "objections": [o for o in ro.get("objections") or [] if o.startswith(THREAD_CHECKS)] + robjs + aobjs}
+    (out / "ruled_out.json").write_text(json.dumps(new, indent=1, default=str))
+    ctx["ruled_out"] = new
+    md, _ = report.build(cfg, ctx, out)
+    head, _, rest = md.partition("\n\n")
+    (out / "report.md").write_text(f"{head}\n\n> **Read-out only.** The ruled-out stage's read-out and answer were "
+                                   f"redone on the stress tests of `{src.name}`; nothing else was rerun.\n\n{rest}")
+    print(f"wrote {out / 'ruled_out.json'}: {len(entries)} entries, {len(answers)} answers, "
+          f"{len(new['objections'])} objections")
+
+
+if __name__ == "__main__":
+    main()
