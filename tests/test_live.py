@@ -140,3 +140,25 @@ def test_study_of_tolerates_a_missing_or_half_written_config(tmp_path):
     assert mod.study_of(tmp_path) == ""
     (tmp_path / "config.yaml").write_text("study: p043\nmode: multi\n")
     assert mod.study_of(tmp_path) == "p043"
+
+
+def test_the_portal_sees_agents_words_not_tool_traffic(tmp_path):
+    run = tmp_path / "r"
+    run.mkdir()
+    turns = [
+        {"role": "analyst Q51", "kind": "turn", "text": '["MITF", "STAT5A"]'},
+        {"role": "analyst Q51", "kind": "turn",
+         "text": 'Read the MITF contrasts in CHIT1+ myeloid cells → subset_contrast({"lineage": "Myeloid", "gene": "CHIT1"})'},
+        {"role": "tool", "kind": "result", "text": "[R5432] subset_contrast: Within-sample contrast in Myeloid ..."},
+        {"role": "analyst Q51", "kind": "turn",
+         "text": "ANSWER (partial): CHIT1+ cells score lower on STAT5A targets (R5432) in every sample (R5385/R5386); "
+                 "see MMP9&lt;sup&gt;+&lt;/sup&gt; cells and F0007."},
+        {"role": "panel: Tissue biologist", "kind": "turn", "text": "HYPOTHESES: fibroblasts organize the aggregate"},
+    ]
+    (run / "transcript.jsonl").write_text("".join(json.dumps({"time": f"t{i}", **t}) + "\n" for i, t in enumerate(turns)))
+    shown = live.status(run, "p043")["reasoning"]
+    assert [(r["who"], r["text"]) for r in shown] == [
+        ("Investigator", "Read the MITF contrasts in CHIT1+ myeloid cells"),
+        ("Investigator", "Partly answered: CHIT1+ cells score lower on STAT5A targets in every sample; see MMP9+ cells."),
+        ("Tissue biologist", "HYPOTHESES: fibroblasts organize the aggregate")]
+    assert "R5432" in live.digest(run)  # the reply still reads the raw turns, ids included, to cite them

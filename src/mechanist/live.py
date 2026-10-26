@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import datetime as dt
 import fcntl
+import html
 import json
+import re
 import threading
 from contextlib import contextmanager
 from pathlib import Path
@@ -204,6 +206,58 @@ def reasoning(run: Path, n: int = 14) -> list[dict]:
     return out
 
 
+_CALL = re.compile(r"\s*(?:→|->)\s*[A-Za-z_][\w.]*\s*\(.*\)\s*$", re.DOTALL)  # "purpose → tool({...})"
+_ID_GROUP = re.compile(r"\s*[\(\[]\s*(?:(?:[RFQXND]\d{2,}|PMID\s*\d+)[\s,;/&and]*)+[\)\]]")  # "(R5432, F0007)"
+_ID = re.compile(r"\b(?:[RFQ]\d{3,})\b")
+_TAG = re.compile(r"<[^>]{1,40}>")
+_ANSWER = re.compile(r"^ANSWER\s*\((\w[\w ]*)\):\s*", re.IGNORECASE)
+
+
+def plain(text: str) -> str:
+    """One agent turn as a reader would want it: no tool-call syntax, result ids or markup. '' when nothing is left
+    (a bare list of genes, a JSON object, a tool call with no purpose)."""
+    t = html.unescape(str(text or "")).strip()
+    if not t or t[0] in "[{":
+        try:
+            json.loads(t)
+            return ""
+        except ValueError:
+            pass
+    t = _CALL.sub("", t)
+    t = _ID_GROUP.sub("", _TAG.sub("", t))
+    t = _ID.sub("", t)
+    m = _ANSWER.match(t)
+    if m:
+        t = ("Partly answered: " if m.group(1).lower().startswith("part") else "Answered: ") + t[m.end():]
+    t = re.sub(r"\s+([,.;:])", r"\1", re.sub(r"[ \t]{2,}", " ", t))
+    t = re.sub(r"\s+(?:and|or|see|e\.g\.)([.;,])", r"\1", t).strip(" ;,")  # what an id left dangling
+    return t if re.search(r"[A-Za-z]", t) else ""
+
+
+def _speaker(who: str) -> str:
+    w = str(who or "")
+    if w.startswith("panel: "):
+        return w[7:]
+    if w.startswith(("analyst", "investigator")):
+        return "Investigator"
+    return {"PI": "PI", "critic": "Critic", "hypothesizer": "Hypothesizer"}.get(w, w[:1].upper() + w[1:])
+
+
+def readable(run: Path, n: int = 14) -> list[dict]:
+    """The latest turns for people watching the run (the portal's live panel): agents' own words only. Tool results
+    and the calls themselves are left out, and ids, markup and JSON are removed; reasoning() keeps them for the
+    reply, which cites them."""
+    out = []
+    for r in _tail(run / "transcript.jsonl", n * 8):
+        if r.get("kind") == "result" or (r.get("role") or "") == "tool":
+            continue
+        text = plain(r.get("text"))
+        if text:
+            out.append({"time": r.get("time"), "who": _speaker(r.get("role") or r.get("kind") or ""),
+                        "tag": r.get("for") or r.get("tag") or "", "text": text[:900]})
+    return out[-n:]
+
+
 def status(run: Path, study: str = "", running: bool = True) -> dict:
     st = stages(run)
     now = next((s for s in st if s["state"] == "now"), None)
@@ -211,7 +265,7 @@ def status(run: Path, study: str = "", running: bool = True) -> dict:
     return {"run": run.name, "study": study, "updated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
             "running": running and not finished, "finished": finished,
             "stage": now and now["name"], "stage_label": now and now["label"], "stage_started": now and now["started"],
-            "stages": st, "reasoning": reasoning(run), "chat": thread(run)}
+            "stages": st, "reasoning": readable(run), "chat": thread(run)}
 
 
 # ---- replies ------------------------------------------------------------------------------------------------------
