@@ -5,6 +5,8 @@ Read `docs/PROJECT_CONTEXT.md` (what exists) and `docs/ARCHITECTURE.md` (design)
 
 ## Hard rules
 - **Read-only** on `../Projects/`. Write only under `runs/`. Never write into `pNNN/Results/` or review folders.
+  Per-cell labels made outside the pipeline (e.g. copy-number tumour calls from `scripts/cnv_numbat.py`) live in
+  `runs/annotations/<study>/*.tsv` and are joined onto the cells of every run of that study.
 - **Independent of skin-fm.** Do not import from or call `../skin-fm/`.
 - **Never invent data or citations.** Every claim cites a `Finding` or (slice 2+) a retrieved, verified PMID. Uncited claims are dropped, not repaired.
 - scRNA-seq evidence is **transcript level**. Never state protein, activity or function from it.

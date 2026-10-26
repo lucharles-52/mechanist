@@ -5,6 +5,9 @@ Every run records the version and the exact code that built it (`runs/<run>/code
 
 ## Unreleased
 
+- **Per-cell annotations and copy-number tumour calls.** `runs/annotations/<study>/*.tsv` joined onto the cells;
+  tools `cell_annotations`, `annotation_contrast`, annotation-gated `state_markers`; `scripts/cnv_numbat.py` makes
+  allele-aware copy-number tumour calls for any study with Cell Ranger BAMs, with artefact rules.
 - **Back-update** (docs/BACKUPDATE.md). Per-stage code versions (`stage_versions.py`) recorded with every output; when
   main changes, a git hook queues one Slurm job that brings every published study up to date: stages after the
   circuits rerun and publish automatically as a new version, circuit-changing stages build a candidate for review,

@@ -164,7 +164,10 @@ class CellData:
         if spec.doublet_col and spec.doublet_col in a.obs:
             obs["doublet_score"] = pd.to_numeric(a.obs[spec.doublet_col], errors="coerce").to_numpy()[keep]
         self.sample_meta = collect_sample_metadata(a.obs[keep], a.obs[spec.sample_col][keep])
+        obs.index = a.obs_names.astype(str)[keep]
         self._init(obs, X, list(a.var_names.astype(str)), str(spec.path))
+        for p in spec.annotations:
+            self.annotate(Path(p))
 
     @classmethod
     def from_frame(cls, obs: pd.DataFrame, X, genes: list[str], path: str = "synthetic") -> CellData:
@@ -173,7 +176,28 @@ class CellData:
         self._init(obs.reset_index(drop=True), X, genes, path)
         return self
 
+    def annotate(self, source, name: str = "") -> list[str]:
+        """Join a per-cell table (a file, or a DataFrame) by cell id: first column (or 'cell') the id, the rest any
+        labels or scores. A column that would hide a core column is prefixed 'ann_'. Cells the table lacks get no
+        value. Returns the columns added."""
+        df = source if isinstance(source, pd.DataFrame) else pd.read_csv(source, sep=None, engine="python")
+        idc = "cell" if "cell" in df.columns else df.columns[0]
+        df = df.drop_duplicates(idc).set_index(df[idc].astype(str)).drop(columns=[idc])
+        added = []
+        for col in df.columns:
+            out = f"ann_{col}" if col in ("sample", "group", "state", "lineage", "doublet_score", "umi") else str(col)
+            v = df[col].reindex(self.obs.index.astype(str))
+            self.obs[out] = v.to_numpy() if pd.api.types.is_numeric_dtype(df[col]) else v.astype(object).to_numpy()
+            self.annotations[out] = {"source": name or str(source if not isinstance(source, pd.DataFrame) else "table"),
+                                     "cells": int(v.notna().sum())}
+            added.append(out)
+        if not int(self.obs[added].notna().any(axis=1).sum()) and added:
+            raise ValueError(f"{name or source}: no cell id matches this object's cells (ids like "
+                             f"{', '.join(map(str, self.obs.index[:2]))})")
+        return added
+
     def _init(self, obs: pd.DataFrame, X, genes: list[str], path: str):
+        self.annotations: dict[str, dict] = getattr(self, "annotations", {})
         self.obs = obs
         self.X = X.tocsc() if hasattr(X, "tocsc") else np.asarray(X)
         self.genes = {g: i for i, g in enumerate(genes)}
@@ -425,6 +449,14 @@ class Toolbox:
                  "cell in every disease sample, and ligands whose expression separates disease from another group, "
                  "with the lineage that sends each. Returns ranked candidate inducers and what the data ruled out. "
                  "A screen, not an answer: judge and test the candidates next.", self.upstream_screen, True),
+            Tool("cell_annotations", "", "per-cell labels made outside the pipeline, e.g. copy-number tumour calls "
+                 "(tumour / non-tumour cells by allele-aware copy number): each column and how many cells of each "
+                 "lineage carry each value. Answers: which cells are tumour cells?", self.cell_annotations, True),
+            Tool("annotation_contrast", "column, a, b=None, lineage=None, gene=None, n=25", "WITHIN each sample: "
+                 "cells with an annotation value (e.g. cnv_call=tumour) against another value or the rest, optionally "
+                 "in one lineage: % expressing for given genes (with a Fisher test per sample), or genome-wide the "
+                 "genes higher or lower in every sample. Answers: what separates tumour cells from normal cells of the "
+                 "same lineage in the same tumour?", self.annotation_contrast, True),
             Tool("sample_metadata", "column=None", "per-sample columns: condition, sex, batch, dataset, and the "
                  "technology each sample's data folder records (platform, kit, chemistry, % intronic reads: high in "
                  "single-nucleus libraries). Answers: could a difference be technical? Then compare within one value "
@@ -617,6 +649,98 @@ class Toolbox:
             raise ToolError(f"no per-sample column {column!r}; columns: {cols}")
         return {str(v): list(g.index) for v, g in meta.groupby(meta[column].astype(str))}
 
+    def _ann_mask(self, column: str, value) -> np.ndarray:
+        c = self.cells
+        if column not in getattr(c, "annotations", {}):
+            have = ", ".join(c.annotations) or "none (scripts/cnv_numbat.py makes copy-number calls)"
+            raise ToolError(f"no per-cell annotation {column!r}; annotations: {have}")
+        col = c.obs[column]
+        if value is None:
+            return col.notna().to_numpy()
+        vals = [str(v) for v in (value if isinstance(value, (list, tuple)) else [value])]
+        return col.astype(str).isin(vals).to_numpy() & col.notna().to_numpy()
+
+    def cell_annotations(self):
+        """Per-cell labels joined from outside the pipeline (e.g. copy-number tumour calls): each column, its values,
+        and how many cells of each lineage carry each value, per group."""
+        c = self.cells
+        ann = getattr(c, "annotations", {})
+        if not ann:
+            raise ToolError("no per-cell annotations for this study (scripts/cnv_numbat.py makes copy-number calls)")
+        lines = []
+        for col, info in ann.items():
+            v = c.obs[col]
+            lines.append(f"- {col} ({info['cells']} cells annotated; from {Path(str(info['source'])).name}):")
+            if pd.api.types.is_numeric_dtype(v) and v.nunique() > 12:
+                lines.append(f"  numeric, median {np.nanmedian(v.to_numpy(float)):.3g}")
+                continue
+            tab = pd.crosstab([c.obs.loc[v.notna(), "group"], c.obs.loc[v.notna(), "lineage"]], v[v.notna()].astype(str))
+            for (g, lin), row in tab.iterrows():
+                lines.append(f"  {g} | {lin}: " + ", ".join(f"{k} {n}" for k, n in row.items() if n))
+        return ("Per-cell annotations (compare with annotation_contrast; gate with state_markers('column=value@lineage'); "
+                "in compute they are columns of obs):\n" + "\n".join(lines)), {"columns": list(ann)}, []
+
+    def annotation_contrast(self, column, a, b=None, lineage=None, gene=None, n: int = 25, min_cells: int = 20):
+        """Within each sample, cells with column=a against cells with column=b (default: every other annotated
+        cell), optionally in one lineage: % of cells expressing each gene. With genes, per sample with a Fisher test;
+        without, genome-wide: genes higher or lower in a in every sample that has both."""
+        from scipy import stats
+        c = self.cells
+        ma = self._ann_mask(column, a)
+        mb = self._ann_mask(column, b) if b is not None else (self._ann_mask(column, None) & ~ma)
+        if lineage:
+            lm = c.lineage_mask(str(lineage))
+            ma, mb = ma & lm, mb & lm
+        smp = c.obs["sample"].to_numpy()
+        ok = [s_ for s_ in c.samples["sample"] if (ma & (smp == s_)).sum() >= min_cells and (mb & (smp == s_)).sum() >= min_cells]
+        if not ok:
+            raise ToolError(f"no sample has {min_cells}+ cells on both sides ({column}={a} vs "
+                            f"{b if b is not None else 'the rest'}{' in ' + str(lineage) if lineage else ''})")
+        bname = b if b is not None else "rest"
+        head = (f"Within each sample: {column}={a} vs {column}={bname}" + (f" in {lineage}" if lineage else "")
+                + f"; samples with {min_cells}+ cells on both sides: "
+                + ", ".join(f"{s_} ({int((ma & (smp == s_)).sum())} vs {int((mb & (smp == s_)).sum())})" for s_ in ok))
+        if gene:
+            genes = gene if isinstance(gene, (list, tuple)) else [gene]
+            lines, data = [head], {}
+            for g in genes[:MAX_GENES]:
+                x = c.gene(str(g)) > 0
+                parts, d = [], {}
+                for s_ in ok:
+                    ia, ib = ma & (smp == s_), mb & (smp == s_)
+                    ka, kb = int(x[ia].sum()), int(x[ib].sum())
+                    pa, pb = 100 * ka / ia.sum(), 100 * kb / ib.sum()
+                    p = stats.fisher_exact([[ka, int(ia.sum()) - ka], [kb, int(ib.sum()) - kb]]).pvalue
+                    parts.append(f"{s_} {pa:.1f}% vs {pb:.1f}% (p={p:.2g})")
+                    d[s_] = {"a": pa, "b": pb, "p": p}
+                ups = sum(v["a"] > v["b"] for v in d.values())
+                lines.append(f"- {g}: " + "; ".join(parts) + f" [higher in {a} in {ups} of {len(d)} samples]")
+                data[str(g)] = d
+            return "\n".join(lines), data, ["within-sample comparison: batch and donor cancel; transcript only"]
+        from scipy import sparse
+        diffs = []
+        for s_ in ok:
+            ia, ib = np.where(ma & (smp == s_))[0], np.where(mb & (smp == s_))[0]
+            Xa = sparse.csr_matrix(c.X[ia]) if not isinstance(c.X, np.ndarray) else c.X[ia]
+            Xb = sparse.csr_matrix(c.X[ib]) if not isinstance(c.X, np.ndarray) else c.X[ib]
+            pa = np.asarray((Xa > 0).mean(0)).ravel() * 100
+            pb = np.asarray((Xb > 0).mean(0)).ravel() * 100
+            diffs.append((pa, pb))
+        D = np.vstack([pa - pb for pa, pb in diffs])
+        PA, PB = np.vstack([pa for pa, _ in diffs]), np.vstack([pb for _, pb in diffs])
+        keep = np.maximum(PA.max(0), PB.max(0)) >= 5
+        same_up, same_dn = (D > 0).all(0) & keep, (D < 0).all(0) & keep
+        mean = D.mean(0)
+        names = c.gene_names
+        fmt = lambda i: f"{names[i]} ({'; '.join(f'{s_} {PA[k, i]:.0f}% vs {PB[k, i]:.0f}%' for k, s_ in enumerate(ok))})"
+        up = [i for i in np.argsort(-mean) if same_up[i]][:n]
+        dn = [i for i in np.argsort(mean) if same_dn[i]][:n]
+        text = (head + f"\nHigher in {a} in every sample ({int(same_up.sum())}; top {len(up)} by mean difference): "
+                + ", ".join(fmt(i) for i in up) + f"\nLower in {a} in every sample ({int(same_dn.sum())}; top {len(dn)}): "
+                + ", ".join(fmt(i) for i in dn))
+        return text, {"up": [str(names[i]) for i in up], "down": [str(names[i]) for i in dn], "samples": ok}, [
+            "within-sample comparison: batch and donor cancel; % expressing is depth-sensitive if the two sides differ in depth"]
+
     def sample_metadata(self, column=None):
         """Per-sample columns (constant within each sample) and what each sample's data folder says about its
         technology: per group, how many samples take each value; with a column, every sample's value."""
@@ -712,8 +836,17 @@ class Toolbox:
 
     def state_markers(self, state: str, n: int = 20):
         c = self.cells
+        annot = re.fullmatch(r"\s*([^=@]+?)\s*=\s*([^@]+?)\s*(?:@\s*(.*))?", str(state))
         gated = re.fullmatch(r"\s*([A-Za-z0-9.\-]+)\+\s*(?:@|in\s+|cells?\s+in\s+)?\s*(.*)", str(state))
-        if gated and gated.group(1) in c.genes:  # a gene-defined group: GENE+ cells of a lineage vs its GENE- cells
+        if annot and annot.group(1) in getattr(c, "annotations", {}):  # column=value@lineage: an annotated group
+            col, val, lin_ = annot.group(1), annot.group(2), (annot.group(3) or "").strip()
+            lm = c.lineage_mask(lin_) if lin_ else np.ones(len(c.obs), bool)
+            sm = lm & self._ann_mask(col, val)
+            if sm.sum() < MIN_CELLS:
+                raise ToolError(f"only {int(sm.sum())} cells with {col}={val}{' in ' + lin_ if lin_ else ''}")
+            st, lin = f"{col}={val}", (c.obs.lineage[sm].iloc[0] if lin_ else "all")
+            rest = lm & ~sm & c.obs[col].notna().to_numpy()
+        elif gated and gated.group(1) in c.genes:  # a gene-defined group: GENE+ cells of a lineage vs its GENE- cells
             g, lin_ = gated.group(1), gated.group(2).strip()
             lm = c.lineage_mask(lin_) if lin_ else np.ones(len(c.obs), bool)
             sm = lm & (c.gene(g) > 0)

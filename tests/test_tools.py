@@ -354,3 +354,33 @@ def test_tools_run_instead_of_refusing(study, findings, cells, tmp_path):
     from mechanist.knowledge import KnowledgeError
     with pytest.raises(KnowledgeError):
         lit.check_query("CXCL13 in PG4L")
+
+
+def test_per_cell_annotations_label_and_compare_cells(study, findings, cells):
+    import numpy as np
+    import pandas as pd
+
+    from mechanist.records import ToolCall
+    from mechanist.tools import CellData
+    c2 = CellData.from_frame(cells.obs.copy(), cells.X, list(cells.gene_names))
+    ids = c2.obs.index.astype(str)
+    fib = (c2.obs["lineage"] == "Fibroblast").to_numpy()
+    call = np.where(fib & (np.arange(len(ids)) % 2 == 0), "tumour", np.where(fib, "non-tumour", "non-tumour"))
+    added = c2.annotate(pd.DataFrame({"cell": ids, "cnv_call": call, "cnv_p": np.where(call == "tumour", 0.99, 0.01)}),
+                        "cnv_numbat.tsv")
+    assert added == ["cnv_call", "cnv_p"] and c2.annotations["cnv_call"]["cells"] == len(ids)
+    tb = Toolbox(study, findings, c2)
+    run = lambda tool, **a: tb.run(ToolCall(tool=tool, args=a), "R0300")
+    lst = run("cell_annotations")
+    assert lst.ok and "cnv_call" in lst.summary and "tumour" in lst.summary
+    g = run("annotation_contrast", column="cnv_call", a="tumour", b="non-tumour", lineage="Fibroblast", gene="CXCL13",
+            min_cells=5)
+    assert g.ok and "CXCL13" in g.summary and "vs" in g.summary, g.summary
+    gw = run("annotation_contrast", column="cnv_call", a="tumour", lineage="Fibroblast", min_cells=5)
+    assert gw.ok and "Higher in tumour in every sample" in gw.summary, gw.summary
+    sm = run("state_markers", state="cnv_call=tumour@Fibroblast")
+    assert sm.ok and sm.summary.startswith("cnv_call=tumour (Fibroblast)")
+    assert not run("annotation_contrast", column="nope", a="x").ok
+    import pytest
+    with pytest.raises(ValueError):  # a table whose ids match no cell is refused, not silently empty
+        c2.annotate(pd.DataFrame({"cell": ["zz1", "zz2"], "x": [1, 2]}), "bad.tsv")

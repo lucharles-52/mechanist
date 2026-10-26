@@ -357,6 +357,22 @@ planned spatial and cell-culture work for the link instead.
   and `samples` in `compute`. In p043 the same-platform test had been "not answerable" because the tools never saw
   the platform.
 
+**Per-cell annotations and copy-number tumour calls (2026-10-26).** p062's dry-lab test T01 ("do tumour-candidate
+fibroblasts carry the 17q/22q gains?") ended unanswered: no tool could label tumour cells. Now:
+- `CellSpec.annotations` / config `cell_annotations` / every `runs/annotations/<study>/*.tsv`: per-cell tables (a cell
+  id column, then any labels or scores) joined onto `CellData.obs` by cell id (`CellData.annotate`; a table whose ids
+  match no cell is refused). Tools: `cell_annotations` (each label and how many cells of each lineage carry each value),
+  `annotation_contrast(column, a, b, lineage, gene)` (within each sample, labelled cells against the rest: % expressing
+  per gene with a Fisher test, or genome-wide the genes higher or lower in every sample), `state_markers('cnv_call=
+  tumour@Fibroblast')`, and the columns in `compute`'s `obs`.
+- `scripts/cnv_numbat.py submit --config <study config>`: for every 10x sample with a Cell Ranger BAM, cellsnp-lite and
+  Eagle2 phasing, then numbat (`scripts/cnv_numbat.R`) with the same sample's immune and endothelial cells as the
+  reference, on Slurm; `collect` writes `runs/annotations/<study>/cnv_numbat.tsv` (cnv_call tumour / non-tumour /
+  uncertain, cnv_p, cnv_clone, cnv_sample_status) and a QC table. A sample's calls are marked unreliable when they reach
+  more than 5% of its reference cells, span more than 10 chromosomes, or no change has allele support (allele LLR < 10)
+  — the patterns of p062's DS16 and DS21. On p062 (from the existing numbat outputs): DS7 2,959 tumour cells (17q gain
+  from COL1A1, 22q to PDGFB), DS16 unreliable, DS1 and DS18 no change.
+
 **Novelty and publishability stage (stage 10, 2026-10-23).** The question a PI or a graduate student asks of
 finished circuits: what here is new, and what is publishable? A circuit can be new as a whole when every piece is
 published, and a striking piece can already be someone else's paper, so both are judged.
