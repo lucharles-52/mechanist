@@ -49,9 +49,11 @@ from mechanist.records import (
     Persona,
     Question,
     QuestionStatus,
+    RoleVerdict,
     Synthesis,
     ToolCall,
     ToolResult,
+    role_text,
 )
 from mechanist.tools import CellData, Toolbox
 from mechanist.verify import verifier_objections, verify
@@ -606,6 +608,15 @@ class Runner:
                     ligand=str(c["ligand"]).strip(), sender=str(c.get("sender") or ""),
                     receptor=str(c.get("receptor") or ""), reason=str(c.get("reason") or ""),
                     verdict=v if v in ("supported", "weakened", "rejected", "untested") else "untested"))
+            q.roles = []
+            for ro in a.get("roles") or []:
+                if not isinstance(ro, dict) or not str(ro.get("cell") or (q.cells[0] if q.cells else "")).strip():
+                    continue
+                v = str(ro.get("verdict", "untested")).strip().lower()
+                q.roles.append(RoleVerdict(
+                    cell=str(ro.get("cell") or q.cells[0]).strip(), role=ro.get("role"),
+                    state=str(ro.get("state") or ""), reason=str(ro.get("reason") or ""),
+                    verdict=v if v in ("supported", "weakened", "rejected", "untested") else "untested"))
             sources = [res[i].summary for i in {*cited, *q.result_ids} if i in res and res[i].ok]
             sources += [digest_line(fby[i]) for i in cited if i in fby]
             known_pmids = {p["pmid"] for i in {*cited, *q.result_ids} if i in res and res[i].ok
@@ -637,12 +648,25 @@ class Runner:
         items += [(r.priority, (f"{label[r.priority]}{r.text} — asked, but the upstream chain is incomplete: next, "
                                f"{hint} (as a follow-up)"))
                   for r, hint in inv.untested_upstream(reqs, qs, results, self._strict_chain(tb), self._chain_ctx())]
+        items += [(r.priority, t) for r, t in self._function_gaps(reqs, qs, results, tb)]
         return [t for _, t in sorted(items, key=lambda x: x[0])][: self.cfg.missing_shown]
 
     @staticmethod
     def _strict_chain(tb: Toolbox) -> bool:
         """Require the full gene -> TF -> receptor -> ligand chain when the curated tools exist."""
         return {"known_regulators", "receptor_paths"} <= set(tb.tools)
+
+    @staticmethod
+    def _strict_function(tb: Toolbox | None) -> bool:
+        """Require the function chain (states, changes, program, roles judged) when the single-cell tools exist."""
+        return tb is not None and {"state_composition", "lineage_changes"} <= set(tb.tools)
+
+    def _function_gaps(self, reqs, qs, results, tb) -> list[tuple]:
+        """Key function questions asked but not settled: (requirement, text naming the next step of its chain)."""
+        if not self._strict_function(tb):
+            return []
+        return [(r, f"REQUIRED: {r.text} — asked, but the function chain is incomplete: next, {hint} (as a follow-up)")
+                for r, hint in inv.untested_function(reqs, qs, results) if r.priority <= 2]
 
     def _admit(self, raws: list, qs: list[Question], max_q: int, rnd: int) -> tuple[list, int]:
         """Chasing quota: from the second round on, at least half of the new questions must follow up an existing
@@ -757,7 +781,8 @@ class Runner:
                 raws = seeds[:per_round]
             else:
                 miss = sorted((r for r in inv.missing(reqs, qs) if r.priority <= 2), key=lambda r: r.kind != "output")
-                gaps = [("REQUIRED: " if r.kind == "output" else "") + r.text for r in miss][: self.cfg.missing_shown]
+                gaps = [("REQUIRED: " if r.kind == "output" else "") + r.text for r in miss]
+                gaps = (gaps + [t for _r, t in self._function_gaps(reqs, qs, results, tb)])[: self.cfg.missing_shown]
                 raws = agents.plan_threads(self.llm, f"{tag}:plan{rnd}", context, phen, hyps, self._short_log(qs),
                                            gaps, per_round, rnd, rounds, agents.open_leads(qs),
                                            agents.cross_patterns(qs))
@@ -901,7 +926,8 @@ class Runner:
                                                self.cfg.questions_per_round, who, "investigate")
             reqs = self._reqs(ctx)
             return {"questions": qs, "results": results, "coverage": inv.coverage(reqs, qs, results, self._strict_chain(self._toolbox),
-                                                                          self._chain_ctx()),
+                                                                          self._chain_ctx(),
+                                                                          self._strict_function(self._toolbox)),
                     "answer_objections": objs}
         return self.stage("investigate", ["scout"], fn)
 
@@ -1096,7 +1122,8 @@ class Runner:
             objs = [Objection.model_validate(o) for o in ctx["investigate"].get("answer_objections", [])] + objs
             reqs = self._reqs(ctx)
             return {"questions": qs, "results": results, "coverage": inv.coverage(reqs, qs, results, self._strict_chain(self._toolbox),
-                                                                          self._chain_ctx()),
+                                                                          self._chain_ctx(),
+                                                                          self._strict_function(self._toolbox)),
                     "answer_objections": objs, "pi_reviews": reviews, "pi_objections": last_objs, "model": model,
                     "stop": stop, "open_demands": [str(x.get("text", "")) for x in (seeds or []) if isinstance(x, dict)],
                     "deferred": list(self._deferred), "striking": cov}
@@ -1104,7 +1131,7 @@ class Runner:
 
     @staticmethod
     def _mentions(gene: str, qs: list[Question], results: list[ToolResult]) -> bool:
-        pat = re.compile(r"(?<![A-Za-z0-9])" + re.escape(gene) + r"(?![A-Za-z0-9])", re.I)
+        pat = re.compile(r"(?<![A-Za-z0-9])" + re.escape(gene) + r"(?![A-Za-z0-9])", re.IGNORECASE)
         return (any(pat.search(" ".join([q.text, *q.genes])) for q in qs)
                 or any(pat.search(json.dumps(r.args)) for r in results))
 
@@ -1424,6 +1451,8 @@ class Runner:
                     f"{h.id}: {h.title}\n  {h.summary}\n" + "\n".join(
                         f"  {s.id}: {s.source_cell} -[{s.mediator}]-> {s.target_cell or '·'} ({s.direction}; "
                         f"{', '.join(s.genes)}; findings {', '.join(s.finding_ids) or '-'})" for s in h.steps)
+                    + "".join(f"\n  role: {role_text([r])}: {r.does} (refutes if: {r.refutes_if or '-'}; findings "
+                              f"{', '.join(r.finding_ids) or '-'})" for r in h.roles)
                     + (f"\n  predictions: {'; '.join(h.predictions)}" if h.predictions else "") for h in st["hyps"])
 
             def act(demands, n):

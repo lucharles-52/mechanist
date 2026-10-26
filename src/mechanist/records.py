@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -75,6 +76,39 @@ class Step(BaseModel):
     finding_ids: list[str] = []
 
 
+ROLES = ("antigen_presentation", "antibody", "cytokine_source", "regulatory", "organizer", "niche_support", "effector",
+         "matrix", "bystander", "other")
+
+
+def _role_kind(v) -> str:
+    """Models write roles freely ('APC', 'antigen presentation'); map to one of ROLES, else 'other'."""
+    k = re.sub(r"[\s\-/]+", "_", str(v or "").strip().lower())
+    return k if k in ROLES else next((r for r in ROLES if k and (k in r or r in k)), "other")
+
+
+class Role(BaseModel):
+    """What a cell population is DOING in the lesion: the state it is in and the job that state does. A hypothesis
+    about a cell's function, not about a signal between two cells."""
+
+    cell: str
+    state: str = ""  # the state, in words ("activated memory", "CD11c+ T-bet+ age-associated")
+    genes: list[str] = []  # the genes that would define the state in this data
+    role: str = "other"  # one of ROLES
+    does: str = ""  # what the state would do in this tissue
+    refutes_if: str = ""  # what in the data would refute it
+    finding_ids: list[str] = []
+
+    @field_validator("role", mode="before")
+    @classmethod
+    def _kind(cls, v):
+        return _role_kind(v)
+
+
+def role_text(roles) -> str:
+    """'B cell [CD11c+ T-bet+] = antigen_presentation; ...': a hypothesis's or circuit's roles in one line."""
+    return "; ".join(f"{r.cell}" + (f" [{r.state}]" if r.state else "") + f" = {r.role}" for r in roles)
+
+
 class Hypothesis(BaseModel):
     id: str = ""
     title: str
@@ -83,6 +117,7 @@ class Hypothesis(BaseModel):
     specific_to_disease: bool = False
     non_mechanistic: bool = False  # artifact / confound / composition alternative
     steps: list[Step] = []
+    roles: list[Role] = []  # what the key cells are doing (state and function), alongside or instead of steps
     predictions: list[str] = []
     revised_from: str | None = None
     withdrawn: bool = False
@@ -167,6 +202,21 @@ class Candidate(BaseModel):
     reason: str = ""
 
 
+class RoleVerdict(BaseModel):
+    """A candidate role of a cell population the investigator judged, and the verdict after testing it in the data."""
+
+    cell: str
+    role: str = "other"  # one of ROLES
+    state: str = ""
+    verdict: Literal["supported", "weakened", "rejected", "untested"] = "untested"
+    reason: str = ""
+
+    @field_validator("role", mode="before")
+    @classmethod
+    def _kind(cls, v):
+        return _role_kind(v)
+
+
 class Question(BaseModel):
     id: str = ""  # "Q01"
     kind: QuestionKind = "other"
@@ -185,6 +235,7 @@ class Question(BaseModel):
     conclusion: Literal["observed", "literature", "inferred", "none"] = "none"
     prior_knowledge: list[str] = []  # background claims the model brought in (unsourced; reported as such)
     candidates: list[Candidate] = []  # upstream questions: candidate inducers and the verdict on each
+    roles: list[RoleVerdict] = []  # function questions: candidate roles of the cell and the verdict on each
     why: str = ""  # why the planner chose this thread
     steps: list[dict] = []  # thread trail: {"thought", "tool", "args", "result_id"} per step
     follow_ups: list[str] = []  # questions the answer raised, most important first
@@ -314,6 +365,22 @@ class CircuitEdge(BaseModel):
     response: list[str] = []  # genes raised in the receiver; for a state, its marker genes
 
 
+class CircuitRole(BaseModel):
+    """What one cell of a circuit is doing there (its state and job), tagged by how it is known, like an edge."""
+
+    cell: str
+    state: str = ""
+    role: str = "other"  # one of ROLES
+    does: str = ""
+    status: Literal["bench", "refuted", "observed", "likely", "analogy", "speculative"] = "speculative"
+    ids: list[str] = []
+
+    @field_validator("role", mode="before")
+    @classmethod
+    def _kind(cls, v):
+        return _role_kind(v)
+
+
 class Circuit(BaseModel):
     """A complete proposed mechanism: what starts it, how it sustains itself, how it produces the disease."""
 
@@ -322,6 +389,7 @@ class Circuit(BaseModel):
     summary: str = ""
     root: str = ""  # the observed difference that starts it, and why it runs here and not in the comparators
     edges: list[CircuitEdge] = []
+    roles: list[CircuitRole] = []  # what the circuit's key cells are doing, not only what they send
     loops: list[str] = []
     phenotype: list[dict] = []  # {"item": dossier id or feature, "how": str}
     predictions: list[dict] = []  # {"test": str, "expects": str, "in_this_data": bool}

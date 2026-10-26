@@ -58,6 +58,9 @@ OUTPUT_TEXT = ("What do {cell} cells make that acts on other cells or on the tis
                "cells carry the receptor or are affected?")
 
 
+FUNCTION_TEXT = "What are the {cell} cells doing there (state, effector program)?"
+
+
 def requirements(hyps: list[Hypothesis], expanded: list[str] | None = None) -> list[Requirement]:
     """Questions the investigation must ask. expanded: cell types expanded in the disease (composition findings);
     each, like every cell type in a hypothesis, must have its output examined (what it makes, who receives it)."""
@@ -86,13 +89,16 @@ def requirements(hyps: list[Hypothesis], expanded: list[str] | None = None) -> l
             target = s.target_cell or s.source_cell
             pr = (1 if starting else 2) if s is key_step else 3
             add("presence", f"Why are {target} cells present/expanded?", cell=target, priority=pr)
-            add("function", f"What are the {target} cells doing there (state, effector program)?", cell=target,
-                priority=pr)
+            add("function", FUNCTION_TEXT.format(cell=target), cell=target, priority=pr)
             for c in {s.source_cell, s.target_cell} - {None, ""}:
                 add("output", OUTPUT_TEXT.format(cell=c), cell=c, priority=1)
             if gene:
                 add("upstream", f"Why do {s.source_cell} cells make {gene}? What induces it, and who sends that "
                     f"signal?", cell=s.source_cell, gene=gene, priority=pr)
+        for ro in h.roles:  # a proposed role makes what that cell is doing a key question
+            add("presence", f"Why are {ro.cell} cells present/expanded?", cell=ro.cell, priority=1 if starting else 2)
+            add("function", FUNCTION_TEXT.format(cell=ro.cell), cell=ro.cell, priority=1 if starting else 2)
+            hc = sorted({*hc, ro.cell})
         hp = 2 if starting else 3
         if len(h.steps) >= 2:
             add("relation", f"{h.id}: are its steps one program (same cells/samples) or separate?", hid=h.id, cells=hc,
@@ -398,21 +404,28 @@ def _upstream_done(q: Question, qs: list[Question], by_id: dict[str, ToolResult]
 
 
 def coverage(reqs: list[Requirement], qs: list[Question], results: list[ToolResult] | None = None,
-             strict_chain: bool = False, chain_ctx: dict | None = None) -> list[dict]:
+             strict_chain: bool = False, chain_ctx: dict | None = None, strict_function: bool = False) -> list[dict]:
     """Which required questions were asked and resolved. An upstream requirement is resolved only when its chain is
     complete (strict_chain, used when the curated knowledge tools are available) or, without those tools, when a
-    candidate inducer was profiled across lineages."""
+    candidate inducer was profiled across lineages. A function requirement, with strict_function (used when the
+    single-cell tools are available), only when its function chain is complete: states, changes against the
+    comparators, the program read, and competing roles judged."""
     res = results or []
     by_id = {r.id: r for r in res}
     out = []
     for r in reqs:
         asked = [q.id for q in qs if satisfies(q, r)]
+        fchain = function_chain(r.cell, res, qs) if r.kind == "function" and strict_function and results is not None \
+            else None
         resolved = [q.id for q in qs if satisfies(q, r) and q.status in RESOLVED
                     and (r.kind != "upstream" or results is None
-                         or _upstream_done(q, qs, by_id, r.gene, res, strict_chain, r.cell, chain_ctx))]
+                         or _upstream_done(q, qs, by_id, r.gene, res, strict_chain, r.cell, chain_ctx))
+                    and (fchain is None or fchain["complete"])]
         row = {"requirement": r.model_dump(), "asked_by": asked, "resolved_by": resolved}
         if r.kind == "upstream" and results is not None and strict_chain:
             row["chain"] = chain_status(r.gene, res, r.cell, **(chain_ctx or {}), qs=qs)
+        if fchain is not None:
+            row["function_chain"] = fchain
         out.append(row)
     return out
 
@@ -431,6 +444,105 @@ def untested_upstream(reqs: list[Requirement], qs: list[Question], results: list
                 out.append((r, st["next"]))
         elif not any(satisfies(q, r) and inducer_tested(q, qs, by_id, r.gene) for q in qs):
             out.append((r, "check a candidate inducer across all lineages (gene_profile without a lineage)"))
+    return out
+
+
+# The function chain: what a cell population is doing, asked as strictly as why it makes a mediator.
+STATE_TOOLS = {"state_composition", "gene_by_state", "substates"}  # which states the lineage holds, per sample
+CHANGE_TOOLS = {"lineage_changes"}  # genome-wide: what changed in those cells against each comparator
+PROGRAM_TOOLS = {"state_markers", "pathway_footprint", "program_score", "subset_contrast", "annotation_contrast",
+                 "role_panel"}  # what program the changed cells run
+ROLE_TESTS = PROGRAM_TOOLS | {"gene_profile", "coexpression", "gene_by_state", "covary", "compute"}
+MIN_ROLES = 2  # competing roles judged: one role alone is a description, not a test
+
+
+def _lineage_of(r: ToolResult) -> str:
+    """The lineage a tool result is about: its lineage/cell argument, or the '@lineage' of a state_markers group."""
+    for key in ("lineage", "cell"):
+        v = r.args.get(key)
+        v = v[0] if isinstance(v, (list, tuple)) and v else v
+        if v:
+            return str(v)
+    st = str(r.args.get("state") or "")
+    return st.split("@", 1)[1].strip() if "@" in st else ""
+
+
+def _in_cell(r: ToolResult, cell: str | None) -> bool:
+    fam = cell_family(cell) if cell else None
+    if fam is None:
+        return True
+    lin = _lineage_of(r)
+    if lin:
+        return cell_family(lin) == fam
+    return r.tool == "compute" and any(k in json.dumps(r.args).lower() for k in CELL_FAMILIES.get(fam, (fam,)))
+
+
+def judged_roles(qs: list[Question], results: dict[str, ToolResult], cell: str | None) -> tuple[list[dict], list[dict]]:
+    """Verdicts on candidate roles OF THIS CELL that rest on a test run on that cell in the verdict question's thread.
+    Returns (judged, unbacked)."""
+    fam = cell_family(cell) if cell else None
+    judged, unbacked = [], []
+    for q in qs:
+        for v in q.roles:
+            if v.verdict not in VERDICTS or (fam and cell_family(v.cell) != fam):
+                continue
+            tests = [rid for x in _thread(q, qs) for rid in x.result_ids
+                     if (r := results.get(rid)) is not None and r.ok and r.tool in ROLE_TESTS and _in_cell(r, cell)]
+            row = {"role": v.role, "state": v.state, "verdict": v.verdict, "reason": v.reason, "question": q.id,
+                   "tests": list(dict.fromkeys(tests))}
+            (judged if tests else unbacked).append(row)
+    return judged, unbacked
+
+
+def function_chain(cell: str | None, results: list[ToolResult], qs: list[Question] | None = None) -> dict:
+    """The function chain for a cell population, from the whole investigation's tool results:
+    1) states: the lineage split into its states with their per-sample shares (state_composition, gene_by_state,
+       substates) — what the cells are, at a finer grain than the lineage label;
+    2) changes: lineage_changes(lineage) — genome-wide, what changed in those cells against each comparator group;
+    3) program: the program of the changed cells read (state_markers, pathway_footprint, program_score, ...);
+    4) (given qs) roles judged: at least MIN_ROLES competing roles of the cell, each with a verdict backed by a test on
+       that cell in its own thread. A role rejected is half an answer: what the cells do instead must be judged too.
+    Steps 1-3 describe; step 4 is the thinking. Returns which steps are done and what to do next."""
+    ok = [r for r in results if r.ok and _in_cell(r, cell)]
+    steps = {"states": any(r.tool in STATE_TOOLS for r in ok), "changes": any(r.tool in CHANGE_TOOLS for r in ok),
+             "program": any(r.tool in PROGRAM_TOOLS for r in ok)}
+    judged, unbacked = [], []
+    if qs is not None:
+        judged, unbacked = judged_roles(qs, {r.id: r for r in results}, cell)
+        roles = {j["role"] for j in judged}
+        steps["roles_judged"] = len(roles) >= MIN_ROLES and any(j["verdict"] == "supported" for j in judged)
+    where = cell or "the cells"
+    if not steps["states"]:
+        nxt = (f"split {where} into states: state_composition(lineage='{cell or ''}') for the per-sample shares of "
+               f"each state, or gene_by_state for a defining gene")
+    elif not steps["changes"]:
+        nxt = (f"call lineage_changes(lineage='{cell or ''}') to see, genome-wide, what changed in {where} against "
+               f"each comparator group")
+    elif not steps["program"]:
+        nxt = (f"read the program of the changed {where}: state_markers on the state that shifts, or pathway_footprint"
+               f"/program_score(lineage='{cell or ''}') on the changed genes")
+    elif qs is not None and not steps["roles_judged"]:
+        have = ", ".join(f"{j['role']} {j['verdict']}" for j in judged) or "none"
+        nxt = (f"JUDGE competing roles of {where} (antigen presentation, antibody, cytokine source, regulatory, "
+               f"organizer, niche support, effector, matrix, bystander): pick the {MIN_ROLES}-4 the changes point to, "
+               f"TEST each on {where} (program_score of its genes, state_markers, coexpression) and record a verdict "
+               f"for each in 'roles'; at least one must be supported (judged so far: {have})"
+               + (f"; verdicts without a test on {where}: "
+                  + ", ".join(f"{u['role']} ({u['question']})" for u in unbacked[:3]) if unbacked else ""))
+    else:
+        nxt = ""
+    return {"complete": all(steps.values()), "steps": steps, "judged": judged, "unbacked": unbacked, "next": nxt}
+
+
+def untested_function(reqs: list[Requirement], qs: list[Question], results: list[ToolResult]
+                      ) -> list[tuple[Requirement, str]]:
+    """Function requirements that were asked but whose chain is not complete, with the next step to take."""
+    out = []
+    for r in reqs:
+        if r.kind == "function" and any(satisfies(q, r) for q in qs):
+            st = function_chain(r.cell, results, qs)
+            if not st["complete"]:
+                out.append((r, st["next"]))
     return out
 
 

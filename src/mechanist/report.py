@@ -26,6 +26,7 @@ from mechanist.records import (
     Synthesis,
     ToolResult,
     Verification,
+    role_text,
 )
 
 STATUS_ORDER = {"supported": 0, "partial": 1, "rejected": 2, "withdrawn": 3}
@@ -283,6 +284,11 @@ def circuits_section(ctx: dict) -> list[str]:
             L += ["| From | Via | To | Known as | Ids | Note |", "|---|---|---|---|---|---|"]
             L += [f"| {e.source} | {e.via} | {e.target} | {e.status} | {', '.join(e.ids) or '—'} | {e.note} |"
                   for e in c.edges] + [""]
+        if c.roles:
+            L += ["**What the cells are doing:**", "", "| Cell | State | Role | What it does | Known as | Ids |",
+                  "|---|---|---|---|---|---|"]
+            L += [f"| {r.cell} | {r.state or '—'} | {r.role.replace('_', ' ')} | {r.does} | {r.status} | "
+                  f"{', '.join(r.ids) or '—'} |" for r in c.roles] + [""]
         for title, items in (("Loops", c.loops), ("Not used, and why", c.unused)):
             if items:
                 L += [f"**{title}:**", ""] + [f"- {x}" for x in items] + [""]
@@ -591,6 +597,13 @@ def build(cfg, ctx: dict, run_dir: Path) -> tuple[str, dict]:
                          f"{j['ligand']}{'@' + j['sender'] if j['sender'] else ''} {j['verdict']} ({j['question']})"
                          for j in c["chain"].get("judged", [])) if st["candidate_judged"] else "✗")
                         if "candidate_judged" in st else "") + ")")
+        if c.get("function_chain"):
+            fc, fs = c["function_chain"], c["function_chain"]["steps"]
+            chain = (" (chain: states " + ("✓" if fs["states"] else "✗") + " → changes against the comparators "
+                     + ("✓" if fs["changes"] else "✗") + " → program read " + ("✓" if fs["program"] else "✗")
+                     + (" → competing roles judged " + ("✓ " + "; ".join(
+                         f"{j['role'].replace('_', ' ')} {j['verdict']} ({j['question']})" for j in fc["judged"])
+                         if fs["roles_judged"] else "✗") if "roles_judged" in fs else "") + ")")
         L.append(f"| {r.get('priority', 3)} | {r['kind']} | {r['text']}{chain} | {', '.join(c['asked_by']) or '**no**'} | "
                  f"{', '.join(c['resolved_by']) or '**no**'} |")
 
@@ -618,6 +631,7 @@ def build(cfg, ctx: dict, run_dir: Path) -> tuple[str, dict]:
         tag = " · non-mechanistic" if h.non_mechanistic else ""
         chain = "; ".join(f"{s.source_cell} → {s.mediator}" + (f" → {s.target_cell}" if s.target_cell else "")
                           for s in h.steps)
+        chain += (" · roles: " + role_text(h.roles)) if h.roles else ""
         origin = f" (from {', '.join(h.origin)})" if h.origin else ""
         L.append(f"- **{h.id}** {h.title}{origin} — checked against findings: **{st}**{tag}. {chain}")
 
