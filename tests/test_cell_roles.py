@@ -125,3 +125,25 @@ def test_circuits_carry_roles():
         {"cell": "B cell", "state": "CD11c+ T-bet+", "role": "Antigen presentation", "does": "primes CD4 T cells",
          "status": "likely", "ids": ["R4"]}]})
     assert c.roles[0].role == "antigen_presentation" and c.roles[0].status == "likely"
+
+
+def test_circuits_rebuilt_from_voted_arms_keep_the_roles_attempts_agreed_on():
+    built = {"title": "IFN spine", "edges": [{"source": "Fibroblast", "target": "B cell"}, {"source": "T cell", "target": "Myeloid"}]}
+    attempts = [
+        {"circuits": [{"title": "IFN spine", "roles": [{"cell": "B cell", "role": "bystander", "status": "likely", "does": "sits there"},
+                                 {"cell": "B cells", "role": "antigen presentation", "status": "speculative", "does": "x"},
+                                 {"cell": "Keratinocyte", "role": "effector", "status": "likely"}]}]},
+        {"circuits": [{"title": "IFN spine", "roles": [{"cell": "B cell", "role": "Bystander", "status": "likely",
+                                  "does": "co-infiltrate of the IFN field, no sender edge", "ids": ["R1"]},
+                                 {"cell": "Myeloid", "role": "effector", "status": "observed"}]},
+                      {"title": "B cells organize", "roles": [{"cell": "B cell", "role": "organizer", "status": "likely"}]}]},
+        {"circuits": [{"title": "IFN spine", "roles": [{"cell": "B cell", "role": "bystander", "status": "speculative"},
+                                 {"cell": "Macrophage", "role": "effector", "status": "observed"}]}]}]
+    got = inv.voted_roles(built, attempts)
+    assert [(r["role"], r["support"], r["status"]) for r in got] == [("bystander", "3 of 3", "likely"),
+                                                                    ("effector", "2 of 3", "observed")]
+    assert got[0]["does"] == "co-infiltrate of the IFN field, no sender edge" and got[0]["ids"] == ["R1"]
+    # one attempt alone, a rival circuit of the same cells, and roles outside the circuit's cells do not carry
+    assert all(r["role"] != "organizer" for r in got)
+    assert all(r["role"] != "antigen_presentation" for r in got) and all(r["cell"] != "Keratinocyte" for r in got)
+    assert {r["role"] for r in inv.voted_roles(built, attempts[:1])} == {"bystander", "antigen_presentation"}

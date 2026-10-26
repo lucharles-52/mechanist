@@ -1561,6 +1561,10 @@ class Runner:
             if e.get("status") not in ("bench", "refuted", "observed", "likely", "analogy", "speculative"):
                 e["status"] = "speculative"
             e["ids"] = [str(x) for x in e.get("ids") or []]
+        c["roles"] = [{**r, "status": r.get("status") if r.get("status") in ("bench", "refuted", "observed", "likely",
+                                                                            "analogy", "speculative") else "speculative",
+                       "ids": [str(x) for x in r.get("ids") or []], "support": str(r.get("support") or "")}
+                      for r in c.get("roles") or [] if isinstance(r, dict) and r.get("cell")]
         try:
             return Circuit.model_validate(c)
         except ValueError:
@@ -1722,6 +1726,8 @@ class Runner:
                         built = (arms_merge.spine(plan, len(pool)) if self.cfg.circuit_view == "spine"
                                  else arms_merge.circuits(plan, len(pool)))
                     contested = (synth or {}).get("votes", {}).get("contested") or []
+                    # circuits rebuilt from voted arms have no roles: give each the roles its attempts agreed on
+                    built = [c if c.get("roles") else {**c, "roles": inv.voted_roles(c, attempts)} for c in built]
                     cs = [c for c in (self._circuit(c, i) for i, c in enumerate(built, 1)) if c]
                     known = inv.known_ids({f.id for f in fs}, prior + results)
                     objs = inv.check_circuits(cs, known, self._lit_ok(prior) | self._lit_ok(results))
