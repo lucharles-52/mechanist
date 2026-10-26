@@ -105,3 +105,38 @@ def test_a_message_reaches_later_stages_and_a_resume_rereads_it(projects, findin
     Runner(_cfg(projects), run_dir, llm_backend=Replay({}), cells=make_cells()).run()
     assert (run_dir / "llm_calls.jsonl").read_text().count("\n") == calls
     assert [x["from_stage"] for x in live.thread(run_dir)] == ["load", None]
+
+
+def _relay_module():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("live_relay", Path(__file__).parents[1] / "scripts" / "live.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_relay_waits_for_the_study_instead_of_pushing_under_an_empty_one(tmp_path, monkeypatch):
+    mod = _relay_module()
+    run = tmp_path / "p043_x"
+    run.mkdir()  # the run has not written config.yaml yet when its relay starts
+    pushed, passes = [], iter([True, True, False])  # two passes while the run goes, a last one after it ends
+
+    def sleep(_):  # between the first and second pass the run writes its config
+        (run / "config.yaml").write_text("study: p043\n")
+
+    monkeypatch.setattr(mod, "alive", lambda pid: next(passes))
+    monkeypatch.setattr(mod, "pull", lambda r: 0)
+    monkeypatch.setattr(mod, "push", lambda r, study, running: pushed.append((study, running)) or True)
+    monkeypatch.setattr(mod.time, "sleep", sleep)
+    mod.relay(run, every=0, watch=None)
+    assert pushed == [("p043", True), ("p043", False)]
+
+
+def test_study_of_tolerates_a_missing_or_half_written_config(tmp_path):
+    mod = _relay_module()
+    assert mod.study_of(tmp_path) == ""
+    (tmp_path / "config.yaml").write_text("study: [p043\n")  # caught mid-write
+    assert mod.study_of(tmp_path) == ""
+    (tmp_path / "config.yaml").write_text("study: p043\nmode: multi\n")
+    assert mod.study_of(tmp_path) == "p043"

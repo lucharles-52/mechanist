@@ -44,10 +44,11 @@ def rclone(*args: str) -> subprocess.CompletedProcess:
 
 
 def study_of(run: Path) -> str:
+    """The run's study, from the config.yaml the run writes when it starts; "" until that file exists and names one."""
     import yaml
     try:
         return str((yaml.safe_load((run / "config.yaml").read_text()) or {}).get("study") or "")
-    except OSError:
+    except (OSError, yaml.YAMLError):
         return ""
 
 
@@ -97,14 +98,19 @@ def alive(pid: int | None) -> bool:
 
 
 def relay(run: Path, every: float, watch: int | None) -> None:
-    study = study_of(run)
+    # The relay starts beside the run, usually before the run has written its config.yaml. The live file is named
+    # <study>__<run>.json and the portal finds a study's runs by that prefix, so the study is read again every pass
+    # until it is known, and nothing is pushed under an empty one (2026-10-26: every live file so far was "__<run>").
+    study = ""
     while True:
         up = alive(watch)
         try:
+            study = study or study_of(run)
             got = pull(run)
-            ok = push(run, study, running=up)
+            ok = push(run, study, running=up) if study else False
             if got or not ok:
-                print(f"{dt.datetime.now():%H:%M:%S} relay {run.name}: {got} new message(s); status {'sent' if ok else 'NOT sent'}",
+                print(f"{dt.datetime.now():%H:%M:%S} relay {run.name}: {got} new message(s); status "
+                      f"{'sent' if ok else 'NOT sent' + ('' if study else ' (no study yet: config.yaml not written)')}",
                       flush=True)
         except (OSError, subprocess.SubprocessError, ValueError) as exc:
             print(f"relay {run.name}: pass failed ({str(exc)[:200]}); retrying", flush=True)
