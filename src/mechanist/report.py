@@ -486,6 +486,7 @@ def build(cfg, ctx: dict, run_dir: Path) -> tuple[str, dict]:
           (f"Run `{run_dir.name}` · {dt.date.today().isoformat()} · model `{m['model']}` · "
           f"{len(qs)} questions · {len(results)} data queries"), ""]
 
+    L += answer_section(ctx)
     circ = circuits_section(ctx)
     L += circ
     dry = drylab_section(ctx)
@@ -780,6 +781,30 @@ def novelty_section(ctx: dict) -> list[str]:
     return L
 
 
+def lean(p) -> str:
+    """A probability as a call: 'we think not (20%)', 'we think so (80%)', 'a toss-up (50%)'."""
+    if p is None:
+        return "no call made"
+    word = "we think not" if p < 0.35 else "we think so" if p > 0.65 else "a toss-up"
+    return f"{word} ({round(p * 100)}%)"
+
+
+def answer_section(ctx: dict) -> list[str]:
+    """The submitter's question, answered first: a committed call per part, how sure, why, the evidence against,
+    what would prove it wrong and the cheapest test (docs/BETS.md)."""
+    ans = (ctx.get("ruled_out") or {}).get("answers") or []
+    if not ans:
+        return []
+    L = ["## Our answer", ""]
+    for a in ans:
+        L += [f"### {a['question']}", "", f"**{a['answer']}** ({round(a['p'] * 100)}% sure)" if a.get("p") is not None
+              else f"**{a['answer']}**", ""]
+        L += [f"{i}. {w['text']}" + (f" ({', '.join(w['ids'])})" if w["ids"] else "") for i, w in enumerate(a["why"], 1)]
+        L += [""] + [f"- **{k}:** {a[f]}" for k, f in (("Against us", "against"), ("We are wrong if", "kill"),
+                                                        ("Cheapest test", "cheapest_test")) if a.get(f)] + [""]
+    return L
+
+
 NEGATIVE_WORDS = {"ruled_out": "Ruled out", "not_shown": "Not shown either way", "reinstated": "Reinstated"}
 
 
@@ -803,7 +828,7 @@ def ruled_out_section(ctx: dict) -> list[str]:
             continue
         L += [f"### {NEGATIVE_WORDS[v]} ({len(group)})", ""]
         for e in group:
-            L += [f"**{e['id']}. {e['claim']}** — {e['kind']}; recorded as {e['recorded']} ({e['source']})"
+            L += [f"**{e['id']}. {e['claim']}** — {lean(e.get('p'))}; {e['kind']}, recorded as {e['recorded']} ({e['source']})"
                   + (f"; stress test {e['question_id']}" if e.get("question_id") else ""), ""]
             if e.get("because"):
                 L += [e["because"], ""]

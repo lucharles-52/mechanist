@@ -2132,9 +2132,38 @@ class Runner:
                                                  items, qmap, every)
             self.event(stage="ruled_out", action="readout", items=len(items),
                        verdicts={v: sum(e["verdict"] == v for e in entries) for v in inv.NEGATIVE_VERDICTS})
-            return {"items": items, "entries": entries, "questions": new_qs, "results": new_res,
-                    "objections": [o.text for o in objs] + robjs}
+            answers, aobjs = self._answer_question(ctx, circs, entries, every)
+            return {"items": items, "entries": entries, "answers": answers, "questions": new_qs, "results": new_res,
+                    "objections": [o.text for o in objs] + robjs + aobjs}
         return self.stage("ruled_out", [d for d in ("circuits", "drylab") if d in ctx], fn)
+
+    def _answer_question(self, ctx, circs: list[dict], entries: list[dict], every: dict) -> tuple[list[dict], list[str]]:
+        """The submitter's question answered with a committed call per part (docs/BETS.md): from the circuits, what
+        each cell population is doing (the ledger's best guesses) and the stress-tested rejections. None without a
+        question or guidance."""
+        question = "\n".join(x for x in (str((ctx.get("load") or {}).get("question") or "").strip(),
+                                          self.cfg.guidance.strip()) if x)
+        if not question:
+            return [], []
+        syn = (ctx.get("revise") or {}).get("synthesis") or (ctx.get("synthesize") or {}).get("synthesis") or {}
+        roles = "\n".join(f"- {b.get('step')}: " + "; ".join(f"{c.get('rank')}. {c.get('explanation')} [{c.get('confidence')}]"
+                                                         for c in b.get("candidates") or [] if isinstance(c, dict))
+                          for b in syn.get("best_guesses") or [] if isinstance(b, dict))
+        circ = "\n\n".join(f"{c.get('rank')}. {c.get('title', '')} ({c.get('support', '')})\n{c.get('summary', '')}\n"
+                            + "; ".join(f"{r.get('cell')} = {r.get('role')} ({r.get('status')})"
+                                        for r in c.get("roles") or inv.voted_roles(c, (ctx.get("circuits") or {}).get("attempts") or []))
+                            for c in circs)
+        neg = "\n".join(f"- {e['id']} [{e['kind']}] {e['claim']} | {e['verdict']} | p={e.get('p')} | {e['because']} | "
+                        + "; ".join(f"{t['what']}: {t['result']} ({', '.join(t['ids'])})" for t in e["tests"])
+                        for e in entries)
+        user = agents.ANSWER_USER.format(question=question, phenotype=self.cfg.disease_phenotype or "(not given)",
+                                         circuits=circ[:30000] or "(none)", roles=roles[:20000] or "(none)",
+                                         ruled_out=neg[:40000] or "(none)")
+        cited = {i for e in entries for t in e["tests"] for i in t["ids"]}
+        src = " ".join([circ, roles, neg] + [every[i].summary for i in cited if i in every])
+        _ds, fs, _c = self._findings(ctx, self.cfg.investigate_digest)
+        known = inv.known_ids({f.id for f in fs}, list(every.values()))
+        return inv.check_answers(agents.answer_question(self.llm, "ruled_out:answer", user), src, known)
 
     def _s_cards(self, ctx):
         """A mechanism card per circuit step: sender, signal, receptor, receiver, effect, how it links to its

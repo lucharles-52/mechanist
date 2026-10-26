@@ -88,3 +88,38 @@ def test_report_groups_rejections_by_what_the_stress_test_left():
     assert "**N01. B cells recruit macrophages**" in md and "- **Could the data have shown it:** 3 donors." in md
     assert "### Not stress-tested" in md and "N02." in md
     assert report.ruled_out_section({}) == []
+
+
+def test_every_entry_makes_a_call_and_a_set_of_toss_ups_is_objected_to():
+    items = inv.negatives(_ctx())
+    res = {"R50": _res("R50", "partial rho 0.04")}
+    mk = lambda i, p: {"id": i, "verdict": "not_shown", "p": p, "because": "Underpowered."}  # noqa: E731
+    out, objs = inv.check_ruled_out([mk("N01", "20%"), mk("N02", 0.45), mk("N03", 55), mk("N04", None)], items, {}, res)
+    assert [o["p"] for o in out] == [0.2, 0.45, 0.55, None]
+    assert any("N04" in o and "no probability" in o for o in objs) and not any("no_commitment" in o for o in objs)
+    _out, objs = inv.check_ruled_out([mk("N01", 0.5), mk("N02", 0.45), mk("N03", 0.6)], items, {}, res)
+    assert any(o.startswith("no_commitment") for o in objs)
+
+
+def test_the_answer_commits_and_its_reasons_must_be_in_the_material():
+    src = "B-cell fraction vs CHIT1 partial rho 0.04 (n=21); CD86 14.8% vs 14.1%"
+    ans = [{"question": "Do B cells recruit macrophages?", "answer": "No: they sit beside them as bystanders.", "p": 0.7,
+            "why": [{"text": "Controlling T cells, B-cell share does not track CHIT1 (partial rho 0.04, n=21).", "ids": ["R5418", "R9"]},
+                    {"text": "Effect size 0.62 in another cohort.", "ids": []}],
+            "against": "Raw rho 0.36.", "kill": "B-cell depletion disperses macrophages.", "cheapest_test": "Ighm-/- Qdot lung"},
+           {"question": "Do granulomas sustain TLS?", "answer": "The data cannot say.", "p": 0.5, "why": []}]
+    out, objs = inv.check_answers(ans, src, {"R5418"})
+    assert out[0]["p"] == 0.7 and out[0]["why"] == [{"text": "Controlling T cells, B-cell share does not track CHIT1 (partial rho 0.04, n=21).",
+                                                     "ids": ["R5418"]}]
+    assert any("A1" in o and "dropped" in o for o in objs) and any(o.startswith("no_commitment: A2") for o in objs)
+    assert inv.check_answers([], src, set())[1] == ["The submitter's question was not answered."]
+
+
+def test_the_report_leads_with_the_answer_and_states_each_call():
+    ctx = {"ruled_out": {"answers": [{"id": "A1", "question": "Do B cells recruit macrophages?", "answer": "No.", "p": 0.7,
+                                      "why": [{"text": "partial rho 0.04", "ids": ["R5418"]}], "against": "raw rho 0.36",
+                                      "kill": "depletion disperses macrophages", "cheapest_test": "Ighm-/-"}]}}
+    md = "\n".join(report.answer_section(ctx))
+    assert md.startswith("## Our answer") and "**No.** (70% sure)" in md and "1. partial rho 0.04 (R5418)" in md
+    assert "- **We are wrong if:** depletion disperses macrophages" in md
+    assert report.lean(0.2) == "we think not (20%)" and report.lean(0.5) == "a toss-up (50%)" and report.lean(None) == "no call made"

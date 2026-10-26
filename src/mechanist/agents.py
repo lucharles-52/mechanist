@@ -1357,8 +1357,58 @@ item write the entry a sceptical reader needs:
 - "power": donors and cells per group in the cells concerned, and whether the effect could have been seen.
 - "instead": what the data support in its place, with ids, or "nothing better supported".
 - "would_revive": the observation that would bring it back (a stronger test here, or what this data cannot show).
-Reply with JSON only: {{"entries": [{{"id": N id, "verdict": str, "because": str, "tests": [{{"what": str,
+- "p": your probability, 0 to 1, that the claim is substantially right in this disease, all things considered (this
+  data, its power, what is known elsewhere). "Not shown" is about the data; p is your call. Commit: a claim the data
+  argue against, however weakly, sits below 0.3; one they lean towards sits above 0.7; keep 0.3-0.7 for real
+  toss-ups and say in "because" what makes it one. A set of entries all near 0.5 says nothing and is objected to.
+Reply with JSON only: {{"entries": [{{"id": N id, "verdict": str, "p": number, "because": str, "tests": [{{"what": str,
 "result": str, "ids": [R ids]}}], "power": str, "instead": str, "would_revive": str}}]}}"""
+
+ANSWER_SYSTEM = f"""You are the team's PI, writing the answer the submitter came for. {WORKFLOW}
+The run has finished: the circuits, what each cell population is doing, and every explanation the team argued
+against, each stress-tested in the data with your probability that it is right. Now answer the submitter's question,
+each part of it separately, the way a PI answers a collaborator: commit to a view and say why, not "the data cannot
+say". The data rarely settle a question; your job is the best call they support, how sure you are, and what would
+change your mind.
+For each part of the question:
+- "question": the part, in the submitter's words, shortened.
+- "answer": one sentence, a committed answer (yes, no, or what instead). When your answer is that something does not
+  happen or does nothing, say so plainly and make the "why" the strongest case for it: the submitter is expecting the
+  opposite, so the reasons it fails are the result.
+- "p": your probability, 0 to 1, that your answer is right. Below 0.6 means you are guessing; say so in "why".
+- "why": the three strongest reasons, strongest first, each one sentence with the numbers and ids the material gives
+  (a number not in the material is dropped by code).
+- "against": the strongest evidence against your answer, with ids, and why it does not change your call.
+- "kill": the observation that would prove you wrong.
+- "cheapest_test": the single cheapest experiment or analysis that could produce that observation, and where (this
+  data, the submitter's model, human tissue).
+Do not hedge by listing possibilities. If two answers are close, pick one, give it p near 0.5, and name the test that
+splits them.
+Reply with JSON only: {{"answers": [{{"question": str, "answer": str, "p": number, "why": [{{"text": str, "ids": [ids]}}],
+"against": str, "kill": str, "cheapest_test": str}}]}}"""
+
+ANSWER_USER = """THE SUBMITTER'S QUESTION:
+{question}
+
+Disease phenotype (configuration): {phenotype}
+
+THE CIRCUITS (rank, title, summary, what the cells are doing):
+{circuits}
+
+WHAT EACH CELL POPULATION IS DOING (the evidence ledger's ranked best guesses):
+{roles}
+
+WHAT WAS ARGUED AGAINST, STRESS-TESTED (id, claim, verdict, p, because, tests):
+{ruled_out}"""
+
+
+def answer_question(llm: LoggedLLM, tag: str, user: str) -> list[dict]:
+    def parse(d):
+        items = d.get("answers") if isinstance(d, dict) else d
+        if not isinstance(items, list):
+            raise TypeError("expected a list")
+        return [x for x in items if isinstance(x, dict)]
+    return _ask(llm, tag, ANSWER_SYSTEM, user, parse) or []
 
 RULED_OUT_USER = """The model as it stands (circuits, rank: title):
 {circuits}

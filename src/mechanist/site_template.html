@@ -124,6 +124,16 @@ p.secsub{font-size:15.5px;color:var(--ink-2);max-width:70ch;margin:0 0 16px}
   font:600 12.5px var(--label);font-variant-numeric:tabular-nums;color:var(--ink-2)}
 .steps button.observed{border-color:var(--ink);border-width:2px;color:var(--ink)}
 .steps button.speculative{border-style:dashed}
+.bets{margin:22px 0 30px;border-top:2px solid var(--ink);padding-top:12px}
+.bets>.k{font:600 11.5px var(--label);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.bet{margin:14px 0 22px}.bet .bq{font:500 13.5px var(--label);color:var(--ink-2);margin:0 0 4px}
+.bet .ba{font:600 20px/1.3 var(--serif);margin:0;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.bet .bp{flex:none;font:700 13px var(--label);border:2px solid var(--ink);border-radius:999px;padding:1px 9px}
+.bet .bp.low{border-style:dashed}
+.bet ol{margin:10px 0 8px 1.2em;padding:0;font-size:15px;line-height:1.45}.bet ol li{margin:3px 0}
+.bet dl{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:4px 12px;margin:6px 0 0;font-size:14.5px;line-height:1.45}
+.bet dt{font:600 11.5px var(--label);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding-top:3px}.bet dd{margin:0}
+.dry .lean{font:700 12.5px var(--label);margin-left:auto}
 .roles{margin-top:14px;border-top:1px solid var(--hair);padding-top:10px}
 .roles .k{font:600 11.5px var(--label);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 .roles ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px}
@@ -463,6 +473,7 @@ abbr.idr[data-rid]{cursor:pointer}abbr.idr:hover,abbr.idr:focus{color:var(--ink)
       <h1 id="q"></h1>
       <p class="stand" id="ans"></p>
       <p class="byline" id="byline"></p>
+      <section class="bets" id="bets" hidden></section>
       <div class="plate" id="lead"></div>
       <p class="caption" id="caption"></p>
       <div class="colo" id="colo"></div>
@@ -1001,13 +1012,24 @@ $("#xcorr").innerHTML = corr("experiment"); wireCorr($("#xcorr"));
 $("#dcorr").innerHTML = corr("therapy"); wireCorr($("#dcorr"));
 
 /* ================= what's new (stage 10): every paper was returned by a logged search; quotes are verbatim ================= */
+(function ourAnswer(){ const A = (D.ruled_out || {}).answers || []; if (!A.length) return;
+  const pct = p => p == null ? "" : `<span class="bp${p < 0.6 ? " low" : ""}" title="how sure we are">${Math.round(p * 100)}% sure</span>`;
+  const row = (k, v) => v ? `<dt>${k}</dt><dd>${linkIds(v)}</dd>` : "";
+  $("#bets").hidden = false;
+  $("#bets").innerHTML = `<div class="k">Our answer</div>` + A.map(a => `<div class="bet"><p class="bq">${esc(a.question)}</p>
+    <p class="ba"><span>${linkIds(a.answer)}</span>${pct(a.p)}</p>
+    ${(a.why || []).length ? `<ol>${a.why.map(w => `<li>${linkIds(w.text)} ${(w.ids || []).map(idMark).join(" ")}</li>`).join("")}</ol>` : ""}
+    <dl>${row("Against us", a.against)}${row("Wrong if", a.kill)}${row("Cheapest test", a.cheapest_test)}</dl></div>`).join("");
+})();
+
 (function ruledOut(){ const R = D.ruled_out || {}; const es = R.entries || [];
   if (!(R.items || []).length) { $("#navneg").hidden = true; return; }
   const WORD = {ruled_out: "Ruled out", not_shown: "Not shown either way", reinstated: "Reinstated"};
   const KIND = {hypothesis: "starting hypothesis", role: "cell role", link: "link in the model", alternative: "alternative to the model",
     inducer: "candidate inducer", test: "dry-lab test"};
   const row = (k, v) => v ? `<dt>${k}</dt><dd>${linkIds(v)}</dd>` : "";
-  const card = e => `<section class="dry" id="neg-${esc(e.id)}"><h3><span class="n">${esc(e.id)}</span>${esc(e.claim)}</h3><dl>
+  const lean = p => p == null ? "no call made" : `${p < 0.35 ? "We think not" : p > 0.65 ? "We think so" : "A toss-up"} · ${Math.round(p * 100)}%`;
+  const card = e => `<section class="dry" id="neg-${esc(e.id)}"><h3><span class="n">${esc(e.id)}</span>${esc(e.claim)}<span class="lean">${esc(lean(e.p))}</span></h3><dl>
     ${row("Recorded", `${KIND[e.kind] || e.kind}; ${e.recorded} (${e.source})`)}${row("Why", e.because)}
     ${(e.tests || []).length ? `<dt>Tests</dt><dd><ul class="lst">${e.tests.map(t => `<li><div>${esc(t.what)}<small>${linkIds(t.result)} ${t.ids.map(idMark).join(" ")}</small></div></li>`).join("")}</ul></dd>` : ""}
     ${row("Could it show?", e.power)}${row("Instead", e.instead)}${row("To revive it", e.would_revive)}</dl></section>`;

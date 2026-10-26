@@ -2344,14 +2344,65 @@ def check_ruled_out(entries: list, items: list[dict], questions: dict, results: 
         if v == "ruled_out" and not tests:
             objs.append(f"{it['id']}: 'ruled out' rests on no test with a result in the data; it reads 'not shown'.")
             v = "not_shown"
+        pr = _prob(x.get("p"))
+        if pr is None:
+            objs.append(f"{it['id']}: no probability given; the entry makes no call.")
         out.append({"id": it["id"], "kind": it["kind"], "claim": it["claim"], "recorded": it["recorded"],
-                    "source": it["source"], "question_id": it.get("question_id", ""), "verdict": v,
+                    "source": it["source"], "question_id": it.get("question_id", ""), "verdict": v, "p": pr,
                     "because": keep(x.get("because"), src, it["id"]), "tests": tests,
                     "power": keep(x.get("power"), src, f"{it['id']} power"),
                     "instead": str(x.get("instead") or "")[:600], "would_revive": str(x.get("would_revive") or "")[:600]})
     missing = [it["id"] for it in items if it["id"] not in {o["id"] for o in out}]
     if missing:
         objs.append(f"No read-out for {', '.join(missing)}; they stand as the run recorded them.")
+    ps = [o["p"] for o in out if o["p"] is not None]
+    if len(ps) >= 3 and all(0.3 <= q <= 0.7 for q in ps):
+        objs.append("no_commitment: every probability sits between 0.3 and 0.7; the read-out takes no stance.")
+    return out, objs
+
+
+def _prob(v) -> float | None:
+    """A probability as the model wrote it (0.2, "20%", 20) as 0-1, or None."""
+    try:
+        f = float(str(v).strip().rstrip("%"))
+    except (TypeError, ValueError):
+        return None
+    f = f / 100 if f > 1 else f
+    return round(f, 2) if 0 <= f <= 1 else None
+
+
+HEDGE = re.compile(r"\b(cannot (?:say|tell|determine|be determined)|unclear|undetermined|insufficient|not (?:possible|able) "
+                   r"to (?:say|tell|determine)|remains? (?:open|unknown))\b", re.IGNORECASE)
+
+
+def check_answers(answers: list, src: str, known: set[str]) -> tuple[list[dict], list[str]]:
+    """The submitter's question, answered: each part keeps a committed answer, its probability, reasons whose numbers
+    the material carries and whose ids exist, the evidence against, what would prove it wrong and the cheapest test.
+    A hedge ("the data cannot say") with a probability near 0.5 is objected to as no_commitment."""
+    out, objs = [], []
+    for i, a in enumerate(answers or [], 1):
+        if not isinstance(a, dict) or not str(a.get("answer") or "").strip():
+            continue
+        why = []
+        for w in a.get("why") or []:
+            w = w if isinstance(w, dict) else {"text": str(w), "ids": []}
+            text = " ".join(t for t in _sentences_of(w.get("text")) if not [n for n in _numbers(t) if n not in src])
+            ids = [x for x in (normalize_id(y) for y in w.get("ids") or []) if x in known]
+            if text:
+                why.append({"text": text, "ids": ids})
+            elif w.get("text"):
+                objs.append(f"A{i}: a reason dropped, its numbers are not in the material.")
+        pr = _prob(a.get("p"))
+        ans = re.sub(r"\s+", " ", str(a["answer"])).strip()
+        if pr is None:
+            objs.append(f"A{i}: no probability given.")
+        elif HEDGE.search(ans) and 0.35 <= pr <= 0.65:
+            objs.append(f"no_commitment: A{i} answers with a hedge at p={pr}.")
+        out.append({"id": f"A{i}", "question": str(a.get("question") or "")[:300], "answer": ans[:600], "p": pr,
+                    "why": why[:3], "against": str(a.get("against") or "")[:700], "kill": str(a.get("kill") or "")[:500],
+                    "cheapest_test": str(a.get("cheapest_test") or "")[:500]})
+    if not out:
+        objs.append("The submitter's question was not answered.")
     return out, objs
 
 STATUS_RANK = {"observed": 0, "likely": 1, "analogy": 2, "speculative": 3}
