@@ -26,7 +26,8 @@ WORDS = {"load": "Loading the study", "findings": "Scanning the data", "dossier"
          "critique": "The PI's critique", "chase": "Chasing the open steps", "linkage": "Linking the explanations",
          "revise": "Revising", "circuits": "Building the circuits", "experiment": "Planning experiments",
          "cards": "Writing mechanism cards", "therapy": "Treatments aimed at the circuits", "report": "Writing the report",
-         "refine": "Reading new input"}
+         "refine": "Reading new input", "drylab": "Running the analyses the run named",
+         "ruled_out": "Checking what was ruled out, and why"}
 
 
 def _now() -> str:

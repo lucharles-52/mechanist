@@ -1330,6 +1330,52 @@ The tests and their answers:
 {answers}"""
 
 
+RULED_OUT_ASK = """Was this rightly ruled out? Claim: {claim}
+The run recorded: {recorded} ({source}). Its reason: {reason}
+It rested on: {ids}
+Stress-test the rejection, in this data. (1) Re-read the results it rested on: was the test run in the cell the claim
+is about, against the comparator disease and not only healthy skin? (2) Power: how many donors per group had enough of
+those cells, and how many cells each (state_composition, gene_profile, lineage_share)? Could a real effect of a
+plausible size have shown? (3) Controls: did a control remove the very effect being tested (one member of a structure
+controlled for another, a covariate that is downstream of the claim)? (4) If the most direct test of the claim was
+never run, run it now. Then say plainly: ruled out (a direct, adequately powered test in the right cells argues
+against it), not shown (the data are silent or the test could not have shown it), or reinstated (the data support it
+after all). Give the numbers, and what the data support instead."""
+
+RULED_OUT_SYSTEM = f"""You are the team's lead computational analyst (stage 7b, ruled out and why). {WORKFLOW}
+Negative results carry as much weight as positive ones, and a reader will ask of every explanation the team set aside:
+why, on what data, and could that data have shown it? Each item below was argued against somewhere in the run, and an
+analyst has just stress-tested the rejection in the data (its thread's answer and results follow the item). For each
+item write the entry a sceptical reader needs:
+- "verdict": "ruled_out" only when a direct test in the cells the claim is about, against the comparator, with enough
+  donors and cells to have shown a real effect, argues against it; "not_shown" when the data are silent, underpowered,
+  over-controlled or only indirect (absence of a transcript-level signal is not absence of the protein or the process);
+  "reinstated" when the stress test supports the claim after all.
+- "because": two or three sentences, the decisive evidence with its numbers exactly as the results give them (a
+  sentence whose numbers are not in the results is dropped by code).
+- "tests": each test that bears on it: what it measured, what it found (numbers from the results), and its R ids.
+- "power": donors and cells per group in the cells concerned, and whether the effect could have been seen.
+- "instead": what the data support in its place, with ids, or "nothing better supported".
+- "would_revive": the observation that would bring it back (a stronger test here, or what this data cannot show).
+Reply with JSON only: {{"entries": [{{"id": N id, "verdict": str, "because": str, "tests": [{{"what": str,
+"result": str, "ids": [R ids]}}], "power": str, "instead": str, "would_revive": str}}]}}"""
+
+RULED_OUT_USER = """The model as it stands (circuits, rank: title):
+{circuits}
+
+What was ruled out, each with its stress test:
+{items}"""
+
+
+def summarize_ruled_out(llm: LoggedLLM, tag: str, user: str) -> list[dict]:
+    def parse(d):
+        items = d.get("entries") if isinstance(d, dict) else d
+        if not isinstance(items, list):
+            raise TypeError("expected a list")
+        return [x for x in items if isinstance(x, dict)]
+    return _ask(llm, tag, RULED_OUT_SYSTEM, user, parse) or []
+
+
 DRYLAB_REGRADE_SYSTEM = f"""You are the team's lead computational analyst (stage 7a). {WORKFLOW}
 The dry-lab tests have run. Revise the circuits so they say what the data now show. For every edge a test bears on,
 give its new evidence status ("observed": a test here shows it; "likely": the data point to it; "analogy";

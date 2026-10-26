@@ -18,7 +18,8 @@ def _bu(home: Path, monkeypatch):
     return mod
 
 
-def _study(home: Path, pid: str, name: str, stages: dict, site: int = 1, cfg: str = "mode: multi\nworkflow: staged\n"):
+def _study(home: Path, pid: str, name: str, stages: dict, site: int | None = None, cfg: str = "mode: multi\nworkflow: staged\n"):
+    site = sv.SITE_VERSION if site is None else site  # a page built by the current builder unless a test says otherwise
     run = home / "runs" / name
     run.mkdir(parents=True)
     (run / "config.yaml").write_text(f"study: {pid}\n{cfg}")
@@ -42,15 +43,15 @@ def test_lanes(tmp_path, monkeypatch):
     # an old run: no drylab, no novelty, no linkage (predates it), nothing recorded -> review + auto
     _study(tmp_path, "p001", "p001_run", {s: None for s in BEFORE})
     # dry-lab done, novelty at version 2, page built by an older builder -> site only
-    _study(tmp_path, "p002", "p002_run", {**{s: None for s in BEFORE}, "drylab": None, "novelty": 2}, site=2)
+    _study(tmp_path, "p002", "p002_run", {**{s: None for s in BEFORE}, "drylab": None, "novelty": 2, "ruled_out": None}, site=2)
     # everything current
-    _study(tmp_path, "p003", "p003_run", {**{s: None for s in BEFORE}, "drylab": None, "novelty": 2}, site=3)
+    _study(tmp_path, "p003", "p003_run", {**{s: None for s in BEFORE}, "drylab": None, "novelty": 2, "ruled_out": None}, site=3)
     # not the staged workflow
     _study(tmp_path, "p004", "p004_run", {"load": None}, cfg="mode: single\n")
     bu = _bu(tmp_path, monkeypatch)
     p = {x["study"]: x for x in (bu.plan_study(s) for s in ("p001", "p002", "p003", "p004"))}
     assert p["p001"]["lane"] == "review+auto"
-    assert p["p001"]["auto"] == ["novelty"]  # only what is behind, from the first stage behind
+    assert p["p001"]["auto"] == ["novelty", "ruled_out"]  # only what is behind, from the first stage behind
     assert p["p001"]["review"][0] == "drylab" and "novelty" in p["p001"]["review"]
     assert "linkage" not in p["p001"]["behind"]  # an early stage the run predates is not a code update
     assert p["p002"]["lane"] == "site" and p["p003"]["lane"] == "up to date" and p["p004"]["lane"] == "none"
@@ -58,15 +59,15 @@ def test_lanes(tmp_path, monkeypatch):
 
 def test_auto_reruns_from_the_first_stage_behind(tmp_path, monkeypatch):
     monkeypatch.setattr(sv, "STAGE_VERSIONS", {"therapy": 2})
-    _study(tmp_path, "p001", "p001_run", {**{s: None for s in BEFORE}, "drylab": None, "novelty": None})
+    _study(tmp_path, "p001", "p001_run", {**{s: None for s in BEFORE}, "drylab": None, "novelty": None, "ruled_out": None})
     bu = _bu(tmp_path, monkeypatch)
     p = bu.plan_study("p001")
-    assert p["lane"] == "auto" and p["auto"] == ["therapy", "novelty"] and "review" not in p
+    assert p["lane"] == "auto" and p["auto"] == ["therapy", "novelty", "ruled_out"] and "review" not in p
 
 
 def test_a_waiting_candidate_is_not_made_twice(tmp_path, monkeypatch):
     monkeypatch.setattr(sv, "STAGE_VERSIONS", {"drylab": 2})
-    _study(tmp_path, "p001", "p001_run", {**{s: None for s in BEFORE}, "drylab": None, "novelty": None})
+    _study(tmp_path, "p001", "p001_run", {**{s: None for s in BEFORE}, "drylab": None, "novelty": None, "ruled_out": None})
     bu = _bu(tmp_path, monkeypatch)
     bu.log("p001", lane="review", state="pending", folder="p001_run.v2")
     p = bu.plan_study("p001")
@@ -99,10 +100,10 @@ if __name__ == "__main__":
 
 def test_a_rolled_back_update_is_held_until_the_version_moves(tmp_path, monkeypatch):
     monkeypatch.setattr(sv, "STAGE_VERSIONS", {"novelty": 2})
-    _study(tmp_path, "p001", "p001_run", {**{s: None for s in BEFORE}, "drylab": None, "novelty": None})
+    _study(tmp_path, "p001", "p001_run", {**{s: None for s in BEFORE}, "drylab": None, "novelty": None, "ruled_out": None})
     bu = _bu(tmp_path, monkeypatch)
     bu.log("p001", lane="auto", state="rolled back", folder="p001_run.v2", hold={"novelty": 2})
     p = bu.plan_study("p001")
     assert p["lane"] == "up to date" and p["held"] == {"novelty": 2}
     monkeypatch.setattr(sv, "STAGE_VERSIONS", {"novelty": 3})  # a newer change to the stage: offered again
-    assert bu.plan_study("p001")["auto"] == ["novelty"]
+    assert bu.plan_study("p001")["auto"] == ["novelty", "ruled_out"]

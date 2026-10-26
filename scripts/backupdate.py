@@ -95,7 +95,7 @@ def workflow(run: Path) -> list[str]:
     out = list(STAGES["staged"])
     if cfg.get("max_revisions") == 0:
         out = [s for s in out if s not in ("critique", "chase", "revise")]
-    for flag in ("novelty", "drylab"):
+    for flag in ("novelty", "drylab", "ruled_out"):
         if cfg.get(flag) is False:
             out = [s for s in out if s != flag]
     return [s for s in out if s != "report"]

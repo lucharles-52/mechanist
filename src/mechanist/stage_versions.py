@@ -26,7 +26,7 @@ STAGE_VERSIONS: dict[str, int] = {
     **{s: 2 for s in ("panel", "generate", "single", "candidates", "scout", "investigate", "synthesize", "critique",
                       "chase", "revise", "circuits")},
 }
-SITE_VERSION = 1  # the page builder (scripts/build_site.py, site_template.html, present.py)
+SITE_VERSION = 2  # 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 
 # Stages up to the circuits make them; the dry-lab stage regrades them. A change to any of these needs review.
 CIRCUIT_STAGES = {"load", "findings", "dossier", "check", "panel", "generate", "candidates", "verify_r0", "scout",

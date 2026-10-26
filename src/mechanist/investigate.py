@@ -2218,3 +2218,136 @@ def apply_regrade(ctx: dict) -> dict:
         ctx["circuits"] = {**ctx["circuits"], "circuits_before_drylab": ctx["circuits"].get("circuits"),
                            "circuits": dl["circuits"], "regraded_by": "dry-lab completion"}
     return ctx
+
+
+# ---- Ruled out, and why (stage 7b) -------------------------------------------------------------------------------
+NEGATIVE_VERDICTS = ("ruled_out", "not_shown", "reinstated")
+_RID = re.compile(r"\b[RF]\d{3,}\b")
+
+
+def negatives(ctx: dict, cap: int = 24) -> list[dict]:
+    """Every explanation the run argued against, with where it did so and on what: starting hypotheses the findings
+    rejected, cell roles and candidate inducers judged rejected or weakened, ledger links the circuits set aside or
+    contradicted, the ranked alternatives to the model, and dry-lab tests that went against a circuit. One item per
+    claim (first source wins), most direct first, at most cap. Each: id (N01...), kind, claim, recorded (the verdict
+    as the run left it), source, reason, ids (the results and findings the rejection rests on), cell."""
+    items: list[dict] = []
+    seen: set[str] = set()
+
+    def add(kind, claim, recorded, source, reason="", ids=(), cell=""):
+        claim = re.sub(r"\s+", " ", str(claim or "")).strip()
+        key = re.sub(r"[^a-z0-9]+", " ", claim.lower()).strip()[:120]
+        if not key or key in seen:
+            return
+        seen.add(key)
+        items.append({"kind": kind, "claim": claim[:400], "recorded": recorded, "source": source,
+                      "reason": re.sub(r"\s+", " ", str(reason or "")).strip()[:700],
+                      "ids": list(dict.fromkeys(i for i in ids if i))[:8], "cell": cell})
+
+    hyps = {h.get("id"): h for h in ((ctx.get("candidates") or {}).get("hypotheses") or ctx.get("generate") or [])
+            if isinstance(h, dict)}
+    for v in ctx.get("verify_r0") or []:
+        ver = (v or {}).get("verification") or {}
+        h = hyps.get(v.get("hypothesis_id")) or {}
+        if ver.get("status") == "rejected" and h and not h.get("non_mechanistic"):
+            bad = [i for s in ver.get("steps") or [] for i in s.get("contradicting_finding_ids") or []]
+            add("hypothesis", h.get("title"), "rejected against the findings", f"starting hypothesis {h.get('id')}",
+                h.get("summary"), bad)
+
+    qs = [Question.model_validate(q) for q in ((ctx.get("chase") or {}).get("questions")
+                                               or (ctx.get("investigate") or {}).get("questions") or [])]
+    qs += [Question.model_validate(q) for q in (ctx.get("drylab") or {}).get("questions") or []]
+    for q in qs:
+        for r in q.roles:
+            if r.verdict in ("rejected", "weakened"):
+                add("role", f"{r.cell} cells act as {r.role.replace('_', ' ')}" + (f" ({r.state})" if r.state else ""),
+                    r.verdict, f"question {q.id}", r.reason, q.result_ids, r.cell)
+
+    syn = ((ctx.get("revise") or {}).get("synthesis") or (ctx.get("synthesize") or {}).get("synthesis") or {})
+    links = [x for x in syn.get("links") or [] if isinstance(x, dict)]
+    acc: dict[str, dict] = {}
+    for at in (ctx.get("circuits") or {}).get("attempts") or [{"accounting": (ctx.get("circuits") or {}).get("accounting")}]:
+        for a in (at or {}).get("accounting") or []:
+            if isinstance(a, dict) and a.get("verdict") in ("set_aside", "contradicted"):
+                k = str(a.get("link"))
+                if k not in acc or a["verdict"] == "contradicted":
+                    acc[k] = a
+    for k, a in sorted(acc.items(), key=lambda kv: (kv[1]["verdict"] != "contradicted", kv[0])):
+        m = re.fullmatch(r"L(\d+)", k)
+        lk = links[int(m.group(1)) - 1] if m and 0 < int(m.group(1)) <= len(links) else {}
+        claim = (f"{lk.get('source')} → {lk.get('mediator')} → {lk.get('target')}" if lk
+                 else str(a.get("reason") or "").split(":")[0])
+        add("link", claim, a["verdict"].replace("_", " ") + " by the circuits", f"ledger link {k}", a.get("reason"),
+            a.get("ids") or [], str(lk.get("target") or ""))
+
+    for alt in syn.get("alternatives") or []:
+        if isinstance(alt, dict) and alt.get("evidence_against"):
+            against = "; ".join(str(x) for x in alt.get("evidence_against") or [])
+            add("alternative", alt.get("title"), f"ranked {alt.get('rank')} below the model ({alt.get('confidence', '')})",
+                "the evidence ledger", against, _RID.findall(against))
+
+    for q in qs:
+        gene = q.genes[0] if q.genes else ""
+        for c in q.candidates:
+            if c.verdict in ("rejected", "weakened"):
+                add("inducer", f"{c.ligand}" + (f" from {c.sender}" if c.sender else "") + (f" induces {gene}" if gene else "")
+                    + (f" in {q.cells[0]}" if q.cells else ""), c.verdict, f"question {q.id}", c.reason, q.result_ids,
+                    q.cells[0] if q.cells else "")
+
+    for r in (ctx.get("drylab") or {}).get("readout") or []:
+        for b in r.get("bears_on") or []:
+            if b.get("outcome") == "against":
+                add("test", r.get("question"), f"against circuit {b.get('circuit')} (dry lab)", f"dry-lab test {r.get('test')}",
+                    f"{r.get('finding', '')} {b.get('why', '')}", r.get("ids") or [])
+                break
+
+    for i, it in enumerate(items[:cap], 1):
+        it["id"] = f"N{i:02d}"
+    return items[:cap]
+
+
+def check_ruled_out(entries: list, items: list[dict], questions: dict, results: dict) -> tuple[list[dict], list[str]]:
+    """The read-out of the stress tests. Each entry keeps only sentences whose numbers appear in the results its thread
+    ran (or the rejection's own results); a test row needs a result id that exists; "ruled out" needs at least one such
+    test, else it reads "not shown". An item with no entry is reported, never dropped."""
+    by = {it["id"]: it for it in items}
+    out, objs = [], []
+
+    def keep(text, src, where):
+        kept, dropped = [], []
+        for s in _sentences_of(text):
+            (dropped if [n for n in _numbers(s) if n not in src] else kept).append(s)
+        if dropped:
+            objs.append(f"{where}: {len(dropped)} sentence(s) dropped, numbers not in its results.")
+        return " ".join(kept)
+
+    for x in entries or []:
+        if not isinstance(x, dict) or str(x.get("id")) not in by or str(x["id"]) in {o["id"] for o in out}:
+            continue
+        it = by[str(x["id"])]
+        q = questions.get(it.get("question_id") or "")
+        thread = [i for i in (q.result_ids if q is not None else [])] + it["ids"]
+        valid = [i for i in dict.fromkeys(thread) if i in results and results[i].ok]
+        src = " ".join(results[i].summary for i in valid) + " " + (q.answer if q is not None else "") + " " + it["reason"]
+        tests = []
+        for t in x.get("tests") or []:
+            if not isinstance(t, dict):
+                continue
+            ids = [i for i in t.get("ids") or [] if i in results and results[i].ok]
+            res = keep(t.get("result"), src, f"{it['id']} test")
+            if ids and res:
+                tests.append({"what": str(t.get("what") or "")[:300], "result": res, "ids": ids})
+        v = str(x.get("verdict") or "").strip().lower().replace(" ", "_")
+        v = v if v in NEGATIVE_VERDICTS else "not_shown"
+        if v == "ruled_out" and not tests:
+            objs.append(f"{it['id']}: 'ruled out' rests on no test with a result in the data; it reads 'not shown'.")
+            v = "not_shown"
+        out.append({"id": it["id"], "kind": it["kind"], "claim": it["claim"], "recorded": it["recorded"],
+                    "source": it["source"], "question_id": it.get("question_id", ""), "verdict": v,
+                    "because": keep(x.get("because"), src, it["id"]), "tests": tests,
+                    "power": keep(x.get("power"), src, f"{it['id']} power"),
+                    "instead": str(x.get("instead") or "")[:600], "would_revive": str(x.get("would_revive") or "")[:600]})
+    missing = [it["id"] for it in items if it["id"] not in {o["id"] for o in out}]
+    if missing:
+        objs.append(f"No read-out for {', '.join(missing)}; they stand as the run recorded them.")
+    return out, objs

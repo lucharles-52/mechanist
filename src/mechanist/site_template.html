@@ -434,6 +434,7 @@ abbr.idr[data-rid]{cursor:pointer}abbr.idr:hover,abbr.idr:focus{color:var(--ink)
       <a href="#experiments" data-nav="experiments">Experiments<span class="for">for the bench</span></a>
       <a href="#treatments" data-nav="treatments">Treatments<span class="for">for the clinic</span></a>
       <a href="#novelty" data-nav="novelty" id="navnov">What's new<span class="for">for the paper</span></a>
+      <a href="#ruledout" data-nav="ruledout" id="navneg">Ruled out<span class="for">and why</span></a>
       <a href="#reasoning" data-nav="reasoning">Reasoning<span class="for">every decision</span></a>
       <a href="#about" data-nav="about">About<span class="for">how Mechanist works</span></a>
     </nav>
@@ -507,6 +508,17 @@ abbr.idr[data-rid]{cursor:pointer}abbr.idr:hover,abbr.idr:focus{color:var(--ink)
       <div id="dconsid"></div>
     </article>
     <aside class="margin"><div id="dcorr" class="corr"></div></aside>
+  </div>
+</div>
+
+<!-- ===================== RULED OUT ===================== -->
+<div class="wrap" data-view="ruledout" hidden>
+  <div class="article">
+    <article class="main">
+      <h1 class="view">What the data argue against, and why</h1>
+      <p class="stand">Every explanation the team set aside, stress-tested in this study's data: was the test run in the right cells and against the comparator disease, were there enough donors and cells to have shown an effect, and did any control remove the very effect being tested? <b>Ruled out</b> means a direct, adequately powered test argues against it. <b>Not shown either way</b> means the data are silent or could not have shown it. <b>Reinstated</b> means the stress test supports it after all.</p>
+      <div id="negs"></div>
+    </article>
   </div>
 </div>
 
@@ -675,7 +687,7 @@ const ridBtns = ids => (ids || []).filter(i => D.results[i]).map(i => `<button t
   apply(now(), false); })();
 
 /* ================= router ================= */
-const VIEWS = ["overview","experiments","treatments","novelty","reasoning","about"];
+const VIEWS = ["overview","experiments","treatments","novelty","reasoning","about","ruledout"];
 function route(){ const h = (location.hash || "#overview").slice(1); const v = VIEWS.includes(h) ? h : "overview";
   $$("[data-view]").forEach(el => el.hidden = el.dataset.view !== v);
   $$("[data-nav]").forEach(a => a.dataset.nav === v ? a.setAttribute("aria-current","page") : a.removeAttribute("aria-current"));
@@ -973,6 +985,23 @@ $("#xcorr").innerHTML = corr("experiment"); wireCorr($("#xcorr"));
 $("#dcorr").innerHTML = corr("therapy"); wireCorr($("#dcorr"));
 
 /* ================= what's new (stage 10): every paper was returned by a logged search; quotes are verbatim ================= */
+(function ruledOut(){ const R = D.ruled_out || {}; const es = R.entries || [];
+  if (!(R.items || []).length) { $("#navneg").hidden = true; return; }
+  const WORD = {ruled_out: "Ruled out", not_shown: "Not shown either way", reinstated: "Reinstated"};
+  const KIND = {hypothesis: "starting hypothesis", role: "cell role", link: "link in the model", alternative: "alternative to the model",
+    inducer: "candidate inducer", test: "dry-lab test"};
+  const row = (k, v) => v ? `<dt>${k}</dt><dd>${linkIds(v)}</dd>` : "";
+  const card = e => `<section class="dry" id="neg-${esc(e.id)}"><h3><span class="n">${esc(e.id)}</span>${esc(e.claim)}</h3><dl>
+    ${row("Recorded", `${KIND[e.kind] || e.kind}; ${e.recorded} (${e.source})`)}${row("Why", e.because)}
+    ${(e.tests || []).length ? `<dt>Tests</dt><dd><ul class="lst">${e.tests.map(t => `<li><div>${esc(t.what)}<small>${linkIds(t.result)} ${t.ids.map(idMark).join(" ")}</small></div></li>`).join("")}</ul></dd>` : ""}
+    ${row("Could it show?", e.power)}${row("Instead", e.instead)}${row("To revive it", e.would_revive)}</dl></section>`;
+  const tested = new Set(es.map(e => e.id));
+  const left = (R.items || []).filter(i => !tested.has(i.id));
+  $("#negs").innerHTML = ["ruled_out", "not_shown", "reinstated"].map(v => { const g = es.filter(e => e.verdict === v);
+      return g.length ? `<h2 class="sec">${WORD[v]} <small>${g.length}</small></h2>${g.map(card).join("")}` : ""; }).join("")
+    + (left.length ? `<h2 class="sec">Not stress-tested</h2><ul class="lst">${left.map(i => `<li><span class="n">${esc(i.id)}</span><div>${esc(i.claim)}<small>${esc(i.recorded)} (${esc(i.source)})</small></div></li>`).join("")}</ul>` : "");
+})();
+
 (function novelty(){ const N = D.novelty; if (!N) { $("#navnov").hidden = true; return; }
   const P = Object.fromEntries(N.pieces.map(p => [p.id, p]));
   const KIND = {circuit_disease: "whole circuit, in this disease", circuit_elsewhere: "whole circuit, anywhere", link_disease: "link, in this disease",

@@ -67,11 +67,11 @@ STAGES = {"multi": ["load", "findings", "panel", "generate", "verify_r0", "scout
           # the team workflow: dossier -> do we see it -> candidates -> chase -> experiments -> model, a PI gate after each
           "staged": ["load", "findings", "dossier", "check", "panel", "generate", "candidates", "verify_r0", "scout",
                      "investigate", "synthesize", "critique", "chase", "linkage", "revise", "circuits", "cards",
-                     "drylab", "experiment", "therapy", "novelty", "report"]}
+                     "drylab", "experiment", "therapy", "novelty", "ruled_out", "report"]}
 LIT_TOOLS = {"literature_search", "gene_diseases", "find_findings", "known_regulators", "known_pairs", "receptor_paths"}
 DOSSIER_TOOLS = LIT_TOOLS | {"trial_search"}  # the dossier also reads what the field is trialling
 # fields added after runs began: left out of stage fingerprints while at these defaults, so older runs keep their cache
-FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0, "drylab": True, "drylab_tests": 40, "drylab_candidates": 120}
+FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0, "drylab": True, "drylab_tests": 40, "drylab_candidates": 120, "ruled_out": True, "ruled_out_items": 24}
 DRUG_TOOLS = {"literature_search", "gene_diseases", "gene_drugs", "find_findings"}  # experiments and therapy
 # the experimentalist also queries the data: a question this dataset can answer is answered in the stage, not planned
 EXP_TOOLS = DRUG_TOOLS | {"gene_profile", "coexpression", "lineage_changes", "gene_by_state", "subset_contrast",
@@ -169,6 +169,8 @@ class RunConfig(BaseModel):
     drylab: bool = True  # stage 7a: run every analysis of this dataset the run named but did not do (staged workflow)
     drylab_tests: int = 40  # dry-lab tests run per round (a guard against a runaway triage, not a budget)
     drylab_candidates: int = 120  # unrun-test candidates shown to the triage (missing links, questions, notes, demands)
+    ruled_out: bool = True  # stage 7b: every explanation the run argued against, stress-tested in the data (staged)
+    ruled_out_items: int = 24  # rejections stress-tested, most direct first (hypotheses, roles, set-aside links, ...)
     novelty: bool = True  # stage 10: what is new and publishable (staged workflow); false leaves the stage out
     novelty_steps: int = 12  # the senior author's own searches per round, beyond the code's sweep
     novelty_pieces: int = 40  # circuit pieces (whole circuits, links, genes) code searches before the author reads
@@ -389,6 +391,8 @@ class Runner:
             stages = [s for s in stages if s != "novelty"]
         if not self.cfg.drylab:
             stages = [s for s in stages if s != "drylab"]
+        if not self.cfg.ruled_out:
+            stages = [s for s in stages if s != "ruled_out"]
         ctx: dict = {"stages": stages}
         self._order = list(stages)
         (self.dir / "stages.json").write_text(json.dumps(self._order))
@@ -1803,7 +1807,7 @@ class Runner:
         out = []
         for name, key in (("dossier", "results"), ("check", "results"), ("chase", "results"), ("linkage", "results"),
                           ("revise", "final_results"), ("circuits", "results"), ("refine", "results"),
-                          ("drylab", "results"), ("experiment", "results")):
+                          ("drylab", "results"), ("experiment", "results"), ("ruled_out", "results")):
             out += [ToolResult.model_validate(r) for r in (ctx.get(name) or {}).get(key, []) or []]
         return out
 
@@ -2075,6 +2079,56 @@ class Runner:
                     "circuits": st["circuits"], "changes": st["changes"], "change_text": st["change_text"],
                     "regrade_objections": st["regrade_objections"], "reviews": reviews}
         return self.stage("drylab", [d for d in ("circuits", "cards") if d in ctx], fn)
+
+    def _s_ruled_out(self, ctx):
+        """Stage 7b, ruled out and why. Code collects every explanation the run argued against (inv.negatives); each
+        rejection is stress-tested as its own thread with the full toolset (right cells, the comparator, power,
+        over-control, the direct test if it was never run); the analyst writes one entry per item; code keeps only
+        numbers the results carry and calls a rejection with no test behind it 'not shown'. The circuits are not
+        changed here."""
+        def fn():
+            circs, _ms = self._agenda(ctx)
+            items = inv.negatives(ctx, self.cfg.ruled_out_items)
+            prior_qs = [Question.model_validate(q) for q in (ctx.get("chase") or {}).get("questions") or []]
+            prior_qs += [Question.model_validate(q) for q in (ctx.get("drylab") or {}).get("questions") or []]
+            prior = self._prior_results(ctx)
+            if not items:
+                return {"items": [], "entries": [], "questions": [], "results": [], "objections": []}
+            seeds = [{"kind": "function" if it["kind"] == "role" else "relation",
+                      "text": agents.RULED_OUT_ASK.format(claim=it["claim"], recorded=it["recorded"], source=it["source"],
+                                                          reason=it["reason"] or "(none given)",
+                                                          ids=", ".join(it["ids"]) or "(no ids recorded)"),
+                      "cells": [it["cell"]] if it["cell"] else [],
+                      "new_approach": "stress test of a rejection: the right cells, power, controls, the direct test",
+                      "why": f"ruled out and why: {it['id']}"} for it in items]
+            n0 = len(prior_qs)
+            qs, res, objs = self._thread_loop(ctx, list(prior_qs), list(prior), 1, len(seeds), "ruled-out analyst",
+                                              "ruled_out", seeds, hyps=None)
+            new_qs = qs[n0:]
+            old = {r.id for r in prior}
+            new_res = [r for r in res if r.id not in old]
+            for it in items:  # each item to the thread that stress-tested it (a deferred seed has none)
+                q = next((q for q in new_qs if f"Claim: {it['claim'][:60]}" in q.text), None)
+                it["question_id"] = q.id if q is not None else ""
+            every = {r.id: r for r in prior + new_res}
+            qmap = {q.id: q for q in new_qs}
+            user = agents.RULED_OUT_USER.format(
+                circuits="\n".join(f"{c.get('rank')}: {c.get('title', '')}" for c in circs) or "(none)",
+                items="\n\n".join(
+                    f"{it['id']} [{it['kind']}] {it['claim']}\nRecorded: {it['recorded']} ({it['source']}). "
+                    f"Reason: {it['reason'] or '-'} Rested on: {', '.join(it['ids']) or '-'}\n"
+                    + (f"Stress test {it['question_id']} [{qmap[it['question_id']].status}]: "
+                       f"{qmap[it['question_id']].answer[:2500]}\nIts results:\n" + "\n".join(
+                           f"[{i}] {every[i].summary[:700]}" for i in qmap[it['question_id']].result_ids if i in every)
+                       if it["question_id"] in qmap else "Stress test: did not run.")
+                    for it in items)[:90000])
+            entries, robjs = inv.check_ruled_out(agents.summarize_ruled_out(self.llm, "ruled_out:readout", user),
+                                                 items, qmap, every)
+            self.event(stage="ruled_out", action="readout", items=len(items),
+                       verdicts={v: sum(e["verdict"] == v for e in entries) for v in inv.NEGATIVE_VERDICTS})
+            return {"items": items, "entries": entries, "questions": new_qs, "results": new_res,
+                    "objections": [o.text for o in objs] + robjs}
+        return self.stage("ruled_out", [d for d in ("circuits", "drylab") if d in ctx], fn)
 
     def _s_cards(self, ctx):
         """A mechanism card per circuit step: sender, signal, receptor, receiver, effect, how it links to its

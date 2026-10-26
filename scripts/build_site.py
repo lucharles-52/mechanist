@@ -377,6 +377,7 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
             # what the dry-lab stage settled shows beside what the experimentalist answered in the data
             "answered": (dl.get("readout") or []) + (ex.get("answered_in_data") or []),
             "therapy": th.get("hypotheses") or [], "missing": ms, "novelty": novelty_data(nv),
+            "ruled_out": {k: (ctx.get("ruled_out") or {}).get(k) or [] for k in ("items", "entries")},
             "considered": th.get("considered") or [], "trace": full_record(dirs, res), "design": design,
             "version": versions.info(run), "family": versions.family(run), "done": ex.get("done") or [], "chat": live.thread(run),
             "changes": changes(run, ctx), "portal": versions.portal_names(rcfg),

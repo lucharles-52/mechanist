@@ -489,6 +489,8 @@ def build(cfg, ctx: dict, run_dir: Path) -> tuple[str, dict]:
     L += circ
     dry = drylab_section(ctx)
     L += dry + ([""] if dry else [])
+    neg = ruled_out_section(ctx)
+    L += neg + ([""] if neg else [])
     if circ and (ctx.get("experiment") or {}).get("experiments") and any("tests" in e for e in ctx["experiment"]["experiments"]):
         L += experiments_section(ctx) + [""]
     L += therapy_section(ctx) + ([""] if (ctx.get("therapy") or {}).get("hypotheses") else [])
@@ -774,6 +776,48 @@ def novelty_section(ctx: dict) -> list[str]:
               for c in nv["recent"]]
     if nv.get("objections"):
         L += ["", "Code objections: " + " ".join(nv["objections"])]
+    return L
+
+
+NEGATIVE_WORDS = {"ruled_out": "Ruled out", "not_shown": "Not shown either way", "reinstated": "Reinstated"}
+
+
+def ruled_out_section(ctx: dict) -> list[str]:
+    """Stage 7b: every explanation the run argued against, why, on what data, and whether that data could have shown
+    it. Grouped by the verdict the stress test left: ruled out, not shown either way, reinstated."""
+    ro = ctx.get("ruled_out") or {}
+    es = ro.get("entries") or []
+    if not ro.get("items"):
+        return []
+    L = ["", "## Ruled out, and why", "",
+         (f"Every explanation the run argued against ({len(ro['items'])}: starting hypotheses, cell roles, ledger links "
+          f"the circuits set aside, ranked alternatives, candidate inducers, dry-lab tests that went against a circuit) "
+          f"was stress-tested in the data: the right cells, the comparator disease, enough donors and cells to have "
+          f"shown an effect, and no control that removes the effect being tested. **Ruled out** means a direct, "
+          f"adequately powered test argues against it; **not shown either way** means the data are silent or could "
+          f"not have shown it; **reinstated** means the stress test supports it after all."), ""]
+    for v in ("ruled_out", "not_shown", "reinstated"):
+        group = [e for e in es if e["verdict"] == v]
+        if not group:
+            continue
+        L += [f"### {NEGATIVE_WORDS[v]} ({len(group)})", ""]
+        for e in group:
+            L += [f"**{e['id']}. {e['claim']}** — {e['kind']}; recorded as {e['recorded']} ({e['source']})"
+                  + (f"; stress test {e['question_id']}" if e.get("question_id") else ""), ""]
+            if e.get("because"):
+                L += [e["because"], ""]
+            if e.get("tests"):
+                L += ["| Test | Found | Results |", "|---|---|---|"]
+                L += [f"| {t['what']} | {t['result']} | {', '.join(t['ids'])} |" for t in e["tests"]] + [""]
+            L += [f"- **{k}:** {e[f]}" for k, f in (("Could the data have shown it", "power"),
+                                                     ("Supported instead", "instead"),
+                                                     ("What would bring it back", "would_revive")) if e.get(f)] + [""]
+    left = [it for it in ro["items"] if it["id"] not in {e["id"] for e in es}]
+    if left:
+        L += ["### Not stress-tested", ""] + [f"- {it['id']}. {it['claim']} — {it['recorded']} ({it['source']})"
+                                              for it in left] + [""]
+    if ro.get("objections"):
+        L += ["Checks by code: " + " ".join(ro["objections"]), ""]
     return L
 
 
