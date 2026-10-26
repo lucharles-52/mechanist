@@ -2227,8 +2227,8 @@ _RID = re.compile(r"\b[RF]\d{3,}\b")
 
 def negatives(ctx: dict, cap: int = 24) -> list[dict]:
     """Every explanation the run argued against, with where it did so and on what: starting hypotheses the findings
-    rejected, cell roles and candidate inducers judged rejected or weakened, ledger links the circuits set aside or
-    contradicted, the ranked alternatives to the model, and dry-lab tests that went against a circuit. One item per
+    rejected, cell roles judged rejected or weakened, ledger links the circuits set aside or contradicted, the ranked
+    alternatives to the model, dry-lab tests that went against a circuit, and candidate inducers judged rejected. One item per
     claim (first source wins), most direct first, at most cap. Each: id (N01...), kind, claim, recorded (the verdict
     as the run left it), source, reason, ids (the results and findings the rejection rests on), cell."""
     items: list[dict] = []
@@ -2236,7 +2236,8 @@ def negatives(ctx: dict, cap: int = 24) -> list[dict]:
 
     def add(kind, claim, recorded, source, reason="", ids=(), cell=""):
         claim = re.sub(r"\s+", " ", str(claim or "")).strip()
-        key = re.sub(r"[^a-z0-9]+", " ", claim.lower()).strip()[:120]
+        key = re.sub(r"[^a-z0-9]+", " ", (claim.split(" as the signal behind:")[0] if kind == "inducer" else claim)
+                     .lower()).strip()[:120]
         if not key or key in seen:
             return
         seen.add(key)
@@ -2286,20 +2287,21 @@ def negatives(ctx: dict, cap: int = 24) -> list[dict]:
             add("alternative", alt.get("title"), f"ranked {alt.get('rank')} below the model ({alt.get('confidence', '')})",
                 "the evidence ledger", against, _RID.findall(against))
 
-    for q in qs:
-        gene = q.genes[0] if q.genes else ""
-        for c in q.candidates:
-            if c.verdict in ("rejected", "weakened"):
-                add("inducer", f"{c.ligand}" + (f" from {c.sender}" if c.sender else "") + (f" induces {gene}" if gene else "")
-                    + (f" in {q.cells[0]}" if q.cells else ""), c.verdict, f"question {q.id}", c.reason, q.result_ids,
-                    q.cells[0] if q.cells else "")
-
     for r in (ctx.get("drylab") or {}).get("readout") or []:
         for b in r.get("bears_on") or []:
             if b.get("outcome") == "against":
                 add("test", r.get("question"), f"against circuit {b.get('circuit')} (dry lab)", f"dry-lab test {r.get('test')}",
                     f"{r.get('finding', '')} {b.get('why', '')}", r.get("ids") or [])
                 break
+
+    for q in qs:  # rejected inducers only: 'weakened' ones are many and soft; the question names what was induced
+        for c in q.candidates:
+            if c.verdict == "rejected":
+                topic = re.sub(r"\s+", " ", q.text).strip()
+                add("inducer", f"{c.ligand}" + (f" from {c.sender}" if c.sender else "")
+                    + (f" (via {c.receptor})" if c.receptor else "")
+                    + f" as the signal behind: {topic[:140]}{'…' if len(topic) > 140 else ''}",
+                    "rejected", f"question {q.id}", c.reason, q.result_ids, q.cells[0] if q.cells else "")
 
     for i, it in enumerate(items[:cap], 1):
         it["id"] = f"N{i:02d}"

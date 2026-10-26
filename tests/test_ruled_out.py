@@ -13,8 +13,9 @@ def _ctx():
                  roles=[RoleVerdict(cell="B cell", role="organizer", state="TLS-like", verdict="rejected",
                                     reason="no ligand above the comparator"),
                         RoleVerdict(cell="B cell", role="antigen presentation", verdict="supported")])
-    q.candidates = [Candidate(ligand="TNF", sender="T cell", receptor="TNFRSF1A", verdict="weakened",
-                                  reason="no NF-kB footprint")]
+    q.candidates = [Candidate(ligand="TNF", sender="T cell", receptor="TNFRSF1A", verdict="rejected",
+                              reason="no NF-kB footprint"),
+                    Candidate(ligand="MIF", sender="B cell", verdict="weakened")]  # soft: not collected
     return {
         "candidates": {"hypotheses": [
             {"id": "H1", "title": "B cells recruit macrophages", "summary": "B-cell TNF recruits CHIT1 macrophages"},
@@ -42,13 +43,13 @@ def _ctx():
 def test_negatives_collects_every_rejection_once_most_direct_first():
     items = inv.negatives(_ctx())
     assert [(i["id"], i["kind"]) for i in items] == [
-        ("N01", "hypothesis"), ("N02", "role"), ("N03", "link"), ("N04", "alternative"), ("N05", "inducer"), ("N06", "test")]
+        ("N01", "hypothesis"), ("N02", "role"), ("N03", "link"), ("N04", "alternative"), ("N05", "test"), ("N06", "inducer")]
     h, role, link = items[0], items[1], items[2]
     assert h["claim"] == "B cells recruit macrophages" and h["ids"] == ["F0007"]  # the artifact alternative is not one
     assert role["claim"] == "B cell cells act as organizer (TLS-like)" and role["source"] == "question Q12"
     assert link["claim"] == "B cell → TNF/MIF → Myeloid" and link["recorded"].startswith("contradicted")  # worst wins
     assert items[3]["ids"] == ["R5418", "R5196"]
-    assert items[4]["claim"] == "TNF from T cell induces LTB in B cell"
+    assert items[5]["claim"] == "TNF from T cell (via TNFRSF1A) as the signal behind: What are B cells doing?"
     assert len(inv.negatives(_ctx(), cap=2)) == 2
 
 
