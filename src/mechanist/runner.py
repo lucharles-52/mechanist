@@ -2163,7 +2163,7 @@ class Runner:
         src = " ".join([circ, roles, neg] + [every[i].summary for i in cited if i in every])
         _ds, fs, _c = self._findings(ctx, self.cfg.investigate_digest)
         known = inv.known_ids({f.id for f in fs}, list(every.values()))
-        return inv.check_answers(agents.answer_question(self.llm, "ruled_out:answer", user), src, known)
+        return inv.check_question_answers(agents.answer_question(self.llm, "ruled_out:answer", user), src, known)
 
     def _s_cards(self, ctx):
         """A mechanism card per circuit step: sender, signal, receptor, receiver, effect, how it links to its

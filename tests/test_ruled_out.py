@@ -108,11 +108,11 @@ def test_the_answer_commits_and_its_reasons_must_be_in_the_material():
                     {"text": "Effect size 0.62 in another cohort.", "ids": []}],
             "against": "Raw rho 0.36.", "kill": "B-cell depletion disperses macrophages.", "cheapest_test": "Ighm-/- Qdot lung"},
            {"question": "Do granulomas sustain TLS?", "answer": "The data cannot say.", "p": 0.5, "why": []}]
-    out, objs = inv.check_answers(ans, src, {"R5418"})
+    out, objs = inv.check_question_answers(ans, src, {"R5418"})
     assert out[0]["p"] == 0.7 and out[0]["why"] == [{"text": "Controlling T cells, B-cell share does not track CHIT1 (partial rho 0.04, n=21).",
                                                      "ids": ["R5418"]}]
     assert any("A1" in o and "dropped" in o for o in objs) and any(o.startswith("no_commitment: A2") for o in objs)
-    assert inv.check_answers([], src, set())[1] == ["The submitter's question was not answered."]
+    assert inv.check_question_answers([], src, set())[1] == ["The submitter's question was not answered."]
 
 
 def test_the_report_leads_with_the_answer_and_states_each_call():

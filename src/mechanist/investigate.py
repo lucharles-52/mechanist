@@ -2375,7 +2375,7 @@ HEDGE = re.compile(r"\b(cannot (?:say|tell|determine|be determined)|unclear|unde
                    r"to (?:say|tell|determine)|remains? (?:open|unknown))\b", re.IGNORECASE)
 
 
-def check_answers(answers: list, src: str, known: set[str]) -> tuple[list[dict], list[str]]:
+def check_question_answers(answers: list, src: str, known: set[str]) -> tuple[list[dict], list[str]]:
     """The submitter's question, answered: each part keeps a committed answer, its probability, reasons whose numbers
     the material carries and whose ids exist, the evidence against, what would prove it wrong and the cheapest test.
     A hedge ("the data cannot say") with a probability near 0.5 is objected to as no_commitment."""
