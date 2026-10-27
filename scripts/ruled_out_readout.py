@@ -26,6 +26,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--from", dest="src", type=Path, required=True, help="a run folder with ruled_out.json")
     ap.add_argument("--out", type=Path, required=True, help="the new run folder")
+    ap.add_argument("--answer-only", action="store_true",
+                    help="keep the source's read-out when it already has a probability per entry; redo only the answer")
     a = ap.parse_args()
     src, out = a.src.resolve(), a.out.resolve()
     if out == src:
@@ -40,9 +42,12 @@ def main() -> None:
     circs, _ms = r._agenda(ctx)
     every = {x.id: x for x in r._prior_results(ctx)}
     qs = [Question.model_validate(q) for q in ro.get("questions") or []]
-    entries, robjs = r.readout_ruled_out(circs, ro["items"], qs, every)
-    answers, aobjs = r._answer_question(ctx, circs, entries, every)
-    new = {**ro, "entries": entries, "answers": answers,
+    if a.answer_only and ro.get("entries") and all("p" in e for e in ro["entries"]):
+        entries, robjs = ro["entries"], []  # the read-out already carries a call per entry: keep it
+    else:
+        entries, robjs = r.readout_ruled_out(circs, ro["items"], qs, every)
+    answers, whats_new, aobjs = r._answer_question(ctx, circs, entries, every)
+    new = {**ro, "entries": entries, "answers": answers, "whats_new": whats_new,
            "objections": [o for o in ro.get("objections") or [] if o.startswith(THREAD_CHECKS)] + robjs + aobjs}
     (out / "ruled_out.json").write_text(json.dumps(new, indent=1, default=str))
     ctx["ruled_out"] = new
@@ -51,7 +56,7 @@ def main() -> None:
     (out / "report.md").write_text(f"{head}\n\n> **Read-out only.** The ruled-out stage's read-out and answer were "
                                    f"redone on the stress tests of `{src.name}`; nothing else was rerun.\n\n{rest}")
     print(f"wrote {out / 'ruled_out.json'}: {len(entries)} entries, {len(answers)} answers, "
-          f"{len(new['objections'])} objections")
+          f"{len(whats_new)} new findings, {len(new['objections'])} objections")
 
 
 if __name__ == "__main__":

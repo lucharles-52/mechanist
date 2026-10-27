@@ -2118,8 +2118,9 @@ class Runner:
                 it["question_id"] = q.id if q is not None else ""
             every = {r.id: r for r in prior + new_res}
             entries, robjs = self.readout_ruled_out(circs, items, new_qs, every)
-            answers, aobjs = self._answer_question(ctx, circs, entries, every)
-            return {"items": items, "entries": entries, "answers": answers, "questions": new_qs, "results": new_res,
+            answers, new, aobjs = self._answer_question(ctx, circs, entries, every)
+            return {"items": items, "entries": entries, "answers": answers, "whats_new": new, "questions": new_qs,
+                    "results": new_res,
                     "objections": [o.text for o in objs] + robjs + aobjs}
         return self.stage("ruled_out", [d for d in ("circuits", "drylab") if d in ctx], fn)
 
@@ -2144,14 +2145,15 @@ class Runner:
                    verdicts={v: sum(e["verdict"] == v for e in entries) for v in inv.NEGATIVE_VERDICTS})
         return entries, robjs
 
-    def _answer_question(self, ctx, circs: list[dict], entries: list[dict], every: dict) -> tuple[list[dict], list[str]]:
+    def _answer_question(self, ctx, circs: list[dict], entries: list[dict], every: dict
+                         ) -> tuple[list[dict], list[dict], list[str]]:
         """The submitter's question answered with a committed call per part (docs/BETS.md): from the circuits, what
         each cell population is doing (the ledger's best guesses) and the stress-tested rejections. None without a
         question or guidance."""
         question = "\n".join(x for x in (str((ctx.get("load") or {}).get("question") or "").strip(),
                                           self.cfg.guidance.strip()) if x)
         if not question:
-            return [], []
+            return [], [], []
         syn = (ctx.get("revise") or {}).get("synthesis") or (ctx.get("synthesize") or {}).get("synthesis") or {}
         roles = "\n".join(f"- {b.get('step')}: " + "; ".join(f"{c.get('rank')}. {c.get('explanation')} [{c.get('confidence')}]"
                                                          for c in b.get("candidates") or [] if isinstance(c, dict))
@@ -2163,11 +2165,20 @@ class Runner:
         neg = "\n".join(f"- {e['id']} [{e['kind']}] {e['claim']} | {e['verdict']} | p={e.get('p')} | {e['because']} | "
                         + "; ".join(f"{t['what']}: {t['result']} ({', '.join(t['ids'])})" for t in e["tests"])
                         for e in entries)
-        user = agents.ANSWER_USER.format(question=question, phenotype=self.cfg.disease_phenotype or "(not given)",
+        ds = Dataset.model_validate(ctx["load"])
+        others = [g for g in ds.groups if g not in (self.cfg.disease, ds.reference_group)]
+        nv = ctx.get("novelty") or {}
+        novelty = "\n".join([f"- [{c.get('novelty')}] {c.get('claim')}" for c in nv.get("claims") or [] if isinstance(c, dict)]
+                            + ([f"Publishability: {(nv.get('publishability') or {}).get('verdict')}: "
+                                f"{(nv.get('publishability') or {}).get('why')}"] if nv.get("publishability") else []))
+        user = agents.ANSWER_USER.format(question=question, disease=self.cfg.disease,
+                                         comparators=", ".join(f'"{g}"' for g in others) or "(none)",
+                                         reference=ds.reference_group or "(none)", novelty=novelty[:12000] or "(not run)",
+                                         phenotype=self.cfg.disease_phenotype or "(not given)",
                                          circuits=circ[:30000] or "(none)", roles=roles[:20000] or "(none)",
                                          ruled_out=neg[:40000] or "(none)")
         cited = {i for e in entries for t in e["tests"] for i in t["ids"]}
-        src = " ".join([circ, roles, neg] + [every[i].summary for i in cited if i in every])
+        src = " ".join([circ, roles, neg, novelty] + [every[i].summary for i in cited if i in every])
         _ds, fs, _c = self._findings(ctx, self.cfg.investigate_digest)
         known = inv.known_ids({f.id for f in fs}, list(every.values()))
         return inv.check_question_answers(agents.answer_question(self.llm, "ruled_out:answer", user), src, known)

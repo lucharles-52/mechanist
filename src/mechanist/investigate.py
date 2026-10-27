@@ -2375,12 +2375,36 @@ HEDGE = re.compile(r"\b(cannot (?:say|tell|determine|be determined)|unclear|unde
                    r"to (?:say|tell|determine)|remains? (?:open|unknown))\b", re.IGNORECASE)
 
 
-def check_question_answers(answers: list, src: str, known: set[str]) -> tuple[list[dict], list[str]]:
-    """The submitter's question, answered: each part keeps a committed answer, its probability, reasons whose numbers
-    the material carries and whose ids exist, the evidence against, what would prove it wrong and the cheapest test.
-    A hedge ("the data cannot say") with a probability near 0.5 is objected to as no_commitment."""
+def _contrast(rows, src: str, known: set[str], where: str, objs: list[str]) -> list[dict]:
+    """Contrast rows (a measure in the disease, the comparator and normal skin): a row whose numbers the material does
+    not carry is dropped; a row without the comparator is objected to (normal skin may read "not measured")."""
+    out = []
+    for r in rows or []:
+        if not isinstance(r, dict) or not str(r.get("measure") or "").strip():
+            continue
+        cells = {k: re.sub(r"\s+", " ", str(r.get(k) or "")).strip() for k in ("measure", "disease", "comparator", "normal")}
+        bad = [n for k in ("disease", "comparator", "normal") for n in _numbers(cells[k]) if n not in src]
+        if bad:
+            objs.append(f"{where}: contrast row '{cells['measure'][:60]}' dropped, numbers not in the material: "
+                        f"{', '.join(bad[:4])}.")
+            continue
+        if not cells["comparator"]:
+            objs.append(f"{where}: contrast row '{cells['measure'][:60]}' has no comparator value.")
+        out.append({**cells, "normal": cells["normal"] or "not measured",
+                    "ids": [x for x in (normalize_id(y) for y in r.get("ids") or []) if x in known]})
+    if not out:
+        objs.append(f"{where}: no contrast with the comparator and normal skin.")
+    return out
+
+
+def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict], list[dict], list[str]]:
+    """The submitter's question answered, and what is new: each answer keeps a committed sentence, its probability,
+    reasons whose numbers the material carries and whose ids exist, the evidence against, what would prove it wrong,
+    the cheapest test and a contrast with the comparator and normal skin. A hedge ("the data cannot say") with a
+    probability near 0.5 is objected to as no_commitment. Returns (answers, whats_new, objections)."""
+    reply = reply if isinstance(reply, dict) else {"answers": reply or []}
     out, objs = [], []
-    for i, a in enumerate(answers or [], 1):
+    for i, a in enumerate(reply.get("answers") or [], 1):
         if not isinstance(a, dict) or not str(a.get("answer") or "").strip():
             continue
         why = []
@@ -2400,10 +2424,27 @@ def check_question_answers(answers: list, src: str, known: set[str]) -> tuple[li
             objs.append(f"no_commitment: A{i} answers with a hedge at p={pr}.")
         out.append({"id": f"A{i}", "question": str(a.get("question") or "")[:300], "answer": ans[:600], "p": pr,
                     "why": why[:3], "against": str(a.get("against") or "")[:700], "kill": str(a.get("kill") or "")[:500],
-                    "cheapest_test": str(a.get("cheapest_test") or "")[:500]})
+                    "cheapest_test": str(a.get("cheapest_test") or "")[:500],
+                    "contrast": _contrast(a.get("contrast"), src, known, f"A{i}", objs)})
     if not out:
         objs.append("The submitter's question was not answered.")
-    return out, objs
+    new = []
+    for i, w in enumerate(reply.get("whats_new") or [], 1):
+        if not isinstance(w, dict) or not str(w.get("claim") or "").strip():
+            continue
+        claim = re.sub(r"\s+", " ", str(w["claim"])).strip()
+        if [n for n in _numbers(claim) if n not in src]:
+            objs.append(f"W{i}: claim dropped, its numbers are not in the material.")
+            continue
+        nov = str(w.get("novelty") or "").strip().lower().replace(" ", "_")
+        new.append({"id": f"W{i}", "claim": claim[:500], "novelty": nov if nov in ("new", "new_in_disease", "new_combination")
+                    else "new_combination", "why_new": str(w.get("why_new") or "")[:600], "p": _prob(w.get("p")),
+                    "kill": str(w.get("kill") or "")[:500], "cheapest_test": str(w.get("cheapest_test") or "")[:500],
+                    "contrast": _contrast(w.get("contrast"), src, known, f"W{i}", objs),
+                    "ids": [x for x in (normalize_id(y) for y in w.get("ids") or []) if x in known]})
+    if not new:
+        objs.append("Nothing new was named.")
+    return out, new[:4], objs
 
 STATUS_RANK = {"observed": 0, "likely": 1, "analogy": 2, "speculative": 3}
 _WORD = re.compile(r"[A-Za-z][A-Za-z0-9-]+")

@@ -108,11 +108,11 @@ def test_the_answer_commits_and_its_reasons_must_be_in_the_material():
                     {"text": "Effect size 0.62 in another cohort.", "ids": []}],
             "against": "Raw rho 0.36.", "kill": "B-cell depletion disperses macrophages.", "cheapest_test": "Ighm-/- Qdot lung"},
            {"question": "Do granulomas sustain TLS?", "answer": "The data cannot say.", "p": 0.5, "why": []}]
-    out, objs = inv.check_question_answers(ans, src, {"R5418"})
+    out, _new, objs = inv.check_question_answers({"answers": ans}, src, {"R5418"})
     assert out[0]["p"] == 0.7 and out[0]["why"] == [{"text": "Controlling T cells, B-cell share does not track CHIT1 (partial rho 0.04, n=21).",
                                                      "ids": ["R5418"]}]
     assert any("A1" in o and "dropped" in o for o in objs) and any(o.startswith("no_commitment: A2") for o in objs)
-    assert inv.check_question_answers([], src, set())[1] == ["The submitter's question was not answered."]
+    assert "The submitter's question was not answered." in inv.check_question_answers({"answers": []}, src, set())[2]
 
 
 def test_the_report_leads_with_the_answer_and_states_each_call():
@@ -123,3 +123,28 @@ def test_the_report_leads_with_the_answer_and_states_each_call():
     assert md.startswith("## Our answer") and "**No.** (70% sure)" in md and "1. partial rho 0.04 (R5418)" in md
     assert "- **We are wrong if:** depletion disperses macrophages" in md
     assert report.lean(0.2) == "we think not (20%)" and report.lean(0.5) == "a toss-up (50%)" and report.lean(None) == "no call made"
+
+
+def test_whats_new_and_answers_carry_a_contrast_with_the_comparator_and_normal_skin():
+    src = "CXCL13+/CCL19+ fibroblasts 2.24% sarcoid vs 0.43% granulomatous; nonlesional 0.1%"
+    reply = {"answers": [{"question": "q", "answer": "No.", "p": 0.7, "why": [],
+                          "contrast": [{"measure": "B-cell share", "disease": "12%", "comparator": "13%", "normal": ""}]}],
+             "whats_new": [{"claim": "T-cell lymphotoxin turns fibroblasts into the follicular stroma that houses B cells.",
+                            "novelty": "new in disease", "why_new": "TLS were thought to be B-cell led.", "p": "75%",
+                            "contrast": [{"measure": "CXCL13+/CCL19+ fibroblasts", "disease": "2.24%",
+                                          "comparator": "0.43%", "normal": "0.1%", "ids": ["R0001", "R0009"]},
+                                         {"measure": "made up", "disease": "9.9%", "comparator": "1%", "normal": ""}],
+                            "kill": "LTBR blockade leaves CXCL13 unchanged", "cheapest_test": "LTBR-Ig on fibroblasts"},
+                           {"claim": "Something at 88%", "novelty": "new"}]}
+    ans, new, objs = inv.check_question_answers(reply, src, {"R0001"})
+    assert ans[0]["contrast"] == []  # 12% and 13% are not in the material: the row is dropped, and that is said
+    assert any("A1" in o and "no contrast" in o for o in objs)
+    assert [w["id"] for w in new] == ["W1"] and new[0]["novelty"] == "new_in_disease" and new[0]["p"] == 0.75
+    assert new[0]["contrast"] == [{"measure": "CXCL13+/CCL19+ fibroblasts", "disease": "2.24%", "comparator": "0.43%",
+                                   "normal": "0.1%", "ids": ["R0001"]}]
+    assert any("W1" in o and "made up" in o for o in objs) and any("W2: claim dropped" in o for o in objs)
+    md = "\n".join(report.answer_section({"load": {"groups": {"Sarcoidosis": [], "Granulomatous": [], "Nonlesional": []},
+                                                    "reference_group": "Nonlesional"},
+                                           "ruled_out": {"answers": [], "whats_new": new}}))
+    assert md.startswith("## What's new") and "| Measure | Sarcoidosis | Granulomatous | Nonlesional | Results |" in md
+    assert "| CXCL13+/CCL19+ fibroblasts | 2.24% | 0.43% | 0.1% | R0001 |" in md and "*new in this disease* (75% sure)" in md

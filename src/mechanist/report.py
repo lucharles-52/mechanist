@@ -789,19 +789,55 @@ def lean(p) -> str:
     return f"{word} ({round(p * 100)}%)"
 
 
-def answer_section(ctx: dict) -> list[str]:
-    """The submitter's question, answered first: a committed call per part, how sure, why, the evidence against,
-    what would prove it wrong and the cheapest test (docs/BETS.md)."""
-    ans = (ctx.get("ruled_out") or {}).get("answers") or []
-    if not ans:
+NOVELTY_WORDS = {"new": "new", "new_in_disease": "new in this disease", "new_combination": "a new combination"}
+
+
+def contrast_table(rows: list[dict], groups: tuple[str, str, str]) -> list[str]:
+    """One row per measure: the disease, the chosen comparator and normal skin, side by side."""
+    if not rows:
         return []
-    L = ["## Our answer", ""]
+    d, c, n = groups
+    return ([f"| Measure | {d} | {c} | {n} | Results |", "|---|---|---|---|---|"]
+            + [f"| {r['measure']} | {r['disease'] or '—'} | {r['comparator'] or '—'} | {r['normal'] or 'not measured'} | "
+               f"{', '.join(r['ids']) or '—'} |" for r in rows] + [""])
+
+
+def _groups(ctx: dict) -> tuple[str, str, str]:
+    load = ctx.get("load") or {}
+    names = list((load.get("groups") or {}).keys())
+    ref = load.get("reference_group") or ""
+    disease = names[0] if names else "Disease"
+    others = [g for g in names if g not in (disease, ref)]
+    return disease, " / ".join(others) or "Comparator", ref or "Normal"
+
+
+def answer_section(ctx: dict) -> list[str]:
+    """What is new, then the submitter's question answered (docs/BETS.md): each with a committed call, how sure, why,
+    what would prove it wrong, the cheapest test and a contrast with the comparator and normal skin."""
+    ro = ctx.get("ruled_out") or {}
+    new, ans = ro.get("whats_new") or [], ro.get("answers") or []
+    if not new and not ans:
+        return []
+    g = _groups(ctx)
+    L = []
+    if new:
+        L += ["## What's new", "",
+              "How sure we are is the team's own judgment from all the evidence, not a statistic.", ""]
+        for w in new:
+            sure = f" ({round(w['p'] * 100)}% sure)" if w.get("p") is not None else ""
+            L += [f"### {w['claim']}", "", f"*{NOVELTY_WORDS.get(w['novelty'], w['novelty'])}*{sure}. {w['why_new']}", ""]
+            L += contrast_table(w["contrast"], g)
+            L += [f"- **{k}:** {w[f]}" for k, f in (("We are wrong if", "kill"), ("Cheapest test", "cheapest_test"))
+                  if w.get(f)] + [""]
+    if ans:
+        L += ["## Our answer", ""]
     for a in ans:
         L += [f"### {a['question']}", "", f"**{a['answer']}** ({round(a['p'] * 100)}% sure)" if a.get("p") is not None
               else f"**{a['answer']}**", ""]
         L += [f"{i}. {w['text']}" + (f" ({', '.join(w['ids'])})" if w["ids"] else "") for i, w in enumerate(a["why"], 1)]
-        L += [""] + [f"- **{k}:** {a[f]}" for k, f in (("Against us", "against"), ("We are wrong if", "kill"),
-                                                        ("Cheapest test", "cheapest_test")) if a.get(f)] + [""]
+        L += [""] + contrast_table(a.get("contrast") or [], g)
+        L += [f"- **{k}:** {a[f]}" for k, f in (("Against us", "against"), ("We are wrong if", "kill"),
+                                                 ("Cheapest test", "cheapest_test")) if a.get(f)] + [""]
     return L
 
 

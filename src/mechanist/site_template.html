@@ -130,6 +130,10 @@ p.secsub{font-size:15.5px;color:var(--ink-2);max-width:70ch;margin:0 0 16px}
 .bet .ba{font:600 20px/1.3 var(--serif);margin:0;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
 .bet .bp{flex:none;font:700 13px var(--label);border:2px solid var(--ink);border-radius:999px;padding:1px 9px}
 .bet .bp.low{border-style:dashed}
+.bet .bw{font-size:14.5px;color:var(--ink-2);margin:6px 0 0;max-width:72ch}
+.ctr{border-collapse:collapse;margin:10px 0 4px;font-size:13.5px;min-width:100%}.ctr th,.ctr td{border-bottom:1px solid var(--hair);padding:5px 10px 5px 0;text-align:left;vertical-align:top}
+.ctr th{font:600 11.5px var(--label);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.bnote{font-size:12.5px;color:var(--muted);margin:4px 0 0}
 .bet ol{margin:10px 0 8px 1.2em;padding:0;font-size:15px;line-height:1.45}.bet ol li{margin:3px 0}
 .bet dl{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:4px 12px;margin:6px 0 0;font-size:14.5px;line-height:1.45}
 .bet dt{font:600 11.5px var(--label);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding-top:3px}.bet dd{margin:0}
@@ -1012,14 +1016,21 @@ $("#xcorr").innerHTML = corr("experiment"); wireCorr($("#xcorr"));
 $("#dcorr").innerHTML = corr("therapy"); wireCorr($("#dcorr"));
 
 /* ================= what's new (stage 10): every paper was returned by a logged search; quotes are verbatim ================= */
-(function ourAnswer(){ const A = (D.ruled_out || {}).answers || []; if (!A.length) return;
-  const pct = p => p == null ? "" : `<span class="bp${p < 0.6 ? " low" : ""}" title="how sure we are">${Math.round(p * 100)}% sure</span>`;
+(function ourAnswer(){ const R = D.ruled_out || {}, A = R.answers || [], W = R.whats_new || []; if (!A.length && !W.length) return;
+  const pct = p => p == null ? "" : `<span class="bp${p < 0.6 ? " low" : ""}" title="the team's own judgment, not a statistic">${Math.round(p * 100)}% sure</span>`;
   const row = (k, v) => v ? `<dt>${k}</dt><dd>${linkIds(v)}</dd>` : "";
+  const [dz, ref] = [GROUPS[0], GROUPS[GROUPS.length - 1]], cmp = GROUPS.slice(1, -1).join(" / ") || "Comparator";
+  const table = rows => (rows || []).length ? `<div class="tbw"><table class="ctr"><thead><tr><th>Measure</th><th>${esc(dz)}</th><th>${esc(cmp)}</th><th>${esc(ref)}</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.measure)}</td><td><b>${esc(r.disease || "—")}</b></td><td>${esc(r.comparator || "—")}</td><td>${esc(r.normal || "not measured")}</td><td>${(r.ids || []).map(idMark).join(" ")}</td></tr>`).join("")}</tbody></table></div>` : "";
+  const NOV = {new: "New", new_in_disease: "New in this disease", new_combination: "A new combination"};
   $("#bets").hidden = false;
-  $("#bets").innerHTML = `<div class="k">Our answer</div>` + A.map(a => `<div class="bet"><p class="bq">${esc(a.question)}</p>
-    <p class="ba"><span>${linkIds(a.answer)}</span>${pct(a.p)}</p>
-    ${(a.why || []).length ? `<ol>${a.why.map(w => `<li>${linkIds(w.text)} ${(w.ids || []).map(idMark).join(" ")}</li>`).join("")}</ol>` : ""}
-    <dl>${row("Against us", a.against)}${row("Wrong if", a.kill)}${row("Cheapest test", a.cheapest_test)}</dl></div>`).join("");
+  $("#bets").innerHTML = (W.length ? `<div class="k">What's new</div>` + W.map(w => `<div class="bet"><p class="bq">${esc(NOV[w.novelty] || w.novelty)}</p>
+      <p class="ba"><span>${linkIds(w.claim)}</span>${pct(w.p)}</p>${w.why_new ? `<p class="bw">${linkIds(w.why_new)}</p>` : ""}${table(w.contrast)}
+      <dl>${row("Wrong if", w.kill)}${row("Cheapest test", w.cheapest_test)}</dl></div>`).join("") : "")
+    + (A.length ? `<div class="k" style="margin-top:18px">Our answer to the question</div>` + A.map(a => `<div class="bet"><p class="bq">${esc(a.question)}</p>
+      <p class="ba"><span>${linkIds(a.answer)}</span>${pct(a.p)}</p>
+      ${(a.why || []).length ? `<ol>${a.why.map(w => `<li>${linkIds(w.text)} ${(w.ids || []).map(idMark).join(" ")}</li>`).join("")}</ol>` : ""}${table(a.contrast)}
+      <dl>${row("Against us", a.against)}${row("Wrong if", a.kill)}${row("Cheapest test", a.cheapest_test)}</dl></div>`).join("") : "")
+    + `<p class="bnote">“% sure” is the team's own judgment from all the evidence, not a statistic; nothing has calibrated it yet.</p>`;
 })();
 
 (function ruledOut(){ const R = D.ruled_out || {}; const es = R.entries || [];

@@ -1382,13 +1382,32 @@ For each part of the question:
 - "kill": the observation that would prove you wrong.
 - "cheapest_test": the single cheapest experiment or analysis that could produce that observation, and where (this
   data, the submitter's model, human tissue).
+- "contrast": the measurements the answer rests on, each as one row: the disease, the chosen comparator disease, and
+  normal skin (the reference group) side by side, with the material's numbers and ids. A difference means something
+  only against both: say "not measured" where a group was not measured or had too few cells, never leave it out.
 Do not hedge by listing possibilities. If two answers are close, pick one, give it p near 0.5, and name the test that
 splits them.
+
+Then WHAT'S NEW: the findings a PI would call new, from the novelty assessment (claims rated new, new in this disease
+or a new combination) and from anything in the material it missed. "What is new here?" is the first question every
+reader asks, so lead with what overturns or extends the field's account of this disease, including a premise the data
+argue against. For each (most important first, at most four): "claim" (one plain sentence a scientist could put in an
+abstract), "novelty" (new | new_in_disease | new_combination), "why_new" (what the field held before, from the novelty
+assessment; no citation you were not given), "contrast" (rows as above: disease, comparator, normal skin), "p", "kill"
+and "cheapest_test" as above, "ids".
 Reply with JSON only: {{"answers": [{{"question": str, "answer": str, "p": number, "why": [{{"text": str, "ids": [ids]}}],
-"against": str, "kill": str, "cheapest_test": str}}]}}"""
+"against": str, "kill": str, "cheapest_test": str, "contrast": [{{"measure": str, "disease": str, "comparator": str,
+"normal": str, "ids": [ids]}}]}}], "whats_new": [{{"claim": str, "novelty": str, "why_new": str, "contrast": [...],
+"p": number, "kill": str, "cheapest_test": str, "ids": [ids]}}]}}"""
 
 ANSWER_USER = """THE SUBMITTER'S QUESTION:
 {question}
+
+THE GROUPS: the disease is "{disease}"; the chosen comparator is {comparators}; normal skin (the reference group) is
+"{reference}".
+
+THE NOVELTY ASSESSMENT (claims as rated; publishability):
+{novelty}
 
 Disease phenotype (configuration): {phenotype}
 
@@ -1402,13 +1421,13 @@ WHAT WAS ARGUED AGAINST, STRESS-TESTED (id, claim, verdict, p, because, tests):
 {ruled_out}"""
 
 
-def answer_question(llm: LoggedLLM, tag: str, user: str) -> list[dict]:
+def answer_question(llm: LoggedLLM, tag: str, user: str) -> dict:
     def parse(d):
-        items = d.get("answers") if isinstance(d, dict) else d
-        if not isinstance(items, list):
-            raise TypeError("expected a list")
-        return [x for x in items if isinstance(x, dict)]
-    return _ask(llm, tag, ANSWER_SYSTEM, user, parse) or []
+        if not isinstance(d, dict) or not isinstance(d.get("answers"), list):
+            raise TypeError("expected {answers: [...], whats_new: [...]}")
+        return {"answers": [x for x in d["answers"] if isinstance(x, dict)],
+                "whats_new": [x for x in d.get("whats_new") or [] if isinstance(x, dict)]}
+    return _ask(llm, tag, ANSWER_SYSTEM, user, parse) or {"answers": [], "whats_new": []}
 
 RULED_OUT_USER = """The model as it stands (circuits, rank: title):
 {circuits}
@@ -1828,8 +1847,19 @@ Remove the signs of AI writing:
   whom. Spell out "vs", "x", "+", "/" used as words. Keep gene and protein symbols exactly as written (FcgR stays FcgR).
 - titles and short labels: make them a plain statement or question a scientist would write as a figure title.
 - scoring notes such as "Score = a x b = c": keep the numbers, but say in words what was compared and what decided it.
-Prefer short sentences with one idea each, active voice with the actual actor, and "is/are/has". Vary sentence length a
-little. Do not shorten by dropping a fact. Change every passage that has any of the signs above; return a passage
+Reader clarity comes first (the academic humanizer's rule): a passage is compressed when the reader must reconstruct
+an actor, object, comparison, condition or logical link. Name them.
+- Every difference names both sides and the measure: "CXCL13+ fibroblasts were 2.24% of fibroblasts in sarcoidosis
+  and 0.43% in the other granulomatous diseases", never "CXCL13+ stroma is enriched" or "above comparator". Name the
+  comparator disease and normal skin in words, not as "comparator" or "reference".
+- Turn noun chains and abstract verbs into who did what: "B-cell share does not rise with the CHIT1 macrophages once
+  the number of T cells is held constant", not "the B-CHIT1 link collapses under T control".
+- Give every "this", "it" and "the difference" one clear referent; otherwise repeat the noun.
+- Separate stacked conditions (which samples, which cells, which control) into their own sentences.
+- No closing sentence that restates the passage in abstract terms; keep a real interpretation.
+- Register: a medical journal's results section. Sentences mostly 15-30 words, some short claim sentences kept short,
+  no ", and" chains of independent clauses.
+Prefer active voice with the actual actor, and "is/are/has". Do not shorten by dropping a fact. Change every passage that has any of the signs above; return a passage
 unchanged only when it already reads like a careful scientist's own sentence.
 Before answering, reread each rewrite and ask what still makes it sound machine-written; fix that, then answer.
 Return JSON only: {"items": [{"n": int, "text": str}]}"""
