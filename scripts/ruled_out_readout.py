@@ -1,6 +1,7 @@
 """Read a finished ruled-out stage again: the read-out (each entry with its probability) and the answer to the
 submitter's question, from the stress tests the stage already ran. No data queries and no cell object, so it runs on
-a login node in minutes: two model calls.
+a login node in minutes: two model calls. The answer's own in-data checks need the cell data, so run it on a compute
+node to have them run (without the cells they are reported as not run).
 
     uv run python scripts/ruled_out_readout.py --from runs/<run with ruled_out.json> --out runs/<new>
 
@@ -46,8 +47,9 @@ def main() -> None:
         entries, robjs = ro["entries"], []  # the read-out already carries a call per entry: keep it
     else:
         entries, robjs = r.readout_ruled_out(circs, ro["items"], qs, every)
-    answers, whats_new, aobjs = r._answer_question(ctx, circs, entries, every)
+    answers, whats_new, aobjs, checked = r._answer_question(ctx, circs, entries, every)
     new = {**ro, "entries": entries, "answers": answers, "whats_new": whats_new,
+           "results": list(ro.get("results") or []) + [c.model_dump() for c in checked],
            "objections": [o for o in ro.get("objections") or [] if o.startswith(THREAD_CHECKS)] + robjs + aobjs}
     (out / "ruled_out.json").write_text(json.dumps(new, indent=1, default=str))
     ctx["ruled_out"] = new

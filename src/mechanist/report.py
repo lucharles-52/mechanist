@@ -797,9 +797,19 @@ def contrast_table(rows: list[dict], groups: tuple[str, str, str]) -> list[str]:
     if not rows:
         return []
     d, c, n = groups
-    return ([f"| Measure | {d} | {c} | {n} | Results |", "|---|---|---|---|---|"]
-            + [f"| {r['measure']} | {r['disease'] or '—'} | {r['comparator'] or '—'} | {r['normal'] or 'not measured'} | "
-               f"{', '.join(r['ids']) or '—'} |" for r in rows] + [""])
+    return ([f"| What it means | Measure | {d} | {c} | {n} | Results |", "|---|---|---|---|---|---|"]
+            + [f"| {r.get('plain') or '—'} | {r['measure']} | {r['disease'] or '—'} | {r['comparator'] or '—'} | "
+               f"{r['normal'] or 'not measured'} | {', '.join(r['ids']) or '—'} |" for r in rows] + [""])
+
+
+# one layout per kind of finding: a positive result argues from what was seen; a negative one from what the premise
+# predicts and what was seen instead; an exploratory one says what is unknown and how to find out
+KIND_LAYOUT = {
+    "positive": (("What we see", "observed"), ("Why it holds", "so")),
+    "negative": (("If the premise were true", "expected"), ("What we see instead", "observed"), ("So", "so")),
+    "exploratory": (("What we see", "observed"), ("Why it matters", "so")),
+}
+KIND_WORDS = {"positive": "Finding", "negative": "Ruled against", "exploratory": "Lead"}
 
 
 def _groups(ctx: dict) -> tuple[str, str, str]:
@@ -824,11 +834,17 @@ def answer_section(ctx: dict) -> list[str]:
         L += ["## What's new", "",
               "How sure we are is the team's own judgment from all the evidence, not a statistic.", ""]
         for w in new:
+            kind = w.get("kind") or "exploratory"
             sure = f" ({round(w['p'] * 100)}% sure)" if w.get("p") is not None else ""
-            L += [f"### {w['claim']}", "", f"*{NOVELTY_WORDS.get(w['novelty'], w['novelty'])}*{sure}. {w['why_new']}", ""]
+            L += [f"### {KIND_WORDS[kind]}: {w['claim']}", "",
+                  f"*{NOVELTY_WORDS.get(w['novelty'], w['novelty'])}*{sure}. {w['why_new']}", ""]
+            L += [f"**{k}.** {w[f]}" for k, f in KIND_LAYOUT[kind] if w.get(f)] + [""]
             L += contrast_table(w["contrast"], g)
-            L += [f"- **{k}:** {w[f]}" for k, f in (("We are wrong if", "kill"), ("Cheapest test", "cheapest_test"))
-                  if w.get(f)] + [""]
+            if w.get("checked"):
+                L += ["Checked in this data:", ""] + [f"- {x['what']}: {x['result']} ({', '.join(x['ids'])})"
+                                                      for x in w["checked"]] + [""]
+            later = "How to find out" if kind == "exploratory" else "Still to test, outside this data"
+            L += [f"- **{k}:** {w[f]}" for k, f in (("We are wrong if", "kill"), (later, "cheapest_test")) if w.get(f)] + [""]
     if ans:
         L += ["## Our answer", ""]
     for a in ans:
@@ -836,6 +852,9 @@ def answer_section(ctx: dict) -> list[str]:
               else f"**{a['answer']}**", ""]
         L += [f"{i}. {w['text']}" + (f" ({', '.join(w['ids'])})" if w["ids"] else "") for i, w in enumerate(a["why"], 1)]
         L += [""] + contrast_table(a.get("contrast") or [], g)
+        if a.get("checked"):
+            L += ["Checked in this data:", ""] + [f"- {x['what']}: {x['result']} ({', '.join(x['ids'])})"
+                                                  for x in a["checked"]] + [""]
         L += [f"- **{k}:** {a[f]}" for k, f in (("Against us", "against"), ("We are wrong if", "kill"),
                                                  ("Cheapest test", "cheapest_test")) if a.get(f)] + [""]
     return L

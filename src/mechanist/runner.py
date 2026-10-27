@@ -2118,9 +2118,9 @@ class Runner:
                 it["question_id"] = q.id if q is not None else ""
             every = {r.id: r for r in prior + new_res}
             entries, robjs = self.readout_ruled_out(circs, items, new_qs, every)
-            answers, new, aobjs = self._answer_question(ctx, circs, entries, every)
+            answers, new, aobjs, checked = self._answer_question(ctx, circs, entries, every)
             return {"items": items, "entries": entries, "answers": answers, "whats_new": new, "questions": new_qs,
-                    "results": new_res,
+                    "results": new_res + checked,
                     "objections": [o.text for o in objs] + robjs + aobjs}
         return self.stage("ruled_out", [d for d in ("circuits", "drylab") if d in ctx], fn)
 
@@ -2146,14 +2146,14 @@ class Runner:
         return entries, robjs
 
     def _answer_question(self, ctx, circs: list[dict], entries: list[dict], every: dict
-                         ) -> tuple[list[dict], list[dict], list[str]]:
+                         ) -> tuple[list[dict], list[dict], list[str], list[ToolResult]]:
         """The submitter's question answered with a committed call per part (docs/BETS.md): from the circuits, what
         each cell population is doing (the ledger's best guesses) and the stress-tested rejections. None without a
         question or guidance."""
         question = "\n".join(x for x in (str((ctx.get("load") or {}).get("question") or "").strip(),
                                           self.cfg.guidance.strip()) if x)
         if not question:
-            return [], [], []
+            return [], [], [], []
         syn = (ctx.get("revise") or {}).get("synthesis") or (ctx.get("synthesize") or {}).get("synthesis") or {}
         roles = "\n".join(f"- {b.get('step')}: " + "; ".join(f"{c.get('rank')}. {c.get('explanation')} [{c.get('confidence')}]"
                                                          for c in b.get("candidates") or [] if isinstance(c, dict))
@@ -2181,7 +2181,56 @@ class Runner:
         src = " ".join([circ, roles, neg, novelty] + [every[i].summary for i in cited if i in every])
         _ds, fs, _c = self._findings(ctx, self.cfg.investigate_digest)
         known = inv.known_ids({f.id for f in fs}, list(every.values()))
-        return inv.check_question_answers(agents.answer_question(self.llm, "ruled_out:answer", user), src, known)
+        first = agents.answer_question(self.llm, "ruled_out:answer", user)
+        checked, cobjs = self._run_answer_checks(ctx, first, every)
+        reply = first
+        if checked:  # the checks and tests the answer named, run on this data: the PI revises with their results
+            rtext = "\n\n".join(f"[{r.id}] {r.tool}({json.dumps(r.args, ensure_ascii=False)}): {r.summary[:2500]}"
+                                 for r in checked)
+            revised = agents.answer_question(self.llm, "ruled_out:answer_revise", agents.ANSWER_REVISE_USER.format(
+                first=json.dumps(first, ensure_ascii=False)[:40000], results=rtext[:60000]), system=agents.ANSWER_REVISE_SYSTEM)
+            if revised.get("answers") or revised.get("whats_new"):
+                reply = revised
+            src += " " + rtext
+            known |= {r.id for r in checked if r.ok}
+        answers, new, objs = inv.check_question_answers(reply, src, known)
+        return answers, new, cobjs + objs, checked
+
+    MAX_CHECKS, MAX_TESTS = 12, 6
+
+    def _run_answer_checks(self, ctx, first: dict, every: dict) -> tuple[list[ToolResult], list[str]]:
+        """Run what the answer named before the page is written: every robustness check (a per-sample feature, the
+        disease against each other group, without its top donors, leaving each out) through the robustness tool, and
+        every other in-data test as its own thread with the full toolset. Without the cell data nothing runs, and the
+        objection says so."""
+        items = list(first.get("answers") or []) + list(first.get("whats_new") or [])
+        feats = list(dict.fromkeys(str(f).strip() for it in items for f in it.get("checks") or [] if str(f).strip()))
+        tests = list(dict.fromkeys(str(t).strip() for it in items for t in it.get("tests") or [] if str(t).strip()))
+        if not feats and not tests:
+            return [], []
+        _ds, fs, _c = self._findings(ctx)
+        tb = self.toolbox(fs)
+        if not tb.has_cells:
+            return [], [f"{len(feats) + len(tests)} named in-data checks not run: this run has no cell data loaded."]
+        base = max([int(i[1:]) for i in every if i[1:].isdigit()] + [0]) + 1
+        out = [tb.run(ToolCall(tool="robustness", args={"feature": f}), f"R{base + k:04d}")
+               for k, f in enumerate(feats[: self.MAX_CHECKS])]
+        objs = [f"robustness({r.args['feature']}) failed: {r.summary[:160]}" for r in out if not r.ok]
+        if tests:
+            prior_qs = [Question.model_validate(q) for q in (ctx.get("chase") or {}).get("questions") or []]
+            seeds = [{"kind": "relation", "text": t, "cells": [], "new_approach": "a test the answer named, run now",
+                      "why": "run before the answer is shown"} for t in tests[: self.MAX_TESTS]]
+            prior = list(every.values()) + out
+            qs, res, tobjs = self._thread_loop(ctx, list(prior_qs), prior, 1, len(seeds), "answer analyst",
+                                               "answer_checks", seeds, hyps=None)
+            seen = {r.id for r in prior}
+            out += [r for r in res if r.id not in seen]
+            nxt = max([int(r.id[1:]) for r in prior + out if r.id[1:].isdigit()] + [0]) + 1
+            for k, q in enumerate(qs[len(prior_qs):]):  # each test's answer, as a result the revision can read and cite
+                out.append(ToolResult(id=f"R{nxt + k:04d}", tool="test", args={"test": q.text[:300]},
+                                      ok=q.status != "open", summary=f"{q.answer} (results: {', '.join(q.result_ids)})"))
+            objs += [o.text for o in tobjs]
+        return out, objs
 
     def _s_cards(self, ctx):
         """A mechanism card per circuit step: sender, signal, receptor, receiver, effect, how it links to its

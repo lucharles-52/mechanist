@@ -141,10 +141,33 @@ def test_whats_new_and_answers_carry_a_contrast_with_the_comparator_and_normal_s
     assert any("A1" in o and "no contrast" in o for o in objs)
     assert [w["id"] for w in new] == ["W1"] and new[0]["novelty"] == "new_in_disease" and new[0]["p"] == 0.75
     assert new[0]["contrast"] == [{"measure": "CXCL13+/CCL19+ fibroblasts", "disease": "2.24%", "comparator": "0.43%",
-                                   "normal": "0.1%", "ids": ["R0001"]}]
+                                   "normal": "0.1%", "plain": "", "ids": ["R0001"]}]
     assert any("W1" in o and "made up" in o for o in objs) and any("W2: claim dropped" in o for o in objs)
     md = "\n".join(report.answer_section({"load": {"groups": {"Sarcoidosis": [], "Granulomatous": [], "Nonlesional": []},
                                                     "reference_group": "Nonlesional"},
                                            "ruled_out": {"answers": [], "whats_new": new}}))
     assert md.startswith("## What's new") and "| Measure | Sarcoidosis | Granulomatous | Nonlesional | Results |" in md
     assert "| CXCL13+/CCL19+ fibroblasts | 2.24% | 0.43% | 0.1% | R0001 |" in md and "*new in this disease* (75% sure)" in md
+
+
+def test_findings_say_what_kind_they_are_and_explain_themselves_in_plain_words():
+    src = "partial rho +0.04 sarcoid, +0.49 granulomatous; without SarPat17, SarPat19 0.86% vs 0.08% p=0.005"
+    reply = {"answers": [], "whats_new": [
+        {"claim": "B cells do not pull macrophages into sarcoid granulomas.", "kind": "negative", "novelty": "new_in_disease",
+         "expected": "If they did, patients with more B cells would have more CHIT1 macrophages.",
+         "observed": "They do not: +0.04 in sarcoid, against +0.49 in the other granulomas. Effect size 0.9 elsewhere.",
+         "so": "The B-cell link seen in other granulomas is absent in sarcoid.",
+         "contrast": [{"measure": "B cells vs CHIT1 macrophages", "disease": "+0.04", "comparator": "+0.49", "normal": "",
+                       "plain": "In sarcoid, more B cells do not come with more CHIT1 macrophages; elsewhere they do."}],
+         "checked": [{"what": "drop the two top donors", "result": "0.86% vs 0.08% (p=0.005) without SarPat17, SarPat19",
+                      "ids": ["R0007"]}, {"what": "made up", "result": "p=0.0001", "ids": ["R0007"]},
+                     {"what": "no id", "result": "0.86%", "ids": ["R9999"]}], "p": 0.65},
+        {"claim": "A lead.", "kind": "hunch"}]}
+    _a, new, objs = inv.check_question_answers(reply, src, {"R0007"})
+    w = new[0]
+    assert w["kind"] == "negative" and w["expected"].startswith("If they did")
+    assert w["observed"] == "They do not: +0.04 in sarcoid, against +0.49 in the other granulomas."  # 0.9 is not in the material
+    assert w["contrast"][0]["plain"].startswith("In sarcoid, more B cells")
+    assert w["checked"] == [{"what": "drop the two top donors", "result": "0.86% vs 0.08% (p=0.005) without SarPat17, SarPat19",
+                             "ids": ["R0007"]}]
+    assert new[1]["kind"] == "exploratory" and any("W2: no kind" in o for o in objs)

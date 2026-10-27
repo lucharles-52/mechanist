@@ -1385,6 +1385,13 @@ For each part of the question:
 - "contrast": the measurements the answer rests on, each as one row: the disease, the chosen comparator disease, and
   normal skin (the reference group) side by side, with the material's numbers and ids. A difference means something
   only against both: say "not measured" where a group was not measured or had too few cells, never leave it out.
+  Each row also has "plain": one sentence a biologist who does not read statistics understands, saying what the
+  numbers mean in cells and patients ("in sarcoid, patients with more B cells do not have more CHIT1 macrophages once
+  T-cell numbers are matched; in the other granulomas they do"). No rho, p, partial, coupling or control in "plain".
+- "checks": the robustness checks this answer needs and this data can run, as features for the robustness tool:
+  "gene@lineage", "geneA&geneB@lineage" (cells expressing both), "lineage:<lineage>" or "state:<state>". Name every
+  difference the answer leans on. "tests": any other analysis of this data the answer names, in one sentence each.
+  Code runs them all before the page is written, so name only what this data can do.
 Do not hedge by listing possibilities. If two answers are close, pick one, give it p near 0.5, and name the test that
 splits them.
 
@@ -1392,13 +1399,38 @@ Then WHAT'S NEW: the findings a PI would call new, from the novelty assessment (
 or a new combination) and from anything in the material it missed. "What is new here?" is the first question every
 reader asks, so lead with what overturns or extends the field's account of this disease, including a premise the data
 argue against. For each (most important first, at most four): "claim" (one plain sentence a scientist could put in an
-abstract), "novelty" (new | new_in_disease | new_combination), "why_new" (what the field held before, from the novelty
-assessment; no citation you were not given), "contrast" (rows as above: disease, comparator, normal skin), "p", "kill"
-and "cheapest_test" as above, "ids".
+abstract), "kind": "positive" (something is there or happens), "negative" (a premise the data argue against) or
+"exploratory" (a lead the data raise but cannot yet settle), "novelty" (new | new_in_disease | new_combination),
+"why_new" (what the field held before, from the novelty assessment; no citation you were not given), "expected" (what
+the data would show if the claim, or for a negative the premise, were true), "observed" (what they show instead or as
+well, in plain words with the numbers), "so" (why that supports the claim, or for a negative why it argues against the
+premise; one or two sentences a non-statistician follows), "contrast" (rows as above, each with "plain"), "p", "kill",
+"cheapest_test", "checks", "tests" and "ids".
 Reply with JSON only: {{"answers": [{{"question": str, "answer": str, "p": number, "why": [{{"text": str, "ids": [ids]}}],
 "against": str, "kill": str, "cheapest_test": str, "contrast": [{{"measure": str, "disease": str, "comparator": str,
-"normal": str, "ids": [ids]}}]}}], "whats_new": [{{"claim": str, "novelty": str, "why_new": str, "contrast": [...],
-"p": number, "kill": str, "cheapest_test": str, "ids": [ids]}}]}}"""
+"normal": str, "plain": str, "ids": [ids]}}], "checks": [str], "tests": [str]}}], "whats_new": [{{"claim": str,
+"kind": str, "novelty": str, "why_new": str, "expected": str, "observed": str, "so": str, "contrast": [...],
+"p": number, "kill": str, "cheapest_test": str, "checks": [str], "tests": [str], "ids": [ids]}}]}}"""
+
+ANSWER_REVISE_SYSTEM = f"""You are the team's PI. You wrote the answers and the findings below, then the checks and tests
+you named were run on this study's data (results follow, with their R ids). Revise in the light of them and return the
+same JSON with every field.
+- Each finding and answer gets "checked": one entry per check or test that ran: "what" (in plain words), "result"
+  (what it showed, numbers exactly as the results give them), "ids". A finding that holds without its top donors says
+  so; one that rests on a few patients says that too, plainly ("5 of 22 sarcoid patients carry it").
+- "cheapest_test" now names only what this data cannot do (protein, position, perturbation, new samples); an in-data
+  test that ran is a result in "checked", never a suggestion.
+- Move "p" where the results move your belief, and say why in "observed" or "so". Keep it where they do not.
+- Add a contrast row for each check that adds a comparison, with "plain".
+- Keep "kind": a finding a check turned against becomes "exploratory" or is dropped.
+Numbers must come from the material or the results (code drops any that do not). {{"answers": [...], "whats_new": [...]}}
+with the fields of the first pass plus "checked": [{{"what": str, "result": str, "ids": [ids]}}]. JSON only."""
+
+ANSWER_REVISE_USER = """YOUR FIRST PASS (JSON):
+{first}
+
+THE CHECKS AND TESTS, RUN ON THIS DATA:
+{results}"""
 
 ANSWER_USER = """THE SUBMITTER'S QUESTION:
 {question}
@@ -1421,13 +1453,13 @@ WHAT WAS ARGUED AGAINST, STRESS-TESTED (id, claim, verdict, p, because, tests):
 {ruled_out}"""
 
 
-def answer_question(llm: LoggedLLM, tag: str, user: str) -> dict:
+def answer_question(llm: LoggedLLM, tag: str, user: str, system: str = ANSWER_SYSTEM) -> dict:
     def parse(d):
         if not isinstance(d, dict) or not isinstance(d.get("answers"), list):
             raise TypeError("expected {answers: [...], whats_new: [...]}")
         return {"answers": [x for x in d["answers"] if isinstance(x, dict)],
                 "whats_new": [x for x in d.get("whats_new") or [] if isinstance(x, dict)]}
-    return _ask(llm, tag, ANSWER_SYSTEM, user, parse) or {"answers": [], "whats_new": []}
+    return _ask(llm, tag, system, user, parse) or {"answers": [], "whats_new": []}
 
 RULED_OUT_USER = """The model as it stands (circuits, rank: title):
 {circuits}

@@ -2382,12 +2382,15 @@ def _contrast(rows, src: str, known: set[str], where: str, objs: list[str]) -> l
     for r in rows or []:
         if not isinstance(r, dict) or not str(r.get("measure") or "").strip():
             continue
-        cells = {k: re.sub(r"\s+", " ", str(r.get(k) or "")).strip() for k in ("measure", "disease", "comparator", "normal")}
+        cells = {k: re.sub(r"\s+", " ", str(r.get(k) or "")).strip()
+                 for k in ("measure", "disease", "comparator", "normal", "plain")}
         bad = [n for k in ("disease", "comparator", "normal") for n in _numbers(cells[k]) if n not in src]
         if bad:
             objs.append(f"{where}: contrast row '{cells['measure'][:60]}' dropped, numbers not in the material: "
                         f"{', '.join(bad[:4])}.")
             continue
+        if [n for n in _numbers(cells["plain"]) if n not in src]:
+            cells["plain"] = ""  # a plain reading with a number the material lacks is dropped; the row stays
         if not cells["comparator"]:
             objs.append(f"{where}: contrast row '{cells['measure'][:60]}' has no comparator value.")
         out.append({**cells, "normal": cells["normal"] or "not measured",
@@ -2395,6 +2398,27 @@ def _contrast(rows, src: str, known: set[str], where: str, objs: list[str]) -> l
     if not out:
         objs.append(f"{where}: no contrast with the comparator and normal skin.")
     return out
+
+
+def _plain(text, src: str) -> str:
+    """Prose kept sentence by sentence: a sentence with a number the material lacks is dropped."""
+    return " ".join(t for t in _sentences_of(text) if not [n for n in _numbers(t) if n not in src])
+
+
+def _checked(rows, src: str, known: set[str]) -> list[dict]:
+    """What the named in-data checks showed: a result needs a known result id and numbers the results carry."""
+    out = []
+    for r in rows or []:
+        if not isinstance(r, dict):
+            continue
+        ids = [x for x in (normalize_id(y) for y in r.get("ids") or []) if x in known]
+        res = _plain(r.get("result"), src)
+        if ids and res:
+            out.append({"what": str(r.get("what") or "")[:300], "result": res, "ids": ids})
+    return out
+
+
+KINDS = ("positive", "negative", "exploratory")
 
 
 def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict], list[dict], list[str]]:
@@ -2425,7 +2449,8 @@ def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict]
         out.append({"id": f"A{i}", "question": str(a.get("question") or "")[:300], "answer": ans[:600], "p": pr,
                     "why": why[:3], "against": str(a.get("against") or "")[:700], "kill": str(a.get("kill") or "")[:500],
                     "cheapest_test": str(a.get("cheapest_test") or "")[:500],
-                    "contrast": _contrast(a.get("contrast"), src, known, f"A{i}", objs)})
+                    "contrast": _contrast(a.get("contrast"), src, known, f"A{i}", objs),
+                    "checked": _checked(a.get("checked"), src, known)})
     if not out:
         objs.append("The submitter's question was not answered.")
     new = []
@@ -2437,8 +2462,14 @@ def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict]
             objs.append(f"W{i}: claim dropped, its numbers are not in the material.")
             continue
         nov = str(w.get("novelty") or "").strip().lower().replace(" ", "_")
+        kind = str(w.get("kind") or "").strip().lower()
+        if kind not in KINDS:
+            objs.append(f"W{i}: no kind (positive, negative or exploratory); shown as exploratory.")
         new.append({"id": f"W{i}", "claim": claim[:500], "novelty": nov if nov in ("new", "new_in_disease", "new_combination")
-                    else "new_combination", "why_new": str(w.get("why_new") or "")[:600], "p": _prob(w.get("p")),
+                    else "new_combination", "kind": kind if kind in KINDS else "exploratory",
+                    "why_new": str(w.get("why_new") or "")[:600], "p": _prob(w.get("p")),
+                    "expected": _plain(w.get("expected"), src), "observed": _plain(w.get("observed"), src),
+                    "so": _plain(w.get("so"), src), "checked": _checked(w.get("checked"), src, known),
                     "kill": str(w.get("kill") or "")[:500], "cheapest_test": str(w.get("cheapest_test") or "")[:500],
                     "contrast": _contrast(w.get("contrast"), src, known, f"W{i}", objs),
                     "ids": [x for x in (normalize_id(y) for y in w.get("ids") or []) if x in known]})

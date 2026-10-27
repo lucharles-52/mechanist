@@ -134,8 +134,13 @@ p.secsub{font-size:15.5px;color:var(--ink-2);max-width:70ch;margin:0 0 16px}
 .ctr{border-collapse:collapse;margin:10px 0 4px;font-size:13.5px;min-width:100%}.ctr th,.ctr td{border-bottom:1px solid var(--hair);padding:5px 10px 5px 0;text-align:left;vertical-align:top}
 .ctr th{font:600 11.5px var(--label);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 .bnote{font-size:12.5px;color:var(--muted);margin:4px 0 0}
+.bet .kind{font-weight:700;color:var(--ink)}.bet.negative{border-left:3px solid var(--ink);padding-left:12px}
+.bet.exploratory{border-left:3px dashed var(--rule);padding-left:12px}.bet.positive{border-left:3px solid var(--rule);padding-left:12px}
+.bet .story{margin:10px 0 2px}.ctr .ms{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+.chk{margin:8px 0 2px;font-size:14px}.chk .k{font:600 11.5px var(--label);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.chk ul{margin:4px 0 0 1.1em;padding:0}.chk li{margin:3px 0}
 .bet ol{margin:10px 0 8px 1.2em;padding:0;font-size:15px;line-height:1.45}.bet ol li{margin:3px 0}
-.bet dl{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:4px 12px;margin:6px 0 0;font-size:14.5px;line-height:1.45}
+.bet dl{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:4px 12px;margin:6px 0 0;font-size:14.5px;line-height:1.45}
 .bet dt{font:600 11.5px var(--label);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding-top:3px}.bet dd{margin:0}
 .dry .lean{font:700 12.5px var(--label);margin-left:auto}
 .roles{margin-top:14px;border-top:1px solid var(--hair);padding-top:10px}
@@ -1020,15 +1025,21 @@ $("#dcorr").innerHTML = corr("therapy"); wireCorr($("#dcorr"));
   const pct = p => p == null ? "" : `<span class="bp${p < 0.6 ? " low" : ""}" title="the team's own judgment, not a statistic">${Math.round(p * 100)}% sure</span>`;
   const row = (k, v) => v ? `<dt>${k}</dt><dd>${linkIds(v)}</dd>` : "";
   const [dz, ref] = [GROUPS[0], GROUPS[GROUPS.length - 1]], cmp = GROUPS.slice(1, -1).join(" / ") || "Comparator";
-  const table = rows => (rows || []).length ? `<div class="tbw"><table class="ctr"><thead><tr><th>Measure</th><th>${esc(dz)}</th><th>${esc(cmp)}</th><th>${esc(ref)}</th><th></th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.measure)}</td><td><b>${esc(r.disease || "—")}</b></td><td>${esc(r.comparator || "—")}</td><td>${esc(r.normal || "not measured")}</td><td>${(r.ids || []).map(idMark).join(" ")}</td></tr>`).join("")}</tbody></table></div>` : "";
+  const table = rows => (rows || []).length ? `<div class="tbw"><table class="ctr"><thead><tr><th>What it means</th><th>${esc(dz)}</th><th>${esc(cmp)}</th><th>${esc(ref)}</th></tr></thead><tbody>${rows.map(r => `<tr><td>${linkIds(r.plain || r.measure)}<small class="ms">${esc(r.measure)} ${(r.ids || []).map(idMark).join(" ")}</small></td><td><b>${esc(r.disease || "—")}</b></td><td>${esc(r.comparator || "—")}</td><td>${esc(r.normal || "not measured")}</td></tr>`).join("")}</tbody></table></div>` : "";
+  const checked = xs => (xs || []).length ? `<div class="chk"><span class="k">Checked in this data</span><ul>${xs.map(x => `<li><b>${esc(x.what)}</b>: ${linkIds(x.result)} ${(x.ids || []).map(idMark).join(" ")}</li>`).join("")}</ul></div>` : "";
+  const LAYOUT = {positive: [["What we see", "observed"], ["Why it holds", "so"]],
+    negative: [["If the premise were true", "expected"], ["What we see instead", "observed"], ["So", "so"]],
+    exploratory: [["What we see", "observed"], ["Why it matters", "so"]]};
+  const KW = {positive: "Finding", negative: "Ruled against", exploratory: "Lead"};
+  const story = w => `<dl class="story">${(LAYOUT[w.kind] || LAYOUT.exploratory).map(([k, f]) => row(k, w[f])).join("")}</dl>`;
   const NOV = {new: "New", new_in_disease: "New in this disease", new_combination: "A new combination"};
   $("#bets").hidden = false;
-  $("#bets").innerHTML = (W.length ? `<div class="k">What's new</div>` + W.map(w => `<div class="bet"><p class="bq">${esc(NOV[w.novelty] || w.novelty)}</p>
-      <p class="ba"><span>${linkIds(w.claim)}</span>${pct(w.p)}</p>${w.why_new ? `<p class="bw">${linkIds(w.why_new)}</p>` : ""}${table(w.contrast)}
-      <dl>${row("Wrong if", w.kill)}${row("Cheapest test", w.cheapest_test)}</dl></div>`).join("") : "")
+  $("#bets").innerHTML = (W.length ? `<div class="k">What's new</div>` + W.map(w => `<div class="bet ${esc(w.kind || "exploratory")}"><p class="bq"><span class="kind">${esc(KW[w.kind] || "Lead")}</span> · ${esc(NOV[w.novelty] || w.novelty)}</p>
+      <p class="ba"><span>${linkIds(w.claim)}</span>${pct(w.p)}</p>${w.why_new ? `<p class="bw">${linkIds(w.why_new)}</p>` : ""}${story(w)}${table(w.contrast)}${checked(w.checked)}
+      <dl>${row("Wrong if", w.kill)}${row(w.kind === "exploratory" ? "How to find out" : "Still to test", w.cheapest_test)}</dl></div>`).join("") : "")
     + (A.length ? `<div class="k" style="margin-top:18px">Our answer to the question</div>` + A.map(a => `<div class="bet"><p class="bq">${esc(a.question)}</p>
       <p class="ba"><span>${linkIds(a.answer)}</span>${pct(a.p)}</p>
-      ${(a.why || []).length ? `<ol>${a.why.map(w => `<li>${linkIds(w.text)} ${(w.ids || []).map(idMark).join(" ")}</li>`).join("")}</ol>` : ""}${table(a.contrast)}
+      ${(a.why || []).length ? `<ol>${a.why.map(w => `<li>${linkIds(w.text)} ${(w.ids || []).map(idMark).join(" ")}</li>`).join("")}</ol>` : ""}${table(a.contrast)}${checked(a.checked)}
       <dl>${row("Against us", a.against)}${row("Wrong if", a.kill)}${row("Cheapest test", a.cheapest_test)}</dl></div>`).join("") : "")
     + `<p class="bnote">“% sure” is the team's own judgment from all the evidence, not a statistic; nothing has calibrated it yet.</p>`;
 })();
