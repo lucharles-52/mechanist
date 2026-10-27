@@ -31,6 +31,24 @@ RULES = """Rules:
 - Samples are the replicates. State small numbers honestly; the disease group may have very few samples.
 - direction is the change in the disease group relative to the comparison group of the cited findings."""
 
+SCIENTIST = """You are a working scientist on this team, not a summariser. The PI who reads the result asks one question
+first: what is new here? Work to answer it.
+- Prefer the finding that overturns or extends the field's account of this disease (a new cell state, a new pathway, a
+  new organizer, a premise the data argue against) over a tidy synthesis of known biology. Synthesis is support.
+- Be critical of the premise as well as the evidence. If the submitter's hypothesis looks wrong, say so and make the
+  case: what it predicts, what the data show instead, and whether the data could have shown it.
+- Take a position. Rank the explanations and commit to one, with how sure you are and what would prove it wrong. "The
+  data cannot say" counts only with your best call beside it. A hedge is as much an error as an overreach.
+- Respect the order of events. A mechanism starts with the first event (the insult and the resident or first-responder
+  cells, often macrophages taking up antigen), not with the most abundant program. Every recruited cell (T, B,
+  neutrophil) needs a named recruiter; a signal that needs the recruited cell's own product (CXCL9/10/11 need IFN-γ)
+  amplifies its entry, it does not start it.
+- Before you accept a negative, bring the canonical candidates a specialist in these cells would check (for B cells
+  acting on T cells: CD70-CD27, CD40-CD40LG, antigen presentation, lymphotoxin) and test the ones not yet tested.
+- Every difference is read against both the comparator disease and normal tissue; one of the two alone can mislead.
+- An analysis this dataset can do is run, not proposed. Name as a next step only what it cannot do."""
+
+
 SCHEMA = """Return JSON: {"hypotheses": [{
   "title": str, "summary": str (2-4 sentences), "disease": str (a group name),
   "specific_to_disease": bool (true if you claim it distinguishes this disease from the other disease),
@@ -72,6 +90,7 @@ def build_context(dataset: Dataset, digest: list[Finding], chance: dict[str, flo
 
 
 GENERATE_SYSTEM = f"""You are an immunologist and tissue biologist proposing competing mechanistic hypotheses from single-cell data.
+{SCIENTIST}
 {RULES}
 {SCHEMA}"""
 
@@ -255,7 +274,8 @@ METHOD = """- Chase every answer: a good answer raises the next question (e.g. "
   possible and say what you would look up.
 """
 
-METHOD = METHOD + "- " + PI_LADDER.replace("\n", "\n  ") + "\n- " + ROLE_RULE.replace("\n", "\n  ") + "\n"
+METHOD = (METHOD + "- " + PI_LADDER.replace("\n", "\n  ") + "\n- " + ROLE_RULE.replace("\n", "\n  ") + "\n- "
+          + SCIENTIST.replace("\n", "\n  ") + "\n")
 METHOD = (METHOD + "- " + BEST_GUESS.replace("\n", "\n  ") + "\n- " + INVOLVED_SPECIFIC.replace("\n", "\n  ") + "\n"
           + "- When no fixed tool can do a calculation (combining results, gating cells, a custom gene set), use "
             "compute; a number worked out by hand is not a result.\n")
@@ -637,7 +657,9 @@ def thread_prompt(context: str, phenotype: str, hyps: list[Hypothesis], catalog:
                                log=log, head=_head(q), parent=par, why=why))
 
 
-SYNTH_SYSTEM = """You integrate a completed investigation into ONE mechanistic model of the disease lesion: how the
+SYNTH_SYSTEM = SCIENTIST + """
+
+You integrate a completed investigation into ONE mechanistic model of the disease lesion: how the
 pieces connect and where they do not. Prefer a short coherent chain over a long list; say plainly which pieces may be
 noise or artifact. Use only the investigation's answers, results (R ids) and findings (F ids).
 For each link, transcript data can show two things: whether the source cells express the mediator, and whether the
@@ -717,7 +739,8 @@ CRITIC2_SYSTEM = f"""You are the principal investigator (PI) reviewing a mechani
 did not do the analysis. Your job is to make the investigation go as deep as this dataset allows, link by link, and
 then connect each link to the disease. For EVERY link, place it on the depth ladder and demand the next levels.
 {PI_LADDER}
-Do not propose answers or name genes, pathways or diseases the model does not already raise: demand analyses and
+Do not hand the team answers; you may raise, as questions, canonical candidates a specialist would check and the model
+has not (a known receptor-ligand route, cell state or first responder). Otherwise demand analyses and
 literature searches and let the investigators find out. Also find the weakest links, the questions that should have
 been asked and were not, and the alternative explanations.
 Check every candidate verdict in the log: was it tested in the RECEIVING cell, with a test that can tell it from its
@@ -874,7 +897,8 @@ they point at something your field would recognise. Say what the key cells are D
 their state and its job), not only what they send to each other. Do not propose batch, composition or other non-biological
 explanations{artifact_note}. Say in the summary what in the data would refute each hypothesis."""
 
-MERGE_SYSTEM = f"""You are the Principal Investigator. Several specialists proposed hypotheses independently. Read
+MERGE_SYSTEM = f"""You are the Principal Investigator. {SCIENTIST}
+Several specialists proposed hypotheses independently. Read
 all proposals and produce the final set of COMPETING hypotheses for the investigation. Merge proposals only when they
 describe the same mechanism; keep genuinely different ideas apart, and make sure the field-specific ideas survive
 (an idea only one specialist raised is often the most valuable). Keep exactly one non-mechanistic alternative. Do not
@@ -894,7 +918,7 @@ Produce {n} competing hypotheses for {disease}. For each, list in origin which s
 
 def panel_propose(llm: LoggedLLM, persona, context: str, disease: str, n: int, temperature: float,
                   phenotype: str = "(not given)") -> list[Hypothesis]:
-    system = f"{persona.prompt()}\n{RULES}\n{SCHEMA}"
+    system = f"{persona.prompt()}\n{SCIENTIST}\n{RULES}\n{SCHEMA}"
     artifact = getattr(persona, "artifacts", False)
     note = (" — EXCEPT that this is exactly your field: propose the strongest non-biological explanations"
             if artifact else " (another specialist covers those)")
@@ -960,6 +984,7 @@ it can be tested in this dataset, test it.
 Weigh signalling evidence asymmetrically. A raised ligand acting on cells that carry its receptor at ordinary levels is
 positive evidence: a cell can respond without making more receptor. A raised receptor adds support; a receptor that is
 not raised is not evidence against the step. Only a receptor absent from the receiving cells argues against it."""
+WORKFLOW = WORKFLOW + "\n" + SCIENTIST
 
 DOSSIER_SYSTEM = f"""You are the team's disease scholar. {WORKFLOW}
 Your job now is stage 1, the pathology dossier: what the field already knows about this disease, whether or not
@@ -1026,8 +1051,14 @@ change our mind? Is this the deepest the data allow?
 Check the stage against its definition: what is missing, shallow or wrong? For chains, check each step's kind; a step
 claimed as tested or literature-supported without its id is speculative. Speculation is fine when labelled; when it
 can be tested in this dataset, demand the test. Each demand is one concrete analysis or literature search with the
-result that would change the conclusion. Do not propose answers or name genes, pathways or diseases the team has not
-raised.
+result that would change the conclusion. Do not hand the team answers. You may raise, as questions, the canonical
+candidates a specialist in these cells would check and the team has not (a known receptor-ligand route, a known cell
+state, a known first responder), and demand they be tested.
+As PI, ask of every stage: what is new here, and is it said first? Is the submitter's premise right, and if not, does
+the stage say so and argue it? Does the mechanism start with the first event, and does every recruited cell have a
+recruiter? Is every difference read against the comparator and normal tissue? Has every analysis this data can do been
+run? Object to a hedge (every possibility listed, no ranking, "the data cannot say" with no best call) as firmly as to
+an overreach.
 {INVOLVED_SPECIFIC}
 {BEST_GUESS}
 {LINKAGE_WEIGHT}

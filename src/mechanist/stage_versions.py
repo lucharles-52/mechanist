@@ -25,6 +25,13 @@ STAGE_VERSIONS: dict[str, int] = {
     # settled only by its chain (states, changes against the comparators, program, competing roles judged) (2026-10-26)
     **{s: 2 for s in ("panel", "generate", "single", "candidates", "scout", "investigate", "synthesize", "critique",
                       "chase", "revise", "circuits")},
+    # +1: every persona is told it is a working scientist (agents.SCIENTIST: what is new, a stance, the premise
+    # questioned, the order of events, canonical candidates, comparator and normal tissue, run rather than propose);
+    # the PI may raise canonical candidates as questions (2026-10-26)
+    **{s: 3 for s in ("panel", "generate", "candidates", "investigate", "synthesize", "critique", "chase", "revise",
+                      "circuits")},
+    **{s: 2 for s in ("dossier", "check", "linkage", "drylab", "experiment", "refine", "therapy", "ruled_out")},
+    "novelty": 3,
 }
 SITE_VERSION = 2  # 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 
