@@ -26,6 +26,7 @@ from mechanist.records import (
     Synthesis,
     ToolResult,
     Verification,
+    role_text,
 )
 
 STATUS_ORDER = {"supported": 0, "partial": 1, "rejected": 2, "withdrawn": 3}
@@ -283,6 +284,12 @@ def circuits_section(ctx: dict) -> list[str]:
             L += ["| From | Via | To | Known as | Ids | Note |", "|---|---|---|---|---|---|"]
             L += [f"| {e.source} | {e.via} | {e.target} | {e.status} | {', '.join(e.ids) or '—'} | {e.note} |"
                   for e in c.edges] + [""]
+        if c.roles:
+            L += ["**What the cells are doing:**", "", "| Cell | State | Role | What it does | Known as | Ids |",
+                  "|---|---|---|---|---|---|"]
+            L += [f"| {r.cell} | {r.state or '—'} | {r.role.replace('_', ' ')} | {r.does} | {r.status}"
+                  + (f" ({r.support} attempts)" if r.support else "") + f" | {', '.join(r.ids) or '—'} |"
+                  for r in c.roles] + [""]
         for title, items in (("Loops", c.loops), ("Not used, and why", c.unused)):
             if items:
                 L += [f"**{title}:**", ""] + [f"- {x}" for x in items] + [""]
@@ -479,10 +486,13 @@ def build(cfg, ctx: dict, run_dir: Path) -> tuple[str, dict]:
           (f"Run `{run_dir.name}` · {dt.date.today().isoformat()} · model `{m['model']}` · "
           f"{len(qs)} questions · {len(results)} data queries"), ""]
 
+    L += answer_section(ctx)
     circ = circuits_section(ctx)
     L += circ
     dry = drylab_section(ctx)
     L += dry + ([""] if dry else [])
+    neg = ruled_out_section(ctx)
+    L += neg + ([""] if neg else [])
     if circ and (ctx.get("experiment") or {}).get("experiments") and any("tests" in e for e in ctx["experiment"]["experiments"]):
         L += experiments_section(ctx) + [""]
     L += therapy_section(ctx) + ([""] if (ctx.get("therapy") or {}).get("hypotheses") else [])
@@ -591,6 +601,13 @@ def build(cfg, ctx: dict, run_dir: Path) -> tuple[str, dict]:
                          f"{j['ligand']}{'@' + j['sender'] if j['sender'] else ''} {j['verdict']} ({j['question']})"
                          for j in c["chain"].get("judged", [])) if st["candidate_judged"] else "✗")
                         if "candidate_judged" in st else "") + ")")
+        if c.get("function_chain"):
+            fc, fs = c["function_chain"], c["function_chain"]["steps"]
+            chain = (" (chain: states " + ("✓" if fs["states"] else "✗") + " → changes against the comparators "
+                     + ("✓" if fs["changes"] else "✗") + " → program read " + ("✓" if fs["program"] else "✗")
+                     + (" → competing roles judged " + ("✓ " + "; ".join(
+                         f"{j['role'].replace('_', ' ')} {j['verdict']} ({j['question']})" for j in fc["judged"])
+                         if fs["roles_judged"] else "✗") if "roles_judged" in fs else "") + ")")
         L.append(f"| {r.get('priority', 3)} | {r['kind']} | {r['text']}{chain} | {', '.join(c['asked_by']) or '**no**'} | "
                  f"{', '.join(c['resolved_by']) or '**no**'} |")
 
@@ -618,6 +635,7 @@ def build(cfg, ctx: dict, run_dir: Path) -> tuple[str, dict]:
         tag = " · non-mechanistic" if h.non_mechanistic else ""
         chain = "; ".join(f"{s.source_cell} → {s.mediator}" + (f" → {s.target_cell}" if s.target_cell else "")
                           for s in h.steps)
+        chain += (" · roles: " + role_text(h.roles)) if h.roles else ""
         origin = f" (from {', '.join(h.origin)})" if h.origin else ""
         L.append(f"- **{h.id}** {h.title}{origin} — checked against findings: **{st}**{tag}. {chain}")
 
@@ -760,6 +778,127 @@ def novelty_section(ctx: dict) -> list[str]:
               for c in nv["recent"]]
     if nv.get("objections"):
         L += ["", "Code objections: " + " ".join(nv["objections"])]
+    return L
+
+
+def lean(p) -> str:
+    """A probability as a call: 'we think not (20%)', 'we think so (80%)', 'a toss-up (50%)'."""
+    if p is None:
+        return "no call made"
+    word = "we think not" if p < 0.35 else "we think so" if p > 0.65 else "a toss-up"
+    return f"{word} ({round(p * 100)}%)"
+
+
+NOVELTY_WORDS = {"new": "new", "new_in_disease": "new in this disease", "new_combination": "a new combination"}
+
+
+def contrast_table(rows: list[dict], groups: tuple[str, str, str]) -> list[str]:
+    """One row per measure: the disease, the chosen comparator and normal skin, side by side."""
+    if not rows:
+        return []
+    d, c, n = groups
+    return ([f"| What it means | Measure | {d} | {c} | {n} | Results |", "|---|---|---|---|---|---|"]
+            + [f"| {r.get('plain') or '—'} | {r['measure']} | {r['disease'] or '—'} | {r['comparator'] or '—'} | "
+               f"{r['normal'] or 'not measured'} | {', '.join(r['ids']) or '—'} |" for r in rows] + [""])
+
+
+# one layout per kind of finding: a positive result argues from what was seen; a negative one from what the premise
+# predicts and what was seen instead; an exploratory one says what is unknown and how to find out
+KIND_LAYOUT = {
+    "positive": (("What we see", "observed"), ("Why it holds", "so")),
+    "negative": (("If the premise were true", "expected"), ("What we see instead", "observed"), ("So", "so")),
+    "exploratory": (("What we see", "observed"), ("Why it matters", "so")),
+}
+KIND_WORDS = {"positive": "Finding", "negative": "Ruled against", "exploratory": "Lead"}
+
+
+def _groups(ctx: dict) -> tuple[str, str, str]:
+    load = ctx.get("load") or {}
+    names = list((load.get("groups") or {}).keys())
+    ref = load.get("reference_group") or ""
+    disease = names[0] if names else "Disease"
+    others = [g for g in names if g not in (disease, ref)]
+    return disease, " / ".join(others) or "Comparator", ref or "Normal"
+
+
+def answer_section(ctx: dict) -> list[str]:
+    """What is new, then the submitter's question answered (docs/BETS.md): each with a committed call, how sure, why,
+    what would prove it wrong, the cheapest test and a contrast with the comparator and normal skin."""
+    ro = ctx.get("ruled_out") or {}
+    new, ans = ro.get("whats_new") or [], ro.get("answers") or []
+    if not new and not ans:
+        return []
+    g = _groups(ctx)
+    L = []
+    if new:
+        L += ["## What's new", "",
+              "How sure we are is the team's own judgment from all the evidence, not a statistic.", ""]
+        for w in new:
+            kind = w.get("kind") or "exploratory"
+            sure = f" ({round(w['p'] * 100)}% sure)" if w.get("p") is not None else ""
+            L += [f"### {KIND_WORDS[kind]}: {w['claim']}", "",
+                  f"*{NOVELTY_WORDS.get(w['novelty'], w['novelty'])}*{sure}. {w['why_new']}", ""]
+            L += [f"**{k}.** {w[f]}" for k, f in KIND_LAYOUT[kind] if w.get(f)] + [""]
+            L += contrast_table(w["contrast"], g)
+            if w.get("checked"):
+                L += ["Checked in this data:", ""] + [f"- {x['what']}: {x['result']} ({', '.join(x['ids'])})"
+                                                      for x in w["checked"]] + [""]
+            later = "How to find out" if kind == "exploratory" else "Still to test, outside this data"
+            L += [f"- **{k}:** {w[f]}" for k, f in (("We are wrong if", "kill"), (later, "cheapest_test")) if w.get(f)] + [""]
+    if ans:
+        L += ["## Our answer", ""]
+    for a in ans:
+        L += [f"### {a['question']}", "", f"**{a['answer']}** ({round(a['p'] * 100)}% sure)" if a.get("p") is not None
+              else f"**{a['answer']}**", ""]
+        L += [f"{i}. {w['text']}" + (f" ({', '.join(w['ids'])})" if w["ids"] else "") for i, w in enumerate(a["why"], 1)]
+        L += [""] + contrast_table(a.get("contrast") or [], g)
+        if a.get("checked"):
+            L += ["Checked in this data:", ""] + [f"- {x['what']}: {x['result']} ({', '.join(x['ids'])})"
+                                                  for x in a["checked"]] + [""]
+        L += [f"- **{k}:** {a[f]}" for k, f in (("Against us", "against"), ("We are wrong if", "kill"),
+                                                 ("Cheapest test", "cheapest_test")) if a.get(f)] + [""]
+    return L
+
+
+NEGATIVE_WORDS = {"ruled_out": "Ruled out", "not_shown": "Not shown either way", "reinstated": "Reinstated"}
+
+
+def ruled_out_section(ctx: dict) -> list[str]:
+    """Stage 7b: every explanation the run argued against, why, on what data, and whether that data could have shown
+    it. Grouped by the verdict the stress test left: ruled out, not shown either way, reinstated."""
+    ro = ctx.get("ruled_out") or {}
+    es = ro.get("entries") or []
+    if not ro.get("items"):
+        return []
+    L = ["", "## Ruled out, and why", "",
+         (f"Every explanation the run argued against ({len(ro['items'])}: starting hypotheses, cell roles, ledger links "
+          f"the circuits set aside, ranked alternatives, candidate inducers, dry-lab tests that went against a circuit) "
+          f"was stress-tested in the data: the right cells, the comparator disease, enough donors and cells to have "
+          f"shown an effect, and no control that removes the effect being tested. **Ruled out** means a direct, "
+          f"adequately powered test argues against it; **not shown either way** means the data are silent or could "
+          f"not have shown it; **reinstated** means the stress test supports it after all."), ""]
+    for v in ("ruled_out", "not_shown", "reinstated"):
+        group = [e for e in es if e["verdict"] == v]
+        if not group:
+            continue
+        L += [f"### {NEGATIVE_WORDS[v]} ({len(group)})", ""]
+        for e in group:
+            L += [f"**{e['id']}. {e['claim']}** — {lean(e.get('p'))}; {e['kind']}, recorded as {e['recorded']} ({e['source']})"
+                  + (f"; stress test {e['question_id']}" if e.get("question_id") else ""), ""]
+            if e.get("because"):
+                L += [e["because"], ""]
+            if e.get("tests"):
+                L += ["| Test | Found | Results |", "|---|---|---|"]
+                L += [f"| {t['what']} | {t['result']} | {', '.join(t['ids'])} |" for t in e["tests"]] + [""]
+            L += [f"- **{k}:** {e[f]}" for k, f in (("Could the data have shown it", "power"),
+                                                     ("Supported instead", "instead"),
+                                                     ("What would bring it back", "would_revive")) if e.get(f)] + [""]
+    left = [it for it in ro["items"] if it["id"] not in {e["id"] for e in es}]
+    if left:
+        L += ["### Not stress-tested", ""] + [f"- {it['id']}. {it['claim']} — {it['recorded']} ({it['source']})"
+                                              for it in left] + [""]
+    if ro.get("objections"):
+        L += ["Checks by code: " + " ".join(ro["objections"]), ""]
     return L
 
 

@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from mechanist import agents, cellfig, live, mark, signalling, versions  # noqa: E402
+from mechanist import investigate as inv
 from mechanist.present import load_run, panel_data, holds_in  # noqa: E402
 
 TEMPLATE = ROOT / "src" / "mechanist" / "site_template.html"
@@ -265,6 +266,7 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
     keys = {n["icon"] for c in circs for n in cellfig.build_graph([e for e in c["edges"] if isinstance(e, dict)])["ring"]
             if n["icon"]}
     circuits = []
+    attempts = (ctx.get("circuits") or {}).get("attempts") or []
     for c, b in zip(circs, blocks):
         cnt = {}
         for e in c.get("edges") or []:
@@ -277,7 +279,11 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
                          "contested": c.get("contested") or [],
                          "parallel": [{"title": a.get("title", ""), "support": a.get("support", "")} for a in c.get("parallel_arms") or []],
                          "summary": c.get("summary", ""), "status": cnt, "merged_from": c.get("merged_from") or [],
-                         "steps": b["steps"], "cells": b["cells"], "ends": b["ends"], "has_fig": bool(b["svg"])})
+                         "steps": b["steps"], "cells": b["cells"], "ends": b["ends"], "has_fig": bool(b["svg"]),
+                         # what the circuit's cells are doing; a circuit saved before the merge kept roles takes the
+                         # roles its attempts agreed on (inv.voted_roles), as the circuits stage now does
+                         "roles": [{k: r.get(k) for k in ("cell", "state", "role", "does", "status", "support", "ids")}
+                                   for r in (c.get("roles") or inv.voted_roles(c, attempts))]})
     figs = "".join(f'<template id="fig-{c["rank"]}">{b["svg"]}</template>' for c, b in zip(circs, blocks) if b["svg"])
     cards = {(str(cc.get("rank")), str(k["step"])): k for cc in (ctx.get("cards") or {}).get("circuits") or [] for k in cc["cards"]}
     for c, raw in zip(circuits, circs):  # the mechanism card of each step (stage "cards"), when the run has one; a
@@ -377,6 +383,7 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
             # what the dry-lab stage settled shows beside what the experimentalist answered in the data
             "answered": (dl.get("readout") or []) + (ex.get("answered_in_data") or []),
             "therapy": th.get("hypotheses") or [], "missing": ms, "novelty": novelty_data(nv),
+            "ruled_out": {k: (ctx.get("ruled_out") or {}).get(k) or [] for k in ("items", "entries", "answers", "whats_new")},
             "considered": th.get("considered") or [], "trace": full_record(dirs, res), "design": design,
             "version": versions.info(run), "family": versions.family(run), "done": ex.get("done") or [], "chat": live.thread(run),
             "changes": changes(run, ctx), "portal": versions.portal_names(rcfg),

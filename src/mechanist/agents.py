@@ -16,9 +16,9 @@ from pydantic import ValidationError
 from mechanist.findings import digest_line
 from mechanist.investigate import normalize_id
 from mechanist.llm import LoggedLLM, parse_json
-from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind
+from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v37"
+PROMPT_VERSION = "v38"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -38,7 +38,20 @@ SCHEMA = """Return JSON: {"hypotheses": [{
   "steps": [{"source_cell": str, "target_cell": str|null, "mediator": str, "genes": [gene symbols],
              "direction": "up"|"down", "effect": str, "claim_type": "association"|"proposed_mechanism",
              "required_level": "transcript"|"protein"|"activity"|"function", "finding_ids": [str]}],
+  "roles": [{"cell": str, "state": str (the state the cells are in, in words), "genes": [gene symbols that would
+             define that state here], "role": "antigen_presentation"|"antibody"|"cytokine_source"|"regulatory"|
+             "organizer"|"niche_support"|"effector"|"matrix"|"bystander"|"other", "does": str (what that state would
+             do in this tissue), "refutes_if": str, "finding_ids": [str]}] (what the key cells are DOING; may be
+             the whole hypothesis, with no steps),
   "predictions": [str: an observation or experiment that would distinguish this from the alternatives]}]}"""
+
+ROLE_RULE = """Ask what each key cell population is DOING, not only what it sends. A cell's role is a hypothesis of
+its own: the state it is in (at a finer grain than its lineage label) and the job that state does (antigen
+presentation, antibody, cytokine source, regulatory, organizer, niche support, effector, matrix, bystander). Roles
+compete like mechanisms do. Rejecting one role of a cell is half an answer: say which role the data support
+instead, even if it is "bystander", and on what evidence. When two cell types belong to the same structure (B and T
+cells of one aggregate, a cell and its own niche), controlling one for the other can remove the effect being
+tested: a link that vanishes under such a control is not shown absent."""
 
 
 def build_context(dataset: Dataset, digest: list[Finding], chance: dict[str, float]) -> str:
@@ -64,10 +77,13 @@ GENERATE_SYSTEM = f"""You are an immunologist and tissue biologist proposing com
 
 GENERATE_USER = """{context}
 
-Propose {n} COMPETING hypotheses for what drives {disease} lesions, as multicellular chains (cell -> mediator ->
-cell). They must differ in the initiating cell type or key mediator. At least one must be a non-mechanistic
-alternative (artifact, cross-study confound, or a change in cell composition) that could explain the same findings.
-Prefer findings with full sample separation and no flags."""
+Propose {n} COMPETING hypotheses for what drives {disease} lesions. Each is a multicellular chain (cell -> mediator
+-> cell), a set of cell roles (what a population is doing: its state and that state's job), or both. They must differ
+in the initiating cell type, the key mediator, or the role they give a key cell. For every cell population the
+submitter's question names, the set must hold at least two competing roles for it (bystander counts as one). At least
+one hypothesis must be a non-mechanistic alternative (artifact, cross-study confound, or a change in cell composition)
+that could explain the same findings. Prefer findings with full sample separation and no flags.
+""" + ROLE_RULE
 
 SINGLE_USER = GENERATE_USER + """
 
@@ -120,8 +136,13 @@ def single_agent(llm: LoggedLLM, context: str, disease: str, n: int) -> list[Hyp
 
 QUESTION_KINDS = """Question kinds — keep asking until you reach a mechanism or the limit of the data:
 - presence: why is this cell type here or expanded? What recruits or expands it?
-- function: what state are these cells in? For an expanded or unusual population check, with marker genes, whether
-  it is proliferating, differentiating, organising into structures or presenting antigen.
+- function: what are these cells DOING? Settle it in four steps, each a tool result on that cell: (1) split the
+  lineage into its states and their shares per sample (state_composition, gene_by_state); (2) lineage_changes on it,
+  to see genome-wide what changed against each comparator group; (3) read the program of the changed cells
+  (state_markers, pathway_footprint, program_score); (4) judge 2-4 competing roles (antigen presentation, antibody,
+  cytokine source, regulatory, organizer, niche support, effector, matrix, bystander), test each on that cell, and
+  record a verdict for each in "roles". Identity is not function, and a signal scored between two cells is not what
+  either cell is doing.
 - output: what do these cells MAKE that acts on other cells or on the tissue (secreted proteins, antibodies, cytokines,
   chemokines, proteases, ligands), how much compared with the comparators, and which cells carry
   the receptor or are affected? Identity is not output: knowing what a population is does not say what it does.
@@ -234,7 +255,7 @@ METHOD = """- Chase every answer: a good answer raises the next question (e.g. "
   possible and say what you would look up.
 """
 
-METHOD = METHOD + "- " + PI_LADDER.replace("\n", "\n  ") + "\n"
+METHOD = METHOD + "- " + PI_LADDER.replace("\n", "\n  ") + "\n- " + ROLE_RULE.replace("\n", "\n  ") + "\n"
 METHOD = (METHOD + "- " + BEST_GUESS.replace("\n", "\n  ") + "\n- " + INVOLVED_SPECIFIC.replace("\n", "\n  ") + "\n"
           + "- When no fixed tool can do a calculation (combining results, gating cells, a custom gene set), use "
             "compute; a number worked out by hand is not a result.\n")
@@ -251,7 +272,9 @@ Return JSON only: {{"answers": [{{"question_id": str, "status": "answered"|"part
 "needs_literature", "answer": str (2-5 sentences, with ids), "answer_ids": [ids], "conclusion": "observed"|
 "literature"|"inferred"|"none", "prior_knowledge": [str], "candidates": [{{"ligand": str, "sender": cell type,
 "receptor": str, "verdict": "supported"|"weakened"|"rejected"|"untested", "reason": str (what the data showed)}}]
-(upstream questions: every candidate inducer you weighed)}}], "questions": [{{"kind": "presence"|"function"|"output"|"upstream"|"relation"|
+(upstream questions: every candidate inducer you weighed), "roles": [{{"cell": str, "role": str, "state": str,
+"verdict": "supported"|"weakened"|"rejected"|"untested", "reason": str}}] (function questions: every role you
+weighed)}}], "questions": [{{"kind": "presence"|"function"|"output"|"upstream"|"relation"|
 "disease_link"|"specificity"|"artifact" (the question type, NOT a tool name), "text": str, "cells": [cell types],
 "genes": [genes], "hypothesis_ids": [ids or "*"], "parent_id": str|null, "calls": [{{"tool": str,
 "args": {{...}}}}]}}]}}"""
@@ -288,7 +311,8 @@ def _hyp_brief(hyps: list[Hypothesis]) -> str:
     for h in hyps:
         steps = "; ".join(f"{s.source_cell} -[{s.mediator}]-> {s.target_cell or '·'} ({s.direction})" for s in h.steps)
         tag = " [non-mechanistic]" if h.non_mechanistic else ""
-        out.append(f"{h.id}{tag}: {h.title}. {steps}")
+        roles = f" Roles: {role_text(h.roles)}" if h.roles else ""
+        out.append(f"{h.id}{tag}: {h.title}. {steps}{roles}")
     return "\n".join(out) or "(none)"
 
 
@@ -404,6 +428,8 @@ or your answer:
  ids of your results and F ids of findings), "answer_ids": [ids], "conclusion": "observed"|"literature"|"inferred"|
  "none", "prior_knowledge": [str], "candidates": [{{"ligand": str, "sender": cell type, "receptor": str,
  "verdict": "supported"|"weakened"|"rejected"|"untested", "reason": str}}] (upstream questions; else []),
+ "roles": [{{"cell": str, "role": str (one of the roles above), "state": str, "verdict": "supported"|"weakened"|
+ "rejected"|"untested", "reason": str}}] (function questions: every role you weighed; else []),
  "follow_ups": [str: the questions your answer raises, most important first],
  "decisive_observation": str (when the explanations stay unseparated: the observation that would separate them;
  else ""), "observable_here": "yes"|"no"|"other_data"|""}}}}"""
@@ -629,6 +655,9 @@ say about this mediator, pathway or cell state in this disease or related condit
 searched".
 """ + INVOLVED_SPECIFIC + "\n" + BEST_GUESS + "\n" + LINKAGE_WEIGHT + """
 Every open step (an unknown inducer, an untested effect, an unresolved source) gets an entry in best_guesses.
+""" + ROLE_RULE + """
+For every cell population the submitter's question names, give a best_guesses entry "What are the <cell> cells doing?"
+whose candidates are its roles, ranked, each with its state and evidence.
 When the request lists PHENOTYPE ACCOUNTING items, give every one an entry in phenotype_fit.
 Return JSON: {"title": str, "summary": str (5-8 sentences: the story from initiating signal to tissue damage, naming
  the weakest link), "links": [{"source": cell or program, "target": cell or outcome, "mediator": str,
@@ -807,6 +836,7 @@ def _hyp_steps(hyps: list[Hypothesis]) -> str:
         out.append(f"{h.id}: {h.title}" + (" [non-mechanistic]" if h.non_mechanistic else ""))
         out += [f"  {st.id}: {st.source_cell} -[{st.mediator}]-> {st.target_cell or '·'} ({st.direction}; "
                 f"genes {', '.join(st.genes)})" for st in h.steps]
+        out += [f"  role: {role_text([r])}: {r.does}" for r in h.roles]
     return "\n".join(out) or "(none)"
 
 
@@ -840,7 +870,8 @@ Disease phenotype (from configuration, not evidence): {phenotype}
 You are one of several specialists, each proposing independently. Propose {n} hypotheses for what drives {disease}
 lesions that come from YOUR field: the initiating cell, mediator or process must be one your field knows best and
 that a generalist reading these findings would likely miss. Use the findings, including weaker or flagged ones, if
-they point at something your field would recognise. Do not propose batch, composition or other non-biological
+they point at something your field would recognise. Say what the key cells are DOING in your field's terms (roles:
+their state and its job), not only what they send to each other. Do not propose batch, composition or other non-biological
 explanations{artifact_note}. Say in the summary what in the data would refute each hypothesis."""
 
 MERGE_SYSTEM = f"""You are the Principal Investigator. Several specialists proposed hypotheses independently. Read
@@ -879,6 +910,7 @@ def merge_proposals(llm: LoggedLLM, context: str, disease: str, proposals: dict[
     text = "\n\n".join(f"## {who}\n" + "\n".join(
         f"- {h.title}: {h.summary} Steps: " + "; ".join(f"{s.source_cell} -[{s.mediator}]-> {s.target_cell or '·'} "
                                                          f"({', '.join(s.finding_ids)})" for s in h.steps)
+        + (f" Roles: {role_text(h.roles)}" if h.roles else "")
         for h in hs) for who, hs in proposals.items() if hs) or "(no proposals)"
     hyps = _ask(llm, "merge", MERGE_SYSTEM, MERGE_USER.format(context=context, proposals=text, n=n, disease=disease,
                                                          phenotype=phenotype),
@@ -1298,6 +1330,153 @@ The tests and their answers:
 {answers}"""
 
 
+RULED_OUT_ASK = """Was this rightly ruled out? Claim: {claim}
+The run recorded: {recorded} ({source}). Its reason: {reason}
+It rested on: {ids}
+Stress-test the rejection, in this data. (1) Re-read the results it rested on: was the test run in the cell the claim
+is about, against the comparator disease and not only healthy skin? (2) Power: how many donors per group had enough of
+those cells, and how many cells each (state_composition, gene_profile, lineage_share)? Could a real effect of a
+plausible size have shown? (3) Controls: did a control remove the very effect being tested (one member of a structure
+controlled for another, a covariate that is downstream of the claim)? (4) If the most direct test of the claim was
+never run, run it now. Then say plainly: ruled out (a direct, adequately powered test in the right cells argues
+against it), not shown (the data are silent or the test could not have shown it), or reinstated (the data support it
+after all). Give the numbers, and what the data support instead."""
+
+RULED_OUT_SYSTEM = f"""You are the team's lead computational analyst (stage 7b, ruled out and why). {WORKFLOW}
+Negative results carry as much weight as positive ones, and a reader will ask of every explanation the team set aside:
+why, on what data, and could that data have shown it? Each item below was argued against somewhere in the run, and an
+analyst has just stress-tested the rejection in the data (its thread's answer and results follow the item). For each
+item write the entry a sceptical reader needs:
+- "verdict": "ruled_out" only when a direct test in the cells the claim is about, against the comparator, with enough
+  donors and cells to have shown a real effect, argues against it; "not_shown" when the data are silent, underpowered,
+  over-controlled or only indirect (absence of a transcript-level signal is not absence of the protein or the process);
+  "reinstated" when the stress test supports the claim after all.
+- "because": two or three sentences, the decisive evidence with its numbers exactly as the results give them (a
+  sentence whose numbers are not in the results is dropped by code).
+- "tests": each test that bears on it: what it measured, what it found (numbers from the results), and its R ids.
+- "power": donors and cells per group in the cells concerned, and whether the effect could have been seen.
+- "instead": what the data support in its place, with ids, or "nothing better supported".
+- "would_revive": the observation that would bring it back (a stronger test here, or what this data cannot show).
+- "p": your probability, 0 to 1, that the claim is substantially right in this disease, all things considered (this
+  data, its power, what is known elsewhere). "Not shown" is about the data; p is your call. Commit: a claim the data
+  argue against, however weakly, sits below 0.3; one they lean towards sits above 0.7; keep 0.3-0.7 for real
+  toss-ups and say in "because" what makes it one. A set of entries all near 0.5 says nothing and is objected to.
+Reply with JSON only: {{"entries": [{{"id": N id, "verdict": str, "p": number, "because": str, "tests": [{{"what": str,
+"result": str, "ids": [R ids]}}], "power": str, "instead": str, "would_revive": str}}]}}"""
+
+ANSWER_SYSTEM = f"""You are the team's PI, writing the answer the submitter came for. {WORKFLOW}
+The run has finished: the circuits, what each cell population is doing, and every explanation the team argued
+against, each stress-tested in the data with your probability that it is right. Now answer the submitter's question,
+each part of it separately, the way a PI answers a collaborator: commit to a view and say why, not "the data cannot
+say". The data rarely settle a question; your job is the best call they support, how sure you are, and what would
+change your mind.
+For each part of the question:
+- "question": the part, in the submitter's words, shortened.
+- "answer": one sentence, a committed answer (yes, no, or what instead). When your answer is that something does not
+  happen or does nothing, say so plainly and make the "why" the strongest case for it: the submitter is expecting the
+  opposite, so the reasons it fails are the result.
+- "p": your probability, 0 to 1, that your answer is right. Below 0.6 means you are guessing; say so in "why".
+- "why": the three strongest reasons, strongest first, each one sentence with the numbers and ids the material gives
+  (a number not in the material is dropped by code).
+- "against": the strongest evidence against your answer, with ids, and why it does not change your call.
+- "kill": the observation that would prove you wrong.
+- "cheapest_test": the single cheapest experiment or analysis that could produce that observation, and where (this
+  data, the submitter's model, human tissue).
+- "contrast": the measurements the answer rests on, each as one row: the disease, the chosen comparator disease, and
+  normal skin (the reference group) side by side, with the material's numbers and ids. A difference means something
+  only against both: say "not measured" where a group was not measured or had too few cells, never leave it out.
+  Each row also has "plain": one sentence a biologist who does not read statistics understands, saying what the
+  numbers mean in cells and patients ("in sarcoid, patients with more B cells do not have more CHIT1 macrophages once
+  T-cell numbers are matched; in the other granulomas they do"). No rho, p, partial, coupling or control in "plain".
+- "checks": the robustness checks this answer needs and this data can run, as features for the robustness tool:
+  "gene@lineage", "geneA&geneB@lineage" (cells expressing both), "lineage:<lineage>" or "state:<state>". Name every
+  difference the answer leans on. "tests": any other analysis of this data the answer names, in one sentence each.
+  Code runs them all before the page is written, so name only what this data can do.
+Do not hedge by listing possibilities. If two answers are close, pick one, give it p near 0.5, and name the test that
+splits them.
+
+Then WHAT'S NEW: the findings a PI would call new, from the novelty assessment (claims rated new, new in this disease
+or a new combination) and from anything in the material it missed. "What is new here?" is the first question every
+reader asks, so lead with what overturns or extends the field's account of this disease, including a premise the data
+argue against. For each (most important first, at most four): "claim" (one plain sentence a scientist could put in an
+abstract), "kind": "positive" (something is there or happens), "negative" (a premise the data argue against) or
+"exploratory" (a lead the data raise but cannot yet settle), "novelty" (new | new_in_disease | new_combination),
+"why_new" (what the field held before, from the novelty assessment; no citation you were not given), "expected" (what
+the data would show if the claim, or for a negative the premise, were true), "observed" (what they show instead or as
+well, in plain words with the numbers), "so" (why that supports the claim, or for a negative why it argues against the
+premise; one or two sentences a non-statistician follows), "contrast" (rows as above, each with "plain"), "p", "kill",
+"cheapest_test", "checks", "tests" and "ids".
+Reply with JSON only: {{"answers": [{{"question": str, "answer": str, "p": number, "why": [{{"text": str, "ids": [ids]}}],
+"against": str, "kill": str, "cheapest_test": str, "contrast": [{{"measure": str, "disease": str, "comparator": str,
+"normal": str, "plain": str, "ids": [ids]}}], "checks": [str], "tests": [str]}}], "whats_new": [{{"claim": str,
+"kind": str, "novelty": str, "why_new": str, "expected": str, "observed": str, "so": str, "contrast": [...],
+"p": number, "kill": str, "cheapest_test": str, "checks": [str], "tests": [str], "ids": [ids]}}]}}"""
+
+ANSWER_REVISE_SYSTEM = f"""You are the team's PI. You wrote the answers and the findings below, then the checks and tests
+you named were run on this study's data (results follow, with their R ids). Revise in the light of them and return the
+same JSON with every field.
+- Each finding and answer gets "checked": one entry per check or test that ran: "what" (in plain words), "result"
+  (what it showed, numbers exactly as the results give them), "ids". A finding that holds without its top donors says
+  so; one that rests on a few patients says that too, plainly ("5 of 22 sarcoid patients carry it").
+- "cheapest_test" now names only what this data cannot do (protein, position, perturbation, new samples); an in-data
+  test that ran is a result in "checked", never a suggestion.
+- Move "p" where the results move your belief, and say why in "observed" or "so". Keep it where they do not.
+- Add a contrast row for each check that adds a comparison, with "plain".
+- Keep "kind": a finding a check turned against becomes "exploratory" or is dropped.
+Numbers must come from the material or the results (code drops any that do not). {{"answers": [...], "whats_new": [...]}}
+with the fields of the first pass plus "checked": [{{"what": str, "result": str, "ids": [ids]}}]. JSON only."""
+
+ANSWER_REVISE_USER = """YOUR FIRST PASS (JSON):
+{first}
+
+THE CHECKS AND TESTS, RUN ON THIS DATA:
+{results}"""
+
+ANSWER_USER = """THE SUBMITTER'S QUESTION:
+{question}
+
+THE GROUPS: the disease is "{disease}"; the chosen comparator is {comparators}; normal skin (the reference group) is
+"{reference}".
+
+THE NOVELTY ASSESSMENT (claims as rated; publishability):
+{novelty}
+
+Disease phenotype (configuration): {phenotype}
+
+THE CIRCUITS (rank, title, summary, what the cells are doing):
+{circuits}
+
+WHAT EACH CELL POPULATION IS DOING (the evidence ledger's ranked best guesses):
+{roles}
+
+WHAT WAS ARGUED AGAINST, STRESS-TESTED (id, claim, verdict, p, because, tests):
+{ruled_out}"""
+
+
+def answer_question(llm: LoggedLLM, tag: str, user: str, system: str = ANSWER_SYSTEM) -> dict:
+    def parse(d):
+        if not isinstance(d, dict) or not isinstance(d.get("answers"), list):
+            raise TypeError("expected {answers: [...], whats_new: [...]}")
+        return {"answers": [x for x in d["answers"] if isinstance(x, dict)],
+                "whats_new": [x for x in d.get("whats_new") or [] if isinstance(x, dict)]}
+    return _ask(llm, tag, system, user, parse) or {"answers": [], "whats_new": []}
+
+RULED_OUT_USER = """The model as it stands (circuits, rank: title):
+{circuits}
+
+What was ruled out, each with its stress test:
+{items}"""
+
+
+def summarize_ruled_out(llm: LoggedLLM, tag: str, user: str) -> list[dict]:
+    def parse(d):
+        items = d.get("entries") if isinstance(d, dict) else d
+        if not isinstance(items, list):
+            raise TypeError("expected a list")
+        return [x for x in items if isinstance(x, dict)]
+    return _ask(llm, tag, RULED_OUT_SYSTEM, user, parse) or []
+
+
 DRYLAB_REGRADE_SYSTEM = f"""You are the team's lead computational analyst (stage 7a). {WORKFLOW}
 The dry-lab tests have run. Revise the circuits so they say what the data now show. For every edge a test bears on,
 give its new evidence status ("observed": a test here shows it; "likely": the data point to it; "analogy";
@@ -1700,8 +1879,19 @@ Remove the signs of AI writing:
   whom. Spell out "vs", "x", "+", "/" used as words. Keep gene and protein symbols exactly as written (FcgR stays FcgR).
 - titles and short labels: make them a plain statement or question a scientist would write as a figure title.
 - scoring notes such as "Score = a x b = c": keep the numbers, but say in words what was compared and what decided it.
-Prefer short sentences with one idea each, active voice with the actual actor, and "is/are/has". Vary sentence length a
-little. Do not shorten by dropping a fact. Change every passage that has any of the signs above; return a passage
+Reader clarity comes first (the academic humanizer's rule): a passage is compressed when the reader must reconstruct
+an actor, object, comparison, condition or logical link. Name them.
+- Every difference names both sides and the measure: "CXCL13+ fibroblasts were 2.24% of fibroblasts in sarcoidosis
+  and 0.43% in the other granulomatous diseases", never "CXCL13+ stroma is enriched" or "above comparator". Name the
+  comparator disease and normal skin in words, not as "comparator" or "reference".
+- Turn noun chains and abstract verbs into who did what: "B-cell share does not rise with the CHIT1 macrophages once
+  the number of T cells is held constant", not "the B-CHIT1 link collapses under T control".
+- Give every "this", "it" and "the difference" one clear referent; otherwise repeat the noun.
+- Separate stacked conditions (which samples, which cells, which control) into their own sentences.
+- No closing sentence that restates the passage in abstract terms; keep a real interpretation.
+- Register: a medical journal's results section. Sentences mostly 15-30 words, some short claim sentences kept short,
+  no ", and" chains of independent clauses.
+Prefer active voice with the actual actor, and "is/are/has". Do not shorten by dropping a fact. Change every passage that has any of the signs above; return a passage
 unchanged only when it already reads like a careful scientist's own sentence.
 Before answering, reread each rewrite and ask what still makes it sound machine-written; fix that, then answer.
 Return JSON only: {"items": [{"n": int, "text": str}]}"""
@@ -1779,6 +1969,7 @@ chosen by anyone), the steps the data could not settle with what would settle th
 disease. Your job is the step the rest of the team does not take: think about what these observations are doing
 TOGETHER, and propose complete circuits that could produce the disease as it is seen. Take the risk of speculating;
 label it.
+{ROLE_RULE}
 Take the data as real. Batch, protocol, depth, dissociation or sampling artefacts are always possible and no analysis
 can rule them out, so they are not a circuit, not a reason to set a difference aside, and not a prediction to test.
 The study's caveats limit how far the evidence reaches; they are not explanations. A note that a transcript is mainly
@@ -1788,6 +1979,9 @@ For each circuit:
   background the comparators share cannot be the reason on its own: say what this disease adds.
 - edges: every arrow, tagged observed (shown in this dataset; cite its ids), likely (the data point to it but no test
   was run), analogy (the same link is published elsewhere; cite the search ids) or speculative (reasoning only).
+- roles: what each key cell of the circuit is DOING there: its state and that state's job, tagged like an edge. A
+  circuit can turn on a role (a cell presenting antigen, making antibody, holding a niche, standing by) as much as on
+  a signal. For every cell population the submitter's question names, say what it is doing in this circuit.
 - loops: feed-forward or feedback the circuit forms, if any, and what keeps it going.
 - phenotype: how the circuit produces each defining feature of the disease, its course, its genetics and its therapy
   responses (cite dossier item ids D01, ...), and what it does not explain. A circuit claims only the items its own
@@ -1810,7 +2004,10 @@ co-occurrence or product exists.
 Reply with ONE JSON object per turn: a tool call {{{{"purpose": str, "tool": str, "args": {{{{...}}}}}}}} or the
 circuits {{{{"answer": {{{{"circuits": [{{{{"rank": int, "title": str, "summary": str (3-6 sentences: how it works,
 from root to disease), "root": str, "edges": [{{{{"source": str, "target": str, "via": str, "status":
-"observed"|"likely"|"analogy"|"speculative", "ids": [ids], "note": str}}}}], "loops": [str], "phenotype": [{{{{"item":
+"observed"|"likely"|"analogy"|"speculative", "ids": [ids], "note": str}}}}], "roles": [{{{{"cell": str, "state": str,
+"role": "antigen_presentation"|"antibody"|"cytokine_source"|"regulatory"|"organizer"|"niche_support"|"effector"|
+"matrix"|"bystander"|"other", "does": str, "status": "observed"|"likely"|"analogy"|"speculative", "ids": [ids]}}}}],
+"loops": [str], "phenotype": [{{{{"item":
 str, "how": str}}}}], "predictions": [{{{{"test": str, "expects": str, "in_this_data": bool}}}}], "analogue": str,
 "unused": [str], "confidence": str}}}}], "ranking": str (what would change it), "accounting": [{{{{"link": str (L1, ...),
 "verdict": "used"|"set_aside"|"contradicted", "circuit": int, "reason": str, "ids": [ids]}}}}]}}}}}}}}"""

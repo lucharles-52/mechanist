@@ -58,6 +58,9 @@ OUTPUT_TEXT = ("What do {cell} cells make that acts on other cells or on the tis
                "cells carry the receptor or are affected?")
 
 
+FUNCTION_TEXT = "What are the {cell} cells doing there (state, effector program)?"
+
+
 def requirements(hyps: list[Hypothesis], expanded: list[str] | None = None) -> list[Requirement]:
     """Questions the investigation must ask. expanded: cell types expanded in the disease (composition findings);
     each, like every cell type in a hypothesis, must have its output examined (what it makes, who receives it)."""
@@ -86,13 +89,16 @@ def requirements(hyps: list[Hypothesis], expanded: list[str] | None = None) -> l
             target = s.target_cell or s.source_cell
             pr = (1 if starting else 2) if s is key_step else 3
             add("presence", f"Why are {target} cells present/expanded?", cell=target, priority=pr)
-            add("function", f"What are the {target} cells doing there (state, effector program)?", cell=target,
-                priority=pr)
+            add("function", FUNCTION_TEXT.format(cell=target), cell=target, priority=pr)
             for c in {s.source_cell, s.target_cell} - {None, ""}:
                 add("output", OUTPUT_TEXT.format(cell=c), cell=c, priority=1)
             if gene:
                 add("upstream", f"Why do {s.source_cell} cells make {gene}? What induces it, and who sends that "
                     f"signal?", cell=s.source_cell, gene=gene, priority=pr)
+        for ro in h.roles:  # a proposed role makes what that cell is doing a key question
+            add("presence", f"Why are {ro.cell} cells present/expanded?", cell=ro.cell, priority=1 if starting else 2)
+            add("function", FUNCTION_TEXT.format(cell=ro.cell), cell=ro.cell, priority=1 if starting else 2)
+            hc = sorted({*hc, ro.cell})
         hp = 2 if starting else 3
         if len(h.steps) >= 2:
             add("relation", f"{h.id}: are its steps one program (same cells/samples) or separate?", hid=h.id, cells=hc,
@@ -398,21 +404,28 @@ def _upstream_done(q: Question, qs: list[Question], by_id: dict[str, ToolResult]
 
 
 def coverage(reqs: list[Requirement], qs: list[Question], results: list[ToolResult] | None = None,
-             strict_chain: bool = False, chain_ctx: dict | None = None) -> list[dict]:
+             strict_chain: bool = False, chain_ctx: dict | None = None, strict_function: bool = False) -> list[dict]:
     """Which required questions were asked and resolved. An upstream requirement is resolved only when its chain is
     complete (strict_chain, used when the curated knowledge tools are available) or, without those tools, when a
-    candidate inducer was profiled across lineages."""
+    candidate inducer was profiled across lineages. A function requirement, with strict_function (used when the
+    single-cell tools are available), only when its function chain is complete: states, changes against the
+    comparators, the program read, and competing roles judged."""
     res = results or []
     by_id = {r.id: r for r in res}
     out = []
     for r in reqs:
         asked = [q.id for q in qs if satisfies(q, r)]
+        fchain = function_chain(r.cell, res, qs) if r.kind == "function" and strict_function and results is not None \
+            else None
         resolved = [q.id for q in qs if satisfies(q, r) and q.status in RESOLVED
                     and (r.kind != "upstream" or results is None
-                         or _upstream_done(q, qs, by_id, r.gene, res, strict_chain, r.cell, chain_ctx))]
+                         or _upstream_done(q, qs, by_id, r.gene, res, strict_chain, r.cell, chain_ctx))
+                    and (fchain is None or fchain["complete"])]
         row = {"requirement": r.model_dump(), "asked_by": asked, "resolved_by": resolved}
         if r.kind == "upstream" and results is not None and strict_chain:
             row["chain"] = chain_status(r.gene, res, r.cell, **(chain_ctx or {}), qs=qs)
+        if fchain is not None:
+            row["function_chain"] = fchain
         out.append(row)
     return out
 
@@ -431,6 +444,105 @@ def untested_upstream(reqs: list[Requirement], qs: list[Question], results: list
                 out.append((r, st["next"]))
         elif not any(satisfies(q, r) and inducer_tested(q, qs, by_id, r.gene) for q in qs):
             out.append((r, "check a candidate inducer across all lineages (gene_profile without a lineage)"))
+    return out
+
+
+# The function chain: what a cell population is doing, asked as strictly as why it makes a mediator.
+STATE_TOOLS = {"state_composition", "gene_by_state", "substates"}  # which states the lineage holds, per sample
+CHANGE_TOOLS = {"lineage_changes"}  # genome-wide: what changed in those cells against each comparator
+PROGRAM_TOOLS = {"state_markers", "pathway_footprint", "program_score", "subset_contrast", "annotation_contrast",
+                 "role_panel"}  # what program the changed cells run
+ROLE_TESTS = PROGRAM_TOOLS | {"gene_profile", "coexpression", "gene_by_state", "covary", "compute"}
+MIN_ROLES = 2  # competing roles judged: one role alone is a description, not a test
+
+
+def _lineage_of(r: ToolResult) -> str:
+    """The lineage a tool result is about: its lineage/cell argument, or the '@lineage' of a state_markers group."""
+    for key in ("lineage", "cell"):
+        v = r.args.get(key)
+        v = v[0] if isinstance(v, (list, tuple)) and v else v
+        if v:
+            return str(v)
+    st = str(r.args.get("state") or "")
+    return st.split("@", 1)[1].strip() if "@" in st else ""
+
+
+def _in_cell(r: ToolResult, cell: str | None) -> bool:
+    fam = cell_family(cell) if cell else None
+    if fam is None:
+        return True
+    lin = _lineage_of(r)
+    if lin:
+        return cell_family(lin) == fam
+    return r.tool == "compute" and any(k in json.dumps(r.args).lower() for k in CELL_FAMILIES.get(fam, (fam,)))
+
+
+def judged_roles(qs: list[Question], results: dict[str, ToolResult], cell: str | None) -> tuple[list[dict], list[dict]]:
+    """Verdicts on candidate roles OF THIS CELL that rest on a test run on that cell in the verdict question's thread.
+    Returns (judged, unbacked)."""
+    fam = cell_family(cell) if cell else None
+    judged, unbacked = [], []
+    for q in qs:
+        for v in q.roles:
+            if v.verdict not in VERDICTS or (fam and cell_family(v.cell) != fam):
+                continue
+            tests = [rid for x in _thread(q, qs) for rid in x.result_ids
+                     if (r := results.get(rid)) is not None and r.ok and r.tool in ROLE_TESTS and _in_cell(r, cell)]
+            row = {"role": v.role, "state": v.state, "verdict": v.verdict, "reason": v.reason, "question": q.id,
+                   "tests": list(dict.fromkeys(tests))}
+            (judged if tests else unbacked).append(row)
+    return judged, unbacked
+
+
+def function_chain(cell: str | None, results: list[ToolResult], qs: list[Question] | None = None) -> dict:
+    """The function chain for a cell population, from the whole investigation's tool results:
+    1) states: the lineage split into its states with their per-sample shares (state_composition, gene_by_state,
+       substates) — what the cells are, at a finer grain than the lineage label;
+    2) changes: lineage_changes(lineage) — genome-wide, what changed in those cells against each comparator group;
+    3) program: the program of the changed cells read (state_markers, pathway_footprint, program_score, ...);
+    4) (given qs) roles judged: at least MIN_ROLES competing roles of the cell, each with a verdict backed by a test on
+       that cell in its own thread. A role rejected is half an answer: what the cells do instead must be judged too.
+    Steps 1-3 describe; step 4 is the thinking. Returns which steps are done and what to do next."""
+    ok = [r for r in results if r.ok and _in_cell(r, cell)]
+    steps = {"states": any(r.tool in STATE_TOOLS for r in ok), "changes": any(r.tool in CHANGE_TOOLS for r in ok),
+             "program": any(r.tool in PROGRAM_TOOLS for r in ok)}
+    judged, unbacked = [], []
+    if qs is not None:
+        judged, unbacked = judged_roles(qs, {r.id: r for r in results}, cell)
+        roles = {j["role"] for j in judged}
+        steps["roles_judged"] = len(roles) >= MIN_ROLES and any(j["verdict"] == "supported" for j in judged)
+    where = cell or "the cells"
+    if not steps["states"]:
+        nxt = (f"split {where} into states: state_composition(lineage='{cell or ''}') for the per-sample shares of "
+               f"each state, or gene_by_state for a defining gene")
+    elif not steps["changes"]:
+        nxt = (f"call lineage_changes(lineage='{cell or ''}') to see, genome-wide, what changed in {where} against "
+               f"each comparator group")
+    elif not steps["program"]:
+        nxt = (f"read the program of the changed {where}: state_markers on the state that shifts, or pathway_footprint"
+               f"/program_score(lineage='{cell or ''}') on the changed genes")
+    elif qs is not None and not steps["roles_judged"]:
+        have = ", ".join(f"{j['role']} {j['verdict']}" for j in judged) or "none"
+        nxt = (f"JUDGE competing roles of {where} (antigen presentation, antibody, cytokine source, regulatory, "
+               f"organizer, niche support, effector, matrix, bystander): pick the {MIN_ROLES}-4 the changes point to, "
+               f"TEST each on {where} (program_score of its genes, state_markers, coexpression) and record a verdict "
+               f"for each in 'roles'; at least one must be supported (judged so far: {have})"
+               + (f"; verdicts without a test on {where}: "
+                  + ", ".join(f"{u['role']} ({u['question']})" for u in unbacked[:3]) if unbacked else ""))
+    else:
+        nxt = ""
+    return {"complete": all(steps.values()), "steps": steps, "judged": judged, "unbacked": unbacked, "next": nxt}
+
+
+def untested_function(reqs: list[Requirement], qs: list[Question], results: list[ToolResult]
+                      ) -> list[tuple[Requirement, str]]:
+    """Function requirements that were asked but whose chain is not complete, with the next step to take."""
+    out = []
+    for r in reqs:
+        if r.kind == "function" and any(satisfies(q, r) for q in qs):
+            st = function_chain(r.cell, results, qs)
+            if not st["complete"]:
+                out.append((r, st["next"]))
     return out
 
 
@@ -2106,3 +2218,321 @@ def apply_regrade(ctx: dict) -> dict:
         ctx["circuits"] = {**ctx["circuits"], "circuits_before_drylab": ctx["circuits"].get("circuits"),
                            "circuits": dl["circuits"], "regraded_by": "dry-lab completion"}
     return ctx
+
+
+# ---- Ruled out, and why (stage 7b) -------------------------------------------------------------------------------
+NEGATIVE_VERDICTS = ("ruled_out", "not_shown", "reinstated")
+_RID = re.compile(r"\b[RF]\d{3,}\b")
+
+
+def negatives(ctx: dict, cap: int = 24) -> list[dict]:
+    """Every explanation the run argued against, with where it did so and on what: starting hypotheses the findings
+    rejected, cell roles judged rejected or weakened, ledger links the circuits set aside or contradicted, the ranked
+    alternatives to the model, dry-lab tests that went against a circuit, and candidate inducers judged rejected. One item per
+    claim (first source wins), most direct first, at most cap. Each: id (N01...), kind, claim, recorded (the verdict
+    as the run left it), source, reason, ids (the results and findings the rejection rests on), cell."""
+    items: list[dict] = []
+    seen: set[str] = set()
+
+    def add(kind, claim, recorded, source, reason="", ids=(), cell=""):
+        claim = re.sub(r"\s+", " ", str(claim or "")).strip()
+        key = re.sub(r"[^a-z0-9]+", " ", (claim.split(" as the signal behind:")[0] if kind == "inducer" else claim)
+                     .lower()).strip()[:120]
+        if not key or key in seen:
+            return
+        seen.add(key)
+        items.append({"kind": kind, "claim": claim[:400], "recorded": recorded, "source": source,
+                      "reason": re.sub(r"\s+", " ", str(reason or "")).strip()[:700],
+                      "ids": list(dict.fromkeys(i for i in ids if i))[:8], "cell": cell})
+
+    hyps = {h.get("id"): h for h in ((ctx.get("candidates") or {}).get("hypotheses") or ctx.get("generate") or [])
+            if isinstance(h, dict)}
+    for v in ctx.get("verify_r0") or []:
+        ver = (v or {}).get("verification") or {}
+        h = hyps.get(v.get("hypothesis_id")) or {}
+        if ver.get("status") == "rejected" and h and not h.get("non_mechanistic"):
+            bad = [i for s in ver.get("steps") or [] for i in s.get("contradicting_finding_ids") or []]
+            add("hypothesis", h.get("title"), "rejected against the findings", f"starting hypothesis {h.get('id')}",
+                h.get("summary"), bad)
+
+    qs = [Question.model_validate(q) for q in ((ctx.get("chase") or {}).get("questions")
+                                               or (ctx.get("investigate") or {}).get("questions") or [])]
+    qs += [Question.model_validate(q) for q in (ctx.get("drylab") or {}).get("questions") or []]
+    for q in qs:
+        for r in q.roles:
+            if r.verdict in ("rejected", "weakened"):
+                add("role", f"{r.cell} cells act as {r.role.replace('_', ' ')}" + (f" ({r.state})" if r.state else ""),
+                    r.verdict, f"question {q.id}", r.reason, q.result_ids, r.cell)
+
+    syn = ((ctx.get("revise") or {}).get("synthesis") or (ctx.get("synthesize") or {}).get("synthesis") or {})
+    links = [x for x in syn.get("links") or [] if isinstance(x, dict)]
+    acc: dict[str, dict] = {}
+    for at in (ctx.get("circuits") or {}).get("attempts") or [{"accounting": (ctx.get("circuits") or {}).get("accounting")}]:
+        for a in (at or {}).get("accounting") or []:
+            if isinstance(a, dict) and a.get("verdict") in ("set_aside", "contradicted"):
+                k = str(a.get("link"))
+                if k not in acc or a["verdict"] == "contradicted":
+                    acc[k] = a
+    for k, a in sorted(acc.items(), key=lambda kv: (kv[1]["verdict"] != "contradicted", kv[0])):
+        m = re.fullmatch(r"L(\d+)", k)
+        lk = links[int(m.group(1)) - 1] if m and 0 < int(m.group(1)) <= len(links) else {}
+        claim = (f"{lk.get('source')} → {lk.get('mediator')} → {lk.get('target')}" if lk
+                 else str(a.get("reason") or "").split(":")[0])
+        add("link", claim, a["verdict"].replace("_", " ") + " by the circuits", f"ledger link {k}", a.get("reason"),
+            a.get("ids") or [], str(lk.get("target") or ""))
+
+    for alt in syn.get("alternatives") or []:
+        if isinstance(alt, dict) and alt.get("evidence_against"):
+            against = "; ".join(str(x) for x in alt.get("evidence_against") or [])
+            add("alternative", alt.get("title"), f"ranked {alt.get('rank')} below the model ({alt.get('confidence', '')})",
+                "the evidence ledger", against, _RID.findall(against))
+
+    for r in (ctx.get("drylab") or {}).get("readout") or []:
+        for b in r.get("bears_on") or []:
+            if b.get("outcome") == "against":
+                add("test", r.get("question"), f"against circuit {b.get('circuit')} (dry lab)", f"dry-lab test {r.get('test')}",
+                    f"{r.get('finding', '')} {b.get('why', '')}", r.get("ids") or [])
+                break
+
+    for q in qs:  # rejected inducers only: 'weakened' ones are many and soft; the question names what was induced
+        for c in q.candidates:
+            if c.verdict == "rejected":
+                topic = re.sub(r"\s+", " ", q.text).strip()
+                add("inducer", f"{c.ligand}" + (f" from {c.sender}" if c.sender else "")
+                    + (f" (via {c.receptor})" if c.receptor else "")
+                    + f" as the signal behind: {topic[:140]}{'…' if len(topic) > 140 else ''}",
+                    "rejected", f"question {q.id}", c.reason, q.result_ids, q.cells[0] if q.cells else "")
+
+    for i, it in enumerate(items[:cap], 1):
+        it["id"] = f"N{i:02d}"
+    return items[:cap]
+
+
+def check_ruled_out(entries: list, items: list[dict], questions: dict, results: dict) -> tuple[list[dict], list[str]]:
+    """The read-out of the stress tests. Each entry keeps only sentences whose numbers appear in the results its thread
+    ran (or the rejection's own results); a test row needs a result id that exists; "ruled out" needs at least one such
+    test, else it reads "not shown". An item with no entry is reported, never dropped."""
+    by = {it["id"]: it for it in items}
+    out, objs = [], []
+
+    def keep(text, src, where):
+        kept, dropped = [], []
+        for s in _sentences_of(text):
+            (dropped if [n for n in _numbers(s) if n not in src] else kept).append(s)
+        if dropped:
+            objs.append(f"{where}: {len(dropped)} sentence(s) dropped, numbers not in its results.")
+        return " ".join(kept)
+
+    for x in entries or []:
+        if not isinstance(x, dict) or str(x.get("id")) not in by or str(x["id"]) in {o["id"] for o in out}:
+            continue
+        it = by[str(x["id"])]
+        q = questions.get(it.get("question_id") or "")
+        thread = [i for i in (q.result_ids if q is not None else [])] + it["ids"]
+        valid = [i for i in dict.fromkeys(thread) if i in results and results[i].ok]
+        src = " ".join(results[i].summary for i in valid) + " " + (q.answer if q is not None else "") + " " + it["reason"]
+        tests = []
+        for t in x.get("tests") or []:
+            if not isinstance(t, dict):
+                continue
+            ids = [i for i in t.get("ids") or [] if i in results and results[i].ok]
+            res = keep(t.get("result"), src, f"{it['id']} test")
+            if ids and res:
+                tests.append({"what": str(t.get("what") or "")[:300], "result": res, "ids": ids})
+        v = str(x.get("verdict") or "").strip().lower().replace(" ", "_")
+        v = v if v in NEGATIVE_VERDICTS else "not_shown"
+        if v == "ruled_out" and not tests:
+            objs.append(f"{it['id']}: 'ruled out' rests on no test with a result in the data; it reads 'not shown'.")
+            v = "not_shown"
+        pr = _prob(x.get("p"))
+        if pr is None:
+            objs.append(f"{it['id']}: no probability given; the entry makes no call.")
+        out.append({"id": it["id"], "kind": it["kind"], "claim": it["claim"], "recorded": it["recorded"],
+                    "source": it["source"], "question_id": it.get("question_id", ""), "verdict": v, "p": pr,
+                    "because": keep(x.get("because"), src, it["id"]), "tests": tests,
+                    "power": keep(x.get("power"), src, f"{it['id']} power"),
+                    "instead": str(x.get("instead") or "")[:600], "would_revive": str(x.get("would_revive") or "")[:600]})
+    missing = [it["id"] for it in items if it["id"] not in {o["id"] for o in out}]
+    if missing:
+        objs.append(f"No read-out for {', '.join(missing)}; they stand as the run recorded them.")
+    ps = [o["p"] for o in out if o["p"] is not None]
+    if len(ps) >= 3 and all(0.3 <= q <= 0.7 for q in ps):
+        objs.append("no_commitment: every probability sits between 0.3 and 0.7; the read-out takes no stance.")
+    return out, objs
+
+
+def _prob(v) -> float | None:
+    """A probability as the model wrote it (0.2, "20%", 20) as 0-1, or None."""
+    try:
+        f = float(str(v).strip().rstrip("%"))
+    except (TypeError, ValueError):
+        return None
+    f = f / 100 if f > 1 else f
+    return round(f, 2) if 0 <= f <= 1 else None
+
+
+HEDGE = re.compile(r"\b(cannot (?:say|tell|determine|be determined)|unclear|undetermined|insufficient|not (?:possible|able) "
+                   r"to (?:say|tell|determine)|remains? (?:open|unknown))\b", re.IGNORECASE)
+
+
+def _contrast(rows, src: str, known: set[str], where: str, objs: list[str]) -> list[dict]:
+    """Contrast rows (a measure in the disease, the comparator and normal skin): a row whose numbers the material does
+    not carry is dropped; a row without the comparator is objected to (normal skin may read "not measured")."""
+    out = []
+    for r in rows or []:
+        if not isinstance(r, dict) or not str(r.get("measure") or "").strip():
+            continue
+        cells = {k: re.sub(r"\s+", " ", str(r.get(k) or "")).strip()
+                 for k in ("measure", "disease", "comparator", "normal", "plain")}
+        bad = [n for k in ("disease", "comparator", "normal") for n in _numbers(cells[k]) if n not in src]
+        if bad:
+            objs.append(f"{where}: contrast row '{cells['measure'][:60]}' dropped, numbers not in the material: "
+                        f"{', '.join(bad[:4])}.")
+            continue
+        if [n for n in _numbers(cells["plain"]) if n not in src]:
+            cells["plain"] = ""  # a plain reading with a number the material lacks is dropped; the row stays
+        if not cells["comparator"]:
+            objs.append(f"{where}: contrast row '{cells['measure'][:60]}' has no comparator value.")
+        out.append({**cells, "normal": cells["normal"] or "not measured",
+                    "ids": [x for x in (normalize_id(y) for y in r.get("ids") or []) if x in known]})
+    if not out:
+        objs.append(f"{where}: no contrast with the comparator and normal skin.")
+    return out
+
+
+def _plain(text, src: str) -> str:
+    """Prose kept sentence by sentence: a sentence with a number the material lacks is dropped."""
+    return " ".join(t for t in _sentences_of(text) if not [n for n in _numbers(t) if n not in src])
+
+
+def _checked(rows, src: str, known: set[str]) -> list[dict]:
+    """What the named in-data checks showed: a result needs a known result id and numbers the results carry."""
+    out = []
+    for r in rows or []:
+        if not isinstance(r, dict):
+            continue
+        ids = [x for x in (normalize_id(y) for y in r.get("ids") or []) if x in known]
+        res = _plain(r.get("result"), src)
+        if ids and res:
+            out.append({"what": str(r.get("what") or "")[:300], "result": res, "ids": ids})
+    return out
+
+
+KINDS = ("positive", "negative", "exploratory")
+
+
+def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict], list[dict], list[str]]:
+    """The submitter's question answered, and what is new: each answer keeps a committed sentence, its probability,
+    reasons whose numbers the material carries and whose ids exist, the evidence against, what would prove it wrong,
+    the cheapest test and a contrast with the comparator and normal skin. A hedge ("the data cannot say") with a
+    probability near 0.5 is objected to as no_commitment. Returns (answers, whats_new, objections)."""
+    reply = reply if isinstance(reply, dict) else {"answers": reply or []}
+    out, objs = [], []
+    for i, a in enumerate(reply.get("answers") or [], 1):
+        if not isinstance(a, dict) or not str(a.get("answer") or "").strip():
+            continue
+        why = []
+        for w in a.get("why") or []:
+            w = w if isinstance(w, dict) else {"text": str(w), "ids": []}
+            text = " ".join(t for t in _sentences_of(w.get("text")) if not [n for n in _numbers(t) if n not in src])
+            ids = [x for x in (normalize_id(y) for y in w.get("ids") or []) if x in known]
+            if text:
+                why.append({"text": text, "ids": ids})
+            elif w.get("text"):
+                objs.append(f"A{i}: a reason dropped, its numbers are not in the material.")
+        pr = _prob(a.get("p"))
+        ans = re.sub(r"\s+", " ", str(a["answer"])).strip()
+        if pr is None:
+            objs.append(f"A{i}: no probability given.")
+        elif HEDGE.search(ans) and 0.35 <= pr <= 0.65:
+            objs.append(f"no_commitment: A{i} answers with a hedge at p={pr}.")
+        out.append({"id": f"A{i}", "question": str(a.get("question") or "")[:300], "answer": ans[:600], "p": pr,
+                    "why": why[:3], "against": str(a.get("against") or "")[:700], "kill": str(a.get("kill") or "")[:500],
+                    "cheapest_test": str(a.get("cheapest_test") or "")[:500],
+                    "contrast": _contrast(a.get("contrast"), src, known, f"A{i}", objs),
+                    "checked": _checked(a.get("checked"), src, known)})
+    if not out:
+        objs.append("The submitter's question was not answered.")
+    new = []
+    for i, w in enumerate(reply.get("whats_new") or [], 1):
+        if not isinstance(w, dict) or not str(w.get("claim") or "").strip():
+            continue
+        claim = re.sub(r"\s+", " ", str(w["claim"])).strip()
+        if [n for n in _numbers(claim) if n not in src]:
+            objs.append(f"W{i}: claim dropped, its numbers are not in the material.")
+            continue
+        nov = str(w.get("novelty") or "").strip().lower().replace(" ", "_")
+        kind = str(w.get("kind") or "").strip().lower()
+        if kind not in KINDS:
+            objs.append(f"W{i}: no kind (positive, negative or exploratory); shown as exploratory.")
+        new.append({"id": f"W{i}", "claim": claim[:500], "novelty": nov if nov in ("new", "new_in_disease", "new_combination")
+                    else "new_combination", "kind": kind if kind in KINDS else "exploratory",
+                    "why_new": str(w.get("why_new") or "")[:600], "p": _prob(w.get("p")),
+                    "expected": _plain(w.get("expected"), src), "observed": _plain(w.get("observed"), src),
+                    "so": _plain(w.get("so"), src), "checked": _checked(w.get("checked"), src, known),
+                    "kill": str(w.get("kill") or "")[:500], "cheapest_test": str(w.get("cheapest_test") or "")[:500],
+                    "contrast": _contrast(w.get("contrast"), src, known, f"W{i}", objs),
+                    "ids": [x for x in (normalize_id(y) for y in w.get("ids") or []) if x in known]})
+    if not new:
+        objs.append("Nothing new was named.")
+    return out, new[:4], objs
+
+STATUS_RANK = {"observed": 0, "likely": 1, "analogy": 2, "speculative": 3}
+_WORD = re.compile(r"[A-Za-z][A-Za-z0-9-]+")
+_COMMON = {"the", "and", "cell", "cells", "via", "into", "from", "with", "that", "not", "are", "for", "its", "but",
+           "of", "by", "to", "in", "on", "an", "or", "is", "as", "at"}
+
+
+def _circuit_words(c: dict) -> set[str]:
+    text = " ".join([str(c.get("title") or ""), str(c.get("root") or "")]
+                    + [f"{e.get('source', '')} {e.get('via', '')} {e.get('target', '')}"
+                       for e in c.get("edges") or [] if isinstance(e, dict)])
+    return {w.lower() for w in _WORD.findall(text)} - _COMMON
+
+
+def _likeness(a: dict, b: dict) -> int:
+    """How much two circuits say the same thing: shared title words (the claim) count three times, then shared
+    words of the root and the edges."""
+    ta = {w.lower() for w in _WORD.findall(str(a.get("title") or ""))} - _COMMON
+    tb = {w.lower() for w in _WORD.findall(str(b.get("title") or ""))} - _COMMON
+    return 3 * len(ta & tb) + len(_circuit_words(a) & _circuit_words(b))
+
+
+def voted_roles(circuit: dict, attempts: list[dict], min_votes: int = 2, cap: int = 8) -> list[dict]:
+    """The roles a merged circuit carries when it is rebuilt from voted arms (which have no slot for them): for each
+    cell of the circuit, the roles the attempts proposed for it, kept when at least min_votes attempts did (all of
+    them with a single attempt). Of each kept role, the most widely held tag and the fullest wording; support says
+    how many attempts proposed it."""
+    cells = {cell_family(x) for e in circuit.get("edges") or [] if isinstance(e, dict)
+             for x in (e.get("source"), e.get("target")) if x}
+    cells.discard(None)
+    n = len(attempts)
+    seen: dict[tuple, dict] = {}
+    for i, a in enumerate(attempts):
+        # only the attempt's circuit that most resembles this one (shared genes and title words): a role from a
+        # rival reading of the same cells would contradict the circuit it is shown on
+        scored = [(_likeness(circuit, c), -j, c) for j, c in enumerate(a.get("circuits") or [])]
+        scored = [x for x in scored if x[0] > 0]
+        for _score, _j, c in sorted(scored, key=lambda x: x[:2], reverse=True)[:1]:
+            for r in c.get("roles") or []:
+                fam = cell_family(r.get("cell"))
+                if not isinstance(r, dict) or fam not in cells:
+                    continue
+                from mechanist.records import _role_kind
+                k = (fam, _role_kind(r.get("role")))
+                d = seen.setdefault(k, {"attempts": set(), "statuses": [], "best": r})
+                d["attempts"].add(i)
+                d["statuses"].append(str(r.get("status") or "speculative"))
+                if len(str(r.get("does") or "")) > len(str(d["best"].get("does") or "")):
+                    d["best"] = r
+    need = 1 if n <= 1 else min_votes
+    out = []
+    for (_fam, role), d in sorted(seen.items(), key=lambda kv: (-len(kv[1]["attempts"]), kv[0])):
+        if len(d["attempts"]) < need:
+            continue
+        st = min(d["statuses"], key=lambda s: (-d["statuses"].count(s), STATUS_RANK.get(s, 9)))
+        b = d["best"]
+        out.append({"cell": b.get("cell"), "state": b.get("state") or "", "role": role, "does": b.get("does") or "",
+                    "status": st if st in STATUS_RANK else "speculative", "ids": list(b.get("ids") or []),
+                    "support": f"{len(d['attempts'])} of {n}"})
+    return out[:cap]

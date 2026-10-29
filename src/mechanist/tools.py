@@ -492,6 +492,12 @@ class Toolbox:
                  "constant (partial Spearman: a and b ranked, each with the control features' ranks regressed out), "
                  "e.g. does a track b once c is accounted for, and does it track c once b is? Answers: do two "
                  "observations rise and fall together more than any two disease-up features would?", self.covary, True),
+            Tool("robustness", "feature, drop=None", "is a difference carried by a few donors? A per-sample feature "
+                 "(as in covary, plus 'geneA&geneB@lineage' for cells expressing both) in every group: the disease "
+                 "against each other group, again without the disease's two highest samples (or the samples in drop), "
+                 "the p range leaving each disease sample out, and how many disease samples exceed every sample of each "
+                 "other group. Answers: does the enrichment hold without its top donors, or is it a subset of patients?",
+                 self.robustness, True),
             Tool("compute", "code, purpose=''", "LAST RESORT, when no other tool can answer: run a short Python "
                  "snippet on this study's cells, e.g. a lineage's share x its per-cell rate (which cells contribute "
                  "most of a gene), gating cells, a custom gene set, a per-state statistic, a small regression. Inside: "
@@ -946,9 +952,55 @@ class Toolbox:
             return self._score_feature(name.strip(), lin.strip())
         if "@" in spec:
             gene, lin = spec.split("@", 1)
+            if "&" in gene:  # "CXCL13&CCL19@Fibroblast": % of the lineage's cells expressing every gene named
+                both = np.ones(len(c.obs), bool)
+                for g in gene.split("&"):
+                    both &= c.gene(g.strip()) > 0
+                return self._per_sample(c.lineage_mask(lin.strip()), both.astype(float))
             return self._per_sample(c.lineage_mask(lin.strip()), c.gene(gene.strip()))
-        raise ToolError(f"feature {spec!r} must be gene@lineage, score:<TF or pathway>@lineage, state:<name> or "
-                        f"lineage:<name>")
+        raise ToolError(f"feature {spec!r} must be gene@lineage, geneA&geneB@lineage, score:<TF or pathway>@lineage, "
+                        f"state:<name> or lineage:<name>")
+
+    def robustness(self, feature: str, drop: list | None = None):
+        """Is a disease-vs-comparator difference carried by a few donors? The feature per sample in every group; the
+        disease against each other group (Mann-Whitney, two-sided); again without the disease's two highest samples
+        (or the samples named in drop); the range of p when each disease sample is left out in turn; and how many
+        disease samples exceed the highest sample of each other group."""
+        from scipy.stats import mannwhitneyu
+        vals = self._feature(str(feature))
+        c = self.cells
+        groups = {g: [s for s in c.samples[c.samples.group == g]["sample"] if vals.get(s) is not None] for g in self.order}
+        case = {s: vals[s] for s in groups[self.case]}
+        others = [g for g in self.order if g != self.case and len(groups[g]) >= 3]
+        if len(case) < 4 or not others:
+            raise ToolError(f"too few samples with {feature}: {self.case} {len(case)}, others "
+                            f"{', '.join(f'{g} {len(groups[g])}' for g in self.order if g != self.case)}")
+
+        def med(v):
+            return float(np.median(v)) if len(v) else float("nan")
+
+        def test(cv):
+            return "; ".join(f"{g} median {med([vals[s] for s in groups[g]]):.2f} (n={len(groups[g])}, "
+                             f"p={mannwhitneyu(cv, [vals[s] for s in groups[g]]).pvalue:.2g})" for g in others)
+        top = [s for s, _ in sorted(case.items(), key=lambda kv: -kv[1])[:2]]
+        gone = [str(x) for x in drop] if drop else top
+        kept = [v for s, v in case.items() if s not in gone]
+        lines = [f"{feature} per sample: {self.case} median {med(list(case.values())):.2f} (n={len(case)}) vs {test(list(case.values()))}.",
+                 f"Without {', '.join(gone)}: {self.case} median {med(kept):.2f} (n={len(kept)}) vs {test(kept)}."]
+        data = {"feature": feature, "dropped": gone, "loo": {}, "above_max": {}}
+        for g in others:
+            ov = [vals[s] for s in groups[g]]
+            ps = {s: mannwhitneyu([v for t, v in case.items() if t != s], ov).pvalue for s in case}
+            worst = max(ps, key=ps.get)
+            above = sum(v > max(ov) for v in case.values())
+            data["loo"][g] = {"min": min(ps.values()), "max": ps[worst], "worst_without": worst}
+            data["above_max"][g] = above
+            lines.append(f"Leaving out one {self.case} sample at a time vs {g}: p from {min(ps.values()):.2g} to "
+                         f"{ps[worst]:.2g} (highest without {worst}). {above} of {len(case)} {self.case} samples are above "
+                         f"the highest {g} sample ({max(ov):.2f}).")
+        lines.append(f"{self.case} samples, highest first: " + ", ".join(f"{s} {v:.2f}" for s, v in
+                                                                       sorted(case.items(), key=lambda kv: -kv[1])))
+        return "\n".join(lines), data, ["per-sample values; samples with too few cells of the lineage are left out"]
 
     def _score_feature(self, name: str, lineage: str) -> dict[str, float | None]:
         from mechanist import findings as fnd

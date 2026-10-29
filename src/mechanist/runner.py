@@ -49,9 +49,11 @@ from mechanist.records import (
     Persona,
     Question,
     QuestionStatus,
+    RoleVerdict,
     Synthesis,
     ToolCall,
     ToolResult,
+    role_text,
 )
 from mechanist.tools import CellData, Toolbox
 from mechanist.verify import verifier_objections, verify
@@ -65,11 +67,11 @@ STAGES = {"multi": ["load", "findings", "panel", "generate", "verify_r0", "scout
           # the team workflow: dossier -> do we see it -> candidates -> chase -> experiments -> model, a PI gate after each
           "staged": ["load", "findings", "dossier", "check", "panel", "generate", "candidates", "verify_r0", "scout",
                      "investigate", "synthesize", "critique", "chase", "linkage", "revise", "circuits", "cards",
-                     "drylab", "experiment", "therapy", "novelty", "report"]}
+                     "drylab", "experiment", "therapy", "novelty", "ruled_out", "report"]}
 LIT_TOOLS = {"literature_search", "gene_diseases", "find_findings", "known_regulators", "known_pairs", "receptor_paths"}
 DOSSIER_TOOLS = LIT_TOOLS | {"trial_search"}  # the dossier also reads what the field is trialling
 # fields added after runs began: left out of stage fingerprints while at these defaults, so older runs keep their cache
-FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0, "drylab": True, "drylab_tests": 40, "drylab_candidates": 120, "cell_annotations": []}
+FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0, "drylab": True, "drylab_tests": 40, "drylab_candidates": 120, "cell_annotations": [], "ruled_out": True, "ruled_out_items": 24}
 DRUG_TOOLS = {"literature_search", "gene_diseases", "gene_drugs", "find_findings"}  # experiments and therapy
 # the experimentalist also queries the data: a question this dataset can answer is answered in the stage, not planned
 EXP_TOOLS = DRUG_TOOLS | {"gene_profile", "coexpression", "lineage_changes", "gene_by_state", "subset_contrast",
@@ -167,6 +169,8 @@ class RunConfig(BaseModel):
     drylab: bool = True  # stage 7a: run every analysis of this dataset the run named but did not do (staged workflow)
     drylab_tests: int = 40  # dry-lab tests run per round (a guard against a runaway triage, not a budget)
     drylab_candidates: int = 120  # unrun-test candidates shown to the triage (missing links, questions, notes, demands)
+    ruled_out: bool = True  # stage 7b: every explanation the run argued against, stress-tested in the data (staged)
+    ruled_out_items: int = 24  # rejections stress-tested, most direct first (hypotheses, roles, set-aside links, ...)
     novelty: bool = True  # stage 10: what is new and publishable (staged workflow); false leaves the stage out
     novelty_steps: int = 12  # the senior author's own searches per round, beyond the code's sweep
     novelty_pieces: int = 40  # circuit pieces (whole circuits, links, genes) code searches before the author reads
@@ -393,6 +397,8 @@ class Runner:
             stages = [s for s in stages if s != "novelty"]
         if not self.cfg.drylab:
             stages = [s for s in stages if s != "drylab"]
+        if not self.cfg.ruled_out:
+            stages = [s for s in stages if s != "ruled_out"]
         ctx: dict = {"stages": stages}
         self._order = list(stages)
         (self.dir / "stages.json").write_text(json.dumps(self._order))
@@ -612,6 +618,15 @@ class Runner:
                     ligand=str(c["ligand"]).strip(), sender=str(c.get("sender") or ""),
                     receptor=str(c.get("receptor") or ""), reason=str(c.get("reason") or ""),
                     verdict=v if v in ("supported", "weakened", "rejected", "untested") else "untested"))
+            q.roles = []
+            for ro in a.get("roles") or []:
+                if not isinstance(ro, dict) or not str(ro.get("cell") or (q.cells[0] if q.cells else "")).strip():
+                    continue
+                v = str(ro.get("verdict", "untested")).strip().lower()
+                q.roles.append(RoleVerdict(
+                    cell=str(ro.get("cell") or q.cells[0]).strip(), role=ro.get("role"),
+                    state=str(ro.get("state") or ""), reason=str(ro.get("reason") or ""),
+                    verdict=v if v in ("supported", "weakened", "rejected", "untested") else "untested"))
             sources = [res[i].summary for i in {*cited, *q.result_ids} if i in res and res[i].ok]
             sources += [digest_line(fby[i]) for i in cited if i in fby]
             known_pmids = {p["pmid"] for i in {*cited, *q.result_ids} if i in res and res[i].ok
@@ -643,12 +658,25 @@ class Runner:
         items += [(r.priority, (f"{label[r.priority]}{r.text} — asked, but the upstream chain is incomplete: next, "
                                f"{hint} (as a follow-up)"))
                   for r, hint in inv.untested_upstream(reqs, qs, results, self._strict_chain(tb), self._chain_ctx())]
+        items += [(r.priority, t) for r, t in self._function_gaps(reqs, qs, results, tb)]
         return [t for _, t in sorted(items, key=lambda x: x[0])][: self.cfg.missing_shown]
 
     @staticmethod
     def _strict_chain(tb: Toolbox) -> bool:
         """Require the full gene -> TF -> receptor -> ligand chain when the curated tools exist."""
         return {"known_regulators", "receptor_paths"} <= set(tb.tools)
+
+    @staticmethod
+    def _strict_function(tb: Toolbox | None) -> bool:
+        """Require the function chain (states, changes, program, roles judged) when the single-cell tools exist."""
+        return tb is not None and {"state_composition", "lineage_changes"} <= set(tb.tools)
+
+    def _function_gaps(self, reqs, qs, results, tb) -> list[tuple]:
+        """Key function questions asked but not settled: (requirement, text naming the next step of its chain)."""
+        if not self._strict_function(tb):
+            return []
+        return [(r, f"REQUIRED: {r.text} — asked, but the function chain is incomplete: next, {hint} (as a follow-up)")
+                for r, hint in inv.untested_function(reqs, qs, results) if r.priority <= 2]
 
     def _admit(self, raws: list, qs: list[Question], max_q: int, rnd: int) -> tuple[list, int]:
         """Chasing quota: from the second round on, at least half of the new questions must follow up an existing
@@ -763,7 +791,8 @@ class Runner:
                 raws = seeds[:per_round]
             else:
                 miss = sorted((r for r in inv.missing(reqs, qs) if r.priority <= 2), key=lambda r: r.kind != "output")
-                gaps = [("REQUIRED: " if r.kind == "output" else "") + r.text for r in miss][: self.cfg.missing_shown]
+                gaps = [("REQUIRED: " if r.kind == "output" else "") + r.text for r in miss]
+                gaps = (gaps + [t for _r, t in self._function_gaps(reqs, qs, results, tb)])[: self.cfg.missing_shown]
                 raws = agents.plan_threads(self.llm, f"{tag}:plan{rnd}", context, phen, hyps, self._short_log(qs),
                                            gaps, per_round, rnd, rounds, agents.open_leads(qs),
                                            agents.cross_patterns(qs))
@@ -907,7 +936,8 @@ class Runner:
                                                self.cfg.questions_per_round, who, "investigate")
             reqs = self._reqs(ctx)
             return {"questions": qs, "results": results, "coverage": inv.coverage(reqs, qs, results, self._strict_chain(self._toolbox),
-                                                                          self._chain_ctx()),
+                                                                          self._chain_ctx(),
+                                                                          self._strict_function(self._toolbox)),
                     "answer_objections": objs}
         return self.stage("investigate", ["scout"], fn)
 
@@ -1102,7 +1132,8 @@ class Runner:
             objs = [Objection.model_validate(o) for o in ctx["investigate"].get("answer_objections", [])] + objs
             reqs = self._reqs(ctx)
             return {"questions": qs, "results": results, "coverage": inv.coverage(reqs, qs, results, self._strict_chain(self._toolbox),
-                                                                          self._chain_ctx()),
+                                                                          self._chain_ctx(),
+                                                                          self._strict_function(self._toolbox)),
                     "answer_objections": objs, "pi_reviews": reviews, "pi_objections": last_objs, "model": model,
                     "stop": stop, "open_demands": [str(x.get("text", "")) for x in (seeds or []) if isinstance(x, dict)],
                     "deferred": list(self._deferred), "striking": cov}
@@ -1110,7 +1141,7 @@ class Runner:
 
     @staticmethod
     def _mentions(gene: str, qs: list[Question], results: list[ToolResult]) -> bool:
-        pat = re.compile(r"(?<![A-Za-z0-9])" + re.escape(gene) + r"(?![A-Za-z0-9])", re.I)
+        pat = re.compile(r"(?<![A-Za-z0-9])" + re.escape(gene) + r"(?![A-Za-z0-9])", re.IGNORECASE)
         return (any(pat.search(" ".join([q.text, *q.genes])) for q in qs)
                 or any(pat.search(json.dumps(r.args)) for r in results))
 
@@ -1430,6 +1461,8 @@ class Runner:
                     f"{h.id}: {h.title}\n  {h.summary}\n" + "\n".join(
                         f"  {s.id}: {s.source_cell} -[{s.mediator}]-> {s.target_cell or '·'} ({s.direction}; "
                         f"{', '.join(s.genes)}; findings {', '.join(s.finding_ids) or '-'})" for s in h.steps)
+                    + "".join(f"\n  role: {role_text([r])}: {r.does} (refutes if: {r.refutes_if or '-'}; findings "
+                              f"{', '.join(r.finding_ids) or '-'})" for r in h.roles)
                     + (f"\n  predictions: {'; '.join(h.predictions)}" if h.predictions else "") for h in st["hyps"])
 
             def act(demands, n):
@@ -1534,6 +1567,10 @@ class Runner:
             if e.get("status") not in ("bench", "refuted", "observed", "likely", "analogy", "speculative"):
                 e["status"] = "speculative"
             e["ids"] = [str(x) for x in e.get("ids") or []]
+        c["roles"] = [{**r, "status": r.get("status") if r.get("status") in ("bench", "refuted", "observed", "likely",
+                                                                            "analogy", "speculative") else "speculative",
+                       "ids": [str(x) for x in r.get("ids") or []], "support": str(r.get("support") or "")}
+                      for r in c.get("roles") or [] if isinstance(r, dict) and r.get("cell")]
         try:
             return Circuit.model_validate(c)
         except ValueError:
@@ -1695,6 +1732,8 @@ class Runner:
                         built = (arms_merge.spine(plan, len(pool)) if self.cfg.circuit_view == "spine"
                                  else arms_merge.circuits(plan, len(pool)))
                     contested = (synth or {}).get("votes", {}).get("contested") or []
+                    # circuits rebuilt from voted arms have no roles: give each the roles its attempts agreed on
+                    built = [c if c.get("roles") else {**c, "roles": inv.voted_roles(c, attempts)} for c in built]
                     cs = [c for c in (self._circuit(c, i) for i, c in enumerate(built, 1)) if c]
                     known = inv.known_ids({f.id for f in fs}, prior + results)
                     objs = inv.check_circuits(cs, known, self._lit_ok(prior) | self._lit_ok(results))
@@ -1780,7 +1819,7 @@ class Runner:
         out = []
         for name, key in (("dossier", "results"), ("check", "results"), ("chase", "results"), ("linkage", "results"),
                           ("revise", "final_results"), ("circuits", "results"), ("refine", "results"),
-                          ("drylab", "results"), ("experiment", "results")):
+                          ("drylab", "results"), ("experiment", "results"), ("ruled_out", "results")):
             out += [ToolResult.model_validate(r) for r in (ctx.get(name) or {}).get(key, []) or []]
         return out
 
@@ -2052,6 +2091,152 @@ class Runner:
                     "circuits": st["circuits"], "changes": st["changes"], "change_text": st["change_text"],
                     "regrade_objections": st["regrade_objections"], "reviews": reviews}
         return self.stage("drylab", [d for d in ("circuits", "cards") if d in ctx], fn)
+
+    def _s_ruled_out(self, ctx):
+        """Stage 7b, ruled out and why. Code collects every explanation the run argued against (inv.negatives); each
+        rejection is stress-tested as its own thread with the full toolset (right cells, the comparator, power,
+        over-control, the direct test if it was never run); the analyst writes one entry per item; code keeps only
+        numbers the results carry and calls a rejection with no test behind it 'not shown'. The circuits are not
+        changed here."""
+        def fn():
+            circs, _ms = self._agenda(ctx)
+            items = inv.negatives(ctx, self.cfg.ruled_out_items)
+            prior_qs = [Question.model_validate(q) for q in (ctx.get("chase") or {}).get("questions") or []]
+            prior_qs += [Question.model_validate(q) for q in (ctx.get("drylab") or {}).get("questions") or []]
+            prior = self._prior_results(ctx)
+            if not items:
+                return {"items": [], "entries": [], "questions": [], "results": [], "objections": []}
+            seeds = [{"kind": "function" if it["kind"] == "role" else "relation",
+                      "text": agents.RULED_OUT_ASK.format(claim=it["claim"], recorded=it["recorded"], source=it["source"],
+                                                          reason=it["reason"] or "(none given)",
+                                                          ids=", ".join(it["ids"]) or "(no ids recorded)"),
+                      "cells": [it["cell"]] if it["cell"] else [],
+                      "new_approach": "stress test of a rejection: the right cells, power, controls, the direct test",
+                      "why": f"ruled out and why: {it['id']}"} for it in items]
+            n0 = len(prior_qs)
+            qs, res, objs = self._thread_loop(ctx, list(prior_qs), list(prior), 1, len(seeds), "ruled-out analyst",
+                                              "ruled_out", seeds, hyps=None)
+            new_qs = qs[n0:]
+            old = {r.id for r in prior}
+            new_res = [r for r in res if r.id not in old]
+            for it in items:  # each item to the thread that stress-tested it (a deferred seed has none)
+                q = next((q for q in new_qs if f"Claim: {it['claim'][:60]}" in q.text), None)
+                it["question_id"] = q.id if q is not None else ""
+            every = {r.id: r for r in prior + new_res}
+            entries, robjs = self.readout_ruled_out(circs, items, new_qs, every)
+            answers, new, aobjs, checked = self._answer_question(ctx, circs, entries, every)
+            return {"items": items, "entries": entries, "answers": answers, "whats_new": new, "questions": new_qs,
+                    "results": new_res + checked,
+                    "objections": [o.text for o in objs] + robjs + aobjs}
+        return self.stage("ruled_out", [d for d in ("circuits", "drylab") if d in ctx], fn)
+
+    def readout_ruled_out(self, circs: list[dict], items: list[dict], new_qs: list[Question], every: dict
+                          ) -> tuple[list[dict], list[str]]:
+        """The read-out of the stress tests: one entry per item from its thread's answer and results, checked by code.
+        Needs no cell data, so a finished stage's threads can be read again (scripts/ruled_out_readout.py)."""
+        qmap = {q.id: q for q in new_qs}
+        user = agents.RULED_OUT_USER.format(
+            circuits="\n".join(f"{c.get('rank')}: {c.get('title', '')}" for c in circs) or "(none)",
+            items="\n\n".join(
+                f"{it['id']} [{it['kind']}] {it['claim']}\nRecorded: {it['recorded']} ({it['source']}). "
+                f"Reason: {it['reason'] or '-'} Rested on: {', '.join(it['ids']) or '-'}\n"
+                + (f"Stress test {it['question_id']} [{qmap[it['question_id']].status}]: "
+                   f"{qmap[it['question_id']].answer[:2500]}\nIts results:\n" + "\n".join(
+                       f"[{i}] {every[i].summary[:700]}" for i in qmap[it['question_id']].result_ids if i in every)
+                   if it["question_id"] in qmap else "Stress test: did not run.")
+                for it in items)[:90000])
+        entries, robjs = inv.check_ruled_out(agents.summarize_ruled_out(self.llm, "ruled_out:readout", user),
+                                             items, qmap, every)
+        self.event(stage="ruled_out", action="readout", items=len(items),
+                   verdicts={v: sum(e["verdict"] == v for e in entries) for v in inv.NEGATIVE_VERDICTS})
+        return entries, robjs
+
+    def _answer_question(self, ctx, circs: list[dict], entries: list[dict], every: dict
+                         ) -> tuple[list[dict], list[dict], list[str], list[ToolResult]]:
+        """The submitter's question answered with a committed call per part (docs/BETS.md): from the circuits, what
+        each cell population is doing (the ledger's best guesses) and the stress-tested rejections. None without a
+        question or guidance."""
+        question = "\n".join(x for x in (str((ctx.get("load") or {}).get("question") or "").strip(),
+                                          self.cfg.guidance.strip()) if x)
+        if not question:
+            return [], [], [], []
+        syn = (ctx.get("revise") or {}).get("synthesis") or (ctx.get("synthesize") or {}).get("synthesis") or {}
+        roles = "\n".join(f"- {b.get('step')}: " + "; ".join(f"{c.get('rank')}. {c.get('explanation')} [{c.get('confidence')}]"
+                                                         for c in b.get("candidates") or [] if isinstance(c, dict))
+                          for b in syn.get("best_guesses") or [] if isinstance(b, dict))
+        circ = "\n\n".join(f"{c.get('rank')}. {c.get('title', '')} ({c.get('support', '')})\n{c.get('summary', '')}\n"
+                            + "; ".join(f"{r.get('cell')} = {r.get('role')} ({r.get('status')})"
+                                        for r in c.get("roles") or inv.voted_roles(c, (ctx.get("circuits") or {}).get("attempts") or []))
+                            for c in circs)
+        neg = "\n".join(f"- {e['id']} [{e['kind']}] {e['claim']} | {e['verdict']} | p={e.get('p')} | {e['because']} | "
+                        + "; ".join(f"{t['what']}: {t['result']} ({', '.join(t['ids'])})" for t in e["tests"])
+                        for e in entries)
+        ds = Dataset.model_validate(ctx["load"])
+        others = [g for g in ds.groups if g not in (self.cfg.disease, ds.reference_group)]
+        nv = ctx.get("novelty") or {}
+        novelty = "\n".join([f"- [{c.get('novelty')}] {c.get('claim')}" for c in nv.get("claims") or [] if isinstance(c, dict)]
+                            + ([f"Publishability: {(nv.get('publishability') or {}).get('verdict')}: "
+                                f"{(nv.get('publishability') or {}).get('why')}"] if nv.get("publishability") else []))
+        user = agents.ANSWER_USER.format(question=question, disease=self.cfg.disease,
+                                         comparators=", ".join(f'"{g}"' for g in others) or "(none)",
+                                         reference=ds.reference_group or "(none)", novelty=novelty[:12000] or "(not run)",
+                                         phenotype=self.cfg.disease_phenotype or "(not given)",
+                                         circuits=circ[:30000] or "(none)", roles=roles[:20000] or "(none)",
+                                         ruled_out=neg[:40000] or "(none)")
+        cited = {i for e in entries for t in e["tests"] for i in t["ids"]}
+        src = " ".join([circ, roles, neg, novelty] + [every[i].summary for i in cited if i in every])
+        _ds, fs, _c = self._findings(ctx, self.cfg.investigate_digest)
+        known = inv.known_ids({f.id for f in fs}, list(every.values()))
+        first = agents.answer_question(self.llm, "ruled_out:answer", user)
+        checked, cobjs = self._run_answer_checks(ctx, first, every)
+        reply = first
+        if checked:  # the checks and tests the answer named, run on this data: the PI revises with their results
+            rtext = "\n\n".join(f"[{r.id}] {r.tool}({json.dumps(r.args, ensure_ascii=False)}): {r.summary[:2500]}"
+                                 for r in checked)
+            revised = agents.answer_question(self.llm, "ruled_out:answer_revise", agents.ANSWER_REVISE_USER.format(
+                first=json.dumps(first, ensure_ascii=False)[:40000], results=rtext[:60000]), system=agents.ANSWER_REVISE_SYSTEM)
+            if revised.get("answers") or revised.get("whats_new"):
+                reply = revised
+            src += " " + rtext
+            known |= {r.id for r in checked if r.ok}
+        answers, new, objs = inv.check_question_answers(reply, src, known)
+        return answers, new, cobjs + objs, checked
+
+    MAX_CHECKS, MAX_TESTS = 12, 6
+
+    def _run_answer_checks(self, ctx, first: dict, every: dict) -> tuple[list[ToolResult], list[str]]:
+        """Run what the answer named before the page is written: every robustness check (a per-sample feature, the
+        disease against each other group, without its top donors, leaving each out) through the robustness tool, and
+        every other in-data test as its own thread with the full toolset. Without the cell data nothing runs, and the
+        objection says so."""
+        items = list(first.get("answers") or []) + list(first.get("whats_new") or [])
+        feats = list(dict.fromkeys(str(f).strip() for it in items for f in it.get("checks") or [] if str(f).strip()))
+        tests = list(dict.fromkeys(str(t).strip() for it in items for t in it.get("tests") or [] if str(t).strip()))
+        if not feats and not tests:
+            return [], []
+        _ds, fs, _c = self._findings(ctx)
+        tb = self.toolbox(fs)
+        if not tb.has_cells:
+            return [], [f"{len(feats) + len(tests)} named in-data checks not run: this run has no cell data loaded."]
+        base = max([int(i[1:]) for i in every if i[1:].isdigit()] + [0]) + 1
+        out = [tb.run(ToolCall(tool="robustness", args={"feature": f}), f"R{base + k:04d}")
+               for k, f in enumerate(feats[: self.MAX_CHECKS])]
+        objs = [f"robustness({r.args['feature']}) failed: {r.summary[:160]}" for r in out if not r.ok]
+        if tests:
+            prior_qs = [Question.model_validate(q) for q in (ctx.get("chase") or {}).get("questions") or []]
+            seeds = [{"kind": "relation", "text": t, "cells": [], "new_approach": "a test the answer named, run now",
+                      "why": "run before the answer is shown"} for t in tests[: self.MAX_TESTS]]
+            prior = list(every.values()) + out
+            qs, res, tobjs = self._thread_loop(ctx, list(prior_qs), prior, 1, len(seeds), "answer analyst",
+                                               "answer_checks", seeds, hyps=None)
+            seen = {r.id for r in prior}
+            out += [r for r in res if r.id not in seen]
+            nxt = max([int(r.id[1:]) for r in prior + out if r.id[1:].isdigit()] + [0]) + 1
+            for k, q in enumerate(qs[len(prior_qs):]):  # each test's answer, as a result the revision can read and cite
+                out.append(ToolResult(id=f"R{nxt + k:04d}", tool="test", args={"test": q.text[:300]},
+                                      ok=q.status != "open", summary=f"{q.answer} (results: {', '.join(q.result_ids)})"))
+            objs += [o.text for o in tobjs]
+        return out, objs
 
     def _s_cards(self, ctx):
         """A mechanism card per circuit step: sender, signal, receptor, receiver, effect, how it links to its

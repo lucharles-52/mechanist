@@ -384,3 +384,34 @@ def test_per_cell_annotations_label_and_compare_cells(study, findings, cells):
     import pytest
     with pytest.raises(ValueError):  # a table whose ids match no cell is refused, not silently empty
         c2.annotate(pd.DataFrame({"cell": ["zz1", "zz2"], "x": [1, 2]}), "bad.tsv")
+
+
+def test_robustness_drops_the_top_donors_and_leaves_each_one_out(study, findings, cells):
+    import dataclasses
+
+    import numpy as np
+    from scipy import sparse
+
+    from mechanist.tools import CellData, Toolbox
+    assert not _run(Toolbox(study, findings, cells), "robustness", feature="CXCL13@Fibroblast").ok  # 2 PG samples: too few
+    # 6 PG samples: two with a large CXCL13+CXCL1 share, four with a modest one; Sweet and Control near zero
+    share = {"P1": 40, "P2": 30, "P3": 8, "P4": 6, "P5": 6, "P6": 4, "S1": 0, "S2": 1, "S3": 0, "S4": 1,
+             "C1": 0, "C2": 0, "C3": 0, "C4": 0}
+    obs, rows = [], []
+    for smp, k in share.items():
+        g = {"P": "PG", "S": "Sweet", "C": "Control"}[smp[0]]
+        for i in range(50):
+            obs.append({"sample": smp, "group": g, "lineage": "Fibroblast", "state": "fibroblast"})
+            rows.append([1 if i < k else 0, 1 if i < k // 2 else 0, 0, 0, 1])
+    cd = CellData.from_frame(pd.DataFrame(obs), sparse.csr_matrix(np.array(rows, float)),
+                             ["CXCL13", "CXCL1", "MS4A1", "HLA-DRA", "COL1A1"])
+    ds = study.dataset.model_copy(update={"groups": {"PG": ["P1", "P2", "P3", "P4", "P5", "P6"],
+                                                     "Sweet": ["S1", "S2", "S3", "S4"], "Control": ["C1", "C2", "C3", "C4"]}})
+    tb = Toolbox(dataclasses.replace(study, dataset=ds), findings, cd)
+    r = _run(tb, "robustness", feature="CXCL13&CXCL1@Fibroblast")
+    assert r.ok, r.summary
+    assert "Without P1, P2:" in r.summary and r.data["dropped"] == ["P1", "P2"]
+    assert r.data["above_max"]["Sweet"] == 6 and r.data["loo"]["Sweet"]["max"] < 0.05
+    assert "highest first: P1 40.00, P2 30.00" in r.summary
+    named = _run(tb, "robustness", feature="CXCL13@Fibroblast", drop=["P3"])
+    assert named.ok and named.data["dropped"] == ["P3"]
