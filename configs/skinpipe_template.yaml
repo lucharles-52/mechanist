@@ -15,6 +15,10 @@ adapter_options:
   # route: all_cells              # default: all_cells, whole_context, population_molecular, focused_compartment
 disease_phenotype: ""     # clinical context for the agents (configuration, not evidence)
 guidance: ""
+# What your own lab has shown, in plain words (e.g. "TNF+LIGHT induces CXCL13 in dermal fibroblasts in vitro").
+# Agents take the bench step as true and check only whether it applies in this tissue; no test in this data
+# argues it away.
+lab_results: ""
 mode: multi
 # panel: omit to derive specialists from the study's lineages; a list sets them (the artifact sceptic is always added)
 n_hypotheses: 4

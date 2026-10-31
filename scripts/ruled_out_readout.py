@@ -43,7 +43,7 @@ def main() -> None:
     circs, _ms = r._agenda(ctx)
     every = {x.id: x for x in r._prior_results(ctx)}
     qs = [Question.model_validate(q) for q in ro.get("questions") or []]
-    if a.answer_only and ro.get("entries") and all("p" in e for e in ro["entries"]):
+    if a.answer_only and ro.get("entries") and all("standing" in e for e in ro["entries"]):
         entries, robjs = ro["entries"], []  # the read-out already carries a call per entry: keep it
     else:
         entries, robjs = r.readout_ruled_out(circs, ro["items"], qs, every)

@@ -742,6 +742,41 @@ def step_progress(before: list[dict], after: list[dict]) -> bool:
     return any(st["settled"] and not (b.get(st["id"]) or {}).get("settled") for st in after)
 
 
+def reading_key(title: str, pairs) -> tuple:
+    """What a ranked reading is, for telling whether a ranking changed: its cell-to-cell pairs, or, with none, the
+    words of its title. Rewording a title or a note is not a new reading."""
+    pairs = frozenset((str(a or "").strip().lower(), str(b or "").strip().lower()) for a, b in pairs or [])
+    if pairs:
+        return ("pairs", tuple(sorted(pairs)))
+    return ("title", tuple(sorted(set(re.findall(r"[a-z0-9]+", str(title or "").lower())))))
+
+
+def circuits_ranking(circuits) -> tuple:
+    """The circuits' readings in rank order (circuit records or dicts)."""
+    def get(c, k):
+        return c.get(k) if isinstance(c, dict) else getattr(c, k, None)
+
+    def pair(e):
+        return (get(e, "source"), get(e, "target"))
+    cs = sorted(circuits or [], key=lambda c: int(get(c, "rank") or 99))
+    return tuple(reading_key(get(c, "title"), [pair(e) for e in get(c, "edges") or []]) for c in cs)
+
+
+def synthesis_ranking(syn) -> tuple:
+    """The integrated model and its ranked alternatives, as readings in rank order (a Synthesis)."""
+    if syn is None:
+        return ()
+    lead = reading_key(syn.title, [(lk.source, lk.target) for lk in syn.links])
+    alts = sorted(syn.alternatives, key=lambda a: a.rank)
+    return (lead,) + tuple(reading_key(a.title, [(lk.source, lk.target) for lk in a.links]) for a in alts)
+
+
+def splitting_tests(readout: list[dict]) -> set[str]:
+    """Dry-lab tests that split circuits: they bear on two or more circuits with different outcomes."""
+    return {a["test"] for a in readout or []
+            if len({b.get("outcome") for b in a.get("bears_on") or []}) > 1 and len(a.get("bears_on") or []) > 1}
+
+
 def is_exhausted(step: str, qs: list[Question]) -> bool:
     return any(st["id"] == step and st["exhausted"] for st in step_registry(qs))
 
@@ -2081,9 +2116,14 @@ def check_drylab_summary(items: list, tests: list[dict], questions: dict, result
             if r in ranks and o in ("supports", "against", "neutral"):
                 bears.append({"circuit": r, "outcome": o, "why": str(b.get("why") or "")})
         verdict = str(x.get("verdict") or "").strip().lower()
+        strength = str(x.get("strength") or "").strip().lower()
+        weak = str(x.get("weak_because") or "").strip().lower().replace(" ", "_")
         out.append({"test": t["id"], "question": t["text"], "question_id": t.get("question_id", ""), "ids": rids,
                     "finding": " ".join(kept), "tests": t["m_ids"], "bears_on": bears,
                     "verdict": verdict if verdict in ("settled", "partly settled", "not settled") else "not settled",
+                    # a test counts as direct only when the analyst says so, has results and names no weakness
+                    "strength": "direct" if strength == "direct" and rids and weak in ("", "none") else "weak",
+                    "weak_because": weak if weak in WEAK_TESTS else ("" if strength == "direct" else "indirect"),
                     "source": "dry-lab completion"})
     missing = [t["id"] for t in tests if t["id"] not in {o["test"] for o in out}]
     if missing:
@@ -2102,28 +2142,25 @@ def settled_links(drylab: dict) -> dict[str, str]:
 
 
 def strip_settled(exps: list[dict], settled: dict[str, str]) -> tuple[list[dict], list[Objection]]:
-    """A wet experiment may test a link the data already answered only if it says what it adds beyond that answer
-    (protein, place in the tissue, causation): `beyond_data`. Otherwise the link is taken off the experiment, and an
-    experiment left testing nothing is dropped."""
+    """Mark the links of each wet experiment that this dataset already answered (`in_data`: the dry-lab tests). An
+    answer in transcripts or correlations never settles causation, so no experiment loses a link for it; one that
+    does not say what the bench adds (`beyond_data`) is noted, and kept."""
     out, objs = [], []
     for e in exps:
         hit = [m for m in e.get("tests") or [] if m in settled]
-        if hit and not str(e.get("beyond_data") or "").strip():
-            e = {**e, "tests": [m for m in e["tests"] if m not in settled]}
-            objs.append(Objection(target="experiment", kind="unsupported_step", source="verifier",
-                                  text=f"Experiment {str(e.get('title') or '')[:60]!r} plans lab work for "
-                                       f"{', '.join(hit)}, which this dataset already answered "
-                                       f"({', '.join(sorted({settled[m] for m in hit}))}); it does not say what it adds "
-                                       f"beyond that answer (beyond_data), so "
-                                       + ("those links were taken off it." if e["tests"] else "it was dropped.")))
-            if not e["tests"]:
-                continue
+        if hit:
+            e = {**e, "in_data": sorted({settled[m] for m in hit})}
+            if not str(e.get("beyond_data") or "").strip():
+                objs.append(Objection(target="experiment", kind="unsupported_step", source="verifier",
+                                      text=f"Experiment {str(e.get('title') or '')[:60]!r} tests {', '.join(hit)}, "
+                                           f"which this dataset already addressed ({', '.join(e['in_data'])}); it "
+                                           f"does not say what the bench adds (beyond_data). It is kept."))
         out.append(e)
     return out, objs
 
 
 EDGE_STATUSES = ("observed", "likely", "analogy", "speculative")
-_RANK = {"speculative": 0, "analogy": 1, "likely": 2, "observed": 3}
+_RANK = {"refuted": -1, "speculative": 0, "analogy": 1, "likely": 2, "observed": 3, "bench": 4}  # bench: shown at the bench
 
 
 def check_regrade(ans: dict, circuits: list[dict], readout: list[dict]) -> tuple[list[dict], list[dict], list[str]]:
@@ -2133,6 +2170,9 @@ def check_regrade(ans: dict, circuits: list[dict], readout: list[dict]) -> tuple
     - 'observed' needs a cited test that settled the step (settled or partly settled), supports this circuit and
       has results; otherwise the edge becomes 'likely' at most;
     - a test that went against the circuit cannot raise an edge;
+    - no edge is lowered: every dry-lab test is a test in this data, and with one or two disease samples only bench
+      results or the literature lower an edge; a test against it is noted, and the edge stays;
+    - an edge raised on weak tests only carries what they were (e.g. correlational) in its note and record ("basis");
     - a rewritten summary keeps only sentences whose numbers are in the old summary or the cited tests' findings.
     Returns (regraded circuits, the list of changes, objections)."""
     import copy
@@ -2180,10 +2220,21 @@ def check_regrade(ans: dict, circuits: list[dict], readout: list[dict]) -> tuple
             if "against" in outcomes and "supports" not in outcomes and _RANK.get(new, 0) > _RANK.get(old, 0):
                 new = old
                 objs.append(f"Circuit {rank} edge {i}: a test against the circuit cannot raise the edge; kept at {old}.")
+            if _RANK.get(new, 0) < _RANK.get(old, 0):
+                objs.append(f"Circuit {rank} edge {i}: a test in this data does not lower an edge (only bench results "
+                            f"or the literature do); kept at {old}.")
+                new = old
+            basis = ""
+            if _RANK.get(new, 0) > _RANK.get(old, 0):
+                sup = [t for t in cited if any(b["circuit"] == rank and b["outcome"] == "supports" for b in t["bears_on"])]
+                if sup and all(t.get("strength") != "direct" for t in sup):
+                    basis = "/".join(sorted({t.get("weak_because") or "indirect" for t in sup}))
             note = str(ch.get("note") or "").strip()
+            if basis and note:
+                note = f"{note} (raised on {basis.replace('_', ' ')} evidence only)"
             ids = sorted({r for t in cited for r in t["ids"]})
             rec = {"circuit": rank, "edge": i, "from": old, "to": new, "tests": [t["test"] for t in cited],
-                   "outcome": sorted(outcomes), "note": note, "ids": ids,
+                   "outcome": sorted(outcomes), "note": note, "ids": ids, "basis": basis,
                    "step": f"{e.get('source', '')} → {e.get('target', '')} ({e.get('via', '')})"}
             e["drylab"] = rec
             if note:
@@ -2222,6 +2273,14 @@ def apply_regrade(ctx: dict) -> dict:
 
 # ---- Ruled out, and why (stage 7b) -------------------------------------------------------------------------------
 NEGATIVE_VERDICTS = ("ruled_out", "not_shown", "reinstated")
+# how strong a test in this data is (agents.NEGATIVE_EVIDENCE): "direct" or why it is weak. Either way it is a test in
+# this data, and with one or two disease samples no test in this data lowers a link or rules one out.
+WEAK_TESTS = ("correlational", "underpowered", "over_controlled", "specificity_only", "absent_transcript", "indirect")
+IN_DATA_TESTS = ("direct",) + WEAK_TESTS
+# what can change a link's standing: the researcher's bench results, or a paper the run retrieved
+STANDING_BASES = ("bench", "literature")
+LITERATURE_TOOLS = ("literature_search",)
+STANDINGS = ("candidate", "set_aside")
 _RID = re.compile(r"\b[RF]\d{3,}\b")
 
 
@@ -2308,19 +2367,23 @@ def negatives(ctx: dict, cap: int = 24) -> list[dict]:
     return items[:cap]
 
 
-def check_ruled_out(entries: list, items: list[dict], questions: dict, results: dict) -> tuple[list[dict], list[str]]:
+def check_ruled_out(entries: list, items: list[dict], questions: dict, results: dict, lab: str = ""
+                    ) -> tuple[list[dict], list[str]]:
     """The read-out of the stress tests. Each entry keeps only sentences whose numbers appear in the results its thread
-    ran (or the rejection's own results); a test row needs a result id that exists; "ruled out" needs at least one such
-    test, else it reads "not shown". An item with no entry is reported, never dropped."""
+    ran (or the rejection's own results); a test row needs a result id that exists. A test in this data never rules a
+    link out, however direct: "ruled out" needs a basis outside this data, the researcher's bench results (lab given)
+    or a retrieved paper (a test row citing a literature result), else it reads "not shown". An unknown result id in
+    a sentence drops the sentence. Each entry keeps its standing: a candidate still worth testing, or set aside (only
+    when ruled out on bench or literature). An item with no entry is reported, never dropped."""
     by = {it["id"]: it for it in items}
     out, objs = [], []
 
     def keep(text, src, where):
         kept, dropped = [], []
         for s in _sentences_of(text):
-            (dropped if [n for n in _numbers(s) if n not in src] else kept).append(s)
+            (dropped if [n for n in _numbers(s) if n not in src] or unknown_ids(s, results) else kept).append(s)
         if dropped:
-            objs.append(f"{where}: {len(dropped)} sentence(s) dropped, numbers not in its results.")
+            objs.append(f"{where}: {len(dropped)} sentence(s) dropped, numbers or ids not in its results.")
         return " ".join(kept)
 
     for x in entries or []:
@@ -2344,31 +2407,40 @@ def check_ruled_out(entries: list, items: list[dict], questions: dict, results: 
         if v == "ruled_out" and not tests:
             objs.append(f"{it['id']}: 'ruled out' rests on no test with a result in the data; it reads 'not shown'.")
             v = "not_shown"
-        pr = _prob(x.get("p"))
-        if pr is None:
-            objs.append(f"{it['id']}: no probability given; the entry makes no call.")
+        tk = str(x.get("test_kind") or "").strip().lower().replace(" ", "_")
+        tk = tk if tk in IN_DATA_TESTS + STANDING_BASES else "indirect"
+        lit = any(results[i].tool in LITERATURE_TOOLS for t in tests for i in t["ids"])
+        if tk == "bench" and not (lab or "").strip():
+            objs.append(f"{it['id']}: rests on bench results, but the researcher gave none; read as a test in the data.")
+            tk = "indirect"
+        elif tk == "literature" and not lit:
+            objs.append(f"{it['id']}: rests on the literature, but no test row cites a retrieved paper; read as a test "
+                        f"in the data.")
+            tk = "indirect"
+        if v == "ruled_out" and tk not in STANDING_BASES:
+            objs.append(f"{it['id']}: 'ruled out' rests on a test in this data ({tk}); with this few samples only bench "
+                        f"results or the literature rule a link out, so it reads 'not shown'.")
+            v = "not_shown"
+        st = str(x.get("standing") or "").strip().lower().replace(" ", "_")
+        st = "set_aside" if st == "set_aside" and v == "ruled_out" else "candidate"
         out.append({"id": it["id"], "kind": it["kind"], "claim": it["claim"], "recorded": it["recorded"],
-                    "source": it["source"], "question_id": it.get("question_id", ""), "verdict": v, "p": pr,
+                    "source": it["source"], "question_id": it.get("question_id", ""), "verdict": v,
+                    "test_kind": tk, "standing": st,
                     "because": keep(x.get("because"), src, it["id"]), "tests": tests,
                     "power": keep(x.get("power"), src, f"{it['id']} power"),
                     "instead": str(x.get("instead") or "")[:600], "would_revive": str(x.get("would_revive") or "")[:600]})
     missing = [it["id"] for it in items if it["id"] not in {o["id"] for o in out}]
     if missing:
         objs.append(f"No read-out for {', '.join(missing)}; they stand as the run recorded them.")
-    ps = [o["p"] for o in out if o["p"] is not None]
-    if len(ps) >= 3 and all(0.3 <= q <= 0.7 for q in ps):
-        objs.append("no_commitment: every probability sits between 0.3 and 0.7; the read-out takes no stance.")
     return out, objs
 
 
-def _prob(v) -> float | None:
-    """A probability as the model wrote it (0.2, "20%", 20) as 0-1, or None."""
-    try:
-        f = float(str(v).strip().rstrip("%"))
-    except (TypeError, ValueError):
-        return None
-    f = f / 100 if f > 1 else f
-    return round(f, 2) if 0 <= f <= 1 else None
+_CITED = re.compile(r"\b[FR]\d+\b")
+
+
+def unknown_ids(text, known) -> list[str]:
+    """Result or finding ids named in a sentence that the run does not have (a citation to nothing)."""
+    return [m for m in _CITED.findall(str(text or "")) if m not in known and normalize_id(m) not in known]
 
 
 HEDGE = re.compile(r"\b(cannot (?:say|tell|determine|be determined)|unclear|undetermined|insufficient|not (?:possible|able) "
@@ -2422,10 +2494,12 @@ KINDS = ("positive", "negative", "exploratory")
 
 
 def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict], list[dict], list[str]]:
-    """The submitter's question answered, and what is new: each answer keeps a committed sentence, its probability,
-    reasons whose numbers the material carries and whose ids exist, the evidence against, what would prove it wrong,
-    the cheapest test and a contrast with the comparator and normal skin. A hedge ("the data cannot say") with a
-    probability near 0.5 is objected to as no_commitment. Returns (answers, whats_new, objections)."""
+    """The submitter's question answered, and what is new: each answer keeps its top-ranked bet, why it ranks first,
+    the runners-up (live hypotheses, each with the test that splits it from the top), reasons whose numbers the
+    material carries and whose ids exist, the evidence against, what would prove it wrong, the cheapest test and a
+    contrast with the comparator and normal skin. A hedge ("the data cannot say") in place of a bet, and an answer with
+    no runner-up, are objected to. Sentences citing ids the run lacks are dropped. Returns (answers, whats_new,
+    objections)."""
     reply = reply if isinstance(reply, dict) else {"answers": reply or []}
     out, objs = [], []
     for i, a in enumerate(reply.get("answers") or [], 1):
@@ -2434,20 +2508,25 @@ def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict]
         why = []
         for w in a.get("why") or []:
             w = w if isinstance(w, dict) else {"text": str(w), "ids": []}
-            text = " ".join(t for t in _sentences_of(w.get("text")) if not [n for n in _numbers(t) if n not in src])
+            text = " ".join(t for t in _sentences_of(w.get("text"))
+                            if not [n for n in _numbers(t) if n not in src] and not unknown_ids(t, known))
             ids = [x for x in (normalize_id(y) for y in w.get("ids") or []) if x in known]
             if text:
                 why.append({"text": text, "ids": ids})
             elif w.get("text"):
                 objs.append(f"A{i}: a reason dropped, its numbers are not in the material.")
-        pr = _prob(a.get("p"))
         ans = re.sub(r"\s+", " ", str(a["answer"])).strip()
-        if pr is None:
-            objs.append(f"A{i}: no probability given.")
-        elif HEDGE.search(ans) and 0.35 <= pr <= 0.65:
-            objs.append(f"no_commitment: A{i} answers with a hedge at p={pr}.")
-        out.append({"id": f"A{i}", "question": str(a.get("question") or "")[:300], "answer": ans[:600], "p": pr,
-                    "why": why[:3], "against": str(a.get("against") or "")[:700], "kill": str(a.get("kill") or "")[:500],
+        if HEDGE.search(ans):
+            objs.append(f"A{i} hedges instead of betting on the top-ranked answer.")
+        runners = [{"answer": str(r.get("answer") or "")[:400], "why_lower": _plain(r.get("why_lower"), src)[:500],
+                    "splits": str(r.get("splits") or "")[:400]}
+                   for r in a.get("runners_up") or [] if isinstance(r, dict) and str(r.get("answer") or "").strip()]
+        if not runners:
+            objs.append(f"A{i} names no runner-up: rank the alternatives and the test that splits them.")
+        out.append({"id": f"A{i}", "question": str(a.get("question") or "")[:300], "answer": ans[:600],
+                    "why_first": _plain(a.get("why_first"), src)[:500], "runners_up": runners[:2],
+                    "why": why[:3], "against": _plain(a.get("against"), src)[:700],
+                    "kill": str(a.get("kill") or "")[:500],
                     "cheapest_test": str(a.get("cheapest_test") or "")[:500],
                     "contrast": _contrast(a.get("contrast"), src, known, f"A{i}", objs),
                     "checked": _checked(a.get("checked"), src, known)})
@@ -2467,7 +2546,7 @@ def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict]
             objs.append(f"W{i}: no kind (positive, negative or exploratory); shown as exploratory.")
         new.append({"id": f"W{i}", "claim": claim[:500], "novelty": nov if nov in ("new", "new_in_disease", "new_combination")
                     else "new_combination", "kind": kind if kind in KINDS else "exploratory",
-                    "why_new": str(w.get("why_new") or "")[:600], "p": _prob(w.get("p")),
+                    "why_new": str(w.get("why_new") or "")[:600],
                     "expected": _plain(w.get("expected"), src), "observed": _plain(w.get("observed"), src),
                     "so": _plain(w.get("so"), src), "checked": _checked(w.get("checked"), src, known),
                     "kill": str(w.get("kill") or "")[:500], "cheapest_test": str(w.get("cheapest_test") or "")[:500],

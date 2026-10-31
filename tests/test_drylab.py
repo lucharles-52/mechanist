@@ -53,18 +53,31 @@ def test_readout_keeps_only_numbers_its_results_hold():
     a = out[0]
     assert a["finding"] == "T-cell LTB is 58.2% vs 35.9%." and a["ids"] == ["R7"] and a["tests"] == ["M1"]
     assert a["bears_on"] == [{"circuit": 1, "outcome": "supports", "why": "higher"}] and a["verdict"] == "settled"
+    assert a["strength"] == "weak" and a["weak_because"] == "indirect"  # direct only when the analyst says so
     assert any("numbers not in its results" in o for o in objs)
     assert inv.settled_links({"readout": out}) == {"M1": "T01"}
 
 
-def test_lab_work_cannot_re_ask_what_the_data_answered():
+def test_an_answer_in_the_data_never_removes_lab_work():
     exps = [{"title": "Stain LTB", "tests": ["M1", "M2"]},
             {"title": "Spatial contact", "tests": ["M1"], "beyond_data": "where the cells meet, at protein level"},
             {"title": "Only M1", "tests": ["M1"]}]
     out, objs = inv.strip_settled(exps, {"M1": "T01"})
-    assert [e["title"] for e in out] == ["Stain LTB", "Spatial contact"]
-    assert out[0]["tests"] == ["M2"] and out[1]["tests"] == ["M1"]
-    assert len(objs) == 2 and "dropped" in objs[1].text
+    assert [e["title"] for e in out] == ["Stain LTB", "Spatial contact", "Only M1"]
+    assert [e["tests"] for e in out] == [["M1", "M2"], ["M1"], ["M1"]] and all(e["in_data"] == ["T01"] for e in out)
+    assert len(objs) == 2 and all("It is kept." in o.text for o in objs)
+
+
+def test_readout_strength_is_direct_only_with_results_and_no_weakness():
+    tests = [{"id": t, "text": "x", "m_ids": [], "question_id": "Q1"} for t in ("T01", "T02", "T03")]
+    q = Question(id="Q1", text="x", answer="", result_ids=["R7"])
+    r = {"R7": ToolResult(id="R7", tool="covary", args={}, ok=True, summary="rho")}
+    items = [{"test": "T01", "verdict": "settled", "strength": "direct"},
+             {"test": "T02", "verdict": "settled", "strength": "direct", "weak_because": "correlational"},
+             {"test": "T03", "verdict": "settled", "strength": "weak", "weak_because": "over controlled"}]
+    out, _objs = inv.check_drylab_summary(items, tests, {"Q1": q}, r, {1})
+    assert [(a["strength"], a["weak_because"]) for a in out] == [("direct", ""), ("weak", "correlational"),
+                                                                ("weak", "over_controlled")]
 
 
 def test_regrade_follows_the_tests_under_code_rules():
@@ -72,7 +85,8 @@ def test_regrade_follows_the_tests_under_code_rules():
                  "edges": [{"source": "T cell", "target": "Fibroblast", "via": "LTB", "status": "likely", "note": "n"},
                            {"source": "B cell", "target": "Myeloid", "via": "TNF", "status": "speculative", "note": "m"}]}]
     readout = [{"test": "T01", "verdict": "settled", "finding": "Partial rho -0.03 once T-cell fraction is held.",
-                "ids": ["R9"], "tests": ["M1"], "bears_on": [{"circuit": 1, "outcome": "against", "why": ""}]},
+                "ids": ["R9"], "tests": ["M1"], "strength": "direct",
+                "bears_on": [{"circuit": 1, "outcome": "against", "why": ""}]},
                {"test": "T02", "verdict": "not settled", "finding": "", "ids": [], "tests": [],
                 "bears_on": [{"circuit": 1, "outcome": "supports", "why": ""}]}]
     ans = {"circuits": [{"rank": 1, "summary": "LTB tracks the niche only through T-cell abundance (rho -0.03). "
@@ -83,7 +97,8 @@ def test_regrade_follows_the_tests_under_code_rules():
                         {"rank": 9, "edges": []}]}
     new, _changes, objs = inv.check_regrade(ans, circuits, readout)
     e1, e2 = new[0]["edges"]
-    assert e1["status"] == "speculative" and e1["note"].startswith("Dry-lab T01: co-abundance only")
+    # a direct test against the edge does not lower it: a test in this data never does
+    assert e1["status"] == "likely" and e1["note"].startswith("Dry-lab T01: co-abundance only")
     assert e1["note_before_drylab"] == "n" and e1["drylab"]["from"] == "likely"
     assert e2["status"] == "likely"  # 'observed' needs a test that settled it in its favour
     assert new[0]["summary"] == "LTB tracks the niche only through T-cell abundance (rho -0.03)."
@@ -102,3 +117,54 @@ def test_against_cannot_raise_an_edge():
     new, _c, objs = inv.check_regrade({"circuits": [{"rank": 1, "edges": [
         {"index": 1, "status": "likely", "tests": ["T01"]}]}]}, circuits, readout)
     assert new[0]["edges"][0]["status"] == "speculative" and any("cannot raise" in o for o in objs)
+
+
+def test_no_test_in_the_data_lowers_an_edge_however_direct():
+    circuits = [{"rank": 1, "edges": [{"source": "Neutrophil", "target": "Fibroblast", "via": "TNF+LIGHT",
+                                       "status": "likely"}]}]
+    weak = [{"test": "T01", "verdict": "settled", "finding": "", "ids": ["R1"], "tests": [], "strength": "weak",
+             "weak_because": "correlational", "bears_on": [{"circuit": 1, "outcome": "against", "why": ""}]}]
+    ans = {"circuits": [{"rank": 1, "edges": [{"index": 1, "status": "speculative", "note": "rho 0.29", "tests": ["T01"]}]}]}
+    for readout in (weak, [{**weak[0], "strength": "direct", "weak_because": ""}]):
+        new, _c, objs = inv.check_regrade(ans, circuits, readout)
+        assert new[0]["edges"][0]["status"] == "likely" and any("does not lower an edge" in o for o in objs)
+
+
+def test_an_edge_raised_on_weak_tests_says_what_they_were():
+    circuits = [{"rank": 1, "edges": [{"source": "A", "target": "B", "via": "X", "status": "speculative"}]}]
+    weak = [{"test": "T01", "verdict": "settled", "finding": "", "ids": ["R1"], "tests": [], "strength": "weak",
+             "weak_because": "correlational", "bears_on": [{"circuit": 1, "outcome": "supports", "why": ""}]}]
+    ans = {"circuits": [{"rank": 1, "edges": [{"index": 1, "status": "likely", "note": "tracks", "tests": ["T01"]}]}]}
+    new, changes, _o = inv.check_regrade(ans, circuits, weak)
+    e = new[0]["edges"][0]
+    assert e["status"] == "likely" and changes[0]["basis"] == "correlational"
+    assert "raised on correlational evidence only" in e["note"]
+    new, changes, _o = inv.check_regrade(ans, circuits, [{**weak[0], "strength": "direct", "weak_because": ""}])
+    assert changes[0]["basis"] == "" and "evidence only" not in new[0]["edges"][0]["note"]
+
+
+def test_tests_that_split_circuits_are_found():
+    readout = [{"test": "T01", "bears_on": [{"circuit": 1, "outcome": "supports"}, {"circuit": 2, "outcome": "against"}]},
+               {"test": "T02", "bears_on": [{"circuit": 1, "outcome": "supports"}, {"circuit": 2, "outcome": "supports"}]},
+               {"test": "T03", "bears_on": [{"circuit": 1, "outcome": "supports"}]}]
+    assert inv.splitting_tests(readout) == {"T01"}
+
+
+def test_a_ranking_changes_with_its_readings_not_their_wording():
+    a = [{"rank": 1, "title": "LIGHT niche", "edges": [{"source": "Neutrophil", "target": "Fibroblast"}]},
+         {"rank": 2, "title": "IL-1 loop", "edges": [{"source": "Macrophage", "target": "Fibroblast"}]}]
+    reworded = [{**a[0], "title": "A LIGHT-driven niche"}, a[1]]
+    swapped = [{**a[0], "rank": 2}, {**a[1], "rank": 1}]
+    rewired = [{**a[0], "edges": [{"source": "T cell", "target": "Fibroblast"}]}, a[1]]
+    r = inv.circuits_ranking(a)
+    assert inv.circuits_ranking(reworded) == r
+    assert inv.circuits_ranking(swapped) != r and inv.circuits_ranking(rewired) != r
+
+
+def test_a_bench_edge_is_not_lowered_by_a_weak_test():
+    circuits = [{"rank": 1, "edges": [{"source": "Neutrophil", "target": "Fibroblast", "via": "TNFSF14 + TNF", "status": "bench"}]}]
+    weak = [{"test": "T01", "verdict": "settled", "finding": "", "ids": ["R1"], "tests": [], "strength": "weak",
+             "weak_because": "specificity_only", "bears_on": [{"circuit": 1, "outcome": "against", "why": ""}]}]
+    ans = {"circuits": [{"rank": 1, "edges": [{"index": 1, "status": "speculative", "tests": ["T01"]}]}]}
+    new, _c, objs = inv.check_regrade(ans, circuits, weak)
+    assert new[0]["edges"][0]["status"] == "bench" and any("does not lower an edge" in o for o in objs)

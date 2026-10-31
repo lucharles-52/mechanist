@@ -336,7 +336,8 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
             "asks": "Which pieces of the circuits are already published, is each circuit new as a whole, and what could be published?"}]
           if nv.get("pieces") else []),
     ]
-    record = {"drylab": [{k: a.get(k) for k in ("test", "question", "verdict", "finding", "tests", "bears_on", "ids")}
+    record = {"drylab": [{k: a.get(k) for k in ("test", "question", "verdict", "finding", "tests", "bears_on", "ids", "strength",
+                                                       "weak_because")}
                          for a in dl.get("readout") or []],
               "drylab_not": [{"id": x["id"], "why": x["why"], "text": next((c["text"] for c in dl.get("candidates") or []
                                                                          if c["id"] == x["id"]), "")}

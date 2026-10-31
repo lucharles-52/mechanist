@@ -961,6 +961,34 @@ Weigh signalling evidence asymmetrically. A raised ligand acting on cells that c
 positive evidence: a cell can respond without making more receptor. A raised receptor adds support; a receptor that is
 not raised is not evidence against the step. Only a receptor absent from the receiving cells argues against it."""
 
+NEGATIVE_EVIDENCE = """What a test against a link can do. The goal is the most plausible mechanism a lab can test.
+With one or two disease samples, no test in this data lowers a link or rules one out, however it was run: a test here
+can support a link, or leave it open and say what it could not decide. Only the researcher's bench results (LAB
+RESULTS) or the literature (a retrieved paper that argues against the step) change whether a link stands.
+- Say how strong each test in this data is. Weak: a correlation across samples (few donors, mostly other diseases, or
+  intervals that overlap), a test without the donors or cells to have shown a real effect, a test that held fixed the
+  cell or signal the claim is about (the source of the ligand, the cells it recruits) or something downstream of it,
+  and a transcript that is rare or absent (cytokine mRNAs often are). Against a link, its verdict is "not
+  distinguished". Support from a weak test still counts towards rank, labelled as what it is (e.g. correlational).
+- "Not higher than in the comparator" is a test of specificity, not of whether the signal does the job. A signal
+  can be needed without being disease-specific: the difference may lie in the responding cells or in a second signal
+  acting with it. A link known to work (bench or literature) stays a candidate when it fails only a specificity test.
+- Known mechanisms come first. Before arguing against a link, name the best-established inducer or mechanism for that
+  step from the literature and from LAB RESULTS (the researcher's own bench work, when given). A step the lab results
+  show is taken as true; test only whether it applies in this tissue (are the signal's source and its receptor
+  present?). If they are absent here, say "not shown in this tissue", never that the step is wrong.
+- A direct test in this data that argues against a link is reported plainly, with its numbers, and the link stays a
+  candidate with the bench experiment that would settle it."""
+
+LAB_RESULTS = """LAB RESULTS (the researcher's own bench work; bench evidence, which outranks any correlation in this
+data): {lab}"""
+
+
+def lab_text(lab: str) -> str:
+    """The researcher's bench note, as every late stage reads it ("" when none was given)."""
+    return "\n\n" + LAB_RESULTS.format(lab=lab.strip()) if lab and lab.strip() else ""
+
+
 DOSSIER_SYSTEM = f"""You are the team's disease scholar. {WORKFLOW}
 Your job now is stage 1, the pathology dossier: what the field already knows about this disease, whether or not
 this dataset could show it. Use literature_search (a few plain words: disease, cell types, genes, pathways; never
@@ -1132,9 +1160,12 @@ Rules:
   "precedent". Search for more only where they do not cover a link (literature_search: a few plain words).
 - Drugs already in use can serve as perturbations (gene_drugs gives drugs acting on a gene, with their action).
 - Every experiment has controls, and says which result would count against the hypothesis.
-- SETTLED IN THIS DATA (in the context) lists what the dry-lab stage already answered with this dataset. Do not plan
-  lab work to re-ask it. An experiment that tests one of those links must say in "beyond_data" what it adds beyond
-  the data's answer (protein, place in the tissue, causation); code takes the link off any experiment that does not.
+- SETTLED IN THIS DATA (in the context) lists what the dry-lab stage answered with this dataset. Transcripts and
+  correlations never settle causation, so an answer there shapes an experiment (which cells, which readout, which
+  comparator) and never removes it. For an experiment on one of those links, say in "beyond_data" what the bench adds
+  (protein, place in the tissue, causation).
+- LAB RESULTS (when given) are the researcher's own bench work. Build on them; a link they establish needs no
+  experiment to re-prove it, only the next step.
 Each turn: call ONE tool, or give the plan. At most {{steps}} tool calls.
 Reply with ONE JSON object per turn: a tool call {{{{"purpose": str, "tool": str, "args": {{{{...}}}}}}}} or the plan
 {{{{"answer": {{{{"experiments": [{{{{"id": str ("E1", "E2", ...), "title": str (the claim it shows, plain words),
@@ -1143,7 +1174,7 @@ Reply with ONE JSON object per turn: a tool call {{{{"purpose": str, "tool": str
 "tests": [M ids], "confirms": [genes it checks are present, if any], "rna_vs_protein": str, "tier": str,
 "model": str, "perturbation": str, "perturbation_kind": [str], "readout": str, "controls": str, "refutes_if": str,
 "caveat": str (what could make the result misleading), "feasibility": str,
-"beyond_data": str (only for a link SETTLED IN THIS DATA: what this adds beyond that answer; else ""),
+"beyond_data": str (only for a link SETTLED IN THIS DATA: what the bench adds beyond that answer; else ""),
 "precedent": [{{{{"what": str (what that paper did and found), "pmids": [PMIDs], "ids": [R ids of searches]}}}}],
 "done_before": [{{{{"pmid": str, "what": str}}}}],
 "predictions": [{{{{"circuit": int (rank), "outcome": str, "why": str}}}}]}}}}],
@@ -1290,7 +1321,10 @@ Account for EVERY candidate, once:
 - "answered": candidates a result that already ran settles (give its R ids and what it showed).
 - "not_in_data": only what this dataset truly cannot answer: protein, spatial position, a perturbation, cells or
   samples it does not contain. Say exactly what is missing. Hard to do is not the same as impossible here.
-Be generous with tests: if a transcript-level trace of the question exists in these cells, it is a test.
+Be generous with tests: if a transcript-level trace of the question exists in these cells, it is a test. A test
+here supports a link or leaves it open (see below); prefer the direct form of each test: the cells the claim is about,
+against the comparator, per donor.
+{NEGATIVE_EVIDENCE}
 Reply with JSON only: {{"tests": [{{"text": str, "kind": "presence"|"function"|"upstream"|"relation"|"disease_link"|
 "specificity"|"artifact", "cells": [cell types], "how": str (the analysis and the statistic), "covers": [C ids],
 "m_ids": [M ids it settles], "circuits": [ranks]}}], "answered": [{{"id": C id, "ids": [R ids], "finding": str}}],
@@ -1319,12 +1353,18 @@ The dry-lab tests have run. For each test, read its question's answer and the re
   not in the results is dropped by code);
 - "verdict": "settled" (the data answer the question), "partly settled" (an answer, with a stated limit), or
   "not settled" (the analysis ran and could not answer it; say why);
-- "bears_on": for each circuit the test bears on, "supports", "against" or "neutral", with one line why.
-Reply with JSON only: {{"readout": [{{"test": T id, "finding": str, "verdict": str, "bears_on": [{{"circuit": int,
-"outcome": str, "why": str}}]}}]}}"""
+- "strength": "direct" (the cells the claim is about, against the comparator, with enough donors and cells to have
+  shown a real effect, and no control that removes the effect) or "weak"; for "weak", "weak_because": one of
+  "correlational", "underpowered", "over_controlled", "specificity_only", "absent_transcript", "indirect";
+- "bears_on": for each circuit the test bears on, "supports", "against" or "neutral", with one line why. A weak
+  test against a link is "neutral" for that circuit, with the reason it could not decide. A test that supports one
+  circuit and not another is the most useful kind: it splits them.
+{NEGATIVE_EVIDENCE}
+Reply with JSON only: {{"readout": [{{"test": T id, "finding": str, "verdict": str, "strength": str,
+"weak_because": str, "bears_on": [{{"circuit": int, "outcome": str, "why": str}}]}}]}}"""
 
 DRYLAB_SUMMARY_USER = """The circuits (rank: title):
-{circuits}
+{circuits}{lab}
 
 The tests and their answers:
 {answers}"""
@@ -1337,19 +1377,22 @@ Stress-test the rejection, in this data. (1) Re-read the results it rested on: w
 is about, against the comparator disease and not only healthy skin? (2) Power: how many donors per group had enough of
 those cells, and how many cells each (state_composition, gene_profile, lineage_share)? Could a real effect of a
 plausible size have shown? (3) Controls: did a control remove the very effect being tested (one member of a structure
-controlled for another, a covariate that is downstream of the claim)? (4) If the most direct test of the claim was
-never run, run it now. Then say plainly: ruled out (a direct, adequately powered test in the right cells argues
-against it), not shown (the data are silent or the test could not have shown it), or reinstated (the data support it
-after all). Give the numbers, and what the data support instead."""
+controlled for another, a covariate that is downstream of the claim, the cell that makes the signal)? (4) Was it
+set aside only because it is not higher than in the comparator? That tests specificity, not whether it can do the
+job. (5) Is it a known mechanism for this step in the literature, or in the researcher's lab results? (6) If the most
+direct test of the claim was never run, run it now. (7) Does the researcher's bench work or a paper (literature_search)
+argue against it? Then say plainly: ruled out (bench results or a retrieved paper argue against it; a test in this
+data alone never rules out), not shown (the data are silent, or argue against it without bench or literature
+behind them), or reinstated (the data support it after all). Give the numbers, and what the data support instead."""
 
 RULED_OUT_SYSTEM = f"""You are the team's lead computational analyst (stage 7b, ruled out and why). {WORKFLOW}
 Negative results carry as much weight as positive ones, and a reader will ask of every explanation the team set aside:
 why, on what data, and could that data have shown it? Each item below was argued against somewhere in the run, and an
 analyst has just stress-tested the rejection in the data (its thread's answer and results follow the item). For each
 item write the entry a sceptical reader needs:
-- "verdict": "ruled_out" only when a direct test in the cells the claim is about, against the comparator, with enough
-  donors and cells to have shown a real effect, argues against it; "not_shown" when the data are silent, underpowered,
-  over-controlled or only indirect (absence of a transcript-level signal is not absence of the protein or the process);
+- "verdict": "ruled_out" only when the researcher's LAB RESULTS or a retrieved paper argue against it (a test in this
+  data never rules out, however direct); "not_shown" when the data are silent, or argue against it without bench or
+  literature behind them (absence of a transcript-level signal is not absence of the protein or the process);
   "reinstated" when the stress test supports the claim after all.
 - "because": two or three sentences, the decisive evidence with its numbers exactly as the results give them (a
   sentence whose numbers are not in the results is dropped by code).
@@ -1357,25 +1400,33 @@ item write the entry a sceptical reader needs:
 - "power": donors and cells per group in the cells concerned, and whether the effect could have been seen.
 - "instead": what the data support in its place, with ids, or "nothing better supported".
 - "would_revive": the observation that would bring it back (a stronger test here, or what this data cannot show).
-- "p": your probability, 0 to 1, that the claim is substantially right in this disease, all things considered (this
-  data, its power, what is known elsewhere). "Not shown" is about the data; p is your call. Commit: a claim the data
-  argue against, however weakly, sits below 0.3; one they lean towards sits above 0.7; keep 0.3-0.7 for real
-  toss-ups and say in "because" what makes it one. A set of entries all near 0.5 says nothing and is objected to.
-Reply with JSON only: {{"entries": [{{"id": N id, "verdict": str, "p": number, "because": str, "tests": [{{"what": str,
-"result": str, "ids": [R ids]}}], "power": str, "instead": str, "would_revive": str}}]}}"""
+- "test_kind": what the verdict rests on: "bench" (the LAB RESULTS), "literature" (a retrieved paper, cited in a
+  test row by its R id), or a test in this data: "direct" (the cells the claim is about, against the comparator,
+  enough donors and cells, no control that removes the effect) or the reason it is weak: "correlational",
+  "underpowered", "over_controlled", "specificity_only", "absent_transcript", "indirect". Code reads "ruled out" on a
+  test in this data as "not shown".
+- "standing": "candidate" (still worth testing at the bench) or "set_aside" (bench results or the literature argue
+  against it and nothing known speaks for it).
+{NEGATIVE_EVIDENCE}
+Reply with JSON only: {{"entries": [{{"id": N id, "verdict": str, "test_kind": str, "standing": str, "because": str,
+"tests": [{{"what": str, "result": str, "ids": [R ids]}}], "power": str, "instead": str, "would_revive": str}}]}}"""
 
 ANSWER_SYSTEM = f"""You are the team's PI, writing the answer the submitter came for. {WORKFLOW}
 The run has finished: the circuits, what each cell population is doing, and every explanation the team argued
-against, each stress-tested in the data with your probability that it is right. Now answer the submitter's question,
-each part of it separately, the way a PI answers a collaborator: commit to a view and say why, not "the data cannot
-say". The data rarely settle a question; your job is the best call they support, how sure you are, and what would
-change your mind.
+against, each stress-tested in the data. Now answer the submitter's question, each part of it separately, the way a
+PI answers a collaborator: go beyond summarising the data and bet on the most plausible mechanism that makes sense and
+can be tested, even when the data only suggest it. Not "the data cannot say": the data rarely settle a question, and
+your job is the best bet they support, why it is the best, and what would change your mind.
+Rank by plausibility: what is known to work (the researcher's LAB RESULTS first, then the literature) together with
+what these data show. Suggestive data in favour of a known mechanism beat a weak correlation against it.
 For each part of the question:
 - "question": the part, in the submitter's words, shortened.
-- "answer": one sentence, a committed answer (yes, no, or what instead). When your answer is that something does not
-  happen or does nothing, say so plainly and make the "why" the strongest case for it: the submitter is expecting the
-  opposite, so the reasons it fails are the result.
-- "p": your probability, 0 to 1, that your answer is right. Below 0.6 means you are guessing; say so in "why".
+- "answer": one sentence, the top-ranked answer, stated as a bet (yes, no, or what instead). Answer "no" only when
+  bench results or the literature argue against it; a test in this data against it is reported in "against", not a
+  "no".
+- "why_first": one sentence: why this beats the runners-up.
+- "runners_up": the next one or two answers, in order, each {{"answer": str, "why_lower": str, "splits": str (the test
+  that would tell it from the top answer)}}. They stay live hypotheses, not rejections.
 - "why": the three strongest reasons, strongest first, each one sentence with the numbers and ids the material gives
   (a number not in the material is dropped by code).
 - "against": the strongest evidence against your answer, with ids, and why it does not change your call.
@@ -1392,25 +1443,27 @@ For each part of the question:
   "gene@lineage", "geneA&geneB@lineage" (cells expressing both), "lineage:<lineage>" or "state:<state>". Name every
   difference the answer leans on. "tests": any other analysis of this data the answer names, in one sentence each.
   Code runs them all before the page is written, so name only what this data can do.
-Do not hedge by listing possibilities. If two answers are close, pick one, give it p near 0.5, and name the test that
-splits them.
+Do not hedge by listing possibilities as equals: rank them, bet on the first, and name the test that splits it from
+the next.
+{NEGATIVE_EVIDENCE}
 
 Then WHAT'S NEW: the findings a PI would call new, from the novelty assessment (claims rated new, new in this disease
 or a new combination) and from anything in the material it missed. "What is new here?" is the first question every
-reader asks, so lead with what overturns or extends the field's account of this disease, including a premise the data
-argue against. For each (most important first, at most four): "claim" (one plain sentence a scientist could put in an
-abstract), "kind": "positive" (something is there or happens), "negative" (a premise the data argue against) or
-"exploratory" (a lead the data raise but cannot yet settle), "novelty" (new | new_in_disease | new_combination),
+reader asks. Rank by how new and how well supported each finding is, with no preference for overturning the field's
+account. For each (most important first, at most four): "claim" (one plain sentence a scientist could put in an
+abstract), "kind": "positive" (something is there or happens), "negative" (a premise bench results or the literature argue against, which these data bear out)
+or "exploratory" (a lead the data raise but cannot yet settle), "novelty" (new | new_in_disease | new_combination),
 "why_new" (what the field held before, from the novelty assessment; no citation you were not given), "expected" (what
 the data would show if the claim, or for a negative the premise, were true), "observed" (what they show instead or as
 well, in plain words with the numbers), "so" (why that supports the claim, or for a negative why it argues against the
-premise; one or two sentences a non-statistician follows), "contrast" (rows as above, each with "plain"), "p", "kill",
+premise; one or two sentences a non-statistician follows), "contrast" (rows as above, each with "plain"), "kill",
 "cheapest_test", "checks", "tests" and "ids".
-Reply with JSON only: {{"answers": [{{"question": str, "answer": str, "p": number, "why": [{{"text": str, "ids": [ids]}}],
+Reply with JSON only: {{"answers": [{{"question": str, "answer": str, "why_first": str, "runners_up": [{{"answer": str,
+"why_lower": str, "splits": str}}], "why": [{{"text": str, "ids": [ids]}}],
 "against": str, "kill": str, "cheapest_test": str, "contrast": [{{"measure": str, "disease": str, "comparator": str,
 "normal": str, "plain": str, "ids": [ids]}}], "checks": [str], "tests": [str]}}], "whats_new": [{{"claim": str,
 "kind": str, "novelty": str, "why_new": str, "expected": str, "observed": str, "so": str, "contrast": [...],
-"p": number, "kill": str, "cheapest_test": str, "checks": [str], "tests": [str], "ids": [ids]}}]}}"""
+"kill": str, "cheapest_test": str, "checks": [str], "tests": [str], "ids": [ids]}}]}}"""
 
 ANSWER_REVISE_SYSTEM = f"""You are the team's PI. You wrote the answers and the findings below, then the checks and tests
 you named were run on this study's data (results follow, with their R ids). Revise in the light of them and return the
@@ -1420,7 +1473,9 @@ same JSON with every field.
   so; one that rests on a few patients says that too, plainly ("5 of 22 sarcoid patients carry it").
 - "cheapest_test" now names only what this data cannot do (protein, position, perturbation, new samples); an in-data
   test that ran is a result in "checked", never a suggestion.
-- Move "p" where the results move your belief, and say why in "observed" or "so". Keep it where they do not.
+- Re-rank where the results move your belief (a runner-up can become the top answer), and say why in "why_first",
+  "observed" or "so". Support in the data can lift a runner-up; a check in this data against an answer does not
+  demote it: report what it found in "against" and what it could not decide.
 - Add a contrast row for each check that adds a comparison, with "plain".
 - Keep "kind": a finding a check turned against becomes "exploratory" or is dropped.
 Numbers must come from the material or the results (code drops any that do not). {{"answers": [...], "whats_new": [...]}}
@@ -1449,8 +1504,8 @@ THE CIRCUITS (rank, title, summary, what the cells are doing):
 WHAT EACH CELL POPULATION IS DOING (the evidence ledger's ranked best guesses):
 {roles}
 
-WHAT WAS ARGUED AGAINST, STRESS-TESTED (id, claim, verdict, p, because, tests):
-{ruled_out}"""
+WHAT WAS ARGUED AGAINST, STRESS-TESTED (id, claim, verdict, standing, because, tests):
+{ruled_out}{lab}"""
 
 
 def answer_question(llm: LoggedLLM, tag: str, user: str, system: str = ANSWER_SYSTEM) -> dict:
@@ -1462,7 +1517,7 @@ def answer_question(llm: LoggedLLM, tag: str, user: str, system: str = ANSWER_SY
     return _ask(llm, tag, system, user, parse) or {"answers": [], "whats_new": []}
 
 RULED_OUT_USER = """The model as it stands (circuits, rank: title):
-{circuits}
+{circuits}{lab}
 
 What was ruled out, each with its stress test:
 {items}"""
@@ -1480,11 +1535,13 @@ def summarize_ruled_out(llm: LoggedLLM, tag: str, user: str) -> list[dict]:
 DRYLAB_REGRADE_SYSTEM = f"""You are the team's lead computational analyst (stage 7a). {WORKFLOW}
 The dry-lab tests have run. Revise the circuits so they say what the data now show. For every edge a test bears on,
 give its new evidence status ("observed": a test here shows it; "likely": the data point to it; "analogy";
-"speculative") and a one-line note saying what the test found, citing the T ids. A test that went against an edge
-lowers it (and the note says so); a test that supports it may raise it. Where a circuit's summary says something a test
+"speculative") and a one-line note saying what the test found, citing the T ids. No test in this data lowers an
+edge: a test against it leaves the status as it was, and the note says what it found and what it could not decide. A
+test that supports an edge may raise it; when that test is weak, the note says what kind (e.g. correlational). Where a circuit's summary says something a test
 has now settled (a test "not run", a step "not shown", a source "not excluded"), rewrite the summary so it states the
 result instead; keep everything else as it was, and use only numbers from the tests' findings. Do not add or remove
 edges, and do not change titles.
+{NEGATIVE_EVIDENCE}
 Reply with JSON only: {{"circuits": [{{"rank": int, "summary": str ("" to keep it), "edges": [{{"index": int (1-based
 position in the circuit's edges), "status": str, "note": str, "tests": [T ids]}}]}}], "changes": str (two or three
 sentences: what the tests changed)}}"""
@@ -1493,7 +1550,7 @@ DRYLAB_REGRADE_USER = """The circuits (each edge numbered from 1, with its statu
 {circuits}
 
 The dry-lab read-out:
-{readout}"""
+{readout}{lab}"""
 
 
 def regrade_drylab(llm: LoggedLLM, tag: str, user: str) -> dict:

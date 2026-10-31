@@ -25,8 +25,16 @@ STAGE_VERSIONS: dict[str, int] = {
     # settled only by its chain (states, changes against the comparators, program, competing roles judged) (2026-10-26)
     **{s: 2 for s in ("panel", "generate", "single", "candidates", "scout", "investigate", "synthesize", "critique",
                       "chase", "revise", "circuits")},
+    # 2: no test in this data lowers an edge or rules a link out (with one or two disease samples only bench results
+    # or the literature do); support on weak tests is labelled; no probabilities, the answer is a bet with ranked
+    # runners-up; an answer in the data never removes lab work; the researcher's lab results are bench evidence; the
+    # dry-lab gate stops when no test splits two circuits (2026-10-31)
+    **{s: 2 for s in ("drylab", "experiment", "ruled_out")},
+    # 3 (chase, circuits) / 2 (refine): the PI loop stops when the ranking stops changing (stop_rule "rank"), not when
+    # the PI stops naming new tests (2026-10-31)
+    "chase": 3, "circuits": 3, "refine": 2,
 }
-SITE_VERSION = 2  # 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
+SITE_VERSION = 3  # 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 
 # Stages up to the circuits make them; the dry-lab stage regrades them. A change to any of these needs review.
 CIRCUIT_STAGES = {"load", "findings", "dossier", "check", "panel", "generate", "candidates", "verify_r0", "scout",

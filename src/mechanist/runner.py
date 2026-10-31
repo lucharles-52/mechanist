@@ -71,7 +71,7 @@ STAGES = {"multi": ["load", "findings", "panel", "generate", "verify_r0", "scout
 LIT_TOOLS = {"literature_search", "gene_diseases", "find_findings", "known_regulators", "known_pairs", "receptor_paths"}
 DOSSIER_TOOLS = LIT_TOOLS | {"trial_search"}  # the dossier also reads what the field is trialling
 # fields added after runs began: left out of stage fingerprints while at these defaults, so older runs keep their cache
-FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0, "drylab": True, "drylab_tests": 40, "drylab_candidates": 120, "cell_annotations": [], "ruled_out": True, "ruled_out_items": 24}
+FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0, "drylab": True, "drylab_tests": 40, "drylab_candidates": 120, "cell_annotations": [], "ruled_out": True, "ruled_out_items": 24, "lab_results": "", "stop_rule": "rank"}
 DRUG_TOOLS = {"literature_search", "gene_diseases", "gene_drugs", "find_findings"}  # experiments and therapy
 # the experimentalist also queries the data: a question this dataset can answer is answered in the stage, not planned
 EXP_TOOLS = DRUG_TOOLS | {"gene_profile", "coexpression", "lineage_changes", "gene_by_state", "subset_contrast",
@@ -185,13 +185,20 @@ class RunConfig(BaseModel):
     circuit_review_cap: int = 6  # PI reviews of the circuits at most (progress counts only established steps)
     difference_baseline: bool = False  # the difference account's PERTURBED FROM <healthy> BUT NOT SPECIFIC tier
     linkage_links: int = 8  # links of the model placed in the wider disease context
-    no_progress_limit: int = 3  # PI reviews in a row with no new test and no new testable prediction
+    no_progress_limit: int = 3  # PI reviews in a row without progress (see stop_rule)
+    # what counts as progress where a stage holds ranked readings (chase, circuits, dry lab, refine). "rank": the
+    # ranking changed (a reading moved, came in or went out), or a test was run that splits two readings; new tests
+    # alone are not progress (docs/BETS.md, 2026-10-31). "evidence": the earlier rules (chase_progress, new tests,
+    # established edges). Other gates (dossier, experiments, treatments, novelty) keep their own progress counts.
+    stop_rule: Literal["rank", "evidence"] = "rank"
     gate_cap: int = 40  # reviews per gate: a guard against a broken loop, not a design limit
     # chase (staged): what counts as progress for the stop rule. "model": the integrated model gained tested steps or
     # depth over its best so far (a PI that always finds more to ask cannot keep the loop alive); "pi": the PI's own
     # counts of new tests and predictions. chase_max_rounds: 0 = no cap (default 5: deeper rounds stopped firming links, 2026-10-21).
-    # what counts as progress in a chase round: "steps" (a causal step newly settled on data or literature, or a new
-    # step opened), "model" (the interim model gained tested steps or depth), "pi" (the PI named new tests)
+    # what counts as progress in a chase round with stop_rule "evidence": "steps" (a causal step newly settled on data
+    # or literature), "model" (the interim model gained tested steps or depth), "pi" (the PI named new tests). With
+    # stop_rule "rank": the model or its ranked alternatives changed, or a causal step was newly settled (the chase's
+    # tests are not tied to one reading, so a settled step stands in for a test that splits two)
     chase_progress: Literal["steps", "model", "pi"] = "steps"
     chase_max_rounds: int = 5
     # prompt budgets (characters) for the investigation log and the cited results shown to the synthesizer, the PI
@@ -228,6 +235,9 @@ class RunConfig(BaseModel):
     panel_temperature: float = 0.8  # creative, independent proposals (Virtual Lab: parallel meetings)
     merge_temperature: float = 0.2  # consistent merge by the PI
     guidance: str = ""  # high-level direction from the human researcher, shown to every agent
+    # what the researcher's own lab has shown (free text): bench evidence every agent reads; the bench step is taken as
+    # true, and the run checks only whether it applies in this tissue (agents.NEGATIVE_EVIDENCE)
+    lab_results: str = ""
     # cohort: the disease group is a disease. index_patient: it is one patient (or a few) whose diagnosis is uncertain,
     # the comparators are the closest known diseases, and the aim is that patient's own mechanism (agents.INDEX_PATIENT)
     design: Literal["cohort", "index_patient"] = "cohort"
@@ -452,6 +462,7 @@ class Runner:
             context += "\n\n" + agents.INDEX_PATIENT.format(patient=self.cfg.disease)
         if self.cfg.guidance.strip():
             context += f"\n\nGuidance from the human researcher: {self.cfg.guidance.strip()}"
+        context += agents.lab_text(self.cfg.lab_results)
         notes = live.notes_text(live.applied(self._notes, self._current, self._order))
         if notes:
             context += "\n\n" + notes
@@ -1053,9 +1064,11 @@ class Runner:
             qs, results = self._investigation(ctx, "investigate")
             c0 = ctx["critique"]
             streak = 0 if (c0.get("new_tests") or c0.get("new_testable_predictions")) else 1
-            if self.staged and self.cfg.chase_progress in ("model", "steps"):
+            by_rank = self.staged and self.cfg.stop_rule == "rank"
+            if self.staged and (by_rank or self.cfg.chase_progress in ("model", "steps")):
                 streak = 0
             first = ctx["synthesize"].get("synthesis")
+            ranking = inv.synthesis_ranking(Synthesis.model_validate(first)) if first else ()
             best = self._model_score(Synthesis.model_validate(first)) if first else (0, 0)
             reviews = [{"round": 1, "verdict": c0.get("verdict"), "sign_off": bool(c0.get("sign_off")),
                         "depth": c0.get("depth", []), "demands": len(c0.get("questions", [])),
@@ -1094,7 +1107,12 @@ class Runner:
                     crit = agents.critique_model(self.llm, context, interim, self._log_with_patterns(qs), missing,
                                                  self.toolbox(fs2).catalog_text(), self.cfg.critic_questions,
                                                  inv.known_ids({f.id for f in fs2}, results), tag=f"critique_model:pi{r}")
-                    if self.staged and self.cfg.chase_progress == "steps":
+                    if by_rank:  # the model or its ranked alternatives changed, or a step was newly settled
+                        steps_now, now_rank = inv.step_registry(qs), inv.synthesis_ranking(interim)
+                        moved = now_rank != ranking or inv.step_progress(steps_before, steps_now)
+                        streak = 0 if moved else streak + 1
+                        steps_before, ranking = steps_now, now_rank
+                    elif self.staged and self.cfg.chase_progress == "steps":
                         steps_now = inv.step_registry(qs)
                         streak = 0 if inv.step_progress(steps_before, steps_now) else streak + 1
                         steps_before = steps_now
@@ -1269,17 +1287,23 @@ class Runner:
 
     def _gate(self, context: str, stage: str, material: Callable[[], str], act: Callable[[list[dict], int], None],
               tag: str, final: bool = False, progress: Callable[[], int] | None = None,
-              real: Callable[[], tuple] | None = None, cap: int | None = None) -> list[dict]:
+              real: Callable[[], tuple] | None = None, cap: int | None = None,
+              ranked: Callable[[], tuple] | None = None, splits: Callable[[], int] | None = None) -> list[dict]:
         """The PI reviews a stage until it passes, signs off (final stage only), has no demands, or three reviews in a
         row bring no new test and no new testable prediction. No fixed number of rounds; gate_cap guards a broken
         loop. act(demands, n) does the stage's work on the demands. progress() (literature stages) counts new
         evidence the stage now cites, so a dossier that improves through searches is not closed as stalled.
         real() (circuits): a score of what the stage has actually established (e.g. observed edges); when given, a
         review counts as progress only if the score rose since the best so far, whatever new tests the PI names.
-        cap: this gate's own review limit (below gate_cap)."""
+        cap: this gate's own review limit (below gate_cap).
+        ranked() (stages holding ranked readings, with stop_rule "rank"): the readings in rank order; a review counts as
+        progress only if the ranking changed since the last review, or splits() counts new tests that split two
+        readings. This takes the place of real() and progress()."""
         reviews: list[dict] = []
         streak = 0
+        by_rank = ranked is not None and self.cfg.stop_rule == "rank"
         best = real() if real is not None else None
+        last = ranked() if by_rank else None
         phen = self.cfg.disease_phenotype or "(not given)"
         for n in range(1, min(self.cfg.gate_cap, cap or self.cfg.gate_cap) + 1):
             r = agents.pi_gate(self.llm, f"{tag}:gate{n}", context, phen, stage, material(), reviews)
@@ -1287,7 +1311,11 @@ class Runner:
                 r["verdict"] = "pass"
             r["new_cited"] = progress() if progress is not None else 0
             r["repeated"] = bool(reviews) and inv.repeated_demands(r["demands"], reviews[-1]["demands"])
-            if real is not None:  # progress means the stage established something, not that the PI asked for more
+            if by_rank:  # progress means the ranking moved or a test split two readings, not that more tests ran
+                now_rank, split = ranked(), (splits() if splits is not None else 0)
+                moved = (now_rank != last or split > 0) and not r["repeated"]
+                r["rank_changed"], r["split_tests"], last = now_rank != last, split, now_rank
+            elif real is not None:  # progress means the stage established something, not that the PI asked for more
                 now = real()
                 moved = any(a > b for a, b in zip(now, best)) and not r["repeated"]
                 best = tuple(max(a, b) for a, b in zip(now, best))
@@ -1684,7 +1712,8 @@ class Runner:
                             sum(e.status == "analogy" for c in cs for e in c.edges),
                             len({p.get("item", "") for c in cs for p in c.phenotype if isinstance(p, dict)}))
                 reviews = self._gate(context, "7. Circuits", material, act, base, real=established,
-                                     cap=self.cfg.circuit_review_cap)
+                                     cap=self.cfg.circuit_review_cap,
+                                     ranked=lambda: inv.circuits_ranking(st["circuits"]))
                 return {"attempt": k, "circuits": [c.model_dump() for c in st["circuits"]], "ranking": st["ranking"],
                         "objections": [o.model_dump() if hasattr(o, "model_dump") else o for o in st["objections"]],
                         "steps": st["steps"], "reviews": reviews, "sweep": st["sweep"], "accounting": st["accounting"]}
@@ -1882,7 +1911,7 @@ class Runner:
                 papers = {p["pmid"]: p for p in inv.retrieved_papers(prior + results, set(), limit=100000)}
                 exps, objs, uncovered = inv.check_experiments(ans.get("experiments") or [], circs, ms,
                                                               self._lit_ok(results) | self._lit_ok(prior), papers)
-                exps, sobjs = inv.strip_settled(exps, settled)  # no lab work re-asking what the data answered
+                exps, sobjs = inv.strip_settled(exps, settled)  # marks what the data answered; never removes lab work
                 objs = objs + sobjs
                 covered = {m for e in exps for m in e.get("tests") or []}
                 uncovered = [m["id"] for m in ms if m["id"] not in covered and m["id"] not in settled]
@@ -1996,7 +2025,8 @@ class Runner:
                         for i, e in enumerate((e for e in c.get("edges") or [] if isinstance(e, dict)), 1))
                     for c in circs)
                 ans = agents.regrade_drylab(self.llm, tag, agents.DRYLAB_REGRADE_USER.format(
-                    circuits=text[:30000], readout=json.dumps(st["readout"], indent=1)[:20000]))
+                    circuits=text[:30000], readout=json.dumps(st["readout"], indent=1)[:20000],
+                    lab=agents.lab_text(self.cfg.lab_results)))
                 new, changes, objs = inv.check_regrade(ans, circs, st["readout"])
                 st.update(circuits=new, changes=changes, regrade_objections=objs,
                           change_text=str(ans.get("changes") or ""))
@@ -2031,6 +2061,7 @@ class Runner:
                 qmap = {q.id: q for q in qs}
                 user = agents.DRYLAB_SUMMARY_USER.format(
                     circuits="\n".join(f"{c.get('rank')}: {c.get('title', '')}" for c in circs),
+                    lab=agents.lab_text(self.cfg.lab_results),
                     answers="\n\n".join(
                         f"{t['id']}: {t['text']}\nQuestion {t['question_id']}: "
                         + (f"[{qmap[t['question_id']].status}; {qmap[t['question_id']].conclusion}] "
@@ -2084,7 +2115,12 @@ class Runner:
                 now = {a["test"] for a in st["readout"] if a["verdict"] != "not settled"}
                 new, st["seen"] = len(now - st.get("seen", set())), st.get("seen", set()) | now
                 return new
-            reviews = self._gate(context, "7a. Dry-lab completion", material, act, "drylab", progress=progress)
+            def splits():  # tests that split two circuits, new since the last review
+                now = inv.splitting_tests(st["readout"])
+                new, st["split_seen"] = len(now - st.get("split_seen", set())), st.get("split_seen", set()) | now
+                return new
+            reviews = self._gate(context, "7a. Dry-lab completion", material, act, "drylab", progress=progress,
+                                 ranked=lambda: inv.circuits_ranking(st["circuits"]), splits=splits)
             return {"candidates": cands, "tests": st["tests"], "answered": tri["answered"],
                     "not_in_data": tri["not_in_data"], "unaccounted": tri["unaccounted"], "readout": st["readout"],
                     "questions": st["qs"][len(prior_qs):], "results": st["results"], "objections": st["objections"],
@@ -2137,6 +2173,7 @@ class Runner:
         qmap = {q.id: q for q in new_qs}
         user = agents.RULED_OUT_USER.format(
             circuits="\n".join(f"{c.get('rank')}: {c.get('title', '')}" for c in circs) or "(none)",
+            lab=agents.lab_text(self.cfg.lab_results),
             items="\n\n".join(
                 f"{it['id']} [{it['kind']}] {it['claim']}\nRecorded: {it['recorded']} ({it['source']}). "
                 f"Reason: {it['reason'] or '-'} Rested on: {', '.join(it['ids']) or '-'}\n"
@@ -2146,7 +2183,7 @@ class Runner:
                    if it["question_id"] in qmap else "Stress test: did not run.")
                 for it in items)[:90000])
         entries, robjs = inv.check_ruled_out(agents.summarize_ruled_out(self.llm, "ruled_out:readout", user),
-                                             items, qmap, every)
+                                             items, qmap, every, self.cfg.lab_results)
         self.event(stage="ruled_out", action="readout", items=len(items),
                    verdicts={v: sum(e["verdict"] == v for e in entries) for v in inv.NEGATIVE_VERDICTS})
         return entries, robjs
@@ -2168,7 +2205,7 @@ class Runner:
                             + "; ".join(f"{r.get('cell')} = {r.get('role')} ({r.get('status')})"
                                         for r in c.get("roles") or inv.voted_roles(c, (ctx.get("circuits") or {}).get("attempts") or []))
                             for c in circs)
-        neg = "\n".join(f"- {e['id']} [{e['kind']}] {e['claim']} | {e['verdict']} | p={e.get('p')} | {e['because']} | "
+        neg = "\n".join(f"- {e['id']} [{e['kind']}] {e['claim']} | {e['verdict']} | {e.get('standing') or '-'} | {e['because']} | "
                         + "; ".join(f"{t['what']}: {t['result']} ({', '.join(t['ids'])})" for t in e["tests"])
                         for e in entries)
         ds = Dataset.model_validate(ctx["load"])
@@ -2182,7 +2219,7 @@ class Runner:
                                          reference=ds.reference_group or "(none)", novelty=novelty[:12000] or "(not run)",
                                          phenotype=self.cfg.disease_phenotype or "(not given)",
                                          circuits=circ[:30000] or "(none)", roles=roles[:20000] or "(none)",
-                                         ruled_out=neg[:40000] or "(none)")
+                                         ruled_out=neg[:40000] or "(none)", lab=agents.lab_text(self.cfg.lab_results))
         cited = {i for e in entries for t in e["tests"] for i in t["ids"]}
         src = " ".join([circ, roles, neg, novelty] + [every[i].summary for i in cited if i in every])
         _ds, fs, _c = self._findings(ctx, self.cfg.investigate_digest)
@@ -2332,7 +2369,7 @@ class Runner:
                       + "\n\nThe PI's demands (address each, then give the full revised answer):\n"
                       + "\n".join(f"- {d['text']}" for d in demands), f"refine:r{n + 1}")
             reviews = self._gate(context, "R. Refining after new input", material, act, "refine",
-                                 cap=self.cfg.circuit_review_cap)
+                                 cap=self.cfg.circuit_review_cap, ranked=lambda: inv.circuits_ranking(st["circuits"]))
             return {"circuits": [c.model_dump() for c in st["circuits"]], "ranking": st["ranking"],
                     "accounting": st["accounting"], "changes": st["changes"], "items": ver["items"], "earlier": old,
                     "dropped": st["dropped"],

@@ -5,6 +5,23 @@ Every run records the version and the exact code that built it (`runs/<run>/code
 
 ## Unreleased
 
+- **The data never demote; bets without probabilities.** With one or two disease samples, no test in this data lowers
+  a circuit edge or rules a link out, however direct: the regrade keeps every edge a test went against, and "ruled
+  out" needs the researcher's bench results or a retrieved paper (`test_kind` bench or literature; else "not shown",
+  and the claim stays a candidate). The dry-lab read-out still grades each test `direct` or `weak` (correlational,
+  under-powered, over-controlled, specificity-only, rare transcript); an edge raised on weak tests says so in its note. Probabilities are
+  gone (and with them the `no_commitment` objection): each answer is the top-ranked bet, why it ranks first, and one
+  or two runners-up with the test that splits them. An answer in this data never removes a wet experiment. A sentence
+  citing a result id the run lacks is dropped. New config `lab_results`: the researcher's own bench work, read by every
+  agent as bench evidence. Prompted by an audit that found 146 of 167 demotions across eight studies rested on a weak
+  test (2026-10-30).
+- **Stop rule: the ranking, not new tests** (`stop_rule: rank`, default; `evidence` keeps the earlier rules). The PI
+  loops of the chase, circuits, dry lab and refine count a review as progress only when the ranking of readings
+  changed or a test split two readings; naming more tests is not progress.
+- **Rediscovery benchmark** (`scripts/rediscovery.py`, `benchmarks/rediscovery/cases.yaml`): tiers `dont_kill` and
+  `discover`, reported apart; mechanisms matched on circuit edges; discover reruns are blinded (no bench note, source
+  paper excluded, no pooling). Baseline on the published runs: 0 of 2 dont_kill (p033: LTA inducer ruled out, N19),
+  0 of 2 discover (not blind; p061's circuits carry no JAK-STAT edge into T cells).
 - **Per-cell annotations and copy-number tumour calls.** `runs/annotations/<study>/*.tsv` joined onto the cells;
   tools `cell_annotations`, `annotation_contrast`, annotation-gated `state_markers`; `scripts/cnv_numbat.py` makes
   allele-aware copy-number tumour calls for any study with Cell Ranger BAMs, with artefact rules.

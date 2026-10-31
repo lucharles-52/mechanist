@@ -781,12 +781,9 @@ def novelty_section(ctx: dict) -> list[str]:
     return L
 
 
-def lean(p) -> str:
-    """A probability as a call: 'we think not (20%)', 'we think so (80%)', 'a toss-up (50%)'."""
-    if p is None:
-        return "no call made"
-    word = "we think not" if p < 0.35 else "we think so" if p > 0.65 else "a toss-up"
-    return f"{word} ({round(p * 100)}%)"
+def lean(e: dict) -> str:
+    """Where a set-aside explanation stands: still a candidate worth testing, or set aside on bench results or the literature."""
+    return {"set_aside": "set aside", "candidate": "still a candidate"}.get(e.get("standing") or "", "no call made")
 
 
 NOVELTY_WORDS = {"new": "new", "new_in_disease": "new in this disease", "new_combination": "a new combination"}
@@ -831,13 +828,11 @@ def answer_section(ctx: dict) -> list[str]:
     g = _groups(ctx)
     L = []
     if new:
-        L += ["## What's new", "",
-              "How sure we are is the team's own judgment from all the evidence, not a statistic.", ""]
+        L += ["## What's new", ""]
         for w in new:
             kind = w.get("kind") or "exploratory"
-            sure = f" ({round(w['p'] * 100)}% sure)" if w.get("p") is not None else ""
             L += [f"### {KIND_WORDS[kind]}: {w['claim']}", "",
-                  f"*{NOVELTY_WORDS.get(w['novelty'], w['novelty'])}*{sure}. {w['why_new']}", ""]
+                  f"*{NOVELTY_WORDS.get(w['novelty'], w['novelty'])}*. {w['why_new']}", ""]
             L += [f"**{k}.** {w[f]}" for k, f in KIND_LAYOUT[kind] if w.get(f)] + [""]
             L += contrast_table(w["contrast"], g)
             if w.get("checked"):
@@ -848,13 +843,16 @@ def answer_section(ctx: dict) -> list[str]:
     if ans:
         L += ["## Our answer", ""]
     for a in ans:
-        L += [f"### {a['question']}", "", f"**{a['answer']}** ({round(a['p'] * 100)}% sure)" if a.get("p") is not None
-              else f"**{a['answer']}**", ""]
+        L += [f"### {a['question']}", "", f"**{a['answer']}**", ""] + ([a["why_first"], ""] if a.get("why_first") else [])
         L += [f"{i}. {w['text']}" + (f" ({', '.join(w['ids'])})" if w["ids"] else "") for i, w in enumerate(a["why"], 1)]
         L += [""] + contrast_table(a.get("contrast") or [], g)
         if a.get("checked"):
             L += ["Checked in this data:", ""] + [f"- {x['what']}: {x['result']} ({', '.join(x['ids'])})"
                                                   for x in a["checked"]] + [""]
+        if a.get("runners_up"):
+            L += ["Next in line:", ""] + [f"{i}. {r['answer']}" + (f" {r['why_lower']}" if r.get("why_lower") else "")
+                                          + (f" Test that splits it from our answer: {r['splits']}" if r.get("splits") else "")
+                                          for i, r in enumerate(a["runners_up"], 1)] + [""]
         L += [f"- **{k}:** {a[f]}" for k, f in (("Against us", "against"), ("We are wrong if", "kill"),
                                                  ("Cheapest test", "cheapest_test")) if a.get(f)] + [""]
     return L
@@ -874,16 +872,18 @@ def ruled_out_section(ctx: dict) -> list[str]:
          (f"Every explanation the run argued against ({len(ro['items'])}: starting hypotheses, cell roles, ledger links "
           f"the circuits set aside, ranked alternatives, candidate inducers, dry-lab tests that went against a circuit) "
           f"was stress-tested in the data: the right cells, the comparator disease, enough donors and cells to have "
-          f"shown an effect, and no control that removes the effect being tested. **Ruled out** means a direct, "
-          f"adequately powered test argues against it; **not shown either way** means the data are silent or could "
-          f"not have shown it; **reinstated** means the stress test supports it after all."), ""]
+          f"shown an effect, and no control that removes the effect being tested. With one or two disease samples, "
+          f"no test in this data rules an explanation out: **ruled out** means the researcher's bench results or a "
+          f"published paper argue against it; **not shown either way** means the data are silent, or argue against "
+          f"it without bench or literature behind them; **reinstated** means the stress test supports it after all."),
+         ""]
     for v in ("ruled_out", "not_shown", "reinstated"):
         group = [e for e in es if e["verdict"] == v]
         if not group:
             continue
         L += [f"### {NEGATIVE_WORDS[v]} ({len(group)})", ""]
         for e in group:
-            L += [f"**{e['id']}. {e['claim']}** — {lean(e.get('p'))}; {e['kind']}, recorded as {e['recorded']} ({e['source']})"
+            L += [f"**{e['id']}. {e['claim']}** — {lean(e)}; {e['kind']}, recorded as {e['recorded']} ({e['source']})"
                   + (f"; stress test {e['question_id']}" if e.get("question_id") else ""), ""]
             if e.get("because"):
                 L += [e["because"], ""]

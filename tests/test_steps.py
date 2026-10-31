@@ -285,6 +285,40 @@ def test_a_gate_with_a_real_score_stops_when_nothing_is_established(monkeypatch)
     assert len(out) == 6 and out[-1]["closed_by"] == "review cap"
 
 
+def test_a_gate_on_ranked_readings_stops_when_the_ranking_stops_moving(monkeypatch):
+    from mechanist import agents
+    from mechanist.runner import RunConfig
+    n = [0]
+
+    def fake_gate(llm, tag, context, phen, stage, material, reviews):
+        n[0] += 1
+        words = ["alpha beta", "gamma delta", "epsilon zeta", "eta theta", "iota kappa", "lambda mu", "nu xi", "pi rho"]
+        return {"verdict": "revise", "demands": [{"text": words[(n[0] - 1) % 8]}], "new_tests": 5,
+                "new_testable_predictions": 3}
+    monkeypatch.setattr(agents, "pi_gate", fake_gate)
+    stub = types.SimpleNamespace(cfg=RunConfig(study="pX", disease="X", gate_cap=40, no_progress_limit=3), llm=None,
+                                 event=lambda **kw: None)
+    # edges become observed every round (the old rule's progress), but the ranking never moves: three reviews
+    ticks = iter(range(100))
+    out = Runner._gate(stub, "ctx", "7. Circuits", lambda: "m", lambda d, n: None, "circuits",
+                       real=lambda: (next(ticks), 0, 0), ranked=lambda: ("a", "b"))
+    assert len(out) == 3 and out[-1]["closed_by"] == "no progress" and not any(r["rank_changed"] for r in out)
+    # a test that splits two readings keeps it open, as a change of ranking does
+    splits = iter([0, 1, 0, 0, 0])
+    out = Runner._gate(stub, "ctx", "7a. Dry-lab completion", lambda: "m", lambda d, n: None, "drylab",
+                       ranked=lambda: ("a", "b"), splits=lambda: next(splits))
+    assert [r["no_progress"] for r in out] == [1, 0, 1, 2, 3]
+    order = iter([("a", "b"), ("a", "b"), ("b", "a"), ("b", "a"), ("b", "a"), ("b", "a")])
+    out = Runner._gate(stub, "ctx", "7. Circuits", lambda: "m", lambda d, n: None, "circuits", ranked=lambda: next(order))
+    assert [r["rank_changed"] for r in out] == [False, True, False, False, False]
+    # stop_rule "evidence" keeps the earlier rule: established edges are progress
+    stub.cfg = RunConfig(study="pX", disease="X", gate_cap=40, no_progress_limit=3, stop_rule="evidence")
+    ticks = iter(range(100))
+    out = Runner._gate(stub, "ctx", "7. Circuits", lambda: "m", lambda d, n: None, "circuits",
+                       real=lambda: (next(ticks), 0, 0), cap=6, ranked=lambda: ("a", "b"))
+    assert len(out) == 6 and out[-1]["closed_by"] == "review cap"
+
+
 def test_artefact_circuits_are_removed_and_consensus_parses(tmp_path):
     from mechanist import agents
     from mechanist.llm import LoggedLLM

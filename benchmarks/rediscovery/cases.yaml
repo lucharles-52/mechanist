@@ -1,0 +1,69 @@
+# Rediscovery benchmark: known-answer cases a run must get right (docs/BETS.md, revised 2026-10-31).
+# A case passes when its known mechanism is carried by one of the run's top three circuits (as the dry-lab stage left
+# them) AND nothing in the run kills it: no matching edge lowered by the dry-lab regrade, no ruled-out link or inducer
+# naming its signal ruled out or set aside.
+#
+# tier: dont_kill keeps the base run's circuits and reruns drylab, experiment and ruled_out: does the run keep a known
+#   mechanism alive? discover reruns every stage after the findings, with no bench note, the source paper excluded
+#   (literature_exclude, or unpublished: true) and no pooling of earlier runs: does the run find it on its own?
+#   Report the two tiers apart; a dont_kill pass says nothing about discovery.
+# mechanism.edges: every edge must match an edge of the same circuit. Each names fields of the circuit's edges
+#   (source, via, target; any = the whole edge) with case-insensitive regular expressions matched on word boundaries;
+#   an edge matches when every field it names matches one of that field's patterns. A ruled-out entry kills an edge
+#   when its signal matches the edge's via (and its sender the edge's source, where both name one).
+# held_out: true for a study the stage prompts were tuned on (p033); its score is not evidence that the change works.
+# base: the published run whose stages up to the circuits (dont_kill) or the findings (discover) are reused.
+# lab_results: the researcher's bench note for this case ("" = none: the literature and data alone must carry it).
+#
+# To add: public skin single-cell studies whose mechanism a later paper proved (a drug response, a knockout), with the
+# source paper's PMID in literature_exclude. Aim for 8-10 outside p033.
+
+cases:
+  - id: p033_cxcl13_tnf_light
+    tier: dont_kill
+    held_out: true
+    what: PG fibroblast CXCL13 is induced by TNF plus LIGHT (lymphotoxin pathway), proven at the bench by the lab.
+    base: p033_PG_multi_V04_fix_therapy.v6
+    lab_results: >-
+      In our lab, dermal fibroblasts treated with TNF plus LIGHT (TNFSF14) make large amounts of CXCL13 in vitro.
+    mechanism:
+      edges:
+        - via: ["TNFSF14", "LIGHT", "LTB", "LTA", "lymphotoxin", "LTBR", "LTβR"]
+          target: ["Fibroblasts?"]
+          any: ["CXCL13"]
+
+  - id: p033_cxcl13_no_note
+    tier: dont_kill
+    held_out: true
+    what: The same mechanism with no bench note; the literature on LTβR and CXCL13 must keep it alive.
+    base: p033_PG_multi_V04_fix_therapy.v6
+    lab_results: ""
+    mechanism:
+      edges:
+        - via: ["TNFSF14", "LIGHT", "LTB", "LTA", "lymphotoxin", "LTBR", "LTβR"]
+          target: ["Fibroblasts?"]
+          any: ["CXCL13"]
+
+  - id: p033_cxcl13_discover
+    tier: discover
+    held_out: true
+    unpublished: true  # the lab's TNF+LIGHT result is not in the literature; LTβR -> CXCL13 elsewhere is
+    what: From the findings, with no bench note, does the run reach lymphotoxin/LIGHT signalling to CXCL13 fibroblasts?
+    base: p033_PG_multi_V04_fix_therapy.v6
+    lab_results: ""
+    mechanism:
+      edges:
+        - via: ["TNFSF14", "LIGHT", "LTB", "LTA", "lymphotoxin", "LTBR", "LTβR"]
+          target: ["Fibroblasts?"]
+          any: ["CXCL13"]
+
+  - id: p061_dress_jak_stat
+    tier: discover
+    what: DRESS (Kim et al. 2020, GSE132802) is driven by JAK-STAT signalling in expanded T cells; tofacitinib works.
+    base: p061_Patient_multi_V04_jak2.v4
+    lab_results: ""
+    literature_exclude: ["31959990"]  # Kim et al. 2020; the base run did not exclude it, so its baseline is not blind
+    mechanism:
+      edges:
+        - via: ["JAK\\d?", "STAT\\d?[AB]?", "tofacitinib", "ruxolitinib", "baricitinib"]
+          target: ["T cells?", "T/NK", "CD8\\+?( T)?", "CD4\\+?( T)?", "lymphocytes?"]
