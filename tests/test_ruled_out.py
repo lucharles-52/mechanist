@@ -1,5 +1,5 @@
 from mechanist import investigate as inv
-from mechanist import report
+from mechanist import present, report
 from mechanist.records import Candidate, Question, RoleVerdict, ToolResult
 
 
@@ -171,3 +171,16 @@ def test_findings_say_what_kind_they_are_and_explain_themselves_in_plain_words()
     assert w["checked"] == [{"what": "drop the two top donors", "result": "0.86% vs 0.08% (p=0.005) without SarPat17, SarPat19",
                              "ids": ["R0007"]}]
     assert new[1]["kind"] == "exploratory" and any("W2: no kind" in o for o in objs)
+
+
+def test_contrast_columns_follow_the_run_disease_not_the_first_group_name():
+    # the adapter stores groups in name order (p043: Granulomatous, Nonlesional, Sarcoidosis); the disease column
+    # must be the run's disease, or the sarcoid value sits under a "Granulomatous" head
+    ctx = {"load": {"groups": {"Granulomatous": ["G1"], "Nonlesional": ["N1"], "Sarcoidosis": ["S1"]},
+                    "reference_group": "Nonlesional"},
+           "ruled_out": {"answers": [], "whats_new": [
+               {"id": "W1", "claim": "c", "novelty": "new", "why_new": "w", "contrast": [{"measure": "Fibroblast CXCL13", "disease": "2.24%",
+                                                         "comparator": "0.43%", "normal": "0.37%", "ids": ["R1"]}]}]}}
+    md = "\n".join(report.answer_section(ctx, "Sarcoidosis"))
+    assert "| Measure | Sarcoidosis | Granulomatous | Nonlesional | Results |" in md
+    assert [g for g, _ in present.groups(ctx, "Sarcoidosis")] == ["Sarcoidosis", "Granulomatous", "Nonlesional"]
