@@ -333,6 +333,21 @@ gene puts every patient beyond every comparator sample, so the circuits were bui
 The full-separation scan cannot be the main entry point for larger studies (section 3, principle 2; review point 2):
 donor-aware effects have to feed the puzzle. The p043 probe waits on that packet.
 
+**The donor-aware account on p043** (built 31 October; three passes on the reviewed object in a large-memory job,
+`runs/_probes/p043_account/`). The old account was 346 characters and empty. The new one finds:
+- one gene that differs as a whole against both comparators: CHN1 in T cells (AUC 0.86; median 24% of cells against
+  10% and 8%); no lineage or state share passes;
+- in a subset of the patients, beyond every comparator sample: fibroblast CXCL13 and FDCSP in 6 of 22 (the
+  lymphoid-organiser stroma the study's question is about, as on p033), myeloid CHIT1 in 6 of 21 with CCL17 and CCL18
+  (chitotriosidase is a known sarcoidosis marker), and an interferon-gamma-like response (MHC class II, IDO1, GBP1/2,
+  ISG15) in epithelial and neural cells;
+- 369 genes set aside as likely carried over from other cells. The first pass listed T-cell genes (TRBC, CD3, GZM,
+  CXCR3) "in" fibroblasts, endothelium and epithelium of the T-cell-rich patients; the filter now runs on the patients
+  who carry each change, with a 10% floor because many T-cell and macrophage genes are made by under half of their own
+  cells. Endothelial CSF2 (11 of 22) is still listed and is probably T-cell carry-over below that floor.
+The subset tier is where personalised leads live: each gene comes with the patients who carry it, so the next step is
+to ask what else those patients share.
+
 **What M0 says to do next.**
 1. The repairs (D3) are in; they would have let the p033 investigation see LIGHT. Rerun p033 on the repaired pipeline
    as the baseline arm.

@@ -42,7 +42,13 @@ STAGE_VERSIONS: dict[str, int] = {
     **{s: 2 for s in ("dossier", "check", "linkage", "therapy")},
     **{s: 3 for s in ("candidates", "investigate", "synthesize", "critique", "revise", "drylab", "experiment",
                       "novelty", "ruled_out", "refine")},
-    "chase": 4, "circuits": 4,
+    # (chase and circuits were 4 here, superseded below)
+    # studies with many patients get a donor-aware difference account (groups that differ as a whole, and changes
+    # carried by a subset of patients, carry-over from other cell types left out); lineage_changes and the coverage
+    # check use it too. The circuits stage also draws a wired arm's named signalling step (the drawing redesign,
+    # dbace3f) (2026-10-31)
+    **{s: 3 for s in ("check",)}, **{s: 4 for s in ("investigate", "drylab", "ruled_out")},
+    "chase": 5, "circuits": 5,
 }
 SITE_VERSION = 5  # 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

@@ -267,6 +267,58 @@ def _fmt(values: dict[str, float | None], samples: pd.DataFrame, order: list[str
 
 
 RANK_MIN = 5  # samples per group before a group-level rank test is reported beside the per-sample overlap
+# donor-aware differences, for studies with RANK_MIN+ samples per group, where "every disease sample beyond every
+# comparator sample" almost never holds (p043, 22 sarcoidosis patients: the difference account was empty in every
+# run, 2026-10-31). The groups differ as a whole when, against EVERY comparator, the false-discovery rate across
+# genes is below DONOR_FDR, the chance a disease sample sits above a comparator sample (AUC) is at least DONOR_AUC,
+# and the group medians are DONOR_GAP points of % expressing apart (DONOR_SHARE_GAP for cell shares). A gene beyond
+# every comparator sample in SUBSET_MIN+ disease samples (and SUBSET_SHARE of them) is a subset-of-patients change.
+DONOR_FDR, DONOR_AUC, DONOR_GAP, DONOR_SHARE_GAP = 0.05, 0.75, 5.0, 1.0
+SUBSET_MIN, SUBSET_SHARE = 3, 0.2
+
+
+def _bh(p) -> np.ndarray:
+    """Benjamini-Hochberg adjusted p-values."""
+    p = np.asarray(p, dtype=float)
+    n = len(p)
+    if not n:
+        return p
+    order = np.argsort(p)
+    adj = np.minimum.accumulate((p[order] * n / np.arange(1, n + 1))[::-1])[::-1]
+    out = np.empty(n)
+    out[order] = np.minimum(adj, 1.0)
+    return out
+
+
+def group_contrast(case: np.ndarray, other: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Per column, across samples (rows): the chance a case sample sits above an other-group sample (the AUC, ties
+    counted half) and the two-sided Mann-Whitney p-value."""
+    from scipy.stats import mannwhitneyu
+    with np.errstate(all="ignore"):
+        u, pv = mannwhitneyu(case, other, axis=0, alternative="two-sided", method="asymptotic")
+    auc = np.asarray(u, dtype=float) / (case.shape[0] * other.shape[0])
+    return np.nan_to_num(auc, nan=0.5), np.nan_to_num(np.asarray(pv, dtype=float), nan=1.0)
+
+
+def donor_differences(case: np.ndarray, others: dict[str, np.ndarray], gap: float = DONOR_GAP) -> dict:
+    """Columns (genes or shares) that differ between the case samples and every other group as a whole, and columns
+    beyond every other-group sample in a subset of the case samples. case: samples x columns; others: group -> samples
+    x columns. FDR is taken across the columns given, per comparator."""
+    up = np.ones(case.shape[1], bool)
+    dn = up.copy()
+    stats = {}
+    for g, m in others.items():
+        auc, pv = group_contrast(case, m)
+        q, med = _bh(pv), np.median(m, 0)
+        d = np.median(case, 0) - med
+        stats[g] = {"auc": auc, "q": q, "median": med}
+        up &= (auc >= DONOR_AUC) & (q < DONOR_FDR) & (d >= gap)
+        dn &= (auc <= 1 - DONOR_AUC) & (q < DONOR_FDR) & (d <= -gap)
+    ceiling = np.max([m.max(0) for m in others.values()], axis=0)
+    beyond = (case > ceiling).sum(0)
+    subset = (beyond >= max(SUBSET_MIN, int(np.ceil(SUBSET_SHARE * case.shape[0])))) & ~up
+    return {"up": up, "down": dn, "subset": subset, "beyond": beyond, "ceiling": ceiling, "stats": stats,
+            "median": np.median(case, 0)}
 
 
 def _rank_test(cv: list[float], rv: list[float]) -> str:
@@ -1860,6 +1912,26 @@ class Toolbox:
                     (float(min(gap_dn[o][i] for o in dns)), str(names[i]), dns))
         for v in rows_out.values():
             v.sort(reverse=True)
+        donor = None
+        rank_others = [g for g in others if len(groups[g]) >= RANK_MIN]
+        if len(case) >= RANK_MIN and rank_others:
+            cols = np.where(keep)[0]
+            dd = donor_differences(P[ci][:, cols], {g: P[[col[x] for x in groups[g]]][:, cols] for g in rank_others})
+
+            def drows(mask, up):
+                out = []
+                for j in np.where(mask)[0]:
+                    aucs = {g: float(dd["stats"][g]["auc"][j]) for g in rank_others}
+                    out.append((min(aucs.values()) if up else min(1 - a for a in aucs.values()), str(names[cols[j]]),
+                                {"auc": aucs, "case": float(dd["median"][j]),
+                                 "median": {g: float(dd["stats"][g]["median"][j]) for g in rank_others}}))
+                return sorted(out, reverse=True)
+            donor = {"others": rank_others, "n": {self.case: len(case), **{g: len(groups[g]) for g in rank_others}},
+                     "up": drows(dd["up"], True), "down": drows(dd["down"], False),
+                     # each subset gene with the patients who carry it (beyond every comparator sample)
+                     "subset": sorted(((int(dd["beyond"][j]), str(names[cols[j]]),
+                                        [x for x, v in zip(case, P[ci][:, cols[j]]) if v > dd["ceiling"][j]])
+                                       for j in np.where(dd["subset"])[0]), key=lambda t: (-t[0], t[1]))}
         depth = {}
         if c.libsize is not None:
             lib = c.libsize[rows]
@@ -1869,7 +1941,7 @@ class Toolbox:
                 for k, v in rows_out.items() if k in ("up_all", "down_all")}
         return {"left_out": {g: [x for x in everyone[g] if x not in pct] for g in self.order},
                 "pct": pct, "groups": groups, "case": case, "others": others, "rows": rows_out, "depth": depth,
-                "index": idx, "fold": fold}
+                "index": idx, "fold": fold, "donor": donor}
 
     def _depth_note(self, ch: dict) -> str:
         """Fewer reads per cell lower detection of every gene: name it when the disease cells are much shallower."""
@@ -1882,8 +1954,11 @@ class Toolbox:
         return (f" (median reads per cell: {txt}" + ("; the disease cells are shallower, so many losses may be depth"
                                                      if ratio < 0.6 else "") + ")")
 
-    def _made_elsewhere(self, gene: str, lineage: str, case: list[str]) -> str:
-        """Another lineage that makes this gene far more: its RNA here may be ambient or doublets."""
+    def _made_elsewhere(self, gene: str, lineage: str, case: list[str], floor: float = 50) -> str:
+        """Another lineage that makes this gene far more (in at least `floor`% of its cells and twice as often as
+        here): its RNA here may be ambient or doublets. The subset-of-patients tier uses floor 10: many T-cell and
+        macrophage genes (CXCR3, granzymes, CHIT1) are made by well under half of their own cells, and on p043 they
+        still showed up "in" fibroblasts and endothelium of the patients richest in those cells."""
         c = self.cells
         x = c.gene(gene) > 0
         cm = c.obs["sample"].isin(case).to_numpy()
@@ -1895,7 +1970,7 @@ class Toolbox:
         own = lv.get(str(lineage), 0.0)
         best = max(((v, ln) for ln, v in lv.items() if ln != str(lineage)), default=(0.0, ""))
         return (f" [made mostly by {best[1]} ({best[0]:.0f}% vs {own:.0f}% here): check ambient RNA]"
-                if best[0] >= 50 and best[0] >= 2 * own else "")
+                if best[0] >= floor and best[0] >= 2 * own else "")
 
     def lineage_changes(self, lineage, n: int = 20):
         """Genome-wide: the genes of one lineage that separate the disease samples from each other group."""
@@ -1930,7 +2005,25 @@ class Toolbox:
                 if byf:
                     out.append("  ranked by fold instead (few-cell genes the point gap hides): "
                                + ", ".join(f"{g} (x{f:.1f})" for f, g in byf))
+        dn = ch.get("donor")
+        if dn:
+            out.append(f"\nDIFFERENT AS A WHOLE ({self.case} {dn['n'][self.case]} samples against "
+                       + ", ".join(f"{g} {dn['n'][g]}" for g in dn["others"])
+                       + f"; Mann-Whitney across samples, FDR < {DONOR_FDR} and AUC >= {DONOR_AUC} against every "
+                         f"comparator, medians >= {DONOR_GAP:.0f} points apart):")
+            for key, word in (("up", "UP"), ("down", "DOWN")):
+                v = dn[key]
+                out.append(f"{word} ({len(v)}): " + (", ".join(
+                    f"{g} (AUC {s_:.2f}; median {d['case']:.0f}% vs " + ", ".join(f"{o} {m:.0f}%" for o, m in d["median"].items())
+                    + ")" for s_, g, d in v[:n]) or "none") + (f"; … {len(v) - n} more" if len(v) > n else ""))
+            out.append(f"IN A SUBSET OF {self.case} SAMPLES, beyond every comparator sample: "
+                       + (", ".join(f"{g} ({k}/{dn['n'][self.case]}){self._made_elsewhere(g, str(lineage), cs, floor=10)}"
+                                    for k, g, cs in dn["subset"][:n]) or "none"))
         data = {k: [{"gene": g, "beyond": grps, "gap": round(gap, 1)} for gap, g, grps in v] for k, v in ch["rows"].items()}
+        if dn:
+            data["donor"] = {"up": [{"gene": g, "auc": round(s_, 3), **d} for s_, g, d in dn["up"]],
+                             "down": [{"gene": g, "auc": round(s_, 3), **d} for s_, g, d in dn["down"]],
+                             "subset": [{"gene": g, "patients": k, "carriers": cs} for k, g, cs in dn["subset"]]}
         gone = {g: v for g, v in (ch.get("left_out") or {}).items() if v}
         if gone:  # run on the samples that have the cells, and say which were left out
             out.insert(0, f"Compared on the samples with {MIN_CELLS}+ {lineage} cells: "
@@ -1957,7 +2050,10 @@ class Toolbox:
         for ln, ch in changes.items():
             for k, word in (("up_all", "up"), ("down_all", "down")):
                 kept = 0
-                for gap, g, _ in ch["rows"][k]:
+                rows = ch["rows"][k]
+                if not rows and ch.get("donor"):  # many patients: the groups differ as a whole, scored by AUC (x100)
+                    rows = [(100 * s_, g, d) for s_, g, d in ch["donor"]["up" if k == "up_all" else "down"]]
+                for gap, g, _ in rows:
                     if kept >= per_lineage:
                         break
                     if g in wide or (k == "up_all" and self._made_elsewhere(g, ln, ch["case"])):
@@ -1966,6 +2062,101 @@ class Toolbox:
                     kept += 1
         out.sort(key=lambda x: -x["gap"])
         return out[:limit]
+
+    def _donor_account(self, groups: dict, others: list[str], changes: dict, n: int) -> list[str]:
+        """The difference account for studies with many patients (RANK_MIN+ samples in the disease and a comparator):
+        lineage and state shares and genes that differ between the groups as a whole, and genes beyond every
+        comparator sample in a subset of the patients. Samples count once each; no donor pairing is assumed."""
+        c = self.cells
+        case = groups[self.case]
+        rank = [g for g in others if len(groups[g]) >= RANK_MIN]
+        if len(case) < RANK_MIN or not rank:
+            return []
+        feats: list[tuple[str, dict]] = []
+        tot = c.obs.groupby("sample").size()
+        for ln in sorted(c.obs.lineage.unique()):
+            share = (c.obs[c.obs.lineage == ln].groupby("sample").size() / tot * 100).reindex(tot.index).fillna(0)
+            feats.append((f"{ln} share of all cells", share.to_dict()))
+            sub = c.obs[c.obs.lineage == ln]
+            n_ln = sub.groupby("sample").size()
+            for st, part in sub.groupby("state"):
+                sh = (part.groupby("sample").size() / n_ln * 100).reindex(n_ln.index).fillna(0)
+                feats.append((f"{st} ({ln}) share of {ln}", sh[n_ln >= MIN_CELLS].to_dict()))
+        stats = []  # per feature: per comparator (auc, p, median), case median, and whether all groups had samples
+        for name, vals in feats:
+            cv = np.array([vals[x] for x in case if x in vals])
+            per = {}
+            for g in rank:
+                rv = np.array([vals[x] for x in groups[g] if x in vals])
+                if len(cv) < RANK_MIN or len(rv) < RANK_MIN:
+                    per = None
+                    break
+                auc, pv = group_contrast(cv[:, None], rv[:, None])
+                per[g] = (float(auc[0]), float(pv[0]), float(np.median(rv)))
+            stats.append((name, per, float(np.median(cv)) if len(cv) else 0.0))
+        tested = [i for i, (_, per, _) in enumerate(stats) if per]
+        qs = {g: dict(zip(tested, _bh([stats[i][1][g][1] for i in tested]))) for g in rank}
+        comp = []
+        for i in tested:
+            name, per, med = stats[i]
+            ok_up = all(per[g][0] >= DONOR_AUC and qs[g][i] < DONOR_FDR and med - per[g][2] >= DONOR_SHARE_GAP for g in rank)
+            ok_dn = all(per[g][0] <= 1 - DONOR_AUC and qs[g][i] < DONOR_FDR and per[g][2] - med >= DONOR_SHARE_GAP for g in rank)
+            if ok_up or ok_dn:
+                auc = min(per[g][0] if ok_up else 1 - per[g][0] for g in rank)
+                comp.append((auc, f"- {name} {'up' if ok_up else 'down'} (AUC {auc:.2f}): median {med:.1f}% vs "
+                                   + ", ".join(f"{g} {per[g][2]:.1f}%" for g in rank)))
+        comp.sort(reverse=True)
+
+        def gene(row):
+            score, g, d = row
+            return (f"{g} (AUC {score:.2f}; median {d['case']:.0f}% vs "
+                    + ", ".join(f"{o} {m:.0f}%" for o, m in d["median"].items()) + ")")
+        donors = {ln: ch["donor"] for ln, ch in changes.items() if ch.get("donor")}
+        # a gene another cell type makes far more (in the patients who carry the change) is likely carried over
+        # (ambient RNA, doublets): on p043, T-cell genes showed up "in" fibroblasts, endothelium and epithelium of
+        # the T-cell-rich patients. Left out of the lists and counted, never silently dropped.
+        carried: dict[str, list[str]] = {}
+        clean = {}
+        for ln, d in donors.items():
+            up = [r for r in d["up"] if not self._made_elsewhere(r[1], ln, case)]
+            sub = [t for t in d["subset"] if not self._made_elsewhere(t[1], ln, t[2], floor=10)]
+            gone = [r[1] for r in d["up"] if r not in up] + [t[1] for t in d["subset"] if t not in sub]
+            if gone:
+                carried[ln] = gone
+            clean[ln] = {**d, "up": up, "subset": sub}
+        donors = clean
+        wide, _rose, k_wide = sample_wide({ln: [g for _s, g, _d in d["up"]] for ln, d in donors.items()})
+        out = [(f"\nDONOR-AWARE DIFFERENCES ({self.case} {len(case)} samples against "
+                f"{', '.join(f'{g} {len(groups[g])}' for g in rank)}). With this many patients every-sample separation "
+                f"rarely holds, so: groups that differ as a whole (Mann-Whitney across samples, false-discovery rate "
+                f"below {DONOR_FDR} against every comparator, AUC at least {DONOR_AUC} - the chance a {self.case} sample "
+                f"sits above a comparator sample - and medians at least {DONOR_GAP:.0f} points of % expressing apart for "
+                f"genes, {DONOR_SHARE_GAP:.0f} point for cell shares). Each sample counts once; no donor pairing is "
+                f"recorded, so samples are treated as independent."),
+               "Composition and states:"] + ([x for _a, x in comp] or ["- (none differ as a whole)"])
+        if wide:
+            out.append(f"Sample-wide (raised as a whole in at least {k_wide} of {len(donors)} lineages; ambient RNA or a "
+                       f"systemic state): {', '.join(sorted(wide)[:40])}")
+        out.append("Genes per lineage (top by AUC, sample-wide genes left out):")
+        for ln, d in donors.items():
+            for key, word in (("up", "UP"), ("down", "DOWN")):
+                v = [r for r in d[key] if not (key == "up" and r[1] in wide)]
+                if v:
+                    more = f"; also {', '.join(g for _s, g, _d in v[n:n + 25])}" if len(v) > n else ""
+                    out.append(f"- {ln} {word} ({len(v)} genes): {', '.join(gene(r) for r in v[:n])}{more}")
+        subs = [(ln, d) for ln, d in donors.items() if d["subset"]]
+        out.append(f"IN A SUBSET OF PATIENTS (genes beyond every comparator sample in at least {SUBSET_MIN} and "
+                   f"{SUBSET_SHARE:.0%} of the {self.case} samples, not different as a whole; leads for patient-specific "
+                   f"mechanisms, each worth a look at which patients carry it):")
+        out += [f"- {ln}: " + ", ".join(f"{g} ({k}/{d['n'][self.case]})" for k, g, _c in d["subset"][:n])
+                + (f"; also {', '.join(g for _k, g, _c in d['subset'][n:n + 20])}" if len(d["subset"]) > n else "")
+                for ln, d in subs] or ["- (none)"]
+        if carried:
+            out.append("Left out as likely carried over from other cells (made mostly by another cell type in the "
+                       "patients concerned: ambient RNA or doublets): "
+                       + "; ".join(f"{ln} {len(v)} ({', '.join(v[:6])}{', …' if len(v) > 6 else ''})"
+                                   for ln, v in carried.items()))
+        return out
 
     def difference_account(self, n: int = 15, baseline: bool = True) -> str:
         """Everything the data show differs between the disease and its comparators, for the hypothesizer: lineage
@@ -2066,6 +2257,7 @@ class Toolbox:
                         top.append(f"{g} ({'+' if k == 'up_some' else '-'}{gap:.0f})")
                     more = f"; also {', '.join(g for _, g in v[n:n + 25])}" if len(v) > n else ""
                     base.append(f"- {ln} {word} vs {ref} ({len(v)} genes): {', '.join(top)}{more}")
+        out += self._donor_account(groups, others, changes, n)
         if ref:
             out.append(f"\nPERTURBED FROM {ref.upper()} BUT NOT SPECIFIC (every {self.case} sample beyond every {ref} "
                        f"sample, not beyond every sample of the other comparators; still suspect: such a factor can act "

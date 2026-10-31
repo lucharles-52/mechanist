@@ -22,6 +22,16 @@ Every run records the version and the exact code that built it (`runs/<run>/code
     redraw pages showed cards of unrelated steps (those steps now show none). `scripts/redraw.py` reads a version's
     circuits through its rerun chain and refuses a folder that is not empty; `build_site.py --cache DIR` builds a
     preview that writes nothing into the run.
+- **A difference account for studies with many patients.** The account (and the coverage check and the agents'
+  `lineage_changes`) asked for every disease sample beyond every comparator sample; with 22 sarcoidosis patients that
+  never holds, and p043's account was empty in every run. With at least 5 samples in the disease and a comparator,
+  it now also lists lineage shares, state shares and genes that differ between the groups as a whole (Mann-Whitney
+  across samples; false-discovery rate below 0.05, AUC at least 0.75 and medians at least 5 points of % expressing
+  apart, against every comparator), and genes beyond every comparator sample in a subset of the patients (at least 3
+  and 20% of them), the leads for patient-specific mechanisms. Samples count once each; no donor pairing is assumed
+  (none is recorded for p043). Genes another cell type makes far more, in the patients who carry the change, are set
+  aside as likely carry-over and counted. Small studies keep the every-sample rule alone. On p043 the account went
+  from empty to one whole-group gene and subset leads including fibroblast CXCL13/FDCSP and myeloid CHIT1.
 - **Inducer threads see the senders** (REBUILD.md, M0 D3). The upstream screen now lists every candidate sender first,
   ranked, with each cell type that also raises the ligand, before its long TF and receptor lists: a thread sees only
   the first 3,500 characters of a result, and on p033 the old order put LIGHT (fifth of 34 senders, at character
