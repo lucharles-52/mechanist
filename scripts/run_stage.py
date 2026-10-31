@@ -78,6 +78,9 @@ def main() -> None:
             r.fps[name] = hashlib.sha256(text.encode()).hexdigest()  # stand-in fingerprint: taken as done
     inv.apply_regrade(ctx)  # a dry-lab stage carried over from the source run regrades the circuits for what follows
     if not a.report_only:
+        r.preflight(todo)  # stops here, before any model call, if the knowledge base or another resource is missing
+        from mechanist import preflight
+        preflight.add_dataset(a.out, ctx.get("load"))
         r.event(stage=todo[0], action="inputs", source=str(a.src), loaded=[k for k in ctx if k != "stages"])
         from mechanist import code_stamp  # the version and code of this partial rerun (stamped on its pages)
         stamp = code_stamp()

@@ -927,11 +927,12 @@ def _alt_table(alts: list[dict]) -> str:
 
 
 def _guess_chart(guesses: list[dict]) -> str:
-    """For each step the data could not settle, the ranked candidates as bars, length = evidence rung."""
+    """For each step the data could not settle, the ranked candidates as bars, longer = stronger evidence (rung 1 is the
+    strongest, 5 plausibility alone; agents.BEST_GUESS)."""
     gs = [g for g in guesses if isinstance(g, dict) and g.get("candidates")]
     if not gs:
         return ""
-    top = max([int(x.get("evidence_rung") or 0) for g in gs for x in g["candidates"] if isinstance(x, dict)] + [4])
+    top = 5
     out = []
     for g in gs:
         bars = ""
@@ -939,13 +940,15 @@ def _guess_chart(guesses: list[dict]) -> str:
             if not isinstance(x, dict):
                 continue
             r = int(x.get("evidence_rung") or 0)
+            strength = top + 1 - r if 1 <= r <= top else 0  # 2026-10-31: bars ran the wrong way (rung 5 longest)
             text = PLAIN.get(str(x.get("explanation") or "").strip(), str(x.get("explanation") or ""))
             bars += (f'<div class="gbar" title="{esc(text)}"><span class="gl">{esc(" ".join(text.split()[:12]))}'
-                     f'{"…" if len(text.split()) > 12 else ""}</span><span class="gt"><i style="width:{100 * (r + .3) / (top + .3):.0f}%">'
+                     f'{"…" if len(text.split()) > 12 else ""}</span><span class="gt"><i style="width:{100 * (strength + .3) / (top + .3):.0f}%">'
                      f"</i></span><span class=\"small\">rung {r}</span></div>")
         out.append(f'<div class="card"><h3 style="font-size:13.5px;margin-bottom:8px">{say(g.get("step"))}</h3>{bars}</div>')
     return ('<h3 style="margin:18px 0 6px">Best guesses for the steps the data could not settle</h3><p class="small">'
-            f"Bar length is the evidence rung (0 = inference only, {top} = strongest); hover a bar for the full "
+            f"A longer bar is stronger evidence (rung 1, a perturbation, is the strongest; rung 5 is plausibility alone); "
+            f"hover a bar for the full "
             f'explanation.</p><div class="gallery" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))">{"".join(out)}</div>')
 
 

@@ -5,6 +5,53 @@ Every run records the version and the exact code that built it (`runs/<run>/code
 
 ## Unreleased
 
+- **Inducer threads see the senders** (REBUILD.md, M0 D3). The upstream screen now lists every candidate sender first,
+  ranked, with each cell type that also raises the ligand, before its long TF and receptor lists: a thread sees only
+  the first 3,500 characters of a result, and on p033 the old order put LIGHT (fifth of 34 senders, at character
+  4,659) past that cut, so the analyst read only "LTB from B cell". Truncation now names the list items it cuts.
+  Every question about what causes something gets the list of signals the disease raises beyond every comparator,
+  with the cell types that raise them (on p033: "TNFSF14 (Neutrophil)"), whatever tools the thread calls.
+- **Retention audit** (`scripts/retention_audit.py`, `benchmarks/retention/cases.yaml`): where an idea a human
+  reached appears in a run's records, stage by stage, and whether it survives (never, dropped, buried, secondary,
+  kept), from structured records only.
+- **Leap probe** (`scripts/leap_probe.py`): one model call per sample, three framings, the same case packet; counts
+  how often an idea is reached and saves every answer.
+- **One evidence policy, in every stage that judges evidence** (`agents.EVIDENCE_POLICY`): rank and standing are kept
+  apart. Support from this data raises rank, labelled with what it rests on. A negative result from this data lowers
+  rank only with a positive control (a cited result in which the same measurement detects the response where it is
+  expected); without one it is "not distinguished". Only bench results or a retrieved paper reject, set aside or rule
+  out. Read by the investigators, the PI gates and critic, the evidence ledger, the circuit hypothesizer and builders,
+  the dry lab, ruled out and the answer; checked by code where verdicts are recorded: thread verdicts on inducers and
+  roles gain `not_distinguished`, `basis` and `control` (a data-only "rejected" reads "weakened" with a control, else
+  "not distinguished"); the ledger's "contradicted" needs a paper or bench results (else "set aside"); a dry-lab
+  "against" needs a control (else "neutral"); ruled out gains "weakened" (argued against here, still a candidate).
+  A control belongs to one claim and names the result that detects the response (`id`), what and where (`shows`),
+  and how we know the signal acts there independently of that result (`known_by`; a control that vouches for itself
+  is circular and refused). A ledger link set aside on data needs such a control too: leaving a link out on an
+  uncontrolled negative is objected to whatever it is called ("editorial" set-asides stand). **Controlled negatives
+  now move the ranking:** the dry-lab regrade may re-order the circuits, and code accepts a swap only when a test
+  supports the circuit moving up and not the other, or a controlled test went against the one moving down; the
+  circuits are renumbered (each keeps `rank_before_drylab`), the read-out follows, and the experiments, treatments,
+  novelty and the answer read the new order.
+  The best-guess ladder puts a perturbation first and weighs relevance to this tissue apart (it had ranked a
+  within-sample association above published work). The investigators' rule that an absent pathway footprint "argues
+  against every candidate that signals through it" now needs the footprint to show where that pathway is known to act.
+  Best-guess bars on the interpretation page ran the wrong way (rung 5, plausibility, was longest); fixed.
+- **Preflight** (`mechanist/preflight.py`): before the first stage (and in `run_stage.py`), a run checks the five
+  knowledge tables, the literature cache and the study root, and stops with the fix named if one is missing; it writes
+  `preflight.json`: resolved config, stages, code, knowledge tables (path, size, columns, sha256), model settings,
+  package versions, and the study's files once loaded. A table that lacks the columns the code reads, or has no rows,
+  stops the run; an empty literature cache is created (normal on a first run). Warns on the classic workflow or the pre-0.4 merge. Prompted by four
+  benchmark reruns that ran on 2026-10-31 with no knowledge base (a worktree has no `kb/*.csv`).
+- **Template** (`configs/skinpipe_template.yaml`): the run settings of `configs/request_base_claude.yaml` (staged
+  workflow, 0.4 circuit settings); the model stays local by default (AGENTS.md). A test keeps the two in step.
+- **Benchmark jobs run from a frozen copy of the code**, taken when `rediscovery.py plan` writes them (as
+  `run_mechanist_study_frozen.sh` does), with the knowledge tables copied in. Each copy records its own identity in
+  `.code_identity.json` (a sha256 over its code, configs and tables, plus each table's sha256), which the code stamp
+  and `preflight.json` carry, so a copy with uncommitted edits is still named exactly. (`.snapshot` is reserved on
+  this storage.)
+- The seat-reset test used "now" and assumed the next reset is under 24 hours away, which fails the day clocks go
+  back; it uses fixed instants.
 - **The data never demote; bets without probabilities.** With one or two disease samples, no test in this data lowers
   a circuit edge or rules a link out, however direct: the regrade keeps every edge a test went against, and "ruled
   out" needs the researcher's bench results or a retrieved paper (`test_kind` bench or literature; else "not shown",

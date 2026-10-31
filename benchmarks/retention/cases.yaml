@@ -1,0 +1,35 @@
+# Retention audit (docs/REBUILD.md, M0 D2): ideas a human reached for a study. For each run, scripts/retention_audit.py
+# reports where the idea appears in the run's records, whether it reaches the final circuits, and whether an
+# experiment develops it. Development cases only: they are used to build, never as evidence that a change works.
+#
+# Patterns are case-insensitive regular expressions matched on word boundaries. A structured record (circuit edge,
+# curated arm step, builder link, ledger link, candidate inducer) matches when its signal matches `signal` and, where
+# given, its sender matches `sender` and its receiver matches `target`. Free text (answers, titles, summaries,
+# ruled-out claims) matches when one sentence names the signal and the target or a product.
+
+cases:
+  - id: p033_light
+    study: p033
+    insight: Neutrophil or myeloid LIGHT acting on fibroblast LTβR starts CXCL13 (the scientist's reading; their bench
+      shows TNF plus LIGHT induces CXCL13 in dermal fibroblasts).
+    signal: ["TNFSF14", "LIGHT"]
+    sender: ["Neutrophils?", "Macrophages?", "Myeloid", "Monocytes?", "Mono/Macro"]
+    target: ["Fibroblasts?", "stroma", "stromal"]
+    product: ["CXCL13", "LTBR", "LTβR"]
+
+  - id: p043_first_t_cells
+    study: p043
+    insight: Macrophages recruit the first T cells with interferon-independent chemokines (CCL2, CCL3/4, CCL18,
+      CXCL16); CXCL9/10/11 need IFN-γ and amplify T-cell entry rather than start it (PI critique, 2026-10-26).
+    signal: ["CCL2", "CCL3(L\\w*)?", "CCL4(L\\w*)?", "CCL18", "CXCL16"]
+    sender: ["Macrophages?", "Myeloid", "Monocytes?", "Mono/Macro"]
+    target: ["T cells?", "T/NK", "CD4\\+?( T)?", "CD8\\+?( T)?", "lymphocytes?"]
+    product: ["CCR2", "CCR5", "CCR1", "CXCR6", "CCR8"]
+
+  - id: p061_jak_stat_t
+    study: p061
+    insight: JAK-STAT signalling in the expanded T cells drives this DRESS (Kim et al. 2020); tofacitinib worked.
+    signal: ["JAK\\d?", "STAT\\d?[AB]?", "tofacitinib", "ruxolitinib", "baricitinib"]
+    sender: []
+    target: ["T cells?", "T/NK", "CD8\\+?( T)?", "CD4\\+?( T)?", "lymphocytes?"]
+    product: []

@@ -53,6 +53,12 @@ def normalize_id(x: str) -> str:
     return f"{m.group(1)}{int(m.group(2)):04d}" if m else str(x).strip()
 
 
+def cited_id(x, pool) -> str:
+    """The id in pool that x names, as written or zero-padded ('R2' or 'R0002'); "" when it names none."""
+    x = str(x or "").strip()
+    return x if x and x in pool else normalize_id(x) if x and normalize_id(x) in pool else ""
+
+
 OUTPUT_TEXT = ("What do {cell} cells make that acts on other cells or on the tissue (secreted proteins, antibodies, cytokines, "
                "chemokines, proteases, ligands), compared with the comparators, and which "
                "cells carry the receptor or are affected?")
@@ -221,8 +227,63 @@ def ligand_differs(per_sample: dict, groups: dict[str, list[str]] | None, case: 
 # What counts as a TEST of a candidate inducer: evidence that can discriminate between candidates, in the cell that
 # is supposed to respond. Descriptive calls (who makes the ligand, which state) are useful but test nothing.
 FOOTPRINT_TOOLS = {"pathway_footprint", "program_score"}
-VERDICTS = {"supported", "weakened", "rejected"}
+VERDICTS = {"supported", "weakened", "not_distinguished", "rejected"}  # judged (tested), as opposed to untested
+LITERATURE_TOOLS = ("literature_search",)  # results that are papers
 NULL_MAX = 0.25  # a correlation matched by >= 25% of disease-up genes does not discriminate
+
+
+def valid_control(control, pool, lab: str = "") -> tuple[dict, str]:
+    """A positive control for ONE claim (agents.EVIDENCE_POLICY): {"id": the result in which the same measurement
+    detects the response, "shows": what it detects and where, "known_by": how we know the signal acts there,
+    independently of that result: another result or a paper's search id from the same pool, or "bench" when the
+    researcher gave bench results}. A control that vouches for itself (known_by = id) is circular. Returns the control
+    as checked, or ({}, why it does not count)."""
+    if not control:
+        return {}, "no positive control"
+    if not isinstance(control, dict):
+        return {}, "a positive control names id, shows and known_by"
+    pool = set(pool)
+    cid = cited_id(control.get("id"), pool)
+    if not cid:
+        return {}, "its positive control is not among its own results"
+    shows = re.sub(r"\s+", " ", str(control.get("shows") or "")).strip()
+    if len(shows) < 10:
+        return {}, "its positive control does not say what it detects and where"
+    by = str(control.get("known_by") or "").strip()
+    if by.lower() == "bench":
+        if not (lab or "").strip():
+            return {}, "its positive control rests on bench results, but the researcher gave none"
+        known = "bench"
+    else:
+        known = cited_id(by, pool)
+        if not known or known == cid:
+            return {}, ("its positive control is circular: nothing independent of that result says the signal acts "
+                        "there" if known == cid else "its positive control does not say how we know the signal acts there")
+    return {"id": cid, "shows": shows[:300], "known_by": known}, ""
+
+
+def evidence_verdict(verdict, basis, control, result_ids, results: dict, lab: str = "") -> tuple[str, str, dict, str]:
+    """An investigator's verdict under the evidence policy (agents.EVIDENCE_POLICY). "rejected" stands only on bench
+    results (the researcher gave some) or a retrieved paper (a literature result among the thread's results); "weakened"
+    only with a valid positive control for this claim (valid_control). A data-only rejection with a control is read as
+    weakened, without one as not_distinguished. Returns (verdict, basis, control, note: "" or why it changed)."""
+    v = str(verdict or "untested").strip().lower().replace(" ", "_")
+    v = v if v in VERDICTS | {"untested"} else "untested"
+    basis = str(basis or "").strip().lower()
+    mine = [i for i in result_ids if i in results and results[i].ok]
+    ctl, why = valid_control(control, mine, lab) if v in ("weakened", "rejected") else ({}, "")
+    lit = any(results[i].tool in LITERATURE_TOOLS for i in mine)
+    stands = (basis == "bench" and bool((lab or "").strip())) or (basis == "literature" and lit)
+    if v == "rejected" and not stands:
+        on = ("its basis is bench results, but the researcher gave none" if basis == "bench" else
+              "it cites literature, but the thread retrieved no paper" if basis == "literature" else
+              "it rests on this data alone")
+        new = "weakened" if ctl else "not_distinguished"
+        return new, basis or "data", ctl, f"rejected on {on}: read as {new.replace('_', ' ')}" + (
+            f" ({why})" if not ctl else "")
+    if v == "weakened" and not ctl and not stands:
+        return "not_distinguished", basis or "data", {}, f"weakened, but {why}: read as not distinguished"
+    return v, basis if v in ("weakened", "rejected") else "", ctl, ""
 
 
 def _thread(q: Question, qs: list[Question]) -> list[Question]:
@@ -777,6 +838,14 @@ def splitting_tests(readout: list[dict]) -> set[str]:
             if len({b.get("outcome") for b in a.get("bears_on") or []}) > 1 and len(a.get("bears_on") or []) > 1}
 
 
+UPSTREAM_WORDS = re.compile(r"\b(induc\w*|drives?|why do|why does|what makes|upstream|source of)\b", re.IGNORECASE)
+
+
+def asks_upstream(q: Question) -> bool:
+    """A question about what causes something (what induces a gene, why a cell makes it)."""
+    return q.kind == "upstream" or bool(UPSTREAM_WORDS.search(q.text or ""))
+
+
 def is_exhausted(step: str, qs: list[Question]) -> bool:
     return any(st["id"] == step and st["exhausted"] for st in step_registry(qs))
 
@@ -997,10 +1066,46 @@ def check_items(accounting: list[dict], items: list[dict]) -> list[Objection]:
     return out
 
 
-def check_accounting(accounting: list[dict], link_ids: list[str], known: set[str]) -> list[Objection]:
+def check_accounting(accounting: list[dict], link_ids: list[str], known: set[str], lit_ids: set[str] | None = None,
+                     lab: str = "") -> list[Objection]:
     """Every ledger link must be accounted for by the circuits: used (in a circuit), set aside (with a reason) or
-    contradicted (with a data id that exists). A link left out, or a verdict without what it needs, is an objection."""
+    contradicted (with a data id that exists). A link left out, or a verdict without what it needs, is an objection.
+    Under the evidence policy (agents.EVIDENCE_POLICY), given lit_ids (the run's literature results):
+    - "contradicted" stands only on a cited paper or on bench results the researcher gave (basis "bench"); otherwise
+      it is read as set aside on data, and the entry is changed in place so later stages see the same verdict;
+    - a link set aside on data (basis "data", or citing data results) needs a valid positive control (valid_control):
+      an uncontrolled negative is no reason to leave a link out, and the objection asks the circuits to use it or give
+      the editorial reason (it belongs to another process, it has no route to these cells). Leaving a link out is
+      exclusion whatever the label, so the check is on the reason, not the word."""
     out, seen = [], {}
+    if lit_ids is not None:
+        for a in accounting:
+            v = str(a.get("verdict", ""))
+            basis = str(a.get("basis", "")).strip().lower()
+            ids = [str(x) for x in a.get("ids") or []]
+            if v == "contradicted":
+                paper = any(cited_id(x, lit_ids) for x in ids)
+                bench = basis == "bench" and bool((lab or "").strip())
+                if paper or bench:
+                    continue
+                a["verdict"], a["given"], a["basis"] = "set_aside", "contradicted", "data"
+                a["reason"] = f"Argued against in this data only (not contradicted: that needs a paper or bench " \
+                              f"results): {a.get('reason', '')}"
+                out.append(Objection(target="circuits", kind="overreach_level", source="verifier",
+                                     text=f"Ledger link {a.get('link')} is called contradicted on this data alone; "
+                                          f"read as set aside (agents.EVIDENCE_POLICY)."))
+                v, basis = "set_aside", "data"
+            data_ids = [x for x in ids if cited_id(x, known) and not cited_id(x, lit_ids)]
+            if v == "set_aside" and (basis == "data" or (basis in ("", "data") and data_ids)):
+                ctl, why = valid_control(a.get("control"), known, lab)
+                if ctl:
+                    a["control"] = ctl
+                else:
+                    a["control"] = {}
+                    out.append(Objection(target="circuits", kind="overreach_level", source="verifier",
+                                         text=f"Ledger link {a.get('link')} is set aside on this data, but {why}: an "
+                                              f"uncontrolled negative is no reason to leave it out. Use it in a "
+                                              f"circuit, or give the editorial reason (agents.EVIDENCE_POLICY)."))
     for a in accounting:
         seen[str(a.get("link", "")).upper().strip()] = a
     missing = [i for i in link_ids if i not in seen]
@@ -2090,7 +2195,8 @@ def check_triage(ans: dict, cands: list[dict], known: set[str], mids: set[str], 
 def check_drylab_summary(items: list, tests: list[dict], questions: dict, results: dict, ranks: set[int]
                          ) -> tuple[list[dict], list[str]]:
     """The read-out of the tests that ran, in the experiment stage's answered-in-data shape. A finding keeps only the
-    sentences whose numbers appear in the results its question ran; a verdict on a circuit needs a known rank."""
+    sentences whose numbers appear in the results its question ran; a verdict on a circuit needs a known rank; "against"
+    needs a positive control (an R id among the question's results), else it reads "neutral"."""
     by = {t["id"]: t for t in tests}
     out, objs = [], []
     for x in items or []:
@@ -2106,6 +2212,7 @@ def check_drylab_summary(items: list, tests: list[dict], questions: dict, result
             (dropped if bad else kept).append(s)
         if dropped:
             objs.append(f"{t['id']}: {len(dropped)} sentence(s) dropped from the finding, numbers not in its results.")
+        control, why = valid_control(x.get("control"), rids)
         bears = []
         for b in x.get("bears_on") or []:
             try:
@@ -2113,6 +2220,9 @@ def check_drylab_summary(items: list, tests: list[dict], questions: dict, result
             except (TypeError, ValueError, AttributeError):
                 continue
             o = str(b.get("outcome") or "").strip().lower()
+            if r in ranks and o == "against" and not control:  # no positive control: the test could not decide
+                objs.append(f"{t['id']}: 'against' circuit {r}, but {why}; read as neutral (agents.EVIDENCE_POLICY).")
+                o = "neutral"
             if r in ranks and o in ("supports", "against", "neutral"):
                 bears.append({"circuit": r, "outcome": o, "why": str(b.get("why") or "")})
         verdict = str(x.get("verdict") or "").strip().lower()
@@ -2124,7 +2234,7 @@ def check_drylab_summary(items: list, tests: list[dict], questions: dict, result
                     # a test counts as direct only when the analyst says so, has results and names no weakness
                     "strength": "direct" if strength == "direct" and rids and weak in ("", "none") else "weak",
                     "weak_because": weak if weak in WEAK_TESTS else ("" if strength == "direct" else "indirect"),
-                    "source": "dry-lab completion"})
+                    "control": control, "source": "dry-lab completion"})
     missing = [t["id"] for t in tests if t["id"] not in {o["test"] for o in out}]
     if missing:
         objs.append(f"No read-out for tests {', '.join(missing)}.")
@@ -2173,7 +2283,11 @@ def check_regrade(ans: dict, circuits: list[dict], readout: list[dict]) -> tuple
     - no edge is lowered: every dry-lab test is a test in this data, and with one or two disease samples only bench
       results or the literature lower an edge; a test against it is noted, and the edge stays;
     - an edge raised on weak tests only carries what they were (e.g. correlational) in its note and record ("basis");
-    - a rewritten summary keeps only sentences whose numbers are in the old summary or the cited tests' findings.
+    - a test against it with a positive control is recorded ("against_controlled") and noted: it counts against the
+      circuit's rank, not the edge's grade;
+    - a rewritten summary keeps only sentences whose numbers are in the old summary or the cited tests' findings;
+    - a new order of the circuits stands only where the tests justify every swap (regrade_order); the circuits are
+      then renumbered, each keeping rank_before_drylab, and edge changes keep the number they were made under.
     Returns (regraded circuits, the list of changes, objections)."""
     import copy
     tests = {a["test"]: a for a in readout}
@@ -2224,6 +2338,8 @@ def check_regrade(ans: dict, circuits: list[dict], readout: list[dict]) -> tuple
                 objs.append(f"Circuit {rank} edge {i}: a test in this data does not lower an edge (only bench results "
                             f"or the literature do); kept at {old}.")
                 new = old
+            against = [t for t in cited if t.get("control") and any(b["circuit"] == rank and b["outcome"] == "against"
+                                                                     for b in t["bears_on"])]
             basis = ""
             if _RANK.get(new, 0) > _RANK.get(old, 0):
                 sup = [t for t in cited if any(b["circuit"] == rank and b["outcome"] == "supports" for b in t["bears_on"])]
@@ -2232,9 +2348,13 @@ def check_regrade(ans: dict, circuits: list[dict], readout: list[dict]) -> tuple
             note = str(ch.get("note") or "").strip()
             if basis and note:
                 note = f"{note} (raised on {basis.replace('_', ' ')} evidence only)"
+            if against and note:
+                note = (f"{note} (a controlled test argues against it: {', '.join(t['test'] for t in against)}; it counts "
+                        f"against the circuit, not the edge's grade)")
             ids = sorted({r for t in cited for r in t["ids"]})
             rec = {"circuit": rank, "edge": i, "from": old, "to": new, "tests": [t["test"] for t in cited],
                    "outcome": sorted(outcomes), "note": note, "ids": ids, "basis": basis,
+                   "against_controlled": [t["test"] for t in against],
                    "step": f"{e.get('source', '')} → {e.get('target', '')} ({e.get('via', '')})"}
             e["drylab"] = rec
             if note:
@@ -2259,7 +2379,67 @@ def check_regrade(ans: dict, circuits: list[dict], readout: list[dict]) -> tuple
                 changes.append({"circuit": rank, "edge": 0, "from": "", "to": "", "tests": [],
                                 "outcome": [], "note": "summary rewritten after the dry-lab tests", "ids": [], "step": ""})
         c["regraded_by"] = "dry-lab completion"
+    mapping, moves, oobjs = regrade_order(ans.get("order"), out, readout)
+    objs += oobjs
+    if mapping:
+        for c in out:
+            c["rank_before_drylab"] = int(c.get("rank") or 0)
+            c["rank"] = mapping[c["rank_before_drylab"]]
+        out.sort(key=lambda c: int(c.get("rank") or 0))
+        for ch in changes:
+            ch["rank_now"] = mapping.get(ch["circuit"], ch["circuit"])
+        changes += moves
     return out, changes, objs
+
+
+def _outcome(test: dict, rank: int) -> str | None:
+    return next((b["outcome"] for b in test.get("bears_on") or [] if b.get("circuit") == rank), None)
+
+
+def regrade_order(order, circuits: list[dict], readout: list[dict]) -> tuple[dict[int, int], list[dict], list[str]]:
+    """The analyst's new order of the circuits (old ranks, best first), accepted only where the tests justify every
+    swap: a circuit moves above another only when some test supports it and not the other, or a test with a positive
+    control went against the other and not against it. This is how a controlled negative, or a test that splits two
+    circuits, changes the ranking that the experiments, treatments, novelty and the answer read. Returns ({old rank:
+    new rank} or {} when the order stands, the moves as change records, objections)."""
+    ranks = [int(c.get("rank") or 0) for c in circuits]
+    try:
+        order = [int(x) for x in order or []]
+    except (TypeError, ValueError):
+        return {}, [], ["The new order of the circuits is not a list of ranks; the order stands."]
+    if not order or order == sorted(ranks):
+        return {}, [], []
+    if sorted(order) != sorted(ranks):
+        return {}, [], [f"The new order {order} does not list every circuit once; the order stands."]
+    pos = {r: i for i, r in enumerate(order)}
+    why: dict[int, set[str]] = {}
+    for a in ranks:
+        for b in ranks:
+            if not (a > b and pos[a] < pos[b]):  # a was below b and now sits above it
+                continue
+            ok = [t["test"] for t in readout
+                  if (_outcome(t, a) == "supports" and _outcome(t, b) != "supports")
+                  or (_outcome(t, b) == "against" and t.get("control") and _outcome(t, a) != "against")]
+            if not ok:
+                return {}, [], [(f"Circuit {a} cannot move above circuit {b}: no test supports {a} and not {b}, and no "
+                                 f"controlled test went against {b} and not {a}; the order stands.")]
+            why.setdefault(a, set()).update(ok)
+            why.setdefault(b, set()).update(ok)
+    mapping = {r: pos[r] + 1 for r in ranks}
+    moves = [{"circuit": r, "edge": 0, "from": "", "to": "", "rank_from": r, "rank_to": mapping[r],
+              "tests": sorted(why.get(r, set())), "outcome": [], "ids": [], "step": "",
+              "note": f"ranked {mapping[r]} (was {r}) after the dry-lab tests"} for r in ranks if mapping[r] != r]
+    return mapping, moves, []
+
+
+def renumber_readout(readout: list[dict], circuits: list[dict]) -> list[dict]:
+    """The read-out's circuit numbers as the regraded circuits now rank them (each keeps the number it was judged
+    under), so the stages after the dry lab read one numbering."""
+    m = {int(c["rank_before_drylab"]): int(c["rank"]) for c in circuits or [] if c.get("rank_before_drylab")}
+    if not m:
+        return readout
+    return [{**a, "bears_on": [{**b, "circuit": m.get(b["circuit"], b["circuit"]), "circuit_before_drylab": b["circuit"]}
+                               for b in a.get("bears_on") or []]} for a in readout]
 
 
 def apply_regrade(ctx: dict) -> dict:
@@ -2272,14 +2452,13 @@ def apply_regrade(ctx: dict) -> dict:
 
 
 # ---- Ruled out, and why (stage 7b) -------------------------------------------------------------------------------
-NEGATIVE_VERDICTS = ("ruled_out", "not_shown", "reinstated")
+NEGATIVE_VERDICTS = ("ruled_out", "weakened", "not_shown", "reinstated")
 # how strong a test in this data is (agents.NEGATIVE_EVIDENCE): "direct" or why it is weak. Either way it is a test in
 # this data, and with one or two disease samples no test in this data lowers a link or rules one out.
 WEAK_TESTS = ("correlational", "underpowered", "over_controlled", "specificity_only", "absent_transcript", "indirect")
 IN_DATA_TESTS = ("direct",) + WEAK_TESTS
 # what can change a link's standing: the researcher's bench results, or a paper the run retrieved
 STANDING_BASES = ("bench", "literature")
-LITERATURE_TOOLS = ("literature_search",)
 STANDINGS = ("candidate", "set_aside")
 _RID = re.compile(r"\b[RF]\d{3,}\b")
 
@@ -2373,8 +2552,10 @@ def check_ruled_out(entries: list, items: list[dict], questions: dict, results: 
     ran (or the rejection's own results); a test row needs a result id that exists. A test in this data never rules a
     link out, however direct: "ruled out" needs a basis outside this data, the researcher's bench results (lab given)
     or a retrieved paper (a test row citing a literature result), else it reads "not shown". An unknown result id in
-    a sentence drops the sentence. Each entry keeps its standing: a candidate still worth testing, or set aside (only
-    when ruled out on bench or literature). An item with no entry is reported, never dropped."""
+    a sentence drops the sentence. A test in this data that argues against it with a positive control (an R id among
+    its results) reads "weakened": lower rank, still a candidate; without one, "not shown". Each entry keeps its
+    standing: a candidate still worth testing, or set aside (only when ruled out on bench or literature). An item with
+    no entry is reported, never dropped."""
     by = {it["id"]: it for it in items}
     out, objs = [], []
 
@@ -2417,15 +2598,19 @@ def check_ruled_out(entries: list, items: list[dict], questions: dict, results: 
             objs.append(f"{it['id']}: rests on the literature, but no test row cites a retrieved paper; read as a test "
                         f"in the data.")
             tk = "indirect"
+        control, why = valid_control(x.get("control"), set(valid) | {i for t in tests for i in t["ids"]}, lab)
         if v == "ruled_out" and tk not in STANDING_BASES:
+            v = "weakened" if control else "not_shown"
             objs.append(f"{it['id']}: 'ruled out' rests on a test in this data ({tk}); with this few samples only bench "
-                        f"results or the literature rule a link out, so it reads 'not shown'.")
+                        f"results or the literature rule a link out, so it reads '{v.replace('_', ' ')}'.")
+        elif v == "weakened" and not control:
+            objs.append(f"{it['id']}: 'weakened', but {why}; it reads 'not shown'.")
             v = "not_shown"
         st = str(x.get("standing") or "").strip().lower().replace(" ", "_")
         st = "set_aside" if st == "set_aside" and v == "ruled_out" else "candidate"
         out.append({"id": it["id"], "kind": it["kind"], "claim": it["claim"], "recorded": it["recorded"],
                     "source": it["source"], "question_id": it.get("question_id", ""), "verdict": v,
-                    "test_kind": tk, "standing": st,
+                    "test_kind": tk, "control": control if v == "weakened" else {}, "standing": st,
                     "because": keep(x.get("because"), src, it["id"]), "tests": tests,
                     "power": keep(x.get("power"), src, f"{it['id']} power"),
                     "instead": str(x.get("instead") or "")[:600], "would_revive": str(x.get("would_revive") or "")[:600]})

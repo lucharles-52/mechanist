@@ -40,9 +40,11 @@ candidate diagnoses. Only observed features are the phenotype: never take a cand
 course or complications) as observed. Where no clinical picture is given, end at what the data show."""
 
 RANK_RULE = """Rank readings by how plausibly and completely they produce the observed phenotype, not by how little
-they claim. A link with its three legs in the data, a known pair and support in the literature is sound inference;
-one negative or inconclusive test (for example receptor-positive cells not responding more than receptor-negative
-ones) lowers its confidence but does not unlink it, and does not make a reading with no links the lead. A reading
+they claim. A link with its three legs in the data, a known pair and support in the literature is sound inference.
+A negative test in this data (for example receptor-positive cells not responding more than receptor-negative ones)
+lowers a link's confidence only when the same analysis shows it could have seen the response (a positive control);
+an inconclusive or uncontrolled test changes nothing. Neither unlinks it, and neither makes a reading with no links
+the lead. A reading
 that leaves the compartments unconnected ("a hidden driver acts on each in parallel") is an alternative, ranked first
 only when the evidence contradicts the links, not merely when it fails to prove them."""
 

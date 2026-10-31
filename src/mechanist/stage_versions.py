@@ -30,11 +30,21 @@ STAGE_VERSIONS: dict[str, int] = {
     # runners-up; an answer in the data never removes lab work; the researcher's lab results are bench evidence; the
     # dry-lab gate stops when no test splits two circuits (2026-10-31)
     **{s: 2 for s in ("drylab", "experiment", "ruled_out")},
-    # 3 (chase, circuits) / 2 (refine): the PI loop stops when the ranking stops changing (stop_rule "rank"), not when
-    # the PI stops naming new tests (2026-10-31)
-    "chase": 3, "circuits": 3, "refine": 2,
+    # chase 3, circuits 3, refine 2: the PI loop stops when the ranking stops changing (stop_rule "rank"), not when the
+    # PI stops naming new tests (2026-10-31; superseded below)
+    # one evidence policy in every stage that judges evidence (agents.EVIDENCE_POLICY): a negative from this data lowers
+    # rank only with a positive control for that claim (id, shows, known_by; not circular), and only bench results or
+    # a paper reject or rule out; thread verdicts, the ledger's "contradicted" and data set-asides, the dry-lab
+    # "against" and ruled out's "weakened" checked by code; the dry lab may re-rank the circuits where tests justify
+    # every swap; the best-guess ladder puts a perturbation first and weighs relevance apart; the upstream screen lists
+    # its candidate senders first (all senders per ligand) and inducer threads see every signal the disease raises
+    # (2026-10-31)
+    **{s: 2 for s in ("dossier", "check", "linkage", "therapy")},
+    **{s: 3 for s in ("candidates", "investigate", "synthesize", "critique", "revise", "drylab", "experiment",
+                      "novelty", "ruled_out", "refine")},
+    "chase": 4, "circuits": 4,
 }
-SITE_VERSION = 3  # 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
+SITE_VERSION = 4  # 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 
 # Stages up to the circuits make them; the dry-lab stage regrades them. A change to any of these needs review.
 CIRCUIT_STAGES = {"load", "findings", "dossier", "check", "panel", "generate", "candidates", "verify_r0", "scout",

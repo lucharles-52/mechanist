@@ -385,9 +385,10 @@ def _staged_sections(ctx: dict, syn: Synthesis | None, gates: dict, design: str 
                 L.append(f"| {f.item} | {sec} | {txt[:180]} | {f.verdict.replace('_', ' ')} | "
                          f"{'; '.join(f.links) or '—'} | {f.reason} |")
         if syn.best_guesses:
-            L += ["", "### Best guesses where the data ran out", "", ("Evidence rungs: 1 a separating test here, 2 an "
-                  "association within one sample, 3 a correlation across samples, 4 published work elsewhere, "
-                  "5 plausibility alone."), ""]
+            L += ["", "### Best guesses where the data ran out", "", ("Evidence rungs: 1 a perturbation (published or at "
+                  "the bench), 2 a separating test here, 3 an association within one sample, 4 a correlation across "
+                  "samples, 5 plausibility alone. Runs before 31 October 2026 used 1 a separating test here, 2 an "
+                  "association, 3 a correlation, 4 published work, 5 plausibility."), ""]
             for bg in syn.best_guesses:
                 L.append(f"**{bg.step}**")
                 L += [f"{c.rank}. {c.explanation} (rung {c.evidence_rung or '?'}; {c.confidence or 'confidence not given'})"
@@ -858,7 +859,8 @@ def answer_section(ctx: dict) -> list[str]:
     return L
 
 
-NEGATIVE_WORDS = {"ruled_out": "Ruled out", "not_shown": "Not shown either way", "reinstated": "Reinstated"}
+NEGATIVE_WORDS = {"ruled_out": "Ruled out", "weakened": "Argued against here, still a candidate",
+                  "not_shown": "Not shown either way", "reinstated": "Reinstated"}
 
 
 def ruled_out_section(ctx: dict) -> list[str]:
@@ -875,9 +877,11 @@ def ruled_out_section(ctx: dict) -> list[str]:
           f"shown an effect, and no control that removes the effect being tested. With one or two disease samples, "
           f"no test in this data rules an explanation out: **ruled out** means the researcher's bench results or a "
           f"published paper argue against it; **not shown either way** means the data are silent, or argue against "
-          f"it without bench or literature behind them; **reinstated** means the stress test supports it after all."),
+          f"it without bench or literature behind them; **argued against here** means a test in this data went "
+          f"against it and showed it could have seen the effect (a positive control): it ranks lower and stays a "
+          f"candidate; **reinstated** means the stress test supports it after all."),
          ""]
-    for v in ("ruled_out", "not_shown", "reinstated"):
+    for v in inv.NEGATIVE_VERDICTS:
         group = [e for e in es if e["verdict"] == v]
         if not group:
             continue
@@ -921,13 +925,17 @@ def drylab_section(ctx: dict) -> list[str]:
               + ("; ".join(f"circuit {b['circuit']} {b['outcome']}" for b in a["bears_on"]) or "—")
               + f" | {', '.join(a['ids'][:8]) or '—'} |" for a in dl["readout"]]
     ch = [c for c in dl.get("changes") or [] if c.get("edge")]
+    moves = [c for c in dl.get("changes") or [] if c.get("rank_to")]
+    if moves:
+        L += ["", "**The tests changed the ranking:** " + "; ".join(
+            f"circuit {c['rank_from']} is now {c['rank_to']} ({', '.join(c['tests'])})" for c in moves) + "."]
     if ch or dl.get("change_text"):
         L += ["", "**How the tests changed the circuits** (the circuits above are shown as regraded):", ""]
         if dl.get("change_text"):
             L += [dl["change_text"], ""]
         if ch:
             L += ["| Circuit | Step | Status | Tests | Outcome | Note |", "|---|---|---|---|---|---|"]
-            L += [f"| {c['circuit']} | {c['step']} | {c['from']} → {c['to']} | {', '.join(c['tests'])} | "
+            L += [f"| {c.get('rank_now', c['circuit'])} | {c['step']} | {c['from']} → {c['to']} | {', '.join(c['tests'])} | "
                   f"{', '.join(c['outcome'])} | {c['note']} |" for c in ch]
         if dl.get("regrade_objections"):
             L += ["", "Regrade checks: " + " ".join(dl["regrade_objections"])]

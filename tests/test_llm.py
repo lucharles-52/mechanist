@@ -292,10 +292,14 @@ def test_seats_rest_until_their_reset_and_new_seats_join_a_running_pool(tmp_path
     monkeypatch.setattr(llm.Path, "home", lambda: tmp_path / "home")
     for f in ("oauth_token_ann", "oauth_token_bo"):
         (tmp_path / f).write_text("x")
+    msg = "You've hit your session limit · resets 10:40am (America/New_York)"
+    # fixed instants, read in local wall-clock time as reset_at is: the next calendar 10:40 (+2 min), which is not
+    # always within 24 hours (on 2026-10-31 it was 24 h 40 min away: clocks went back that night where DST ends)
+    for start, day in ((dt.datetime(2026, 10, 20, 9, 0), dt.date(2026, 10, 20)),
+                       (dt.datetime(2026, 10, 31, 12, 0), dt.date(2026, 11, 1))):
+        t = dt.datetime.fromtimestamp(pool.reset_at(msg, start.timestamp()))
+        assert (t.date(), t.hour, t.minute) == (day, 10, 42)
     now = time.time()
-    r = pool.reset_at("You've hit your session limit · resets 10:40am (America/New_York)", now)
-    t = dt.datetime.fromtimestamp(r)
-    assert (t.hour, t.minute) == (10, 42) and now < r <= now + 86400
     ann, bo = (f"subscription:{tmp_path}/oauth_token_{n}" for n in ("ann", "bo"))
     pool.mark(ann, "ran_out", now + 600)  # known reset: rests until then, not the default half hour
     assert pool.resting(ann, now + 300) and not pool.resting(ann, now + 700)

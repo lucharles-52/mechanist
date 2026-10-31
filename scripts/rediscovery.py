@@ -12,8 +12,9 @@ every edge matches one of its edges. It is killed when a dry-lab regrade lowered
 or inducer naming its signal was ruled out or set aside. No free-text matching on titles or summaries.
 `score` reads a run (and the folders it was rerun from) and, per case, reports where the mechanism ranks and what
 killed it. Without --run it scores each case's base run: the baseline before a rerun (for a discover case, not blind).
-`plan` writes, per case, the config and an sbatch file that reruns the tier's stages with scripts/run_stage.py into
-runs/bench_<case>_<tag>; it submits nothing. No model calls here.
+`plan` writes, per case, the config, a frozen copy of this code (runs/slurm/code_bench_<case>_<tag>) and an sbatch
+file that reruns the tier's stages from that copy with scripts/run_stage.py into runs/bench_<case>_<tag>; it submits
+nothing. No model calls here.
 """
 
 from __future__ import annotations
@@ -205,13 +206,43 @@ SBATCH = """#!/bin/bash
 #SBATCH -t 1-00:00:00
 #SBATCH -o {logs}/bench_{case}_%j.out
 set -euo pipefail
-cd {code}
 export UV_CACHE_DIR={code}/../Projects/.cl_analysis/llm/runtime/cache/uv
-{code}/../Projects/.cl_analysis/llm/bin/uv run --extra cells python scripts/run_stage.py \\
+UV={code}/../Projects/.cl_analysis/llm/bin/uv
+# a frozen copy of the code, taken once: edits made while the job runs cannot change its path (the circuit modules are
+# imported hours in), and the knowledge tables are copied in (-L), not linked (as run_mechanist_study_frozen.sh does)
+SNAP={snap}
+if [ ! -f "$SNAP/.frozen" ]; then
+  mkdir -p "$SNAP" && rsync -aL --exclude runs --exclude .venv --exclude __pycache__ --exclude kb/lit_cache --exclude .git \\
+    {code}/ "$SNAP/"
+  ( cd {code} && echo "$(git rev-parse --short HEAD) $([ -n "$(git status --porcelain -- src scripts)" ] && echo dirty)" ) \\
+    > "$SNAP/.commit"
+  date > "$SNAP/.frozen"
+fi
+cd "$SNAP"
+"$UV" run --frozen --extra cells python scripts/run_stage.py \\
   --from {base} --stage {stages} --out {out} --config {cfg}
-{code}/../Projects/.cl_analysis/llm/bin/uv run python scripts/rediscovery.py score --runs {runs} --case {case} \\
+"$UV" run --frozen python scripts/rediscovery.py score --runs {runs} --case {case} \\
   --run {out_name} --json {out}/rediscovery.json || true
 """
+
+
+def snapshot(snap: Path) -> None:
+    """Freeze this code for a job, once, when the job is planned: the job runs what was planned, whatever is edited
+    before it starts or while it runs. The knowledge tables are copied, not linked."""
+    if (snap / ".frozen").exists():
+        return
+    import subprocess
+    snap.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["rsync", "-aL", "--exclude", "runs", "--exclude", ".venv", "--exclude", "__pycache__",
+                    "--exclude", "kb/lit_cache", "--exclude", ".git", f"{ROOT}/", f"{snap}/"], check=True)
+
+    def git(*x):
+        return subprocess.run(["git", "-C", str(ROOT), *x], capture_output=True, text=True, check=False).stdout.strip()
+    (snap / ".commit").write_text(f"{git('rev-parse', '--short', 'HEAD')} "
+                                  f"{'dirty' if git('status', '--porcelain', '--', 'src', 'scripts') else ''}".strip())
+    from mechanist.preflight import tree_identity  # the copy's own identity: names uncommitted edits as well
+    (snap / ".code_identity.json").write_text(json.dumps(tree_identity(snap), indent=1))
+    (snap / ".frozen").write_text(__import__("datetime").datetime.now().isoformat(timespec="seconds"))
 
 
 def cmd_plan(a) -> int:
@@ -228,9 +259,10 @@ def cmd_plan(a) -> int:
         work.mkdir(parents=True, exist_ok=True)
         (work / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
         out_name = f"bench_{case['id']}_{a.tag}"
+        snapshot(runs / "slurm" / f"code_{out_name}")
         (work / "run.sbatch").write_text(SBATCH.format(
             case=case["id"], logs=work, code=ROOT, base=base, stages=",".join(RERUN[case["tier"]]), out=runs / out_name,
-            out_name=out_name, cfg=work / "config.yaml", runs=runs))
+            out_name=out_name, cfg=work / "config.yaml", runs=runs, snap=runs / "slurm" / f"code_{out_name}"))
         print(f"{case['id']}: sbatch {work / 'run.sbatch'}")
     return 0
 

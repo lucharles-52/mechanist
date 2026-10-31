@@ -1,0 +1,378 @@
+# Rebuild: a case conference that reasons from the puzzle
+
+Status: plan, 2026-10-31; revised the same day after a second review (ChatGPT): the baseline is the repaired
+pipeline, patient puzzles provoke explanations, composition is provenance not a grade, arrival order is a question,
+development is protected, and the comparisons claim less. Builds on BETS.md (committing to a call) and on the
+evidence work of 31 October (preflight, one evidence policy, controlled re-ranking). Section 9 lists the decisions;
+M0 is under way.
+
+## 1. What Mechanist is for
+
+Mechanist explains one patient's disease, or a few patients', well enough to choose an informative experiment and to
+rank treatment options. Few samples are its operating setting, not a limitation to apologise for. A finding is
+valuable when it explains this case: an unusual cell state, an unexpected sender, a combination of signals, the
+reason a treatment failed. A universally new pathway is optional.
+
+The question every change is judged by:
+
+> Does Mechanist use this patient's evidence to choose a better experiment and a better-supported treatment than the
+> diagnosis and the general literature alone would?
+
+A good run can end with "these two explanations remain; this experiment on the patient's own cells tells them apart".
+That is a result, not a failure to conclude.
+
+## 2. What is wrong now
+
+Four problems, kept apart because each needs a different fix.
+
+**2a. The leap is made and then taken away (p033, run V04, 21 October).**
+- In the investigation, a thread about neutrophils found TNFSF14 (LIGHT) above every Sweet and Control sample (R5217).
+  The threads asking what induces fibroblast CXCL13 (Q14, Q28, Q35) never tested LIGHT, and declared the step
+  "EXHAUSTED for TNF/IL-1/OSM/LTB". Q35 could not read the upstream screen's sender list: it was truncated.
+- At the circuits stage the hypothesizer, holding the whole difference account, proposed "a lymphotoxin/LIGHT-driven
+  immune-organiser fibroblast" as its first circuit (attempt 2).
+- Its literature searches asked for one paper naming LIGHT, LTβR, fibroblasts, CXCL13 and tertiary lymphoid
+  structures together and found none, so the edge had no precedent. The leap combines two known facts (LIGHT acts
+  through LTβR; LTβR on stromal cells induces CXCL13); no single abstract states both.
+- The PI asked for a correlation across 11 samples, mostly other diseases, and to "fix the ranking" because the
+  circuit did not produce the ulcer. LIGHT fell to rank 3, then to a loop that re-feeds fibroblasts after B cells
+  arrive. The final synthesis kept it as a phrase inside a macrophage IL-1α edge. The published circuit now starts
+  with "lymphoid-initiated" stromal conversion: B cells starting the process that recruits B cells.
+
+So for this case the model could invent the explanation; the process around it failed to develop and keep it.
+That shifts the diagnosis: the first fixes are to what the agents see and to what selection removes, and a new
+orchestration has to beat a pipeline with those fixes. Whether this holds in other cases is the first thing to
+measure (section 6, D2).
+
+**2b. Facts that must meet never do.** The investigation splits work into narrow threads; the one agent that sees
+everything comes last. Nobody asks what started a process and what keeps it going, or which sequences of events are
+compatible with what is known (no prompt mentions arrival or order of events), so timing never shapes a reading.
+
+**2c. Effort goes to reviewing answers, not to choosing what to learn next.** About twenty stages run in a fixed
+order with a PI gate after most. The PI audits and issues work orders; analysts log tool calls; nobody replies to
+anybody. A late conclusion cannot reopen earlier work (a claim reinstated in 7b never reaches the circuits,
+experiments or treatments). The specialist roles have titles but do not change each other's proposals. This is what
+feels unnatural: contributions have no continuity and no consequence.
+
+**2d. No outside score.** Rules were tuned by reading pages: majority vote, then demotion rules, then "never demote",
+then controls. Each critique became a rule; rules piled up and contradicted each other (the investigator's method
+text is about 12,000 characters). The refereeing improved; the ideas did not.
+
+Also true, and not a fault of the design: the dataset has an information limit. Several mechanisms can explain the
+same footprint, and reviewing the same observations again cannot separate them. New information has to come from
+the patient's own cells or the clinical course.
+
+## 3. Principles
+
+1. **Start from the puzzle, not the graph.** A few consequential observations that are hard to explain together,
+   clinical ones included, set the work.
+2. **Patient puzzles provoke explanations; biological knowledge supplies mechanisms and constrains their
+   plausibility; further evidence develops or challenges them.** At least one first proposal is made from the
+   patient's puzzle alone, before the agent sees the disease's usual account or the other candidates, so the problem
+   can still be reframed.
+3. **Whole explanations compete, judged by what they explain and predict.** Not by counting supported edges,
+   recurring arms or votes. Each question gets its own ranking, so an explanation of how the B-cell niche started does
+   not compete with an explanation of the ulcer.
+4. **A missing cause is allowed when it earns its place, and a promising explanation is developed before it is
+   judged.** An unmeasured state, an earlier trigger, a feedback loop, a change in receiver competence: tagged
+   speculative, kept eligible. Before selection can remove an explanation, it gets its strongest plausible version,
+   its inferred bridge named, a distinctive prediction and a test.
+5. **Every contribution says what was learned and what happens next.** Confirming the current assessment, finding
+   that a test cannot tell two explanations apart, or a contradiction that dissolves on clarification all count.
+   Novelty is not required; filler is not allowed.
+6. **Rules that code can check live in code.** References, numbers and record structure are checked by code.
+   Judgements code cannot make (is this control relevant, does this result transfer to these cells, what is the
+   causal scope) keep short, explicit guidance and are reviewed.
+7. **Claims carry their scope.** "In this patient" and "in this disease" are different claims with different
+   evidence (section 5).
+8. **The next experiment is the product.** Computation stops when the most informative next step needs new evidence.
+
+## 4. The new loop
+
+```
+intake ─> puzzle ─> ideas (diverge) ─> conference rounds (converge) ─> plan ─> [result arrives] ─> revise
+  │          │            │                    │                          │                       │
+case file  3-7 puzzles  whole explanations   live comparison updated    experiments ×            everything that
++ reference + constraints from knowledge,    by every turn; the         explanations ×           depends on the
+deviations               evolved, protected  analyst runs decisive      predicted outcomes,      changed belief is
+                         contrarian slot     checks with the tools      frozen; treatments       redone
+```
+
+1. **Intake.** A question contract: the phenotype to explain, against which comparator, this patient or the
+   disease, initiation or persistence or treatment response, which experimental systems exist (patient fibroblasts,
+   blood, explants). A case file: clinical course, pathology, labs, prior treatments and responses, sampling context,
+   lab results. The single-cell observations, including each cell type's deviation from a population reference
+   (public healthy skin and the closest diseases), not only from the study's few comparator samples.
+2. **Puzzle.** One agent with the whole case file names 3-7 puzzles: what is surprising, why, and what any
+   explanation must account for. Timing is asked as a question: which initiating populations and sequences are
+   compatible with the evidence, and what is known about timing (the clinical course, a lesion's age). Only
+   established timing is a constraint; a cross-sectional sample usually leaves several sequences open (an initial
+   population can start an amplifying loop, as B cells inducing CXCL13-making stromal cells has been shown to do
+   elsewhere).
+3. **Ideas, diverging.** One proposal is made from the puzzles alone, before the usual account of the disease is
+   shown. Then specialists propose whole explanations from their knowledge, each saying which puzzles it makes
+   expected. Then the candidate space is widened on purpose (after the evolution step of Google's
+   Co-Scientist): combine two explanations, simplify one, reverse a causal direction, propose an earlier trigger that
+   is no longer present, a self-maintaining state, a shared upstream cause, a compensatory response mistaken for a
+   driver. One slot is protected for the strongest reading the others did not reach (BETS.md's contrarian, never
+   built). Protection means development, not a paragraph: each promising explanation is worked up (strongest
+   version, inferred bridge, distinctive prediction, test) before the rounds can rank it down.
+4. **Conference rounds, converging.** A moderator picks the disagreement that matters most for the question. The
+   specialist it concerns answers; the analyst runs the check that could settle it, with the existing tools; each
+   turn ends with its change to the live comparison (section 5). Rounds stop when the remaining disagreement needs
+   new evidence, when one explanation clearly leads, or at the budget.
+5. **Plan.** The explanations × experiments × predicted outcomes matrix. Each experiment says what it tests
+   (sufficiency, endogenous necessity, order in the pathway, effect on a disease function) and is run first on the
+   patient's own cells where possible. Predictions are frozen with a timestamp. Treatments are ranked on their own
+   standard: does the patient's disease depend on the target, is the pathway active in this patient's cells, what has
+   the patient already failed, exposure and safety, what would show target engagement, and which observation about
+   this patient changed the ranking.
+6. **Revise.** When a result arrives (the existing refine and version machinery), the comparison is updated and every
+   explanation, prediction, experiment and treatment that depends on the changed belief is redone. A failed assay and
+   a failed prediction are recorded differently.
+
+## 4a. The conference is a group chat, and the scientist is in it
+
+The conference is a conversation, so it is shown as one: a group chat on its own portal page, where the messages are
+the conference itself (not a record rewritten into chat afterwards, as `conversation_view.py` does today), and the
+scientist is a member who can speak at any time. What makes it feel real is what makes it scientific: each message
+answers or moves another, and the scientist's messages change what happens next.
+
+**What the page shows**
+- Members by role (moderator, clinician, immunologist, tissue biologist, analyst, experimentalist, pharmacologist,
+  and you), each labelled as an AI agent except the people. Messages are short, one point each, addressed by role
+  ("Analyst, can you check whether…"), and a reply quotes what it answers.
+- Under each message, a small mark of what was learned or changed: "ranked LIGHT first for Q1", "added a
+  prediction", "chose test T03", "this check cannot split E1 and E2", "confirmed". A message that records nothing
+  learned is not posted.
+- Data work as attachments, not chat lines: "Analyst ran a within-sample contrast · 2 results", which opens the
+  result. While a member works, the page says so ("Analyst is running a check, 40 s").
+- Pinned beside the chat: the question, the disagreement being worked on now, the live comparison (leading
+  explanations per question, where they differ, the next step), and the plan with its frozen predictions once it
+  exists.
+- When you come back: "since you left", the changes to the comparison first, then the messages.
+
+**What you can do**
+- Write to everyone, or to one member. Add a fact with its source, or a bench result, which counts as bench
+  evidence. Propose an explanation: it joins the ideas and is judged like any member's.
+- Answer the agents. They can ask you what the data cannot tell them: "Did this patient respond to TNF blockade?",
+  "Which came first clinically, the pustule or the ulcer?". A question whose answer would change the plan waits for
+  you for a set time, then goes on with its stated default.
+- Steer: "move on", "spend more time on Q2", "that is wrong because…", or pause the conference.
+- After the run, keep talking: a message then reopens the case as a new version (the refine machinery), so the chat is
+  also how results come back.
+
+**What the run does**
+- Every turn is written to `conference.jsonl`: speaker, to whom, which message it replies to, the text, its change
+  to the comparison, its attachments (result ids), and the time. That file is the run record and the chat.
+- The loop reads your messages before every turn, not at stage boundaries as today. The moderator must take up a
+  message from you in the next turn; one addressed to a member is answered by that member next. Each message records
+  the turn it was read at, so a resumed run reads it at the same place (as `from_stage` does now).
+- Your facts go to the case file with their source; your proposed explanations go to the ideas; your answers to the
+  agents' questions go to the case file as clinical facts. The evidence rules apply to you as to everyone: a fact
+  is cited, a steer is weighed against the data, never obeyed against it.
+
+**How messages travel.** Nothing connects into the cluster, so the chat uses the route LIVE.md set up: the portal
+writes to Box (`inbox/mechanist_chat/<run>/`), the relay beside the run pulls it, and pushes the conference back to
+Box for the page to read. Today the relay runs every 30 seconds, so a message takes about a minute each way. For a
+chat that is too slow while someone is watching: the relay should poll every few seconds while the page reports a
+viewer and fall back to 30 seconds when nobody is (within Box's rate limits). An agent's turn takes 20-60 seconds of
+model time, so the conference moves at the pace of a slow, thoughtful chat; that is honest and fine.
+
+**Where the page lives.** Writing needs the portal (it holds who may write: the study's owners, editors and admins,
+as LIVE.md says). The finished conference is also exported as a read-only page that opens as a file, like every
+other Mechanist page (PRODUCT.md). No patient identifiers, ever: members and messages use sample and donor codes.
+
+## 5. The records
+
+| Record | Holds |
+|---|---|
+| Case file | Question contract; clinical facts; lab results; observations with scope (observed in this patient, inferred, external) |
+| Puzzle | The observation, why it is surprising, what any explanation must account for (comparator differences, recruiters), the open timing question (which sequences fit), and only established timing as a constraint |
+| Explanation | The one change in the model; how each puzzle becomes expected; what stays awkward; assumptions, each tagged established, by composition, or speculative; predictions beyond the data used; how it differs from its strongest rival; scope |
+| Live comparison | Leading explanations per question; where their predictions differ; which difference matters for the question or the treatment; what can be learned next; what changed after the last result |
+| Turn (a chat message) | Speaker, to whom, the message it replies to, free text, then what was learned and what happens next: a prediction added, a rank moved with the reason, a test chosen or found unable to split, a check that confirmed the assessment, a contradiction resolved, a reframing, an experiment proposed; attachments (result ids). Code checks references and that the record is complete. The scientist's messages are turns too, with kind (fact with source, bench result, proposed explanation, answer, steer) |
+| Plan | Experiments × explanations × predicted outcomes, claim type, system, frozen time; treatments with their reasons |
+
+The evidence ledger stays. It becomes a service the conference calls (is this number in a result, is this id real,
+is this control valid, which links have a paper) instead of a set of rules every prompt must carry.
+
+Evidence by scope: in this patient, a within-patient test with a positive control can set an explanation aside for
+this patient. For the disease, only bench results or the literature change a claim's standing.
+
+Composition is provenance, not a grade. "LIGHT acts through LTβR" (paper A) plus "LTβR on stromal cells induces
+CXCL13" (paper B) justifies investigating the composed explanation; each link is searched separately, so no single
+abstract has to state the whole mechanism. Whether the two connect in these cells under these conditions is an
+inferred bridge, named as an assumption. Applicability is graded apart from provenance: a well-matched composed
+explanation can deserve more attention than a direct precedent from an incompatible context.
+
+## 6. How we test it
+
+**Diagnostics first (before building).**
+- **D1. Leap probe** (a development probe, not a measure of general insight). One strong model, p033's case packet
+  (difference account, dossier, clinical description, lab note), the question "why is CXCL13 high in fibroblasts?",
+  five independent samples, three framings: today's rule text; a plain question; the puzzle and timing framing.
+  Count mechanistically equivalent proposals (any LTβR ligand from an early myeloid sender counts as the same idea),
+  and read the reasoning, not only the hit rate. It shows how framing changes what is available, nothing more.
+- **D2. Retention audit.** For every case with a known human insight, code searches each stage's record, before and
+  after curation, voting and synthesis, for the idea. Outcome per case: never appears, appears and disappears, or
+  appears but is never developed into predictions. Tells us whether to fix invention, retention or development.
+- **D3. Repair the current pipeline first** with the two fixes the trace found: the truncated sender list in the
+  upstream screen, and inducer threads that cannot see which ligands are up in other cell types. With the evidence
+  policy of 31 October, this repaired pipeline is the baseline every comparison uses, so the conference cannot win
+  just by seeing information the old investigator never saw. M0 may conclude that targeted repairs recover much of
+  what was lost; section 7's retirements depend on the results.
+
+**Comparison (after the prototype).** Every full-data arm gets the same complete case packet (evidence ledger,
+clinical description, puzzles' source observations, lab notes), the same question, budget and tools: (a) the
+repaired current pipeline, (b) one capable investigator working alone, (c) the case conference. A fourth arm, (d),
+gets only the diagnosis and the literature. A scientist reviews the outputs blind for: a valid prediction that tells
+the leading explanations apart; a feasible, informative next experiment; whether the explanation is the one they
+would pursue; whether they would act on the treatment ranking. Readings, kept modest:
+- (b) beats (a): the orchestration loses reasoning. (c) beats (b): how work and objections move between agents
+  matters. If (b) matches (c) at lower cost, adopt the simpler arrangement.
+- (d) matching the others does not prove the data went unused (the patient may support the usual explanation): each
+  arm states which observations changed or confirmed its decision.
+- All arms ending at the same uncertainty suggests, but does not prove, an information limit: they may share a missed
+  analysis.
+
+The first prototype has one capability to show: a promising, partly inferred explanation gets enough development to
+produce a useful prediction, survives inappropriate filtering, and shapes the next experiment.
+
+**Benchmarks kept and extended.** Rediscovery (dont_kill and discover tiers, matched on circuit edges) plus decoy
+cases (a well-known mechanism that is wrong here). p033, p043 and p061 are development cases: they are used to build
+and are never the evidence that it works. Held-out cases are named and frozen before any conference output on them is
+read: other studies, and the lab's index patients with known treatment responses. "Unpublished" does not rule out
+leakage through case notes, earlier runs or pooled attempts, so held-out runs use no pooling and no earlier run's
+records. Cost and time per run are recorded beside every score.
+
+**Prospective.** Before the lab's next experiment on p033 (for example LIGHT, TNF and both on patient fibroblasts, then
+blocking LTβR or LIGHT in a co-culture with the patient's neutrophils), the run freezes its predictions. When the
+result comes back through refine, three things are scored apart: the frozen prediction (right or wrong), the
+interpretation of the result (a valid result can leave several explanations viable), and the decision that follows
+(the next experiment and the treatment ranking). Patient-cell results and clinical outcomes are separate endpoints.
+
+## 7. Keep, change, retire
+
+| Part | Decision |
+|---|---|
+| Adapters, findings scan, data tools, `compute` sandbox | Keep |
+| Citation, number and control checks; scope-aware evidence policy | Keep, as a service the conference calls |
+| Knowledge base, literature search | Keep; search each link separately; credit composition |
+| Preflight, frozen code copies, stage cache, back-update | Keep |
+| Versions, refine, live inbox | Keep; they become the experiment-result loop |
+| Report and site builders | Adapt to puzzles, explanations, the comparison and the plan |
+| Dossier, novelty | Keep as background and as a step after the plan |
+| Panel → generate → candidates → scout → investigate → synthesize → critique → chase → linkage → revise | Replace with intake, puzzle, ideas, conference, if the comparison favours it |
+| Circuit attempts → curator → builders → vote → merge | Replace with whole-explanation comparison, if the comparison favours it; voting kept only as a measure of reproducibility |
+| Dry lab, ruled out | Fold into the conference: checks run when a disagreement needs them; a reversal reopens the comparison |
+| Prompt rule blocks (METHOD, GATE, NEGATIVE_EVIDENCE, …) | Shorten into role briefs; what code can check moves to code, judgement calls keep brief guidance |
+
+Every replacement above is conditional on section 6: if the repaired pipeline, or one investigator, does as well,
+that is what we keep.
+
+The current pipeline stays in production on main until the conference beats it in the comparison. The conference
+is built beside it (`workflow: conference`), on its own branch, reusing the modules above.
+
+## 8. Milestones
+
+| | What | Gate to go on |
+|---|---|---|
+| M0 | D3 (repair) first, then D2 and D1 on p033, p043, p061 | We know which of invention, retention or development fails, how framing changes what the model proposes, and whether the repairs alone recover much of it |
+| M1 | Conference prototype on p033's frozen ledger, one question ("why is CXCL13 high in fibroblasts?"): puzzle, ideas, rounds, plan with frozen predictions; shown in the group-chat page, with you taking part live (first through a local inbox, then through Box). Before code: a mockup of the page with an illustrative p033 exchange, to agree on the feel | The three-arm comparison (plus the diagnosis-only arm), reviewed blind by you and one other scientist; the conference must at least match the single investigator |
+| M2 | Personalisation: case-file intake from the submission, population-reference deviations, scope-aware evidence, treatment ranking with "which observation changed it"; run on p033 and p061 | Scientist review prefers its experiment and treatment choices to the diagnosis-only arm |
+| M3 | Full workflow: several questions per case, revision when a result arrives, adapted site; benchmark on rediscovery, decoys and the lab's index patients | Better than the current pipeline on the benchmark at a stated cost |
+| M4 | Prospective: frozen predictions before the lab's next p033 experiment; result through refine | The revision is the one a scientist would make, and the next experiment chosen is better than before |
+
+## 8a. M0 results (31 October)
+
+**D3, the repairs.** The p033 investigation did not miss LIGHT by reasoning: it never saw it. The upstream screen the
+analyst ran (R5307) ranked "TNFSF14 from Macrophage → LTBR" fifth of 34 senders, at character 4,659 of the result;
+threads see the first 3,500 characters, and the receptor lists came first, so the analyst saw only "LTB from B cell".
+The screen now leads with the ranked senders (with every cell type that also raises each ligand: "TNFSF14@Macrophage
+(+Neutrophil)"), truncation names the items it cuts, and every question about a cause gets the list of signals the
+disease raises beyond every comparator. Checked on p033's data: LIGHT is now within what a thread sees.
+
+**D2, the retention audit** (structured records only; development cases):
+
+| Case | Runs | Where the idea first appears | How it ends |
+|---|---|---|---|
+| p033: neutrophil or myeloid LIGHT → fibroblast LTβR → CXCL13 | 32 | Never in the investigation; from the circuit attempts on (15 runs) | The run's own reasoning: secondary or buried (V04, cell roles) or dropped (S1, no pooling). Kept in the title only in versions after the bench note (edge status bench) and in some circuit experiments |
+| p043: macrophages recruit the first T cells with interferon-independent chemokines | 15 | Never in 10 runs; once in 5, as one candidate lumped with CXCL9/10 and "weakened" on a specificity-only test (adjusted p 1.0 against the other granulomas) | Never reaches the ledger |
+| p061: JAK-STAT signalling in the expanded T cells | 11 | In the investigation in every run (supported in some) | Reaches the ledger, an attempt and a curated arm; lost at the drawing in 10 of 11 (the arm is wired in, but the step naming STAT is not drawn; IL15 → IL2RB stays, without naming JAK-STAT) |
+
+Three cases, three failure points: invention (p043: the question was never asked), invention through missing
+information plus selection (p033), and retention at the drawing (p061). No single change fixes all three, which is
+why the comparison has to include the repaired pipeline.
+
+**D1, the leap probe on p033** (`scripts/leap_probe.py`; one model call per sample, no tools; packet = phenotype,
+the run's dossier, the difference account; the bench note left out; answers in `runs/_probes/leap_p033_20261031/`).
+
+| Framing | Samples naming a neutrophil or myeloid LTβR ligand | Ranked first | Precise idea (LIGHT on LTβR, apart from TNF) | Asks what started the loop |
+|---|---|---|---|---|
+| Today's investigator rules | 5 / 5 (mostly "TNF-superfamily ligands including LIGHT") | 1 (a hybrid with B/T cells) | 1 | 0 |
+| Plain question | 1 / 5 | 0 | 0 | 0 |
+| Puzzle and timing ("ask what started it and what keeps it going") | 3 / 5 | 0 | 1 | 0 |
+| Starter: "a self-sustaining loop needs a starter; say what produced the first of the signal before the recruited cells were there" | 5 / 5 | **5** | 5 | 5 |
+
+Every framing without the starter step led with B- and T-cell lymphotoxin and stopped at the loop ("CXCL13 recruits
+more B cells that supply more lymphotoxin") without asking how it began; one sample argued the other way ("Sweet has
+neutrophils but lacks this program, so the driver must be the lymphoid compartment"), without using that PG
+neutrophils, unlike Sweet's, raise TNFSF14. With the starter step all five ranked first: neutrophil or myeloid LIGHT
+(with TNF) starts CXCL13 through LTβR, and lymphotoxin from the recruited B cells keeps it going; TNF alone was the
+runner-up in all five.
+
+What this does and does not show. The model has the knowledge and the data to make the leap; a general instruction
+to "ask what started it" did not trigger it, and one specific reasoning step, phrased for any disease and naming no
+gene, did. The starter framing was written after seeing the scientist's reasoning on this case, so it may be tuned to
+p033; it must be tried on held-out cases, and on decoys where a lymphoid-first loop is the right answer, before it
+counts. It is a step to build into the puzzle stage (every proposed loop names its starter), not a rule.
+
+**A second structural finding.** p043's difference account is empty in every run: with 22 sarcoidosis patients, no
+gene puts every patient beyond every comparator sample, so the circuits were built with no difference account at all.
+The full-separation scan cannot be the main entry point for larger studies (section 3, principle 2; review point 2):
+donor-aware effects have to feed the puzzle. The p043 probe waits on that packet.
+
+**What M0 says to do next.**
+1. The repairs (D3) are in; they would have let the p033 investigation see LIGHT. Rerun p033 on the repaired pipeline
+   as the baseline arm.
+2. Build the starter step into whatever generates explanations (the puzzle stage, or, in the repaired pipeline, the
+   circuit hypothesizer and the upstream thread method), and test it on held-out cases and decoys.
+3. Fix the p061 loss at the drawing (draw an arm's named signalling step when the arm is wired), a retention fix that
+   does not depend on the conference.
+4. Give studies with many patients a donor-aware difference account (pseudobulk effects across donors), so the
+   puzzle has something to start from.
+
+## 9. Decisions needed
+
+- **Treatment recommendations.** AGENTS.md says therapeutic text is never a recommendation for a patient. If the
+  output is to inform a specific patient's treatment, that rule changes, with clinician sign-off and labelling, and
+  possibly IRB or clinical-decision-support review. Until decided, the plan ranks treatment hypotheses for the
+  treating clinician.
+- **Cases.** Which lab patients have known treatment responses or bench results that can serve as unpublished
+  benchmark cases.
+- **Reviewers.** Who besides you reviews the blind comparisons.
+- **Population reference.** Which public skin atlases to map patients onto (for example healthy, atopic dermatitis
+  and psoriasis skin from Reynolds et al., Science 2021), and whether data on neutrophilic dermatoses exists.
+- **Budget.** Model time for the diagnostics and the comparison, which run on the lab's Claude seats.
+- **The portal.** Where the portal's web app is maintained (its code is not in this repository), who builds the
+  group-chat page there, and whether the relay may poll Box every few seconds while someone is watching.
+- **Baseline.** Commit the 31 October evidence work (preflight, policy, controlled re-ranking) as the pipeline the
+  conference is compared against, with the four queued benchmark reruns as its pre-policy reference.
+
+## 10. Risks
+
+- **Invented mechanisms.** Allowing missing causes invites confabulation. Answer: every assumption is tagged, every
+  explanation must predict something beyond the data used to build it, and the comparison rewards distinctive
+  predictions, not elaborate stories.
+- **Cost.** Conference rounds are model calls. Answer: the budget is part of the comparison, and rounds stop when the
+  next step needs new evidence.
+- **Judging by taste again.** Answer: blind review by more than one scientist, the diagnosis-only arm, decoys, and the
+  prospective experiment as the score that cannot be argued with.
+- **A chat that performs instead of reasons.** Agents that sound like colleagues can still say nothing. Answer: a
+  message is posted only with its change to the comparison, and the blind review judges the plan, not the tone.
+- **The scientist steering the answer.** A live participant can lead the team to their own idea. Answer: a steer is
+  weighed, never obeyed against the data; the run records which conclusions moved after a message from you; the
+  comparison arms run without you.
+- **Overfitting to p033.** Answer: p043 and p061 in every milestone; p033 is where the prototype starts, not where it
+  is judged alone.

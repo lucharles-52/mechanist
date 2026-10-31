@@ -19,10 +19,44 @@ guidance: ""
 # Agents take the bench step as true and check only whether it applies in this tissue; no test in this data
 # argues it away.
 lab_results: ""
-mode: multi
 # panel: omit to derive specialists from the study's lineages; a list sets them (the artifact sceptic is always added)
-n_hypotheses: 4
 lab_tables: false
+
+# Run settings: the same as configs/request_base_claude.yaml (the portal's base, which every published study runs
+# with), so a hand-made run matches them. tests/test_preflight.py keeps the two in step. Without these the code
+# defaults apply: the classic workflow (no dossier, PI gates, circuits, dry lab or ruled out) and the pre-0.4 merge.
+mode: multi
+n_hypotheses: 4
+investigation: threads
+thread_rounds: 3
+threads_per_round: 4
+thread_steps: 8
+thread_workers: 4
+knowledge: true
+literature: true
+scout: true
+pi_rounds: 3
+workflow: staged
+check_threads: 5
+dossier_steps: 12
+experiment_steps: 14
+max_revisions: 1
+# Mechanist 0.4 (docs/RELEASES.md): coverage check, pooling, role-split synthesis with builder voting, cells view
+coverage: true
+chase_max_rounds: 5
+merge: synthesis
+pool_runs: true
+pool_max: 9
+parallel_attempts: true
+circuit_attempts: 3
+first_run_attempts: 5
+builders: 5
+circuit_view: spine
+curators: 3
+
+# The model. The default is local (AGENTS.md). The published studies run on Claude: copy the llm block of
+# configs/request_base_claude.yaml instead (external_ok: true; what leaves the cluster is set by the data guard in
+# src/mechanist/llm.py).
 llm:
   backend: openai_compat
   base_url: http://127.0.0.1:8000/v1

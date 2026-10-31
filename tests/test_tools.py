@@ -123,6 +123,11 @@ def test_truncation_is_explicit_and_names_hidden_genes():
     out = clip(text, 70)
     assert "TRUNCATED" in out and "LTB" in out.split("TRUNCATED")[1] and "67.6" not in out
     assert clip(text, 10_000) == text
+    # ranked list items cut off are named, as LIGHT should have been on p033 (fifth of 34 senders, past the cut)
+    screen = "\n".join(["A. Signals from OTHER cell types (5):"] + [f"- {g} from Macrophage → LTBR: PG 5.6% | Sweet max 3.3%"
+                                                                    for g in ("LTB", "OSM", "TGFB1", "TGM2", "TNFSF14")])
+    out = clip(screen, 120)
+    assert "TNFSF14 from Macrophage" in out.split("TRUNCATED")[1]
 
 
 def test_multi_gene_profile_is_compact(study, findings, cells):
@@ -176,6 +181,9 @@ def test_upstream_screen_keeps_what_the_data_supports(study, findings, tmp_path)
     assert kinds["LTB"] == ("B cell", "paracrine") and kinds["COL1A1"][1] == "matrix"
     assert "TNFSF14" in d["ligands_without_difference"]
     assert r.summary.index("LTB from B cell") < r.summary.index("COL1A1")
+    # the candidates come before the long route lists, so a thread that sees only the first part still sees them
+    assert r.summary.index("Candidate senders, ranked") < r.summary.index("LTB from B cell") < r.summary.index("Routes.")
+    assert "LTB@B cell" in r.summary.split("\n")[1]
     no = _run(tb, "upstream_screen", gene="NFKB2", cell="Fibroblast")  # same in every group: nothing to explain
     assert no.ok and no.data["premise"] is False and "PREMISE FAILS" in no.summary
     p = _run(tb, "receptor_paths", tf="NFKB2", cell="Fibroblast")
@@ -415,3 +423,25 @@ def test_robustness_drops_the_top_donors_and_leaves_each_one_out(study, findings
     assert "highest first: P1 40.00, P2 30.00" in r.summary
     named = _run(tb, "robustness", feature="CXCL13@Fibroblast", drop=["P3"])
     assert named.ok and named.data["dropped"] == ["P3"]
+
+
+def test_inducer_threads_see_every_signal_the_disease_raises():
+    """On p033 neutrophil LIGHT was found in one thread and never seen by the threads asking what induces CXCL13."""
+    from types import SimpleNamespace
+
+    from mechanist import investigate as inv
+    from mechanist.records import Question
+
+    def f(gene, cell, pattern, role="role: ligand", direction="up"):  # the fields raised_signals reads
+        return SimpleNamespace(case="PG", cell_type=cell, feature=gene, direction=direction,
+                               labels=[f"pattern: {pattern}", role])
+    fs = [f("TNFSF14", "Neutrophil", "PG also beyond Control"), f("TNFSF14", "Macrophage", "PG-specific (also beyond Sweet)"),
+          f("IL1B", "Macrophage", "PG vs Control only (Sweet overlap one or both)"),
+          f("COL1A1", "Fibroblast", "PG-specific (also beyond Sweet)"), f("OSM", "Neutrophil", "PG also beyond Control",
+                                                                          direction="down")]
+    txt = Toolbox.raised_signals(SimpleNamespace(findings=fs), "PG")
+    assert "TNFSF14 (Neutrophil, Macrophage)" in txt
+    assert "IL1B" not in txt and "COL1A1" not in txt and "OSM" not in txt  # not beyond every comparator; matrix; down
+    assert inv.asks_upstream(Question(id="Q1", text="What induces fibroblast CXCL13?", kind="relation"))
+    assert inv.asks_upstream(Question(id="Q2", text="anything", kind="upstream"))
+    assert not inv.asks_upstream(Question(id="Q3", text="Which fibroblast states are present?", kind="function"))

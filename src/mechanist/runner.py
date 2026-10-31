@@ -346,10 +346,25 @@ class Runner:
             self._cells = CellData(self.study().cells)
         return self._cells
 
+    @property
+    def kb_dir(self) -> Path:
+        return Path(self.cfg.kb_dir) if self.cfg.kb_dir else KB_DIR
+
+    def preflight(self, stages: list[str]) -> dict:
+        """Check the run's resources and record what it runs with (preflight.json); a missing resource stops the run
+        here, before any model call (mechanist/preflight.py)."""
+        from mechanist import preflight
+        rec = preflight.check(self.cfg, self.kb_dir, stages)
+        preflight.write(self.dir, rec)
+        self.event(stage="run", action="preflight", ok=rec["ok"], problems=rec["problems"], warnings=rec["warnings"])
+        if not rec["ok"]:
+            raise preflight.PreflightError("preflight failed:\n- " + "\n- ".join(rec["problems"]))
+        return rec
+
     def toolbox(self, fs: list[Finding]) -> Toolbox:
         if self._toolbox is None:
             s = self.study()
-            kb_dir = Path(self.cfg.kb_dir) if self.cfg.kb_dir else KB_DIR
+            kb_dir = self.kb_dir
             kb = KnowledgeBase(kb_dir) if self.cfg.knowledge else None
             if kb is not None and not kb.available:
                 self.event(stage="toolbox", action="knowledge base missing", path=str(kb_dir))
@@ -412,6 +427,7 @@ class Runner:
         ctx: dict = {"stages": stages}
         self._order = list(stages)
         (self.dir / "stages.json").write_text(json.dumps(self._order))
+        self.preflight(stages)
         from mechanist import code_stamp  # which version and code built this run (stamped on its pages)
         stamp = code_stamp()
         self.event(stage="run", action="code", **stamp)
@@ -431,6 +447,9 @@ class Runner:
                     if len(self._notes) != before:
                         self.event(stage=name, action="messages", ids=[m["id"] for m in self._notes[before:]])
                 ctx[name] = getattr(self, f"_s_{name}")(ctx)
+                if name == "load":  # the study's files (path, sha256) join the run's preflight record
+                    from mechanist import preflight
+                    preflight.add_dataset(self.dir, ctx[name])
                 if name == "drylab":  # every later stage reads the circuits as the dry-lab tests left them
                     inv.apply_regrade(ctx)
                 if name == stop_after:
@@ -620,24 +639,33 @@ class Runner:
             c = a.get("conclusion")
             q.conclusion = c if c in ("observed", "literature", "inferred", "none") else "inferred"
             q.prior_knowledge = [str(x) for x in a.get("prior_knowledge") or []]
+            thread = list(dict.fromkeys([*q.result_ids, *cited]))
+
+            def judged(x: dict, what: str, thread=thread, qid=q.id) -> dict:
+                """The verdict under the evidence policy; a changed one is noted and objected to."""
+                v, basis, control, note = inv.evidence_verdict(x.get("verdict"), x.get("basis"), x.get("control"),
+                                                              thread, res, self.cfg.lab_results)
+                if note:
+                    rejected.append(Objection(target=qid, kind="overreach_level", source="verifier",
+                                              text=f"{what}: {note} (agents.EVIDENCE_POLICY)."))
+                given = str(x.get("verdict") or "").strip().lower()
+                return {"verdict": v, "basis": basis, "control": control, "given": given if note else ""}
             q.candidates = []
             for c in a.get("candidates") or []:
                 if not isinstance(c, dict) or not str(c.get("ligand", "")).strip():
                     continue
-                v = str(c.get("verdict", "untested")).strip().lower()
                 q.candidates.append(Candidate(
                     ligand=str(c["ligand"]).strip(), sender=str(c.get("sender") or ""),
                     receptor=str(c.get("receptor") or ""), reason=str(c.get("reason") or ""),
-                    verdict=v if v in ("supported", "weakened", "rejected", "untested") else "untested"))
+                    **judged(c, f"candidate {str(c['ligand']).strip()}")))
             q.roles = []
             for ro in a.get("roles") or []:
                 if not isinstance(ro, dict) or not str(ro.get("cell") or (q.cells[0] if q.cells else "")).strip():
                     continue
-                v = str(ro.get("verdict", "untested")).strip().lower()
+                cell = str(ro.get("cell") or q.cells[0]).strip()
                 q.roles.append(RoleVerdict(
-                    cell=str(ro.get("cell") or q.cells[0]).strip(), role=ro.get("role"),
-                    state=str(ro.get("state") or ""), reason=str(ro.get("reason") or ""),
-                    verdict=v if v in ("supported", "weakened", "rejected", "untested") else "untested"))
+                    cell=cell, role=ro.get("role"), state=str(ro.get("state") or ""), reason=str(ro.get("reason") or ""),
+                    **judged(ro, f"role {ro.get('role')} of {cell}")))
             sources = [res[i].summary for i in {*cited, *q.result_ids} if i in res and res[i].ok]
             sources += [digest_line(fby[i]) for i in cited if i in fby]
             known_pmids = {p["pmid"] for i in {*cited, *q.result_ids} if i in res and res[i].ok
@@ -821,8 +849,9 @@ class Runner:
             log = self._short_log(qs)
             by_id = {q.id: q for q in qs}
             catalog = tb.catalog_text()
+            signals = tb.raised_signals(self.cfg.disease)
 
-            def work(item, base=base, block=block, log=log, by_id=by_id, catalog=catalog):
+            def work(item, base=base, block=block, log=log, by_id=by_id, catalog=catalog, signals=signals):
                 k, q = item
                 own: list[ToolResult] = []
 
@@ -831,7 +860,8 @@ class Runner:
                     own.append(r)
                     return r
                 system, user = agents.thread_prompt(context, phen, hyps, catalog, log, q, by_id.get(q.parent_id or ""),
-                                                    self.cfg.thread_steps)
+                                                    self.cfg.thread_steps,
+                                                    signals if inv.asks_upstream(q) else "")
                 ans, steps = agents.run_thread(self.llm, f"{tag}:{q.id}", system, user, execute,
                                                self.cfg.thread_steps, self.cfg.thread_result_cap,
                                                review=lambda a: self._review(a, q, own, execute, tb))
@@ -873,7 +903,7 @@ class Runner:
             expr = fnd.load_expression(s, fc, cells=self.cells)
             self.event(stage="findings", action="expression", source=expr.label if expr else None,
                        genes=len(expr.genes) if expr else 0, lineages=expr.lineages if expr else [])
-            kb = KnowledgeBase(Path(self.cfg.kb_dir) if self.cfg.kb_dir else KB_DIR) if self.cfg.knowledge else None
+            kb = KnowledgeBase(self.kb_dir) if self.cfg.knowledge else None
             kb = kb if kb is not None and kb.available else None  # gene roles and target-gene scores need it
             fs = fnd.build_findings(s, fc, expr, lab_tables=lab, primary=self.cfg.disease, kb=kb)
             dg = fnd.digest(fs, fc)
@@ -1683,7 +1713,9 @@ class Runner:
                     st["objections"] = art + inv.check_circuits(cs, known, self._lit_ok(prior) | self._lit_ok(results)) + inv.check_coherence(cs)
                     st["circuits"], st["ranking"] = sorted(cs, key=lambda c: c.rank), str(ans.get("ranking") or "")
                     st["accounting"] = [x for x in ans.get("accounting") or [] if isinstance(x, dict)]
-                    st["objections"] += inv.check_accounting(st["accounting"], link_ids, known)
+                    papers = {r.id for r in prior + results if r.ok and r.tool in inv.LITERATURE_TOOLS}
+                    st["objections"] += inv.check_accounting(st["accounting"], link_ids, known, papers,
+                                                             self.cfg.lab_results)
 
                 draft("", f"{base}:r1")
                 targeted_search()
@@ -2122,7 +2154,8 @@ class Runner:
             reviews = self._gate(context, "7a. Dry-lab completion", material, act, "drylab", progress=progress,
                                  ranked=lambda: inv.circuits_ranking(st["circuits"]), splits=splits)
             return {"candidates": cands, "tests": st["tests"], "answered": tri["answered"],
-                    "not_in_data": tri["not_in_data"], "unaccounted": tri["unaccounted"], "readout": st["readout"],
+                    "not_in_data": tri["not_in_data"], "unaccounted": tri["unaccounted"],
+                    "readout": inv.renumber_readout(st["readout"], st["circuits"]),
                     "questions": st["qs"][len(prior_qs):], "results": st["results"], "objections": st["objections"],
                     "circuits": st["circuits"], "changes": st["changes"], "change_text": st["change_text"],
                     "regrade_objections": st["regrade_objections"], "reviews": reviews}

@@ -8,10 +8,12 @@ checked instead by rediscovery: known-answer cases the run must rank in its top 
 (benchmarks/rediscovery). Sections below that rely on `p` or calibration are superseded.
 
 Decided 2026-10-31, after review:
-- **The data never demote.** With one or two disease samples, no test in this data lowers an edge or rules a link out,
-  however direct. Only the researcher's bench results (`lab_results`) or a retrieved paper change whether a link
-  stands. Support in the data still raises rank, labelled with what it rests on (e.g. correlational); rank and
-  standing are kept apart on the page.
+- **Rank and standing are kept apart** (revised later on 2026-10-31; `agents.EVIDENCE_POLICY`, every stage). Only
+  the researcher's bench results (`lab_results`) or a retrieved paper change whether a link stands (reject, set aside,
+  rule out). A negative from this data lowers rank only with a positive control: a cited result in which the same
+  measurement detects the response where it is expected; without one it is "not distinguished". Support in the data
+  raises rank, labelled with what it rests on. (The first version, "the data never demote", left support able to
+  accumulate while no result could lower a hypothesis.)
 - **Bench notes:** the bench step is taken as true; the run checks only whether it applies in this tissue (source and
   receptor present), and says "not shown in this tissue" when it does not.
 - **Stop rule** (`stop_rule: rank`, replacing the value-of-information rule): a PI review of the chase, circuits,

@@ -157,6 +157,8 @@ def _kb(tmp_path):
     (kb / "lr_consensus.csv").write_text("ligand,receptor\nCXCL13,CXCR5\nLTA_LTB,LTBR\nTNFSF14,LTBR\n")
     (kb / "collectri.csv").write_text("source,target,weight\nRELB,CXCL13,1\nNFKB2,CXCL13,1\n")
     (kb / "progeny.csv").write_text("source,target,weight\nNFkB,CXCL13,2.5\n")
+    (kb / "omnipath_signaling.csv").write_text("source,target,stimulation,inhibition,n_refs\nLTBR,RELB,True,False,3\n")
+    (kb / "membrane_receptors.csv").write_text("gene,n_resources\nLTBR,3\nCXCR5,3\n")
     return kb
 
 

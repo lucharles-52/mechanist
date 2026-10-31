@@ -191,6 +191,11 @@ class ToolResult(BaseModel):
     caveats: list[str] = []
 
 
+# weakened: a negative with a positive control (lower rank, still a candidate); not_distinguished: tested, the data could
+# not tell; rejected: bench results or a retrieved paper argue against it (agents.EVIDENCE_POLICY)
+Verdict = Literal["supported", "weakened", "not_distinguished", "rejected", "untested"]
+
+
 class Candidate(BaseModel):
     """A candidate inducer the investigator judged: which signal, from which cell, through which receptor, and its
     verdict after testing it in the data."""
@@ -198,8 +203,11 @@ class Candidate(BaseModel):
     ligand: str
     sender: str = ""
     receptor: str = ""
-    verdict: Literal["supported", "weakened", "rejected", "untested"] = "untested"
+    verdict: Verdict = "untested"
     reason: str = ""
+    basis: str = ""  # what a rejection rests on: data | bench | literature (investigate.evidence_verdict)
+    control: dict = {}  # the positive control behind a "weakened" verdict: id, shows, known_by (valid_control)
+    given: str = ""  # the verdict as the investigator gave it, when code changed it
 
 
 class RoleVerdict(BaseModel):
@@ -208,8 +216,11 @@ class RoleVerdict(BaseModel):
     cell: str
     role: str = "other"  # one of ROLES
     state: str = ""
-    verdict: Literal["supported", "weakened", "rejected", "untested"] = "untested"
+    verdict: Verdict = "untested"
     reason: str = ""
+    basis: str = ""
+    control: dict = {}
+    given: str = ""
 
     @field_validator("role", mode="before")
     @classmethod
@@ -332,7 +343,8 @@ class GuessCandidate(BaseModel):
 
     rank: int = 1
     explanation: str
-    evidence_rung: int | None = None  # 1 separating test in this dataset ... 5 plausibility alone
+    evidence_rung: int | None = None  # 1 a perturbation, 2 a separating test here ... 5 plausibility (agents.BEST_GUESS)
+    relevance: str = ""  # this tissue | related | other system
     evidence: str = ""
     ids: list[str] = []
     confidence: str = ""

@@ -14,6 +14,13 @@ def code_stamp() -> dict:
     if f.exists():
         parts = f.read_text().split()
         stamp.update(commit=parts[0] if parts else "", dirty=len(parts) > 1 and parts[1] == "dirty")
+        snap = root / ".code_identity.json"  # a frozen copy's own identity: its content hash names uncommitted edits too
+        if snap.exists():
+            import json
+            try:
+                stamp["snapshot"] = json.loads(snap.read_text()).get("tree_sha256", "")
+            except ValueError:
+                pass
         return stamp
     try:
         stamp["commit"] = subprocess.run(["git", "-C", str(root), "rev-parse", "--short", "HEAD"], capture_output=True,

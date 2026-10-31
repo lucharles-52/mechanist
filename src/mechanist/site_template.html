@@ -545,7 +545,7 @@ abbr.idr[data-rid]{cursor:pointer}abbr.idr:hover,abbr.idr:focus{color:var(--ink)
   <div class="article">
     <article class="main">
       <h1 class="view">What the data argue against, and why</h1>
-      <p class="stand">Every explanation the team set aside, stress-tested in this study's data: was the test run in the right cells and against the comparator disease, were there enough donors and cells to have shown an effect, and did any control remove the very effect being tested? With one or two disease samples, no test in this data rules an explanation out: <b>Ruled out</b> means the researcher's bench results or a published paper argue against it. <b>Not shown either way</b> means the data are silent, or argue against it without bench or literature behind them. <b>Reinstated</b> means the stress test supports it after all.</p>
+      <p class="stand">Every explanation the team set aside, stress-tested in this study's data: was the test run in the right cells and against the comparator disease, were there enough donors and cells to have shown an effect, and did any control remove the very effect being tested? With one or two disease samples, no test in this data rules an explanation out: <b>Ruled out</b> means the researcher's bench results or a published paper argue against it. <b>Argued against here</b> means a test in this data went against it and showed it could have seen the effect (a positive control): it ranks lower and stays a candidate. <b>Not shown either way</b> means the data are silent, or argue against it without such a control. <b>Reinstated</b> means the stress test supports it after all.</p>
       <div id="negs"></div>
     </article>
   </div>
@@ -1046,7 +1046,7 @@ $("#dcorr").innerHTML = corr("therapy"); wireCorr($("#dcorr"));
 
 (function ruledOut(){ const R = D.ruled_out || {}; const es = R.entries || [];
   if (!(R.items || []).length) { $("#navneg").hidden = true; return; }
-  const WORD = {ruled_out: "Ruled out", not_shown: "Not shown either way", reinstated: "Reinstated"};
+  const WORD = {ruled_out: "Ruled out", weakened: "Argued against here, still a candidate", not_shown: "Not shown either way", reinstated: "Reinstated"};
   const KIND = {hypothesis: "starting hypothesis", role: "cell role", link: "link in the model", alternative: "alternative to the model",
     inducer: "candidate inducer", test: "dry-lab test"};
   const row = (k, v) => v ? `<dt>${k}</dt><dd>${linkIds(v)}</dd>` : "";
@@ -1057,7 +1057,7 @@ $("#dcorr").innerHTML = corr("therapy"); wireCorr($("#dcorr"));
     ${row("Could it show?", e.power)}${row("Instead", e.instead)}${row("To revive it", e.would_revive)}</dl></section>`;
   const tested = new Set(es.map(e => e.id));
   const left = (R.items || []).filter(i => !tested.has(i.id));
-  $("#negs").innerHTML = ["ruled_out", "not_shown", "reinstated"].map(v => { const g = es.filter(e => e.verdict === v);
+  $("#negs").innerHTML = ["ruled_out", "weakened", "not_shown", "reinstated"].map(v => { const g = es.filter(e => e.verdict === v);
       return g.length ? `<h2 class="sec">${WORD[v]} <small>${g.length}</small></h2>${g.map(card).join("")}` : ""; }).join("")
     + (left.length ? `<h2 class="sec">Not stress-tested</h2><ul class="lst">${left.map(i => `<li><span class="n">${esc(i.id)}</span><div>${esc(i.claim)}<small>${esc(i.recorded)} (${esc(i.source)})</small></div></li>`).join("")}</ul>` : "");
 })();

@@ -1616,6 +1616,31 @@ class Toolbox:
         m = c.obs.lineage.to_numpy() == lineage
         return {s: float(m[c.obs["sample"].to_numpy() == s].mean() * 100) for s in c.samples["sample"]}
 
+    def raised_signals(self, disease: str) -> str:
+        """Every signalling ligand the disease raises beyond EVERY comparator in some cell type (findings labelled
+        role: ligand, pattern disease-specific), with each cell type that raises it; matrix, adhesion and contact
+        ligands left out. An inducer thread sees this list whatever tools it calls, so a signal found in another
+        thread (on p033, neutrophil LIGHT) is never outside its view (2026-10-31)."""
+        by: dict[str, list[str]] = {}
+        for f in self.findings:
+            labels = list(getattr(f, "labels", None) or [])
+            if f.direction != "up" or f.case != disease or not any(lb.startswith("role: ligand") for lb in labels):
+                continue
+            if not any(lb.startswith("pattern:") and ("specific" in lb or "also beyond" in lb) for lb in labels):
+                continue
+            if MATRIX_LIGAND.match(f.feature) or CONTACT_LIGAND.match(f.feature):
+                continue
+            cells = by.setdefault(f.feature, [])
+            if f.cell_type not in cells:
+                cells.append(f.cell_type)
+        if not by:
+            return ""
+        rows = sorted(by.items(), key=lambda kv: kv[0])
+        return ("SIGNALS THIS DISEASE RAISES beyond every comparator (signalling ligands from the findings, with the "
+                "cell types that raise them). For a question about what causes something, weigh each that could reach "
+                "the cells in question, including from cells present early in the disease, before choosing what to "
+                "test: " + "; ".join(f"{lig} ({', '.join(cells)})" for lig, cells in rows) + ".")
+
     def upstream_screen(self, gene: str, cell: str, top: int = 8):
         """gene -> activating TFs expressed on the cell -> receptors with an activating route to them that are on the
         cell -> ligands that differ in the disease, with the sending lineage. Deterministic; the agent judges."""
@@ -1678,7 +1703,7 @@ class Toolbox:
             except ToolError:
                 missing_genes.append(lig)
                 continue
-            best = None
+            best, also = None, []
             for lin, vals in self._pct_table(x).items():
                 cv = [vals[s] for s in groups[case] if vals.get(s) is not None]
                 if len(cv) < _inv.MIN_N or sum(cv) / len(cv) < MIN_PCT or not ligand_differs(vals, groups, case):
@@ -1687,6 +1712,8 @@ class Toolbox:
                        and len(rv := [vals[s] for s in ss if vals.get(s) is not None]) >= _inv.MIN_N and min(cv) > max(rv)]
                 others = [vals[s] for g, ss in groups.items() if g != case for s in ss if vals.get(s) is not None]
                 score = (len(sep), sum(cv) / len(cv) - (sum(others) / len(others) if others else 0))
+                if sep:
+                    also.append(lin)  # every lineage that separates: one ligand can come from several senders
                 if best is None or score > best[0]:
                     best = (score, lin, vals, sep)
             if best is None:
@@ -1695,7 +1722,8 @@ class Toolbox:
             score, lin, vals, sep = best
             kind = ("matrix" if MATRIX_LIGAND.match(lig) or CONTACT_LIGAND.match(lig) else
                     "autocrine" if cell_family(lin) == cell_family(cell) else "paracrine")
-            cands.append({"ligand": lig, "sender": lin, "kind": kind, "pct": vals, "separates_from": sep,
+            cands.append({"ligand": lig, "sender": lin, "also_from": [x_ for x_ in also if x_ != lin],
+                          "kind": kind, "pct": vals, "separates_from": sep,
                           "receptors": [r for r in recs if r in rec_on] + [f"{r} (low)" for r in recs if r in rec_low],
                           "receptor_on_cell": any(r in rec_on for r in recs), "score": score[1],
                           "sender_share": self._share(lin)})
@@ -1703,15 +1731,22 @@ class Toolbox:
         para = [d for d in cands if d["kind"] == "paracrine"]
         auto = [d for d in cands if d["kind"] == "autocrine"]
         matrix = [d for d in cands if d["kind"] == "matrix"]
-        shown = para[:6] + auto[:3]
+        shown = para[:8] + auto[:3]
         carrying = list(dict.fromkeys(r.split(" ")[0] for d in shown for r in d["receptors"]))
         n_groups = len(groups) - 1
 
+        def compact(vals):  # each case sample, then each other group's highest sample: short enough to list many
+            cs = ", ".join(f"{s_} {vals[s_]:.1f}%" for s_ in groups[case] if vals.get(s_) is not None)
+            oth = "; ".join(f"{g} max {max(v):.1f}%" for g, ss in groups.items()
+                            if g != case and (v := [vals[s_] for s_ in ss if vals.get(s_) is not None]))
+            return f"{case} {cs} | {oth}"
+
         def cand_line(d):
             both = "" if len(d["separates_from"]) == n_groups else f" (overlaps {', '.join(g for g in groups if g not in d['separates_from'] and g != case)})"
-            return (f"- {d['ligand']} from {d['sender']} → {'/'.join(d['receptors'])}: {_fmt(d['pct'], c.samples, self.order, '%')} "
-                    f"[every {case} sample > every {', '.join(d['separates_from'])} sample]{both}; {d['sender']} as "
-                    f"% of all cells: {self._group_means(d['sender_share'], groups)}")
+            also = f" (also separates from {', '.join(d['also_from'])})" if d["also_from"] else ""
+            return (f"- {d['ligand']} from {d['sender']}{also} → {'/'.join(d['receptors'])}: {compact(d['pct'])} "
+                    f"[every {case} sample > every {', '.join(d['separates_from'])} sample]{both}; {d['sender']} "
+                    f"{self._group_means(d['sender_share'], groups)} of all cells")
         contamination: list[str] = []
         try:
             contamination = self.contamination_check(gene, cell)[1].get("case_flags", [])
@@ -1725,33 +1760,33 @@ class Toolbox:
                      "(contamination_check, state markers)." if len(hit) == n_case else
                      "Check whether the signal holds in the clean sample(s) before building on it."))] \
             if contamination else []
+        # the candidates come first: a thread sees only the first few thousand characters of a result, and on p033
+        # the receptor lists pushed LIGHT (fifth of 34 senders) past that cut (2026-10-31)
         lines += [(f"UPSTREAM SCREEN: why do {cell} cells make {gene}? Curated routes (CollecTRI TFs, OmniPath "
                   f"signalling, LIANA-consensus ligands) filtered by this study's data. A screen of what is possible, "
                   f"not evidence that any signal acts."),
-                 (f"1. TFs that activate {gene}: expressed in {cell} in every {case} sample (≥{MIN_PCT:.0f}%): "
-                  f"{', '.join(tf_on) or 'none'}; low (detected but <{MIN_PCT:.0f}% in some {case} sample — may be "
-                  f"detection, not absence): {', '.join(tf_low) or 'none'}; not detected: {', '.join(tf_off) or 'none'}."),
-                 (f"2. Receptors with an activating route to those TFs: {len(receptors)}. On {cell} (every {case} sample "
-                  f"≥{MIN_PCT:.0f}%, {case} mean above {ref}): {len(rec_on)}. Those carrying the candidates below: "
-                  + ("; ".join(f"{r}{' (low)' if r in rec_low else ''} [{self._group_means(rec_vals[r], groups)}] "
-                               f"via {' → '.join(receptors[r]['path'])}" for r in carrying) or "none")
-                  + f". Other receptors on {cell}: {', '.join(r for r in rec_on if r not in carrying) or 'none'}."
-                  + f" Low on {cell} (may be detection, not absence): {', '.join(rec_low[:25]) or 'none'}"
-                  + (f" (+{len(rec_low) - 25})" if len(rec_low) > 25 else "")
-                  + f". Not detected on {cell}: {len(rec_off)} receptors."),
-                 (f"3. Ligands of the receptors on {cell} (or low on it, marked '(low)', listed after) whose expression "
-                  f"separates {case} from at least one group (every {case} sample above every sample of that group; "
-                  f"the lineage that separates best):"),
-                 f"A. Signals from OTHER cell types ({len(para)}):"]
-        lines += [cand_line(d) for d in para[:6]] or ["- none"]
-        if len(para) > 6:
-            lines.append(f"  more: {', '.join(d['ligand'] + '@' + d['sender'] for d in para[6:18])}"
-                         + (f" (+{len(para) - 18})" if len(para) > 18 else ""))
+                 (f"Candidate senders, ranked (receptor on {cell} first, then how many groups the ligand separates "
+                  f"{case} from; other senders that also separate in brackets): "
+                  + (", ".join(f"{d['ligand']}@{d['sender']}" + (f" (+{'/'.join(d['also_from'])})" if d["also_from"] else "")
+                               for d in para[:30])
+                                       + (f" (+{len(para) - 30})" if len(para) > 30 else "") or "none")
+                  + f". Made by {cell} itself: " + (", ".join(d["ligand"] for d in auto[:12]) or "none") + "."),
+                 f"A. Signals from OTHER cell types ({len(para)}), the top {min(len(para), 8)} in detail:"]
+        lines += [cand_line(d) for d in para[:8]] or ["- none"]
         lines.append(f"B. Made by {cell} itself ({len(auto)}; autocrine — may be part of the same program rather than "
                      f"upstream of it):")
         lines += [cand_line(d) for d in auto[:3]] or ["- none"]
-        if len(auto) > 3:
-            lines.append(f"  more: {', '.join(d['ligand'] for d in auto[3:15])}")
+        lines += [(f"Routes. TFs that activate {gene}: expressed in {cell} in every {case} sample (≥{MIN_PCT:.0f}%): "
+                   f"{', '.join(tf_on) or 'none'}; low (detected but <{MIN_PCT:.0f}% in some {case} sample — may be "
+                   f"detection, not absence): {', '.join(tf_low) or 'none'}; not detected: {', '.join(tf_off) or 'none'}."),
+                  (f"Receptors with an activating route to those TFs: {len(receptors)}. On {cell} (every {case} sample "
+                   f"≥{MIN_PCT:.0f}%, {case} mean above {ref}): {len(rec_on)}. Those carrying the candidates above: "
+                   + ("; ".join(f"{r}{' (low)' if r in rec_low else ''} [{self._group_means(rec_vals[r], groups)}] "
+                                f"via {' → '.join(receptors[r]['path'])}" for r in carrying) or "none")
+                   + f". Other receptors on {cell}: {', '.join(r for r in rec_on if r not in carrying) or 'none'}."
+                   + f" Low on {cell} (may be detection, not absence): {', '.join(rec_low[:25]) or 'none'}"
+                   + (f" (+{len(rec_low) - 25})" if len(rec_low) > 25 else "")
+                   + f". Not detected on {cell}: {len(rec_off)} receptors.")]
         lines.append(f"C. Matrix, adhesion and antigen-presentation ligands that also differ ({len(matrix)}; usually a "
                      f"readout of remodelling or contact, rarely the inducer of a program): {', '.join(d['ligand'] + '@' + d['sender'] for d in matrix[:10])}"
                      + (" …" if len(matrix) > 10 else ""))

@@ -179,13 +179,44 @@ presence is at level 3 at most."""
 
 # With a few samples per disease, a step that the data cannot settle is the normal case: the useful answer is the
 # most likely explanation, labelled by the evidence it rests on, never a bare "undecidable".
-BEST_GUESS = """When a step cannot be settled, do not stop at "undecidable": rank the candidate explanations by the
-strongest evidence each one has, on this ladder from strongest to weakest: (1) a test in this dataset that separates the
-candidates, within one sample and in the cells involved; (2) an association within one sample (the cells that make it
-vs those that do not); (3) a correlation across samples or groups; (4) published work in this or a related disease or
-tissue; (5) biological plausibility alone. Name the most likely candidate, the rung it rests on, your confidence and the
-test that would decide. With few samples this is the normal case: a clearly labelled best guess is the useful answer,
-and "cannot be decided" is valid only together with the best guess."""
+BEST_GUESS = """When a step cannot be settled, do not stop at "undecidable": rank the candidate explanations and name
+the most likely, the evidence it rests on, your confidence and the test that would decide. Weigh two things apart.
+How causal the evidence is, on this ladder from strongest to weakest: (1) a perturbation: giving or blocking the
+signal changed the response (published, or the researcher's bench results); (2) a test in this dataset that separates
+the candidates, within one sample and in the cells involved; (3) an association within one sample (the cells that make
+it vs those that do not); (4) a correlation across samples or groups; (5) biological plausibility alone. How relevant
+it is here: this tissue and disease, then the same cell type or a related disease, then another system. A published
+perturbation in the right cell type outranks an association in this data; an association here outranks a
+perturbation in an unrelated system. With few samples this is the normal case: a clearly labelled best guess is the
+useful answer, and "cannot be decided" is valid only together with the best guess."""
+
+# One rule for what a result may do to a claim, read by every stage that judges evidence (investigators, the PI, the
+# ledger, the circuit builders, the dry lab, ruled out and the answer). Decided 2026-10-31 after an audit found 146 of
+# 167 demotions resting on weak tests: rank and standing are kept apart; a negative from this data moves rank only with
+# a positive control, and only bench results or a paper move standing.
+EVIDENCE_POLICY = """What a result may do to a claim. Keep two things apart: how a claim RANKS against its rivals,
+and whether it STANDS (stays a candidate worth testing).
+- Support from this data raises rank, labelled with what it rests on (a separating test within a sample, an
+  association, a correlation across samples, the ligand and receptor present).
+- A negative result from this data lowers rank only when the same analysis shows it could have seen the effect: a
+  POSITIVE CONTROL for that claim. Give it as "control" with three parts: "id", the result (R id) in which the same
+  measurement detects the predicted response where it is expected; "shows", what response it detects, in which cells
+  or condition; "known_by", how we know the signal acts there, independently of that result (another result, a paper's
+  search id, or "bench"). A control that vouches for itself is circular: the footprint being judged cannot also be the evidence
+  that the pathway is active in the control cells. The negative must be an absent response of a size the control
+  shows would have been seen; a difference that is merely not significant is not an absent response. Each claim needs
+  its own control: one positive result does not license every negative in a thread. Without one the negative is "not
+  distinguished" and moves nothing: a correlation across few samples or with intervals that overlap, a rare or
+  undetected transcript (cytokine mRNAs often are), a control that held fixed the source of the signal or something
+  downstream of it, or "not higher than in the comparator" (that tests specificity, not whether the signal does the
+  job). Signals that share a pathway cannot be told apart by that pathway's footprint.
+- Rejecting a claim, setting it aside or ruling it out needs the researcher's bench results (LAB RESULTS) or a
+  retrieved paper (the R id of the search) that argues against it: one that tested this step (the same signal,
+  receptor and kind of cell, or a stated reason it transfers), not one that merely mentions it. A test in this data alone never does, however
+  clean: with one or two disease samples it speaks for these patients, not for the mechanism.
+- Known mechanisms come first: before arguing against a step, name its best-established inducer from the literature
+  and the lab results. A step the lab results show is taken as true; test only whether it applies in this tissue (are
+  its source and receptor present?), and if not, say "not shown in this tissue", never that it is wrong."""
 
 # Two comparisons answer two different questions; mixing them discards real drivers.
 INVOLVED_SPECIFIC = """Judge every link twice, as two separate verdicts. Involved: is it changed in the disease
@@ -236,11 +267,14 @@ METHOD = """- Chase every answer: a good answer raises the next question (e.g. "
      the ligand (gene_profile, gene_by_state) describes; it tests nothing.
      Red flags you must act on: one ligand that "explains" every disease-up gene explains none of them; a
      correlation that most disease-up genes share; a receptor checked in the sending cell; a pathway whose
-     footprint is absent in X (argues against every candidate that signals through it, whatever else
-     correlates). When findings conflict, say so and say which explanation each finding favours.
-  5. Record a verdict for each candidate you tested in "candidates": supported / weakened / rejected, with the
-     reason. Rejecting candidates is a result. "Supported" means consistent with the data, never proven: keep
-     competing circuits open until the data separates them.
+     footprint is absent in X while the same footprint shows where that pathway is known to be active (that is the
+     positive control: it lowers every candidate that signals through it; without the control, absence decides
+     nothing). When findings conflict, say so and say which explanation each finding favours.
+  5. Record a verdict for each candidate you tested in "candidates": supported; weakened (a negative result with
+     its positive control in "control": it ranks lower and stays a candidate); not_distinguished (the data could
+     not tell); rejected (only when bench results or a retrieved paper argue against it: say which in "basis"),
+     with the reason. Separating candidates is a result, and so is failing to. "Supported" means consistent with
+     the data, never proven: keep competing circuits open until the data separates them.
 - Other outside knowledge: known_regulators, receptor_paths(tf, cell) and known_pairs give curated leads;
   literature_search returns PubMed abstracts with PMIDs and verbatim sentences. They PROPOSE; the data TESTS.
   Literature describes other studies: cite the R id of the search, quote the sentence, give the PMID shown, set
@@ -256,7 +290,8 @@ METHOD = """- Chase every answer: a good answer raises the next question (e.g. "
 """
 
 METHOD = METHOD + "- " + PI_LADDER.replace("\n", "\n  ") + "\n- " + ROLE_RULE.replace("\n", "\n  ") + "\n"
-METHOD = (METHOD + "- " + BEST_GUESS.replace("\n", "\n  ") + "\n- " + INVOLVED_SPECIFIC.replace("\n", "\n  ") + "\n"
+METHOD = (METHOD + "- " + BEST_GUESS.replace("\n", "\n  ") + "\n- " + EVIDENCE_POLICY.replace("\n", "\n  ") + "\n- "
+          + INVOLVED_SPECIFIC.replace("\n", "\n  ") + "\n"
           + "- When no fixed tool can do a calculation (combining results, gating cells, a custom gene set), use "
             "compute; a number worked out by hand is not a result.\n")
 
@@ -271,10 +306,11 @@ How to investigate:
 Return JSON only: {{"answers": [{{"question_id": str, "status": "answered"|"partial"|"unanswerable_with_data"|
 "needs_literature", "answer": str (2-5 sentences, with ids), "answer_ids": [ids], "conclusion": "observed"|
 "literature"|"inferred"|"none", "prior_knowledge": [str], "candidates": [{{"ligand": str, "sender": cell type,
-"receptor": str, "verdict": "supported"|"weakened"|"rejected"|"untested", "reason": str (what the data showed)}}]
+"receptor": str, "verdict": "supported"|"weakened"|"not_distinguished"|"rejected"|"untested", "basis":
+"data"|"bench"|"literature", "control": {{"id": R id, "shows": str, "known_by": R id or "bench"}} (for weakened), "reason": str (what the data showed)}}]
 (upstream questions: every candidate inducer you weighed), "roles": [{{"cell": str, "role": str, "state": str,
-"verdict": "supported"|"weakened"|"rejected"|"untested", "reason": str}}] (function questions: every role you
-weighed)}}], "questions": [{{"kind": "presence"|"function"|"output"|"upstream"|"relation"|
+"verdict": "supported"|"weakened"|"not_distinguished"|"rejected"|"untested", "basis": str, "control": {{"id": R id, "shows": str, "known_by": R id or "bench"}},
+"reason": str}}] (function questions: every role you weighed)}}], "questions": [{{"kind": "presence"|"function"|"output"|"upstream"|"relation"|
 "disease_link"|"specificity"|"artifact" (the question type, NOT a tool name), "text": str, "cells": [cell types],
 "genes": [genes], "hypothesis_ids": [ids or "*"], "parent_id": str|null, "calls": [{{"tool": str,
 "args": {{...}}}}]}}]}}"""
@@ -361,8 +397,11 @@ def clip(text: str, cap: int) -> str:
     rest = lines[len(kept):]
     genes = [m.group(1) for ln in rest if (m := re.match(r"(?:RECEPTOR |WHO EXPRESSES THE LIGAND — )?% of cells "
                                                           r"expressing (\S+?)[ :(]", ln))]
+    # list items cut off ("- TNFSF14 from Macrophage → LTBR: ...") are named too, so a ranked candidate is never lost
+    items = [m.group(1).strip() for ln in rest if (m := re.match(r"\s*- ([^:→]{2,60}?)(?: →|:)", ln))]
     note = f"[TRUNCATED: {len(rest)} more lines not shown" + (
-        f", including data for: {', '.join(dict.fromkeys(genes))}" if genes else "") + \
+        f", including data for: {', '.join(dict.fromkeys(genes))}" if genes else "") + (
+        f", including: {'; '.join(list(dict.fromkeys(items))[:15])}" if items else "") + \
         ". Do not treat anything not shown as absent; query fewer genes to see it.]"
     return "\n".join(kept) + "\n" + note
 
@@ -427,9 +466,11 @@ or your answer:
  "answer": str (3-6 sentences: what the data shows, which explanation it favours and why, what remains open; cite R
  ids of your results and F ids of findings), "answer_ids": [ids], "conclusion": "observed"|"literature"|"inferred"|
  "none", "prior_knowledge": [str], "candidates": [{{"ligand": str, "sender": cell type, "receptor": str,
- "verdict": "supported"|"weakened"|"rejected"|"untested", "reason": str}}] (upstream questions; else []),
+ "verdict": "supported"|"weakened"|"not_distinguished"|"rejected"|"untested", "basis": "data"|"bench"|"literature",
+ "control": {{"id": R id, "shows": str, "known_by": R id or "bench"}} (for weakened), "reason": str}}] (upstream questions; else []),
  "roles": [{{"cell": str, "role": str (one of the roles above), "state": str, "verdict": "supported"|"weakened"|
- "rejected"|"untested", "reason": str}}] (function questions: every role you weighed; else []),
+ "not_distinguished"|"rejected"|"untested", "basis": str, "control": {{"id": R id, "shows": str, "known_by": R id or "bench"}}, "reason": str}}] (function questions:
+ every role you weighed; else []),
  "follow_ups": [str: the questions your answer raises, most important first],
  "decisive_observation": str (when the explanations stay unseparated: the observation that would separate them;
  else ""), "observable_here": "yes"|"no"|"other_data"|""}}}}"""
@@ -445,7 +486,7 @@ Tools (args as named):
 {catalog}
 
 What the investigation has found so far (other questions; cite their R ids only if you use them):
-{log}
+{log}{signals}
 
 YOUR QUESTION — {head}{parent}
 {why}"""
@@ -628,13 +669,14 @@ def plan_threads(llm: LoggedLLM, tag: str, context: str, phenotype: str, hyps: l
 
 
 def thread_prompt(context: str, phenotype: str, hyps: list[Hypothesis], catalog: str, log: str, q,
-                  parent=None, steps: int = 8) -> tuple[str, str]:
+                  parent=None, steps: int = 8, signals: str = "") -> tuple[str, str]:
     par = (f"\n(This follows {parent.id}: {parent.text} — its answer: {parent.answer[:600]})" if parent is not None
            else "")
     why = f"Why this question matters: {q.why}" if q.why else ""
     return (THREAD_SYSTEM.format(steps=steps, method=METHOD),
             THREAD_USER.format(context=context, phenotype=phenotype, hypotheses=_hyp_brief(hyps), catalog=catalog,
-                               log=log, head=_head(q), parent=par, why=why))
+                               log=log, signals=f"\n\n{signals}" if signals else "", head=_head(q), parent=par,
+                               why=why))
 
 
 SYNTH_SYSTEM = """You integrate a completed investigation into ONE mechanistic model of the disease lesion: how the
@@ -653,7 +695,7 @@ For each link, give how far up the depth ladder it was taken (1 real, 2 where, 3
 the sender, 6 downstream, 7 disease linkage) and its disease linkage: what the investigation's literature searches
 say about this mediator, pathway or cell state in this disease or related conditions (cite their R ids), or "not
 searched".
-""" + INVOLVED_SPECIFIC + "\n" + BEST_GUESS + "\n" + LINKAGE_WEIGHT + """
+""" + INVOLVED_SPECIFIC + "\n" + BEST_GUESS + "\n" + EVIDENCE_POLICY + "\n" + LINKAGE_WEIGHT + """
 Every open step (an unknown inducer, an untested effect, an unresolved source) gets an entry in best_guesses.
 """ + ROLE_RULE + """
 For every cell population the submitter's question names, give a best_guesses entry "What are the <cell> cells doing?"
@@ -668,7 +710,8 @@ Return JSON: {"title": str, "summary": str (5-8 sentences: the story from initia
  "phenotype_fit": [{"item": "D01", "verdict": "explained"|"consistent"|"contradicted"|"not_testable",
  "links": [str: source -> target], "reason": str (one sentence)}] (only when PHENOTYPE ACCOUNTING is given; else []),
  "best_guesses": [{"step": str (the open question), "candidates": [{"rank": int, "explanation": str,
- "evidence_rung": 1-5, "evidence": str, "ids": [ids], "confidence": str}], "decisive_test": str}],
+ "evidence_rung": 1-5, "relevance": "this tissue"|"related"|"other system", "evidence": str, "ids": [ids],
+ "confidence": str}], "decisive_test": str}],
  "confidence": str (for the lead model, with the reason),
  "alternatives": [{"rank": int (2, 3, ...), "title": str, "summary": str, "confidence": str, "links": [link objects
  as above], "evidence_for": [str], "evidence_against": [str]}],
@@ -722,13 +765,16 @@ literature searches and let the investigators find out. Also find the weakest li
 been asked and were not, and the alternative explanations.
 Check every candidate verdict in the log: was it tested in the RECEIVING cell, with a test that can tell it from its
 rivals (pathway footprint, receptor co-expression, a correlation with a low null)? Does one ligand "explain" many
-unrelated genes? Is a pathway's footprint absent in the receiving cell while the model relies on it? Object to each.
+unrelated genes? Is a pathway's footprint absent in the receiving cell while the model relies on it (and does the
+footprint show where that pathway is known to act, so its absence means something)? Is a candidate weakened without
+a positive control, or rejected without bench results or a paper? Object to each.
 {QUESTION_KINDS}
 For each gap, pose a concrete question with tool calls that would test it. Cite only ids shown.
 Check each chain step's kind: a step claimed as tested or literature-supported without its id is speculative.
 Speculation is fine when labelled; when it can be tested in this dataset, demand the test.
 {INVOLVED_SPECIFIC}
 {BEST_GUESS}
+{EVIDENCE_POLICY}
 {LINKAGE_WEIGHT}
 Hold the team to that: object to a bare "undecidable" with no best guess. Once a link's level 3-4 tests are
 exhausted (the same tests come back the same), push it up the ladder instead: what is upstream of the sender (5), what
@@ -961,24 +1007,11 @@ Weigh signalling evidence asymmetrically. A raised ligand acting on cells that c
 positive evidence: a cell can respond without making more receptor. A raised receptor adds support; a receptor that is
 not raised is not evidence against the step. Only a receptor absent from the receiving cells argues against it."""
 
-NEGATIVE_EVIDENCE = """What a test against a link can do. The goal is the most plausible mechanism a lab can test.
-With one or two disease samples, no test in this data lowers a link or rules one out, however it was run: a test here
-can support a link, or leave it open and say what it could not decide. Only the researcher's bench results (LAB
-RESULTS) or the literature (a retrieved paper that argues against the step) change whether a link stands.
-- Say how strong each test in this data is. Weak: a correlation across samples (few donors, mostly other diseases, or
-  intervals that overlap), a test without the donors or cells to have shown a real effect, a test that held fixed the
-  cell or signal the claim is about (the source of the ligand, the cells it recruits) or something downstream of it,
-  and a transcript that is rare or absent (cytokine mRNAs often are). Against a link, its verdict is "not
-  distinguished". Support from a weak test still counts towards rank, labelled as what it is (e.g. correlational).
-- "Not higher than in the comparator" is a test of specificity, not of whether the signal does the job. A signal
-  can be needed without being disease-specific: the difference may lie in the responding cells or in a second signal
-  acting with it. A link known to work (bench or literature) stays a candidate when it fails only a specificity test.
-- Known mechanisms come first. Before arguing against a link, name the best-established inducer or mechanism for that
-  step from the literature and from LAB RESULTS (the researcher's own bench work, when given). A step the lab results
-  show is taken as true; test only whether it applies in this tissue (are the signal's source and its receptor
-  present?). If they are absent here, say "not shown in this tissue", never that the step is wrong.
-- A direct test in this data that argues against a link is reported plainly, with its numbers, and the link stays a
-  candidate with the bench experiment that would settle it."""
+# the late stages (dry lab, ruled out, the answer) read the shared rule plus what it means for a wet experiment
+NEGATIVE_EVIDENCE = EVIDENCE_POLICY + """
+- A test in this data that argues against a link is reported plainly, with its numbers and its positive control (or
+  the lack of one). The link stays a candidate, with the bench experiment that would settle it: an answer in this data
+  never removes a wet experiment."""
 
 LAB_RESULTS = """LAB RESULTS (the researcher's own bench work; bench evidence, which outranks any correlation in this
 data): {lab}"""
@@ -1058,6 +1091,7 @@ result that would change the conclusion. Do not propose answers or name genes, p
 raised.
 {INVOLVED_SPECIFIC}
 {BEST_GUESS}
+{EVIDENCE_POLICY}
 {LINKAGE_WEIGHT}
 A step the data cannot settle passes with its ranked best guess; do not hold a stage for it, and do not repeat a demand
 the team has already failed to meet twice.
@@ -1356,12 +1390,16 @@ The dry-lab tests have run. For each test, read its question's answer and the re
 - "strength": "direct" (the cells the claim is about, against the comparator, with enough donors and cells to have
   shown a real effect, and no control that removes the effect) or "weak"; for "weak", "weak_because": one of
   "correlational", "underpowered", "over_controlled", "specificity_only", "absent_transcript", "indirect";
-- "bears_on": for each circuit the test bears on, "supports", "against" or "neutral", with one line why. A weak
-  test against a link is "neutral" for that circuit, with the reason it could not decide. A test that supports one
-  circuit and not another is the most useful kind: it splits them.
+- "control": for a test that went against a circuit, its positive control with "id", "shows" and "known_by" (a result
+  in which the same measurement detects the response where it is expected, and how we know the signal acts there,
+  independently of that result), or {{}} when there is none;
+- "bears_on": for each circuit the test bears on, "supports", "against" or "neutral", with one line why. "against"
+  needs a control: without one, a test against a link is "neutral" for that circuit, with the reason it could not
+  decide (code reads it so). A test that supports one circuit and not another is the most useful kind: it splits them.
 {NEGATIVE_EVIDENCE}
 Reply with JSON only: {{"readout": [{{"test": T id, "finding": str, "verdict": str, "strength": str,
-"weak_because": str, "bears_on": [{{"circuit": int, "outcome": str, "why": str}}]}}]}}"""
+"weak_because": str, "control": {{"id": str, "shows": str, "known_by": str}}, "bears_on": [{{"circuit": int,
+"outcome": str, "why": str}}]}}]}}"""
 
 DRYLAB_SUMMARY_USER = """The circuits (rank: title):
 {circuits}{lab}
@@ -1381,9 +1419,12 @@ controlled for another, a covariate that is downstream of the claim, the cell th
 set aside only because it is not higher than in the comparator? That tests specificity, not whether it can do the
 job. (5) Is it a known mechanism for this step in the literature, or in the researcher's lab results? (6) If the most
 direct test of the claim was never run, run it now. (7) Does the researcher's bench work or a paper (literature_search)
-argue against it? Then say plainly: ruled out (bench results or a retrieved paper argue against it; a test in this
-data alone never rules out), not shown (the data are silent, or argue against it without bench or literature
-behind them), or reinstated (the data support it after all). Give the numbers, and what the data support instead."""
+argue against it? (8) If the data argue against it, did the same analysis show it could see the effect (a positive
+control: the response detected where it is expected)? Then say plainly: ruled out (bench results or a retrieved paper
+argue against it; a test in this data alone never rules out), weakened (a test in this data argues against it and its
+positive control shows the test could have seen the effect: it ranks lower and stays a candidate), not shown (the data
+are silent, or argue against it without a positive control), or reinstated (the data support it after all). Give the
+numbers, and what the data support instead."""
 
 RULED_OUT_SYSTEM = f"""You are the team's lead computational analyst (stage 7b, ruled out and why). {WORKFLOW}
 Negative results carry as much weight as positive ones, and a reader will ask of every explanation the team set aside:
@@ -1391,9 +1432,13 @@ why, on what data, and could that data have shown it? Each item below was argued
 analyst has just stress-tested the rejection in the data (its thread's answer and results follow the item). For each
 item write the entry a sceptical reader needs:
 - "verdict": "ruled_out" only when the researcher's LAB RESULTS or a retrieved paper argue against it (a test in this
-  data never rules out, however direct); "not_shown" when the data are silent, or argue against it without bench or
-  literature behind them (absence of a transcript-level signal is not absence of the protein or the process);
-  "reinstated" when the stress test supports the claim after all.
+  data never rules out, however direct); "weakened" when a test in this data argues against it and "control" names
+  its positive control; "not_shown" when the data are silent, or argue against it without a positive control (absence
+  of a transcript-level signal is not absence of the protein or the process); "reinstated" when the stress test
+  supports the claim after all.
+- "control": the positive control behind "weakened", with "id" (the result in which the same measurement detects the
+  response where it is expected), "shows" (what and where) and "known_by" (how we know the signal acts there,
+  independently of that result: another result, a paper's search id, or "bench"), else {{}}.
 - "because": two or three sentences, the decisive evidence with its numbers exactly as the results give them (a
   sentence whose numbers are not in the results is dropped by code).
 - "tests": each test that bears on it: what it measured, what it found (numbers from the results), and its R ids.
@@ -1408,7 +1453,9 @@ item write the entry a sceptical reader needs:
 - "standing": "candidate" (still worth testing at the bench) or "set_aside" (bench results or the literature argue
   against it and nothing known speaks for it).
 {NEGATIVE_EVIDENCE}
-Reply with JSON only: {{"entries": [{{"id": N id, "verdict": str, "test_kind": str, "standing": str, "because": str,
+Reply with JSON only: {{"entries": [{{"id": N id, "verdict": str, "test_kind": str, "control": {{"id": str, "shows":
+str, "known_by": str}}, "standing": str,
+"because": str,
 "tests": [{{"what": str, "result": str, "ids": [R ids]}}], "power": str, "instead": str, "would_revive": str}}]}}"""
 
 ANSWER_SYSTEM = f"""You are the team's PI, writing the answer the submitter came for. {WORKFLOW}
@@ -1423,7 +1470,7 @@ For each part of the question:
 - "question": the part, in the submitter's words, shortened.
 - "answer": one sentence, the top-ranked answer, stated as a bet (yes, no, or what instead). Answer "no" only when
   bench results or the literature argue against it; a test in this data against it is reported in "against", not a
-  "no".
+  "no". Such a test may put a runner-up first only when it has a positive control.
 - "why_first": one sentence: why this beats the runners-up.
 - "runners_up": the next one or two answers, in order, each {{"answer": str, "why_lower": str, "splits": str (the test
   that would tell it from the top answer)}}. They stay live hypotheses, not rejections.
@@ -1474,8 +1521,9 @@ same JSON with every field.
 - "cheapest_test" now names only what this data cannot do (protein, position, perturbation, new samples); an in-data
   test that ran is a result in "checked", never a suggestion.
 - Re-rank where the results move your belief (a runner-up can become the top answer), and say why in "why_first",
-  "observed" or "so". Support in the data can lift a runner-up; a check in this data against an answer does not
-  demote it: report what it found in "against" and what it could not decide.
+  "observed" or "so". Support in the data can lift a runner-up; a check in this data against an answer lowers it
+  below a runner-up only when the check shows a positive control (the measurement detects the response where it is
+  expected), and never makes it a "no": report what it found in "against" and what it could not decide.
 - Add a contrast row for each check that adds a comparison, with "plain".
 - Keep "kind": a finding a check turned against becomes "exploratory" or is dropped.
 Numbers must come from the material or the results (code drops any that do not). {{"answers": [...], "whats_new": [...]}}
@@ -1536,15 +1584,19 @@ DRYLAB_REGRADE_SYSTEM = f"""You are the team's lead computational analyst (stage
 The dry-lab tests have run. Revise the circuits so they say what the data now show. For every edge a test bears on,
 give its new evidence status ("observed": a test here shows it; "likely": the data point to it; "analogy";
 "speculative") and a one-line note saying what the test found, citing the T ids. No test in this data lowers an
-edge: a test against it leaves the status as it was, and the note says what it found and what it could not decide. A
-test that supports an edge may raise it; when that test is weak, the note says what kind (e.g. correlational). Where a circuit's summary says something a test
+edge: a test against it leaves the status as it was, and the note says what it found, whether it had a positive
+control (then it counts against the circuit, not the edge's grade) and what it could not decide. A test that supports
+an edge may raise it; when that test is weak, the note says what kind (e.g. correlational). Where a circuit's summary says something a test
 has now settled (a test "not run", a step "not shown", a source "not excluded"), rewrite the summary so it states the
 result instead; keep everything else as it was, and use only numbers from the tests' findings. Do not add or remove
-edges, and do not change titles.
+edges, and do not change titles. Re-rank the circuits where the tests justify it, in "order" (the current ranks, best
+first): a circuit may move above another only when a test supports it and not the other, or a test with a positive
+control went against the other and not against it (code checks every swap); leave "order" empty to keep the ranking.
 {NEGATIVE_EVIDENCE}
 Reply with JSON only: {{"circuits": [{{"rank": int, "summary": str ("" to keep it), "edges": [{{"index": int (1-based
-position in the circuit's edges), "status": str, "note": str, "tests": [T ids]}}]}}], "changes": str (two or three
-sentences: what the tests changed)}}"""
+position in the circuit's edges), "status": str, "note": str, "tests": [T ids]}}]}}], "order": [int] (current ranks,
+best first; [] keeps the ranking), "changes": str (two or three sentences: what the tests changed, the ranking
+included)}}"""
 
 DRYLAB_REGRADE_USER = """The circuits (each edge numbered from 1, with its status and note):
 {circuits}
@@ -2050,7 +2102,11 @@ For each circuit:
 - analogue: the closest published circuit of this kind in any tissue or disease, if you find one.
 - unused: striking differences from the difference account that this circuit does not use, and why.
 Account for every link of the evidence ledger (LEDGER LINKS below): for each, the circuit that uses it, or why it is
-set aside, or the data id that contradicts it.
+set aside, or what contradicts it. "contradicted" needs the researcher's bench results or a retrieved paper (cite the
+search's R id). Say what a set-aside rests on in "basis": "editorial" (it belongs to another process, it has no route
+to these circuits' cells) or "data" (a test here argues against it, which needs its positive control in "control").
+An uncontrolled negative is no reason to leave a link out: use the link.
+{EVIDENCE_POLICY}
 Ask what each striking difference might DO: what an expanded population makes and what that product does in this
 tissue; what a lost program normally does; why a state appears only here. A difference that no one examined may be
 the missing piece. A circuit may be a single link when that is all the data support: do not pad. Give 2-4 circuits,
@@ -2067,7 +2123,8 @@ from root to disease), "root": str, "edges": [{{{{"source": str, "target": str, 
 "loops": [str], "phenotype": [{{{{"item":
 str, "how": str}}}}], "predictions": [{{{{"test": str, "expects": str, "in_this_data": bool}}}}], "analogue": str,
 "unused": [str], "confidence": str}}}}], "ranking": str (what would change it), "accounting": [{{{{"link": str (L1, ...),
-"verdict": "used"|"set_aside"|"contradicted", "circuit": int, "reason": str, "ids": [ids]}}}}]}}}}}}}}"""
+"verdict": "used"|"set_aside"|"contradicted", "basis": "editorial"|"data"|"bench"|"literature", "control":
+{{{{"id": str, "shows": str, "known_by": str}}}}, "circuit": int, "reason": str, "ids": [ids]}}}}]}}}}}}}}"""
 
 CONSENSUS_SYSTEM = f"""You merge several independent sets of circuits that the team's hypothesizer built, one attempt at a
 time, from the same evidence. {WORKFLOW}
