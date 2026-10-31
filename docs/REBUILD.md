@@ -138,6 +138,16 @@ the conference itself (not a record rewritten into chat afterwards, as `conversa
 scientist is a member who can speak at any time. What makes it feel real is what makes it scientific: each message
 answers or moves another, and the scientist's messages change what happens next.
 
+**What is a message and what is a card** (decided 31 October). The chat is for agents reasoning with each other and
+with the scientist. Work is not conversation: literature searches, investigation threads, dry-lab checks and the scan
+of differences run as they do now and appear only as one summarised result card under the message that asked for
+them ("checked whether CXCL13+ fibroblasts carry a non-canonical NF-kB response: yes in PG4L, not in SweetPat14; 3
+results"), details folded. Discussion happens at five moments: framing the case (after the dossier and the check),
+ideas (replacing panel and merge), the conference rounds (replacing the PI's chase reviews and the circuit curator,
+builders and vote), deciding the plan, and when results come back. The portal shows a run's conference only when it
+has these moments: a pipeline log laid out as a chat is not shown there (`scripts/conference_view.py` remains a
+developer view of current runs).
+
 **What the page shows**
 - Members by role (moderator, clinician, immunologist, tissue biologist, analyst, experimentalist, pharmacologist,
   and you), each labelled as an AI agent except the people. Messages are short, one point each, addressed by role
@@ -178,6 +188,14 @@ Box for the page to read. Today the relay runs every 30 seconds, so a message ta
 chat that is too slow while someone is watching: the relay should poll every few seconds while the page reports a
 viewer and fall back to 30 seconds when nobody is (within Box's rate limits). An agent's turn takes 20-60 seconds of
 model time, so the conference moves at the pace of a slow, thoughtful chat; that is honest and fine.
+
+A faster route exists (tested 31 October): a compute node reaches the portal machine over HTTPS (port 443, behind
+Caddy with its own local certificate authority) but not over SSH (the connection times out, as with Novogene); the
+login nodes reach it over SSH. So the relay inside the job can post each new message to an authenticated ingest
+route on the portal and fetch the scientist's messages from it every second or two, and the portal streams to open
+pages. That needs a token (chmod 600 on Betty, in the portal's environment), the Caddy root certificate pinned in the
+relay, size limits, writes confined to the run's own feed, and Box kept as the fallback when a post fails. Portal
+changes are deployed over SSH from a login node.
 
 **Where the page lives.** Writing needs the portal (it holds who may write: the study's owners, editors and admins,
 as LIVE.md says). The finished conference is also exported as a read-only page that opens as a file, like every
@@ -358,6 +376,34 @@ to ask what else those patients share.
 4. Give studies with many patients a donor-aware difference account (pseudobulk effects across donors), so the
    puzzle has something to start from.
 
+## 8b. M1, the conference prototype (built 31 October)
+
+- **The conference** (`src/mechanist/conference.py`, prompts at the end of `agents.py`; `mechanist conference
+  --source <run> --run-id <id> --question "..."`). Members: moderator, clinician, immunologist, tissue biologist,
+  Fresh eyes (proposes from the puzzles before seeing the dossier, then holds the protected place), analyst,
+  experimentalist, and the scientist. Every member gets the same system text and case packet (the question as a
+  contract, the phenotype, the findings digest and check, the difference account, the raised signals, the frozen
+  evidence ledger of the source run through revise, then the dossier), so the prompt cache covers it; who speaks and
+  why comes last. The schedule: framing (opening, puzzles), ideas (Fresh eyes, three specialists, the moderator's
+  widening question with the loop-starter step, the answer, the field set and the first disagreement), up to five
+  rounds (answer, rival, close; the moderator may stop after two), the plan (experiments that at least two
+  explanations predict differently, treatments, close; predictions frozen).
+- **What code checks.** Every turn's structured part is applied to the live comparison and marks what it changed;
+  a turn that changes nothing, or cites an id the conference does not have, is sent back once, then dropped. Lowering
+  an explanation goes through `evidence_verdict` (a positive control for these patients, bench or a retrieved paper
+  for the disease); without one the explanation stays, marked. Checks run as one investigation thread with the
+  tools and come back as a card under the asking turn; the analyst then reads it into the discussion. The
+  scientist's messages are read before every turn and answered next (by the member addressed, else the moderator);
+  a question to the scientist waits up to three minutes while someone has the page open. A resumed conference
+  replays its record.
+- **The route.** The relay posts each new turn to the portal every two seconds over HTTPS (pinned Caddy root,
+  token in `~/.config/mechanist/portal_token`, settings in `~/.config/mechanist/portal.json`), and the reply carries
+  the scientist's messages; a conference is not pushed to Box as a pipeline run's live picture. Portal side:
+  `Projects` branch `portal-conference` (`app/conference.py`, `app/static/conference.html`, a link in the study's
+  Mechanist tab; long polling, so each turn shows within a second or two).
+- **First run:** p033, from T1031's ledger, "Why do fibroblasts in PG lesions make far more CXCL13 than in Sweet
+  syndrome or normal skin, and what induces it?" (job 9849435).
+
 ## 9. Decisions needed
 
 - **Treatment recommendations.** AGENTS.md says therapeutic text is never a recommendation for a patient. If the
@@ -370,8 +416,8 @@ to ask what else those patients share.
 - **Population reference.** Which public skin atlases to map patients onto (for example healthy, atopic dermatitis
   and psoriasis skin from Reynolds et al., Science 2021), and whether data on neutrophilic dermatoses exists.
 - **Budget.** Model time for the diagnostics and the comparison, which run on the lab's Claude seats.
-- **The portal.** Where the portal's web app is maintained (its code is not in this repository), who builds the
-  group-chat page there, and whether the relay may poll Box every few seconds while someone is watching.
+- **The portal.** The web app runs on the lab machine (`sati`, FastAPI under Caddy); who builds the group-chat page
+  there, and whether to use the direct HTTPS route or Box polling (section 4a).
 - **Baseline.** Commit the 31 October evidence work (preflight, policy, controlled re-ranking) as the pipeline the
   conference is compared against, with the four queued benchmark reruns as its pre-policy reference.
 

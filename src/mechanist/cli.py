@@ -1,5 +1,6 @@
 """mechanist run --config configs/p033.yaml [--mode single|multi] [--run-id ID] [--stop-after findings]
-mechanist compare runs/A runs/B"""
+mechanist compare runs/A runs/B
+mechanist conference --source runs/<finished run> --run-id ID --question "..." [--rounds 5]"""
 
 from __future__ import annotations
 
@@ -34,6 +35,14 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("--stop-after")
     r.add_argument("--base-url", help="override llm.base_url (e.g. the port of a vLLM server started for this job)")
     r.add_argument("--model", help="override llm.model")
+    k = sub.add_parser("conference", help="a case conference on one question, from a run's frozen evidence")
+    k.add_argument("--source", type=Path, required=True, help="the run whose evidence (through revise) it starts from")
+    k.add_argument("--run-id", required=True)
+    k.add_argument("--run-root", type=Path, default=RUN_ROOT)
+    k.add_argument("--question", default="", help="needed for a new conference; a resumed one keeps its own")
+    k.add_argument("--rounds", type=int, default=5)
+    k.add_argument("--checks", type=int, default=8)
+    k.add_argument("--ask-wait", type=int, default=0, help="seconds a question to the scientist waits while watched")
     c = sub.add_parser("compare")
     c.add_argument("runs", nargs="+", type=Path)
     a = ap.parse_args(argv)
@@ -49,6 +58,14 @@ def main(argv: list[str] | None = None) -> None:
         run_id = a.run_id or f"{cfg.study}_{cfg.disease}_{cfg.mode}_{dt.datetime.now():%Y%m%d_%H%M%S}"
         out = Runner(cfg, a.run_root / run_id).run(stop_after=a.stop_after)
         print(out)
+    elif a.cmd == "conference":
+        from mechanist.conference import Conference, start
+        runner, kc = start(a.source, a.run_root / a.run_id, a.question, rounds=a.rounds, checks=a.checks,
+                           ask_wait=a.ask_wait)
+        if not kc.question:
+            ap.error("a new conference needs --question")
+        Conference(runner, kc).run()
+        print(a.run_root / a.run_id)
     else:
         rows = {}
         for d in a.runs:
