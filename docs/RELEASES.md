@@ -5,6 +5,23 @@ Every run records the version and the exact code that built it (`runs/<run>/code
 
 ## Unreleased
 
+- **Circuit drawing keeps the named JAK-STAT step, and is calmer** (SITE_VERSION 5).
+  - A wired arm's step that names the signalling inside its receiving cell (JAK1-3, TYK2 or STAT1-6, after the
+    route's first arrow) is drawn when no drawn step between those two cells names JAK-STAT; it never adds a cell or a
+    pair of cells (`arms.spine`). p061: the mregDC arm's "IL-15 → IL2RB/IL2RG-STAT5" becomes step 4 of the lead
+    circuit and T cells read JAK1/3→STAT5; the retention audit's p061 JAK-STAT case goes from dropped to secondary on
+    the redrawn run (`runs/p061_Patient_multi_V04_jak2v4_redraw`). Published studies get the rule by
+    `scripts/redraw.py` (no model calls); the circuits stage number is not bumped.
+  - Signalling named inside one cell type, or a STAT named with no listed receptor, is drawn on that cell; a link
+    naming STAT5 over IL2RB and IL6R reads JAK1/3→STAT5, not JAK1/2/3→STAT3/5.
+  - Figures: cells evenly spaced on a clock face from 12 o'clock; steps refuted at the bench are listed with the
+    steps, not drawn (a cell left with none goes too); arrows labelled with the signal only (the receptor is in the
+    step's detail); the figure opens with nothing highlighted or faded.
+  - Fixed: after a redraw, cards and open questions made before it follow their own steps. The published p061 page
+    showed the IL-18 card on the IFN-γ step and the fibroblast card on the keratinocyte step; the p044, p047 and p057
+    redraw pages showed cards of unrelated steps (those steps now show none). `scripts/redraw.py` reads a version's
+    circuits through its rerun chain and refuses a folder that is not empty; `build_site.py --cache DIR` builds a
+    preview that writes nothing into the run.
 - **Inducer threads see the senders** (REBUILD.md, M0 D3). The upstream screen now lists every candidate sender first,
   ranked, with each cell type that also raises the ligand, before its long TF and receptor lists: a thread sees only
   the first 3,500 characters of a result, and on p033 the old order put LIGHT (fifth of 34 senders, at character

@@ -149,6 +149,7 @@ def _fold_within(edges: list[dict]) -> list[dict]:
                 order = ["speculative", "analogy", "likely", "observed"]
                 f["status"] = min(f["status"], e.get("status", "speculative"),
                                   key=lambda x: order.index(x) if x in order else 0)
+                f["signalling_step"] = f.get("signalling_step") or e.get("signalling_step")  # drawn if a part names it
                 continue
             f = {**e, "parts": [e], "within": True}
             inside[c] = f
@@ -187,9 +188,9 @@ def _order(edges: list[dict], r: dict, arms: dict | None = None) -> list[dict]:
 
 def _cell_level(edges: list[dict]) -> tuple[list[dict], dict[str, list[dict]]]:
     """The steps a cell-level drawing shows: every cell-to-cell link as its own step (the drawing merges the arrows of
-    one cell pair and keeps each step's signal), a link within one cell type kept (drawn on that cell), and the effector
-    step last. An arm's step that is not between two cell types, or stays inside one cell without being a link, is a
-    note on its cell ('inside')."""
+    one cell pair and keeps each step's signal), a link within one cell type kept (drawn on that cell), a step naming
+    the signalling inside its receiving cell kept (drawn on that cell), and the effector step last. An arm's step that
+    is not between two cell types, or stays inside one cell without being a link, is a note on its cell ('inside')."""
     out, inside = [], {}
     eff = [e for e in edges if e.get("arm") == "effector"]
     for e in edges:
@@ -197,18 +198,52 @@ def _cell_level(edges: list[dict]) -> tuple[list[dict], dict[str, list[dict]]]:
             continue
         a, b = _cell(e.get("source")), _cell(e.get("target"))
         link = e.get("arm") == "link"
-        if a in CELLS and b in CELLS and (a != b or link):
+        if (a in CELLS and b in CELLS and (a != b or link)) or (b in CELLS and e.get("signalling_step")):
             out.append(e)
         else:
             inside.setdefault(a if a in CELLS else (b if b in CELLS else "other"), []).append(e)
     return out + eff, inside
 
 
+def _signalling_steps(edges: list[dict], arms: dict, wired: list[str]) -> list[dict]:
+    """The steps of the arms the drawing wires in that name the signalling inside the receiving cell: a kinase or STAT
+    by name (JAK1-3, TYK2, STAT1-6; "JAK-STAT" alone is a mention, not a step), after the route's first arrow when the
+    step joins two cell types (before it, the name belongs to the sender). Majority links name the ligand and receptor
+    and the arm says what the receptor turns on: p061's "IL15 → IL2RB" link was drawn without its arm's
+    "IL2RB/IL2RG-STAT5", so the JAK-STAT step a JAK inhibitor acts on was never drawn (docs/REBUILD.md, 8a).
+    Such a step adds detail to the drawing, never a cell or a pair of cells: it is drawn only between two cells a drawn
+    step already joins (or inside a cell already drawn), and only when no drawn step between them names JAK-STAT
+    signalling (one is enough to show it; a near copy of a link inside one cell would fold into it and lose its card)."""
+    from mechanist.signalling import named
+    said = {}  # (sender cell, receiver cell) -> what the drawn steps between them name
+    for e in edges:
+        said.setdefault((_cell(e.get("source")), _cell(e.get("target"))), set()).update(named(str(e.get("via") or "")))
+    drawn = {c for pair in said for c in pair}
+    out = []
+    for aid in wired:
+        a = arms.get(aid) or {}
+        for s in a.get("steps") or []:
+            via = str(s.get("via") or "")
+            pair = (_cell(s.get("source")), _cell(s.get("target")))
+            route = re.split(r"\s*(?:→|->)\s*", via, maxsplit=1)
+            names = set(named(via if pair[0] == pair[1] else route[1] if len(route) > 1 else "")) - {"JAK-STAT"}
+            known = pair in said if pair[0] != pair[1] else pair[0] in drawn
+            if not names or pair[1] not in CELLS or not known or said.get(pair):
+                continue
+            said.setdefault(pair, set()).update(names)
+            out.append({**s, "arm": aid, "signalling_step": True,
+                        "note": f"A step of arm {aid} ({a.get('title', '')}), which this circuit wires in; drawn because "
+                                f"it names the signalling inside the receiving cell. {s.get('note') or ''}".strip()})
+    return out
+
+
 def spine(plan: dict, k: int) -> list[dict]:
     """Each reading as a circuit drawn as its spine: the cell-to-cell links from the driver, then one closing step
     from the final effector to the observed feature (when the reading names one). The steps inside each wired arm
-    are kept as detail under that arm ('arm_steps'), and parallel arms as a separate list ('parallel_arms'), so
-    neither is drawn as part of the circuit. A reading with no links falls back to its root arm's steps."""
+    are kept as detail under that arm ('arm_steps'), except a step naming the signalling inside its receiving cell,
+    which is drawn (_signalling_steps); parallel arms are a separate list ('parallel_arms'), not drawn. An arm is wired
+    in when a drawn link ends at it or it is the driver or effector arm. A reading with no links falls back to its root
+    arm's steps."""
     arms = {a["id"]: a for a in plan.get("arms") or [] if isinstance(a, dict) and a.get("id")}
     sup = lambda aid: f"{len(set((arms.get(aid) or {}).get('attempts') or []))} of {k}"  # noqa: E731
     out = []
@@ -232,6 +267,9 @@ def spine(plan: dict, k: int) -> list[dict]:
         if not edges:  # a reading with no voted links falls back to its driver and effector arms' own steps
             edges = [{**x, "arm": darm} for x in (arms.get(darm) or {}).get("steps") or []] + \
                     ([{**x, "arm": earm} for x in (arms.get(earm) or {}).get("steps") or []] if earm != darm else [])
+        else:
+            drawn = [x for st in edges for x in st.get("link") or []] + [darm, earm]
+            edges += _signalling_steps(edges, arms, [a for a in dict.fromkeys(drawn) if a in arms])
         e = r.get("effector") or {}
         if e.get("cell") and e.get("what"):
             edges.append({"source": e.get("cell"), "target": str(e.get("feature") or "the observed lesion")[:80],

@@ -43,3 +43,36 @@ def test_ring_labels_are_short():
     assert cellfig._label("A rather long description of a stromal programme; with detail") == "A rather long description…"
     assert cellfig._label("HAS9/XYZ1 gain and SERPX1/PTGX2/FMDX3 loss") == "HAS9/XYZ1 gain…"
     assert cellfig._label("short thing (with a note)") == "Short thing"
+
+
+def test_the_jak_stat_step_is_drawn_on_the_cell_that_runs_it():
+    from mechanist import signalling
+    edges = signalling.annotate([
+        {"source": "Myeloid cells", "target": "T cells", "via": "IL-15 trans-presentation -> IL2RB/IL2RG-STAT5",
+         "status": "observed"},
+        {"source": "Fibroblasts", "target": "Fibroblasts", "via": "type I IFN -> JAK1-STAT1/STAT2/IRF9 -> MX1",
+         "status": "likely"},
+        {"source": "Keratinocytes", "target": "Keratinocytes", "via": "cell-intrinsic STAT3", "status": "speculative"},
+        {"source": "Fibroblasts", "target": "T cells", "via": "IL7 -> IL7R", "status": "likely"}])  # not named: no label
+    sub = {n["id"]: n["sub"] for n in cellfig.build_graph(edges)["ring"]}
+    assert sub["t_cell"][0] == "JAK1/3→STAT5"  # a received signal: on the receiving cell
+    assert sub["fibroblast"][0] == "JAK1→STAT1/2"  # signalling inside one cell type: on that cell
+    assert sub["skin"][0] == "STAT3"  # a STAT named with no receptor: that STAT
+
+
+def test_a_step_the_bench_refuted_is_not_drawn():
+    g = cellfig.build_graph([
+        {"source": "Plasma cells", "target": "Neutrophils", "via": "IGHA1 → FCAR", "status": "refuted"},
+        {"source": "Fibroblasts", "target": "Neutrophils", "via": "CXCL5 → CXCR2", "status": "likely"}])
+    assert g["steps"] == ["refuted", "arrow"]
+    assert [n["id"] for n in g["ring"]] == ["fibroblast", "neutrophil"]  # a cell with only refuted links goes too
+
+
+def test_arrows_are_labelled_with_the_signal():
+    g = cellfig.build_graph([
+        {"source": "B cells", "target": "Fibroblasts", "via": "LTB → LTBR → CXCL13", "status": "likely"},
+        {"source": "Neutrophils", "target": "Fibroblasts", "via": "TNFSF14 (LIGHT) + TNF → LTBR/TNFRSF14 → CXCL13",
+         "status": "bench"}])
+    labels = {a["from"]: a["labels"] for a in g["arrows"]}
+    assert labels["b_cell"] == ["LTB"]  # the receptor is in the step's detail, not on the arrow
+    assert labels["neutrophil"] == ["LIGHT", "TNF"]  # one molecule named twice is labelled once

@@ -114,7 +114,6 @@ p.secsub{font-size:15.5px;color:var(--ink-2);max-width:70ch;margin:0 0 16px}
 .arw .vis{transition:stroke .15s,stroke-width .15s,opacity .15s}
 .arw.sel .vis{stroke:var(--sel)!important;stroke-width:4.4!important}
 .arw:hover .vis{stroke-width:3.4}
-.dimfig .arw:not(.sel) .vis{opacity:.22}
 .chit{fill:transparent;cursor:pointer}
 .ring{pointer-events:none;fill:none;stroke:var(--sel);stroke-width:2.2;stroke-dasharray:3 4;opacity:0;transition:opacity .15s}
 .ring.sel{opacity:1}
@@ -740,7 +739,7 @@ function strip(st){
 
 /* ================= a circuit plate (used for every circuit) ================= */
 function linksFor(rank, step){
-  const ms = Object.values(D.missing).filter(m => m.kind === "edge" && m.circuits.includes(rank) && m.edge === step.i).map(m => m.id);
+  const ms = Object.values(D.missing).filter(m => m.kind === "edge" && m.circuits.includes(rank) && (m.edges ? m.edges[rank] === step.i : m.edge === step.i)).map(m => m.id);
   return {ms, exps: D.experiments.filter(e => (e.tests || []).some(t => ms.includes(t)) || (e.confirms || []).some(g => step.genes.includes(g))),
           drugs: D.therapy.filter(d => (d.depends_on || []).some(t => ms.includes(t)) || step.genes.includes(d.target))};
 }
@@ -767,17 +766,15 @@ function plate(root, c){
   root.innerHTML = ((c.plain || drv || eff) ? `<div class="plain"><p class="k">In plain terms</p>${c.plain ? `<p class="gist">${esc(c.plain.gist)}</p>` : ""}${endsDl}${c.plain ? `<ol>${c.plain.story.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : ""}${contested}${parallel}</div>` : "")
     + `<div class="pnl"><div class="pl">A <span>${c.rank === 1 ? `Lead circuit, proposed by ${esc(c.support)} attempts` : `Circuit ${c.rank}, proposed by ${esc(c.support)} attempts`}</span></div>
     <div class="fa"></div><div class="steps"><span class="k">Steps</span>${c.steps.map(s => `<button type="button" class="${s.status}" data-s="${s.i}" aria-pressed="false" title="${esc(WORD[s.status]||s.status)}: ${esc(s.source)} → ${esc(s.target)}">${s.i}</button>`).join("")}</div>${roles}
-    <div class="legend">${D.version && D.version.version > 1 ? `<span>${line(4.4, "", "var(--bench)")}shown at the bench</span><span>${line(2.4, "", "var(--logo)")}new in version ${D.version.version}</span>` : ""}<span>${line(3.2)}seen in this data</span><span>${line(1.6)}inferred</span><span>${line(1.6,"6 4")}speculative</span><span>${line(1.6,"2 4")}published elsewhere</span>${D.version && D.version.version > 1 ? `<span>${line(1.6, "1 3", "var(--sel)")}refuted at the bench</span>` : ""}</div></div>
+    <div class="legend">${D.version && D.version.version > 1 ? `<span>${line(4.4, "", "var(--bench)")}shown at the bench</span><span>${line(2.4, "", "var(--logo)")}new in version ${D.version.version}</span>` : ""}<span>${line(3.2)}seen in this data</span><span>${line(1.6)}inferred</span><span>${line(1.6,"6 4")}speculative</span><span>${line(1.6,"2 4")}published elsewhere</span>${D.version && D.version.version > 1 ? `<span>steps refuted at the bench are listed, not drawn</span>` : ""}</div></div>
     <div class="pnl pb" aria-live="polite"></div>`;
   const fa = root.querySelector(".fa"), pb = root.querySelector(".pb");
   if (tpl) fa.appendChild(tpl.content.cloneNode(true)); else fa.innerHTML = `<p class="quiet">This circuit names no cells to draw: ${esc(c.steps.map(s => s.source + " → " + s.target).join("; "))}.</p>`;
-  const fig = fa.querySelector("svg.cellfig");
   const byStep = Object.fromEntries(c.steps.map(s => [s.i, s]));
   function mark(ids, cell){ const set = new Set(ids), arws = new Set(), cells = new Set(cell ? [cell] : []);
     c.steps.forEach(s => { if (set.has(s.i)) { s.arrows.forEach(a => arws.add(a)); s.cells.forEach(x => cells.add(x)); } });
     $$(".arw", root).forEach(g => g.classList.toggle("sel", arws.has(+g.dataset.a)));
     $$(".ring", root).forEach(x => x.classList.toggle("sel", cells.has(x.dataset.c)));
-    fig?.classList.toggle("dimfig", arws.size > 0);
     $$(".steps button", root).forEach(b => b.setAttribute("aria-pressed", String(set.has(+b.dataset.s)))); }
   function showStep(i){ const s = byStep[i]; if (!s) return; mark([i]);
     const {ms, exps, drugs} = linksFor(c.rank, s);
@@ -804,7 +801,8 @@ function plate(root, c){
     if (a) { const st = c.steps.filter(s => s.arrows.includes(+a.dataset.a)); if (st.length) { showStep(st[0].i); mark(st.map(s => s.i)); } }
     else if (ce) showCell(ce.dataset.c); else if (b) showStep(+b.dataset.s); else if (g) showStep(+g.dataset.goto); });
   root.addEventListener("keydown", ev => { if ((ev.key === "Enter" || ev.key === " ") && ev.target.closest?.(".chit")) { ev.preventDefault(); showCell(ev.target.dataset.c); } });
-  const first = c.steps.find(s => s.strips.length) || c.steps[0]; if (first) showStep(first.i);
+  const first = c.steps.find(s => s.strips.length) || c.steps[0];
+  if (first) { showStep(first.i); $$(".arw, .ring", root).forEach(x => x.classList.remove("sel")); }  // the figure starts unmarked
 }
 
 /* ================= overview ================= */

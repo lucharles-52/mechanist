@@ -244,6 +244,16 @@ def main_path(circuit: dict, edges: list[dict]) -> dict | None:
     return {"keep": keep, "label": label, "subs": subs, "path": path}
 
 
+def _signals(via: str) -> list[str]:
+    """What an arrow is labelled with: the signal, the genes before the route's first arrow ('LTB → LTBR → CXCL13' ->
+    LTB; the receptor is in the step's detail), up to two; LIGHT alone when the text names it as TNFSF14 too."""
+    parts = re.split(r"\s*(?:→|->)\s*", via or "")
+    out = (genes_in(parts[0], 3) if len(parts) > 1 else []) or genes_in(via, 3)
+    if "LIGHT" in out and "TNFSF14" in out:
+        out.remove("TNFSF14")
+    return out[:2]
+
+
 def build_graph(edges: list[dict], simple: dict | None = None) -> dict:
     """edges: [{source, target, via, status}] -> {"ring": [node], "centre": [str], "arrows": [arrow], "steps": [str]}.
 
@@ -287,9 +297,22 @@ def build_graph(edges: list[dict], simple: dict | None = None) -> dict:
             centre.append(t)
         return t
 
+    jak: dict[str, tuple[list, list]] = {}
+
+    def add_jak(cells: list[str], sig: dict | None) -> None:  # mechanist.signalling: the JAK-STAT step in a cell
+        if sig:
+            for k in cells:
+                if not k.startswith("centre:"):
+                    j, st = jak.setdefault(k, ([], []))
+                    j += [x for x in sig["jaks"] if x not in j]
+                    st += [x for x in sig["stats"] if x not in st]
+
     for i, e in enumerate(edges):  # pass 1: who makes what, and cell states
         if simple is not None and i not in simple["keep"]:
             shown[i] = "list"  # simple drawing: listed under the figure, not drawn
+            continue
+        if e.get("status") == "refuted":  # a bench result argues against it: listed with the steps, not drawn
+            shown[i] = "refuted"
             continue
         s, t = cells_in(e.get("source", "")), target_cells(e.get("target", ""))
         tg = genes_in(e.get("target", ""), 8)
@@ -303,16 +326,16 @@ def build_graph(edges: list[dict], simple: dict | None = None) -> dict:
             for k in s:
                 add_sub(node(k, e.get("source", "")), genes_in(e.get("target", ""), 3))
                 node(k, e.get("target", ""))
+            add_jak(s, e.get("signalling"))  # signalling inside the cell is drawn on it, as for a received signal
             shown[i] = "cell"
     arrows: dict[tuple[str, str], dict] = {}
-    jak: dict[str, tuple[list, list]] = {}
     for i, e in enumerate(edges):  # pass 2: arrows
         if shown[i]:
             continue
         src, tgt, via = e.get("source", ""), e.get("target", ""), e.get("via", "")
         status = e.get("status") if e.get("status") in STYLE else "speculative"
         s, t = cells_in(src), target_cells(tgt)
-        label = (genes_in(via, 2) or genes_in(_outside(src), 2)) if s else []
+        label = (_signals(via) or genes_in(_outside(src), 2)) if s else []
         if simple is not None and simple["label"].get(i):
             label = [simple["label"][i]]
         if not t and s and (OUTCOME_RE.search(tgt) or not CELLISH_RE.search(tgt)):  # a cell acting on no cell: the lesion
@@ -360,13 +383,7 @@ def build_graph(edges: list[dict], simple: dict | None = None) -> dict:
             arr["notes"].append(f"{src} → {tgt}" + (f" ({via})" if via else ""))
             if i + 1 not in arr["steps"]:
                 arr["steps"].append(i + 1)
-        sig = e.get("signalling")  # mechanist.signalling: the receiving cell's JAK-STAT step, one label per cell
-        if sig:
-            for k in t:
-                if not k.startswith("centre:"):
-                    j, st = jak.setdefault(k, ([], []))
-                    j += [x for x in sig["jaks"] if x not in j]
-                    st += [x for x in sig["stats"] if x not in st]
+        add_jak(t, e.get("signalling"))  # the receiving cell's JAK-STAT step, one label per cell
         shown[i] = "arrow"
     if simple is not None:  # only the driver and effector keep a state label
         for k, nd in nodes.items():
@@ -375,8 +392,9 @@ def build_graph(edges: list[dict], simple: dict | None = None) -> dict:
         if simple is not None and k not in simple["subs"]:
             continue  # simple drawing: labels on the driver and effector only
         short = lambda xs, p: p + "/".join(sorted(x[len(p):] for x in xs if x.startswith(p)))  # noqa: E731
-        lab = "/".join(filter(None, [short(j, "JAK") if any(x.startswith("JAK") for x in j) else "",
-                                     "TYK2" if "TYK2" in j else ""])) + "→" + short(st, "STAT")
+        kin = "/".join(filter(None, [short(j, "JAK") if any(x.startswith("JAK") for x in j) else "",
+                                     "TYK2" if "TYK2" in j else ""]))
+        lab = "→".join(filter(None, [kin, short(st, "STAT") if st else ""])) or "JAK-STAT"  # a step naming one side
         if lab not in nodes[k]["sub"]:
             nodes[k]["sub"].insert(0, lab)
     used = {a["from"] for a in arrows.values()} | {a["to"] for a in arrows.values()}
@@ -464,8 +482,7 @@ def figure(graph: dict, fid: str, title: str = "", labels: bool = True) -> str:
     bx, by = cx, cy  # the lesion box, in the middle of the ring
     pos = {}
     for i, nd in enumerate(ring):
-        tilt = math.pi / n if (n % 2 == 0 and centre and n > 2) else 0.0  # keep cells off the centre box's sides
-        a = -math.pi / 2 + tilt + 2 * math.pi * i / n if n > 1 else -math.pi / 2
+        a = -math.pi / 2 + 2 * math.pi * i / n  # a clock face: the first cell at 12 o'clock, the rest evenly spaced
         if n == 2:
             a = math.pi if i == 0 else 0.0
         pos[nd["id"]] = (cx + R * math.cos(a), cy + R * math.sin(a))

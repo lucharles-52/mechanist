@@ -247,7 +247,10 @@ def questions(qs) -> list[dict]:
             for q in qs or []]
 
 
-def build(run: Path, portal: bool, human: bool = True) -> str:
+def build(run: Path, portal: bool, human: bool = True, cache: Path | None = None) -> str:
+    """The page's HTML. The prose caches and the build stamp (site/build.json, read by scripts/backupdate.py) go to
+    RUN/site, or to `cache` for a preview, which then writes nothing into the run."""
+    cache = cache or run / "site"
     ctx, res = load_run(run)
     dirs = run_dirs(run)
     groups = ctx["load"]["groups"]
@@ -286,16 +289,30 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
                                    for r in (c.get("roles") or inv.voted_roles(c, attempts))]})
     figs = "".join(f'<template id="fig-{c["rank"]}">{b["svg"]}</template>' for c, b in zip(circs, blocks) if b["svg"])
     cards = {(str(cc.get("rank")), str(k["step"])): k for cc in (ctx.get("cards") or {}).get("circuits") or [] for k in cc["cards"]}
-    for c, raw in zip(circuits, circs):  # the mechanism card of each step (stage "cards"), when the run has one; a
-        edges = [e for e in raw.get("edges") or [] if isinstance(e, dict)]  # redrawn circuit keeps each step's card
+    # stages after the circuits (cards, experiments) number steps as the circuits they were made from: a stage made
+    # after these circuits by their own step numbers; one made before them (the circuits were redrawn later,
+    # scripts/redraw.py) by the step each one continues ("card_step"; a step the redraw added has none)
+    cdir = next((d for d in dirs if (d / "circuits.json").exists()), None)
+
+    def older(stage: str) -> bool:
+        sdir = next((d for d in dirs if (d / f"{stage}.json").exists()), None)
+        return cdir is not None and sdir is not None and dirs.index(sdir) > dirs.index(cdir)
+    cards_older = older("cards")
+    for c, raw in zip(circuits, circs):
+        edges = [e for e in raw.get("edges") or [] if isinstance(e, dict)]
         for st_ in c["steps"]:
             e = edges[st_["i"] - 1] if st_["i"] <= len(edges) else {}
-            st_["card"] = cards.get((str(c["rank"]), str(e.get("card_step") or st_["i"])))
+            st_["card"] = cards.get((str(c["rank"]), str(e.get("card_step") if cards_older else st_["i"])))
 
     ex, th = ctx.get("experiment") or {}, ctx.get("therapy") or {}
     nv = ctx.get("novelty") or {}
     dl = ctx.get("drylab") or {}
     ms = {m["id"]: m for m in ex.get("missing_links") or th.get("missing_links") or []}
+    if older("experiment" if ex.get("missing_links") else "therapy"):  # an open question names a step by its old number
+        now = {int(c.get("rank") or 0): {e["card_step"]: i for i, e in enumerate(c.get("edges") or [], 1)
+                                         if isinstance(e, dict) and e.get("card_step")} for c in circs}
+        ms = {k: {**m, "edges": {str(r): now.get(int(r), {}).get(m.get("edge")) for r in m.get("circuits") or []}}
+              for k, m in ms.items()}
     dossier = [{"id": i, "section": sec, "text": t}
                for i, sec, t in agents.run_items(ctx, design)]
     attempts = [{"attempt": a["attempt"], "circuits": [{"rank": c["rank"], "title": c["title"]} for c in a.get("circuits") or []]}
@@ -396,20 +413,20 @@ def build(run: Path, portal: bool, human: bool = True) -> str:
                        "gates": gates, "attempts": len(attempts) or 1},
             "runline": " · ".join(d.name for d in dirs)}
     if human:
-        plain = plain_circuits(circs, rcfg, run, run / "site")
+        plain = plain_circuits(circs, rcfg, run, cache)
         for c in circuits:
             if plain.get(c["rank"]):
                 c["plain"] = plain[c["rank"]]
-        rep = humanize(data, run, run / "site")
+        rep = humanize(data, run, cache)
         print(f"prose: rewrote {rep['rewritten']} of {rep['passages']} passages; everwrite checker strong findings "
               f"{rep['strong_before']} -> {rep['strong_after']}, weak {rep['weak_before']} -> {rep['weak_after']}")
         data["prose"] = {k: rep[k] for k in ("passages", "rewritten", "strong_before", "strong_after", "weak_before", "weak_after")}
     study = ctx["load"].get("study", "")
     head = (f"{esc(study)} · {esc(', '.join(order))}" + ("" if portal else " · mockup"))
     from mechanist import code_stamp, stage_versions
-    (run / "site").mkdir(parents=True, exist_ok=True)  # which page builder made this page (scripts/backupdate.py)
-    (run / "site" / "build.json").write_text(json.dumps({"site_version": stage_versions.SITE_VERSION,
-                                                         "code": code_stamp()}, indent=1))
+    cache.mkdir(parents=True, exist_ok=True)  # which page builder made this page (scripts/backupdate.py)
+    (cache / "build.json").write_text(json.dumps({"site_version": stage_versions.SITE_VERSION,
+                                                  "code": code_stamp()}, indent=1))
     tpl = TEMPLATE.read_text()
     out = (tpl.replace("<!--SPRITE-->", cellfig.icon_defs(keys)).replace("<!--FIGS-->", figs)
            .replace("<!--RUNNINGHEAD-->", head).replace("<!--MARK-->", mark.svg())
@@ -672,10 +689,12 @@ if __name__ == "__main__":
     ap.add_argument("--portal", action="store_true")
     ap.add_argument("--no-humanize", action="store_true", help="skip the prose pass (no model calls)")
     ap.add_argument("--simple", action="store_true", help="draw each circuit's main path only (experimental)")
+    ap.add_argument("--cache", help="a preview: prose caches and the build stamp go here (copy RUN/site's caches in to "
+                    "reuse them); nothing is written into the run")
     a = ap.parse_args()
     SIMPLE = a.simple
     run = Path(a.run)
-    html = build(run, a.portal, not a.no_humanize)
+    html = build(run, a.portal, not a.no_humanize, Path(a.cache) if a.cache else None)
     out = Path(a.out) if a.out else run / ("site" if a.portal else "site_artifact") / "index.html"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(html)

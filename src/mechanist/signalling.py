@@ -44,6 +44,18 @@ ALIASES = {"IL15R": "IL15RA", "IFNGR": "IFNGR1", "IFNAR": "IFNAR1", "GP130": "IL
            "IL20R": "IL20RA", "IL10R": "IL10RA", "CD25": "IL2RA", "CD122": "IL2RB", "CD132": "IL2RG", "CD127": "IL7R"}
 TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9]*")
 NAMED = re.compile(r"\b(JAK[123]|TYK2|STAT[1-6][AB]?|pSTAT[1-6])\b", re.I)
+GENERIC = re.compile(r"\bJAK\s*[-/–]\s*STAT\b", re.IGNORECASE)
+
+
+def named(text: str) -> list[str]:
+    """The JAK-STAT signalling a text names, in order: kinases and STATs (pSTAT3 reads as STAT3, STAT5A as STAT5), or
+    'JAK-STAT' when it names only the pathway."""
+    out = []
+    for m in NAMED.findall(text or ""):
+        g = re.sub(r"^(STAT\d)[AB]$", r"\1", m.upper().removeprefix("P"))
+        if g not in out:
+            out.append(g)
+    return out or (["JAK-STAT"] if GENERIC.search(text or "") else [])
 
 
 def receptors_of(via: str) -> list[str]:
@@ -61,14 +73,23 @@ def receptors_of(via: str) -> list[str]:
 
 
 def step_for(via: str, note: str = "") -> dict | None:
-    recs = receptors_of(via)
+    """The JAK-STAT step of a link. "named" when the run's text names a kinase or STAT of a listed receptor (only those
+    receptors are kept: a link naming STAT5 over IL2RB and IL6R is JAK1/3 → STAT5, not JAK1/2/3 → STAT3/5), or names
+    a kinase or STAT with no listed receptor (that is the step); "known" when only the table supplies it."""
+    recs, said = receptors_of(via), named(f"{via} {note}")
     if not recs:
-        return None
-    jaks = [j for r in recs for j in RECEPTORS[r][0]]
-    stats = [s for r in recs for s in RECEPTORS[r][1]]
-    jaks, stats = list(dict.fromkeys(jaks)), list(dict.fromkeys(stats))
-    named = {m.upper().lstrip("P") for m in NAMED.findall(f"{via} {note}")}
-    src = "named" if named & set(jaks + stats) else "known"
+        if not said:
+            return None
+        jaks = [x for x in said if x.startswith(("JAK", "TYK"))]
+        stats = [x for x in said if x.startswith("STAT")]
+        text = " → ".join(x for x in ("/".join(jaks), "/".join(stats)) if x) or "JAK-STAT"
+        return {"receptors": [], "jaks": jaks, "stats": stats, "source": "named", "text": text,
+                "why": "named in this run's evidence for the step"}
+    hit = [r for r in recs if "JAK-STAT" in said or set(said) & set(RECEPTORS[r][0] + RECEPTORS[r][1])]
+    src = "named" if hit else "known"
+    recs = hit or recs
+    jaks = list(dict.fromkeys(j for r in recs for j in RECEPTORS[r][0]))
+    stats = list(dict.fromkeys(s for r in recs for s in RECEPTORS[r][1]))
     return {"receptors": recs, "jaks": jaks, "stats": stats, "source": src,
             "text": f"{'/'.join(jaks)} → {'/'.join(stats)}",
             "why": ("named in this run's evidence for the link" if src == "named"
