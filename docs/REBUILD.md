@@ -437,6 +437,46 @@ to ask what else those patients share.
   reached LIGHT, against five of five leap-probe samples with the starter framing on a smaller packet (phenotype,
   dossier, difference account; no ledger). The effect is not reliable on p033, and the large ledger may be what
   dilutes it. The code was frozen here (8feba6b) and run unchanged on p061 and p043 (jobs 9860068, 9860070).
+- **Held-out runs on the frozen code** (scored by `retention_audit --conference`, written before they were read):
+  - **p043** (sarcoidosis, "what recruits the T cells"): ranked 8 of 10 for the exact chemokines, but its
+    FIRST-ranked explanation answers the same arrival-order critique by another route: the CXCL9/CXCL10/CXCR3 loop,
+    with the first CXCL9/10 made by resident dermal macrophages through an innate TNF/NF-kB or type I IFN route,
+    before any T-cell IFN-g. The starter rule did its job; the scorer's gene-level match undersells it. The
+    submitter's own B-cell/TLS reading came last of ten.
+  - **p061** (DRESS, one patient, the submitter's own question): never. JAK-STAT is discussed in four messages and
+    ranked second among treatments, but no explanation carries it, because every receiving step the conference
+    tested failed (STAT5 down in IL2RB+ cycling cells, STAT3 flat in IL22RA1+/IL20RA+ cells, JAK-STAT flat in IL26+
+    cells). It led instead with a TCR/NFAT, calcineurin-dependent T-cell engine, which fits this patient's recorded
+    course (cyclosporine worked; steroids, etanercept, IVIG and mycophenolate did not). Kim et al. reached JAK-STAT
+    from an untreated biopsy; this one was taken on cyclosporine, so the case may be unfair to a run given only the
+    treated sample.
+
+## 8c. The upstream screen before the proposals (1 November)
+
+The conference chose among the signals the ledger had already tested. Measured on p033: in the ~148,000-character
+packet, LTB appears 68 times, IL1A 45 and INHBA 28, each with worked per-sample analyses; TNFSF14 appears twice,
+both times as a bare list entry, and never in the ledger (its one discussion, Q23's curated screen naming macrophage
+TNFSF14, sits at character 1,073 of a 1,357-character answer and is cut at any cap). The fix (0f55a09) runs the
+analyst's `upstream_screen` by code when the question asks what induces a named gene in a named cell type and posts
+it as a card after the framing, before anyone proposes; plus one line of evidence policy: judge a signal per sending
+cell type, with how abundant those cells are, since a whole-tissue total answers a different question.
+
+Two replicates on p033 (F2a, F2b), same code, same question:
+
+| | separate proposals naming LIGHT | final rank | experiments for it |
+|---|---|---|---|
+| M1, M1b, M1d (before) | 0 of 4 each | never | - |
+| M1c (before) | 2 of 4 | 2 of 12 | all 4 |
+| F2a | 2 of 4 (2 more adopted it later) | **1 of 9 (first)** | all 4 |
+| F2b | 4 of 4 | 6 of 10 | none |
+
+Invention is fixed: 6 of 8 separate proposals across the two replicates name LIGHT as the starter, against 2 of 8
+before, and every explanation carrying it was proposed independently by two to four members. Selection is not.
+F2a's moderator ranked it first ("the only extrinsic starter raised beyond SSP3 in the cells named"); F2b's ranked
+the autocrine activin/WNT accounts first, reading "a starter raised beyond every comparator in the responding cells"
+as satisfied by an autocrine signal, which it trivially is, while macrophage TNFSF14 (PG4L 5.6%, SweetPat14 19.5%
+against Sweet max 3.3% on the screen) meets the same test and was never weighed that way. The next question is
+selection, not invention.
 
 ## 9. Decisions needed
 
