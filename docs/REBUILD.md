@@ -402,7 +402,34 @@ to ask what else those patients share.
   `Projects` branch `portal-conference` (`app/conference.py`, `app/static/conference.html`, a link in the study's
   Mechanist tab; long polling, so each turn shows within a second or two).
 - **First run:** p033, from T1031's ledger, "Why do fibroblasts in PG lesions make far more CXCL13 than in Sweet
-  syndrome or normal skin, and what induces it?" (job 9849435).
+  syndrome or normal skin, and what induces it?" (job 9849435; 33 turns, 7 checks, 29 minutes; live on the portal
+  from turn 13). It did not reach LIGHT, though TNFSF14 was in the difference account (neutrophils) and in the ledger
+  (Q23: macrophage TNFSF14 above every Sweet and Control sample). It led with a premise challenge: CXCL13 and the
+  B-cell niche as features of a microbe-exposed ulcer bed (Sweet lesions do not ulcerate), then primed stroma, an
+  abortive organizer program and systemic B-cell drive; it stopped after two rounds with the split needing new
+  evidence (border against base biopsies, a non-PG ulcer, fibroblasts from each disease given the same input).
+  Faults to fix: the moderator aimed the loop-starter question at the B-cell loop, never at what first induced the
+  fibroblast CXCL13, so the starters stayed IL-1/TNF, which the conference's own puzzle says Sweet shares; round
+  turns added experiments that the plan then repeated (X1/X4, X2/X3); the biopsy-site question to the scientist was
+  asked three times; checks with several parts often ended partial or unanswered. The repaired pipeline (T1031) kept
+  neutrophil/macrophage LIGHT in its top circuit (5 of 5 builders), so on this case M1 does not yet match it.
+- **The four fixes** (31 October): a starter step after the widening puts the loop-starter question about every
+  explanation, with code's reading of each first signal against the ligands raised beyond every comparator (and,
+  since, only in the cells the starter names), and the moderator ranks by start and upkeep; experiments only in the
+  plan, without repeats; a question to the scientist that repeats an open one (word overlap 0.38, calibrated on M1)
+  is sent back; a check of more than two sentences, 45 words, one question or with steps is sent back.
+- **Rerun** (p033_conference_M1b, job 9851515; 44 turns, 8 checks, all five rounds, 37 minutes). Experiments came
+  only from the plan (X1-X4, no repeats); two questions to the scientist instead of five; checks 2 answered, 4
+  partial, 2 no answer (M1: 1, 4, 2). The starter step gave a starter to four of the five explanations (it skipped
+  the clinician's) and produced a new leading reading: an autocrine WNT2/WNT5A, SP6/RUNX2/LEF1 fibroblast substate,
+  raised beyond every comparator, that SSP3's equally collagen-rich fibroblasts lack. It still did not reach LIGHT:
+  TNFSF14 (neutrophils, PG-specific) was one of 87 raised ligands and nobody went through the neutrophil list. Its
+  plan does contain the experiment that would show LIGHT (LTBR-Fc in a PG explant, an LTBR agonist on patient
+  fibroblasts), but reads LTBR signalling as B-cell lymphotoxin.
+- **The repaired pipeline, end to end** (T1031, 5 h 26 min, retention audit 31 October): buried. Four of five circuit
+  attempts raised neutrophil LIGHT, all five builders kept it, and the top circuit carries "Neutrophil → TNFSF14 →
+  LTBR/HVEM → CXCL13" as a likely edge; after the dry lab the circuit's title and summary no longer name it, and no
+  experiment perturbs LIGHT (the nearest tests IL-1/TNF blockade). Retention now holds; development is what fails.
 
 ## 9. Decisions needed
 

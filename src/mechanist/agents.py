@@ -2418,21 +2418,26 @@ CONFERENCE_FORM = """TURN FORM. Reply with ONE JSON object; leave out every fiel
  "propose": [{"title": a short name, "claim": one sentence, "starts": what produces the first signal, from which
    cells present early, "maintains": what keeps it going, "sender": cell type, "signal": molecule(s), "receptor":
    receptor(s), "responder": the responding cells, "puzzles": [P ids it makes expected], "awkward": what stays
-   unexplained, "bridge": the inferred bridge, "prediction": what would tell it from its strongest rival}],
+   unexplained, "bridge": the inferred bridge, "prediction": what would tell it from its strongest rival,
+   "starter": {"signal", "from", "receptor", "known"} as in starters below}],
  "revise": [{"id": E id, "claim" | "starts" | "maintains" | "bridge" | "awkward": the new text, "prediction": a
    prediction to add}],
  "rank": {"order": [E ids, best first], "reason": why, citing ids or puzzles},
  "lower": [{"id": E id, "reason": str, "basis": "data" | "bench" | "literature", "result_ids": [ids], "control":
    {"id": R id, "shows": what the same measurement detects and where, "known_by": an independent R id, or "bench"}}],
- "check": {"question": what the analyst should find out in these data, "kind": "upstream" | "function" | "relation"
+ "starters": [{"id": E id, "signal": the molecule(s) that made the first of it, "from": the cells present early that
+   make it, "receptor": its receptor on the responding cells, "known": how it is known to induce the response (cite
+   ids)}],
+ "check": {"question": ONE thing the analyst should find out in these data, in one sentence of at most 45 words
+   (no steps; ask the next part later), "kind": "upstream" | "function" | "relation"
    | "presence" | "specificity" | "other", "cells": [cell types], "genes": [symbols], "splits": [E ids it should
    tell apart], "why": str},
  "cannot_split": {"between": [E ids], "check": C id or "", "why": str},
  "confirms": {"what": str, "ids": [ids]},
  "disagreement": {"text": the disagreement now worked on, "between": [E ids], "member": the role who answers next},
- "ask_you": {"question": what only the scientist can tell, "why": what it would change, "default": what the
-   conference assumes until they answer},
- "experiments": [{"title": str, "tests": "sufficiency" | "necessity" | "order" | "function", "system": str,
+ "ask_you": {"question": what only the scientist can tell (never a question already asked: see the live
+   comparison), "why": what it would change, "default": what the conference assumes until they answer},
+ "experiments" (in the plan only): [{"title": str, "tests": "sufficiency" | "necessity" | "order" | "function", "system": str,
    "readout": str, "predictions": {"E1": what E1 predicts, ...}}],
  "treatments": [{"rank": int, "target": str, "drug": str, "explanations": [E ids], "why": str, "against": str}],
  "done": {"why": why the rounds can stop}}"""

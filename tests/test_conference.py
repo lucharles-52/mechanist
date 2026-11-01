@@ -93,21 +93,35 @@ def _script(run):
                   propose=[{"title": "Neutrophil LIGHT starter", "claim": "Neutrophil TNFSF14 acts on fibroblast LTBR.",
                             "starts": "neutrophils, first in", "bridge": "LIGHT reaches LTBR in this tissue",
                             "prediction": "LTBR blockade lowers CXCL13 in co-culture"}]),
+            _turn("Starters for two.", starters=[
+                {"id": "E1", "signal": "TNF", "from": "macrophages", "receptor": "TNFRSF1A"},
+                {"id": "E4", "signal": "TNFSF14 (LIGHT)", "from": "neutrophils", "receptor": "LTBR"}]),
+            _turn("Starters for each.", starters=[
+                {"id": "E1", "signal": "TNF", "from": "macrophages", "receptor": "TNFRSF1A"},
+                {"id": "E2", "signal": "LTB", "from": "B cells", "receptor": "LTBR"},
+                {"id": "E3", "signal": "TNF", "from": "macrophages", "receptor": "TNFRSF1A"},
+                {"id": "E4", "signal": "TNFSF14 (LIGHT)", "from": "neutrophils", "receptor": "LTBR"}]),
+            _turn("I disagree: B cells arrive late, so they cannot start it.",
+                  experiments=[{"title": "LIGHT on fibroblasts", "predictions": {"E4": "a", "E2": "b"}}]),
             _turn("I disagree: B cells arrive late, so they cannot start it.",
                   revise=[{"id": "E4", "prediction": "early lesions have CXCL13+ fibroblasts before B cells"}]),
         ],
         "immunologist": [
+            _turn("B-cell lymphotoxin keeps it going.", propose=[{"title": "E1: B-cell LTB loop",
+                                                                   "claim": "B-cell LTB maintains CXCL13."}],
+                  starters=[{"id": "E1", "signal": "LTB", "from": "T cells"}],  # its own E1, drafted apart
+                  rank={"order": ["E1"], "reason": "my own explanation is the better one"}),
             _turn("Thank you: neutrophils first fits a myeloid starter.", reply_to="T003",
                   confirms={"what": "neutrophils come first", "ids": ["R0001"]}),
-            _turn("B-cell lymphotoxin keeps it going.", propose=[{"title": "B-cell LTB loop",
-                                                                   "claim": "B-cell LTB maintains CXCL13."}]),
             _turn("My answer.", lower=[{"id": "E4", "reason": "LIGHT is rare", "basis": "data"},
                                        {"id": "E3", "reason": "no TNF response", "basis": "data",
                                         "result_ids": ["R0001"], "control": ctl}]),
         ],
         "tissue": [
             _turn("Fibroblasts carry LTBR [R9999]."),
-            _turn("Fibroblasts carry LTBR; E1 needs that.", revise=[{"id": "E1", "prediction": "LTBR on fibroblasts"}]),
+            _turn("Fibroblasts carry LTBR, so any explanation must say what reaches it.",
+                  puzzles=[{"text": "PG fibroblasts carry LTBR", "why": "a receptor without a named ligand",
+                            "must_explain": "which LTBR ligand is present early"}]),
         ],
         "analyst": [
             _turn("C1 cannot tell E4 from E2.", cannot_split={"between": ["E4", "E2"], "check": "C1",
@@ -126,13 +140,16 @@ def _script(run):
     return Script(run, q, thread)
 
 
-def test_a_conference_runs_takes_up_the_scientist_and_freezes_its_plan(projects, tmp_path):
+def test_a_conference_runs_takes_up_the_scientist_and_freezes_its_plan(projects, tmp_path, monkeypatch):
+    from mechanist.tools import Toolbox
+    monkeypatch.setattr(Toolbox, "raised_ligands", lambda self, d: {"TNFSF14": ["Neutrophil", "Macrophage"]})
     src = _source(projects, tmp_path)
     run = tmp_path / "conf"
     kc = ConferenceConfig(question="Why do PG fibroblasts make CXCL13?", source=str(src), rounds=2, min_rounds=1,
                           checks=2)
     script = _script(run)
-    state = Conference(Runner(_cfg(projects), run, llm_backend=script, cells=make_cells()), kc).run()
+    conf = Conference(Runner(_cfg(projects), run, llm_backend=script, cells=make_cells()), kc)
+    state = conf.run()
     turns = [json.loads(x) for x in (run / "conference.jsonl").read_text().splitlines()]
     steps = [t["step"] for t in turns]
     # the scientist's fact, arriving while the clinician spoke, is posted next and the immunologist answers it next
@@ -162,6 +179,35 @@ def test_a_conference_runs_takes_up_the_scientist_and_freezes_its_plan(projects,
     assert all(t["marks"] for t in turns if t["kind"] == "message")
     assert turns[0]["marks"] == ["opened the question"]
     assert state["done"] and state["plan"]["frozen_at"] and state["plan"]["experiments"][0]["id"] == "X1"
+    # every explanation gets the starter question after the widening, before the field is set; code reads each
+    # starter against the signals the disease raises beyond every comparator
+    assert steps.index("ideas:widened") < steps.index("ideas:starters") < steps.index("ideas:field")
+    # the four proposals were drafted apart: none saw another's, and they are posted in a fixed order
+    assert [x for x in steps if x.startswith("ideas:alone:")] == [
+        "ideas:alone:outsider", "ideas:alone:immunologist", "ideas:alone:tissue", "ideas:alone:clinician"]
+    assert "Lymphoid-like stroma" not in script.users["immunologist"][0]
+    assert "B-cell LTB loop" not in script.users["tissue"][0] and "Lymphoid-like" not in script.users["clinician"][1]
+    assert "check a claim in them against the data" in script.users["tissue"][0]
+    # ids written in a proposal made apart name its own proposals: they touch nothing already on the table
+    alone = next(t for t in turns if t["step"] == "ideas:alone:immunologist")
+    assert alone["marks"] == ["proposed E2: B-cell LTB loop"] and set(alone["data"]) <= {"propose"}
+    assert "give a starter for every explanation: E2, E3 still have none" in script.users["outsider"][3]
+    assert all(e["starter"] for e in state["explanations"])
+    asked = script.users["outsider"][2]
+    assert "THE STARTER QUESTION" in asked and "E1 Lymphoid-like stroma: Starter not yet given." in asked
+    marks = next(t for t in turns if t["step"] == "ideas:starters")["marks"]
+    assert "starter for E1: TNF from macrophages (not raised beyond the comparator in the cells named)" in marks
+    assert "starter for E4: TNFSF14 (LIGHT) from neutrophils (raised beyond the comparator: TNFSF14 in Neutrophil)" in marks
+    assert conf.raised_in("TNFSF14", "keratinocytes") == {}  # raised, but not by the cells the starter names
+    assert "Raised beyond every comparator here: TNFSF14 (Neutrophil)." in conf.comparison_text()  # by the cells named
+    # experiments belong in the plan: a draft that plans one during the ideas is sent back, and nothing is planned
+    assert "experiments belong in the plan" in script.users["outsider"][5]
+    assert all(x["turn"] >= next(t["id"] for t in turns if t["moment"] == "plan") for x in state["plan"]["experiments"])
+    # a question already asked of the scientist, and a check in several parts, are refused and said back
+    assert conf._apply("immunologist", {"ask_you": {"question": "Were these lesions early or late when biopsied?"}},
+                       None, dry=True) == [] and "already been asked this (A1" in conf._issues[0]
+    assert conf._apply("moderator", {"check": {"question": "Score hypoxia. Then score TLR. Then compare per sample."}},
+                       None, dry=True) == [] and "ONE thing" in conf._issues[0]
     assert state["finished"] and json.loads((run / "conference_now.json").read_text())["doing"] == "finished"
 
     class Silent:
@@ -173,3 +219,13 @@ def test_a_conference_runs_takes_up_the_scientist_and_freezes_its_plan(projects,
     again = Conference(Runner(_cfg(projects), run, llm_backend=Silent(), cells=make_cells()), kc).run()
     assert [json.loads(x)["id"] for x in (run / "conference.jsonl").read_text().splitlines()] == [t["id"] for t in turns]
     assert again["ranking"] == state["ranking"] and again["plan"]["experiments"] == state["plan"]["experiments"]
+
+
+def test_one_open_question_per_topic_and_one_part_checks():
+    from mechanist.conference import one_part, same_topic
+    site = "For PG4L and SweetPat14, do you know the biopsy site (border or ulcer base) and the lesion's age?"
+    assert same_topic(site, "Was PG4L taken from the open ulcer base or bed, or from the intact violaceous border?")
+    assert not same_topic(site, "Do the patients have IBD or a monoclonal gammopathy (especially IgA)?")
+    assert one_part("Do CXCL13+ collagen-rich fibroblasts in both PG samples carry an LTBR response that Sweet lacks?") == ""
+    assert one_part("Step 1 of the split C6. Take marker-clean macrophages only. Per sample, print the hypoxia score.")
+    assert one_part("Score hypoxia in fibroblasts. Then score the TLR response. Then compare them per sample.")

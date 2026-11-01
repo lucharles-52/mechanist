@@ -1673,6 +1673,17 @@ class Toolbox:
         role: ligand, pattern disease-specific), with each cell type that raises it; matrix, adhesion and contact
         ligands left out. An inducer thread sees this list whatever tools it calls, so a signal found in another
         thread (on p033, neutrophil LIGHT) is never outside its view (2026-10-31)."""
+        by = self.raised_ligands(disease)
+        if not by:
+            return ""
+        rows = sorted(by.items(), key=lambda kv: kv[0])
+        return ("SIGNALS THIS DISEASE RAISES beyond every comparator (signalling ligands from the findings, with the "
+                "cell types that raise them). For a question about what causes something, weigh each that could reach "
+                "the cells in question, including from cells present early in the disease, before choosing what to "
+                "test: " + "; ".join(f"{lig} ({', '.join(cells)})" for lig, cells in rows) + ".")
+
+    def raised_ligands(self, disease: str) -> dict[str, list[str]]:
+        """raised_signals as data: ligand -> the cell types that raise it beyond every comparator."""
         by: dict[str, list[str]] = {}
         for f in self.findings:
             labels = list(getattr(f, "labels", None) or [])
@@ -1685,13 +1696,7 @@ class Toolbox:
             cells = by.setdefault(f.feature, [])
             if f.cell_type not in cells:
                 cells.append(f.cell_type)
-        if not by:
-            return ""
-        rows = sorted(by.items(), key=lambda kv: kv[0])
-        return ("SIGNALS THIS DISEASE RAISES beyond every comparator (signalling ligands from the findings, with the "
-                "cell types that raise them). For a question about what causes something, weigh each that could reach "
-                "the cells in question, including from cells present early in the disease, before choosing what to "
-                "test: " + "; ".join(f"{lig} ({', '.join(cells)})" for lig, cells in rows) + ".")
+        return by
 
     def upstream_screen(self, gene: str, cell: str, top: int = 8):
         """gene -> activating TFs expressed on the cell -> receptors with an activating route to them that are on the

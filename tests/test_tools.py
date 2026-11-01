@@ -439,7 +439,10 @@ def test_inducer_threads_see_every_signal_the_disease_raises():
           f("IL1B", "Macrophage", "PG vs Control only (Sweet overlap one or both)"),
           f("COL1A1", "Fibroblast", "PG-specific (also beyond Sweet)"), f("OSM", "Neutrophil", "PG also beyond Control",
                                                                           direction="down")]
-    txt = Toolbox.raised_signals(SimpleNamespace(findings=fs), "PG")
+    tb = SimpleNamespace(findings=fs)
+    tb.raised_ligands = lambda d: Toolbox.raised_ligands(tb, d)
+    assert tb.raised_ligands("PG") == {"TNFSF14": ["Neutrophil", "Macrophage"]}
+    txt = Toolbox.raised_signals(tb, "PG")
     assert "TNFSF14 (Neutrophil, Macrophage)" in txt
     assert "IL1B" not in txt and "COL1A1" not in txt and "OSM" not in txt  # not beyond every comparator; matrix; down
     assert inv.asks_upstream(Question(id="Q1", text="What induces fibroblast CXCL13?", kind="relation"))

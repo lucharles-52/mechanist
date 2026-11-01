@@ -17,6 +17,12 @@ mentions are counted apart. The verdict is one of:
 - buried: a final circuit carries it only inside an edge, never naming it (p033's LIGHT ended inside a macrophage
   IL-1α edge);
 and, separately, whether an experiment develops it. No model calls; it reads saved records only.
+
+A case conference (mechanist/conference.py) is scored from its own records with --conference FOLDER: an explanation
+carries the idea when its structured parts (sender, signal, receptor, responding cells, and its starter) name the
+signal, and the sender and receiver where the case names them. Verdict: never; lowered (carried, then lowered with a
+control); or ranked k of n at the end (first when k = 1). Developed: a planned experiment makes a prediction for an
+explanation that carries it. Written before the first conference on p061 and p043 was read (31 October).
 """
 
 from __future__ import annotations
@@ -146,6 +152,31 @@ def audit(ctx: dict, case: Case) -> dict:
             "examples": {s: v[:4] for s, v in hits.items() if v}}
 
 
+def audit_conference(run: Path, case: Case) -> dict:
+    """The idea in a case conference's final comparison (conference_state.json, conference.jsonl)."""
+    st = json.loads((run / "conference_state.json").read_text())
+    turns = [json.loads(x) for x in (run / "conference.jsonl").read_text().splitlines() if x.strip()]
+    rank = {e: k for k, e in enumerate(st.get("ranking") or [], 1)}
+    carriers = []
+    for e in st.get("explanations") or []:
+        s = e.get("starter") or {}
+        sender = f"{e.get('sender', '')} {s.get('from', '')}"
+        signal = f"{e.get('signal', '')} {s.get('signal', '')}"
+        target = f"{e.get('receptor', '')} {e.get('responder', '')} {s.get('receptor', '')}"
+        if case.edge(sender, signal, target):
+            carriers.append(e)
+    by = {e["id"]: e for e in carriers}
+    standing = [e for e in carriers if not e.get("lowered")]
+    best = min(standing, key=lambda e: rank.get(e["id"], 999), default=None)
+    developed = [x["id"] for x in (st.get("plan") or {}).get("experiments") or []
+                 if any(k in by for k in x.get("predictions") or {})]
+    mentions = sum(1 for t in turns if t.get("kind") == "message" and case.text(t.get("text")))
+    verdict = ("never" if not carriers else "lowered" if not standing else
+               f"ranked {rank.get(best['id'], '?')} of {len(rank)}" + (" (first)" if rank.get(best["id"]) == 1 else ""))
+    return {"run": run.name, "verdict": verdict, "carriers": [f"{e['id']} by {e['by']} ({e['turn']})" for e in carriers],
+            "developed": developed, "mentions": mentions, "explanations": len(rank), "finished": bool(st.get("finished"))}
+
+
 def runs_of(runs: Path, study: str) -> list[Path]:
     """Every run of the study whose chain (the folder and the runs it was rerun from) has circuits."""
     return sorted(d for d in runs.glob(f"{study}_*") if d.is_dir() and any((x / "circuits.json").exists()
@@ -158,8 +189,20 @@ def main() -> None:
     ap.add_argument("--case")
     ap.add_argument("--run", help="one run folder name; default: every run of the case's study that has circuits")
     ap.add_argument("--json")
+    ap.add_argument("--conference", nargs="+", help="case-conference run folders to score instead of pipeline runs")
     a = ap.parse_args()
     runs = Path(a.runs).resolve()
+    if a.conference:
+        for c in yaml.safe_load(CASES.read_text())["cases"]:
+            if a.case and c["id"] != a.case:
+                continue
+            case = Case(c)
+            print(f"\n== {case.id}: {case.insight}\nrun | verdict | carried by | experiments for it | messages naming it")
+            for name in a.conference:
+                r = audit_conference(runs / name, case)
+                print(f"{r['run']} | {r['verdict']}{'' if r['finished'] else ' (not finished)'} | "
+                      f"{', '.join(r['carriers']) or '-'} | {', '.join(r['developed']) or '-'} | {r['mentions']}")
+        return
     out = []
     for c in yaml.safe_load(CASES.read_text())["cases"]:
         if a.case and c["id"] != a.case:
