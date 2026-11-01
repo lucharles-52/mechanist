@@ -9,6 +9,7 @@ from test_runner import _cfg
 
 from mechanist.conference import Conference, ConferenceConfig
 from mechanist.llm import Replay
+from mechanist.records import ToolResult
 from mechanist.runner import Runner
 
 LEDGER_RESULTS = [
@@ -124,7 +125,7 @@ def _script(run):
                             "must_explain": "which LTBR ligand is present early"}]),
         ],
         "analyst": [
-            _turn("C1 cannot tell E4 from E2.", cannot_split={"between": ["E4", "E2"], "check": "C1",
+            _turn("C2 cannot tell E4 from E2.", cannot_split={"between": ["E4", "E2"], "check": "C2",
                                                               "why": "both ligands act on LTBR"}),
         ],
         "experimentalist": [
@@ -143,10 +144,20 @@ def _script(run):
 def test_a_conference_runs_takes_up_the_scientist_and_freezes_its_plan(projects, tmp_path, monkeypatch):
     from mechanist.tools import Toolbox
     monkeypatch.setattr(Toolbox, "raised_ligands", lambda self, d: {"TNFSF14": ["Neutrophil", "Macrophage"]})
+    screen = ("UPSTREAM SCREEN: why do Fibroblast cells make CXCL13?\nCandidate senders, ranked: LTB@B cell, "
+              "TNFSF14@Neutrophil\nA. Signals from OTHER cell types: TNFSF14 from Neutrophil -> LTBR [every PG sample > "
+              "every comparator]\nC. Matrix, adhesion ligands: COL1A1@Fibroblast\nNext: judge these as a scientist")
+    real_run = Toolbox.run
+
+    def run(self, call, rid):  # the synthetic study has no knowledge base, so no screen of its own
+        if call.tool == "upstream_screen":
+            return ToolResult(id=rid, tool=call.tool, args=call.args, ok=True, summary=screen)
+        return real_run(self, call, rid)
+    monkeypatch.setattr(Toolbox, "run", run)
     src = _source(projects, tmp_path)
     run = tmp_path / "conf"
     kc = ConferenceConfig(question="Why do PG fibroblasts make CXCL13?", source=str(src), rounds=2, min_rounds=1,
-                          checks=2)
+                          checks=3)  # the screen, the field's check, and room to test one more
     script = _script(run)
     conf = Conference(Runner(_cfg(projects), run, llm_backend=script, cells=make_cells()), kc)
     state = conf.run()
@@ -154,7 +165,15 @@ def test_a_conference_runs_takes_up_the_scientist_and_freezes_its_plan(projects,
     steps = [t["step"] for t in turns]
     # the scientist's fact, arriving while the clinician spoke, is posted next and the immunologist answers it next
     i = steps.index("scientist:20261031T120000Z-aa")
-    assert steps[i - 1] == "framing:puzzles" and steps[i + 1] == "reply:20261031T120000Z-aa"
+    assert steps[i + 1] == "reply:20261031T120000Z-aa" and steps.index("framing:puzzles") < i
+    # the question asks what induces a gene in a named cell type: the analyst's upstream screen is on the record
+    # before anyone proposes, and the proposals made apart read it (without the matrix list or the thread advice)
+    screen = turns[steps.index("check:C1")]
+    assert steps.index("framing:puzzles") < steps.index("check:C1") < steps.index("ideas:alone:outsider")
+    assert screen["reply_to"] == "T001" and screen["card"]["result_ids"] == ["R1001"] and not any(
+        t["step"] == "read:C1" for t in turns)
+    assert "TNFSF14@Neutrophil" in script.users["outsider"][0] and "C. Matrix" not in script.users["outsider"][0]
+    assert conf.screen_target() == ("CXCL13", "Fibroblast")
     assert turns[i + 1]["speaker"] == "immunologist" and turns[i]["to"] == "immunologist"
     assert state["facts"][0]["source"] == "PMID 222"
     # Fresh eyes proposes before seeing the dossier; the others see it
@@ -164,12 +183,12 @@ def test_a_conference_runs_takes_up_the_scientist_and_freezes_its_plan(projects,
     assert "could not be posted" in script.users["tissue"][1] and "R9999" in script.users["tissue"][1]
     assert "R9999" not in json.dumps(turns)
     # the check comes back as a card under the turn that asked for it, then the analyst reads it
-    card = next(t for t in turns if t["kind"] == "card")
+    card = next(t for t in turns if t["step"] == "check:C2")
     asked = next(t for t in turns if t["step"] == "ideas:field")
-    assert card["reply_to"] == asked["id"] and card["card"]["result_ids"] == ["R1001"]
+    assert card["reply_to"] == asked["id"] and card["card"]["result_ids"] == ["R1011"]
     assert card["card"]["candidates"][0]["verdict"] == "not_distinguished"  # a data-only rejection without control
-    assert turns[turns.index(card) + 1]["step"] == "read:C1"
-    assert "cannot split E4 and E2 with C1" in turns[turns.index(card) + 1]["marks"]
+    assert turns[turns.index(card) + 1]["step"] == "read:C2"
+    assert "cannot split E4 and E2 with C2" in turns[turns.index(card) + 1]["marks"]
     # lowering needs a positive control: without one the explanation stays
     ans = next(t for t in turns if t["step"] == "round1:answer")
     assert any(m.startswith("E4 stays") for m in ans["marks"])
@@ -219,6 +238,20 @@ def test_a_conference_runs_takes_up_the_scientist_and_freezes_its_plan(projects,
     again = Conference(Runner(_cfg(projects), run, llm_backend=Silent(), cells=make_cells()), kc).run()
     assert [json.loads(x)["id"] for x in (run / "conference.jsonl").read_text().splitlines()] == [t["id"] for t in turns]
     assert again["ranking"] == state["ranking"] and again["plan"]["experiments"] == state["plan"]["experiments"]
+
+
+def test_the_screen_runs_only_for_a_gene_in_a_named_cell_type():
+    from types import SimpleNamespace
+
+    from mechanist.conference import Conference
+    c = Conference.__new__(Conference)
+    c.genes, c.lineages = {"CXCL13", "TNFSF14"}, ["B cell", "Fibroblast", "T/NK"]
+    ask = lambda q: Conference.screen_target(SimpleNamespace(cfg=SimpleNamespace(question=q), genes=c.genes,
+                                                            lineages=c.lineages))
+    assert ask("Why do fibroblasts in PG lesions make CXCL13, and what induces it?") == ("CXCL13", "Fibroblast")
+    assert ask("What drives this patient's skin disease?") is None  # no gene named
+    assert ask("What recruits the T cells that dominate these lesions?") is None  # no gene named
+    assert ask("Do fibroblasts express CXCL13?") is None  # not a question about a cause
 
 
 def test_one_open_question_per_topic_and_one_part_checks():

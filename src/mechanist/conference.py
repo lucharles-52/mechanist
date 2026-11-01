@@ -47,7 +47,9 @@ ALONE = ("Propose 1-3 whole explanations for the question on your own: nobody el
          "signal before any recruited cells were there, which cells are present earlier in this disease, and what they "
          "make, raised here beyond the comparator, that is known to induce the response directly or through a receptor "
          "the responding cells carry (each proposal's starter). Weigh every signal this disease raises beyond every "
-         "comparator before you choose. Use text and propose.")
+         "comparator before you choose, and the analyst's upstream screen if it is on the record: each candidate "
+         "sender, its receptor on the responding cells, and whether every disease sample is above every comparator. "
+         "Use text and propose.")
 STOP = frozenset(("the", "and", "for", "with", "that", "this", "from", "what", "which", "were", "was", "have", "has",
                   "their", "there", "these", "those", "does", "into", "than", "then", "only", "also", "about",
                   "would", "could", "should", "your", "each", "other", "more", "most", "when", "where", "while",
@@ -180,6 +182,7 @@ class Conference:
         self.signals = self.tb.raised_signals(self.disease)
         self.raised = self.tb.raised_ligands(self.disease)  # ligand -> cell types raising it beyond every comparator
         self.genes = {f.feature for f in fs} | set(self.raised)
+        self.lineages = sorted({f.cell_type for f in fs if f.cell_type})
         self.phenotype = self.r.cfg.disease_phenotype or "(not given)"
         contract = (f"THE QUESTION: {self.cfg.question}\nDisease: {self.disease}. Comparator disease(s): "
                     f"{', '.join(self.comparators) or 'none'}. Normal skin: {self.reference}. Every difference names "
@@ -776,6 +779,7 @@ class Conference:
 
     def _ideas(self) -> None:
         self.state["moment"] = "ideas"
+        self._screen()
         self._independent()
         self._say_and_check("moderator", "ideas:widen",
                             "Widen the field before the rounds. Choose the most useful of these and ask one member by "
@@ -838,6 +842,57 @@ class Conference:
                 + (f" Do not stop before round {self.cfg.min_rounds}." if rnd < self.cfg.min_rounds else ""))
             self._last_close = close["id"] if close else None
 
+    def screen_target(self) -> tuple[str, str] | None:
+        """(gene, cell type) when the question asks what induces a gene the study measures in a cell type it names
+        ("why do fibroblasts make CXCL13, what induces it?"); None for any other question."""
+        q = self.cfg.question
+        if not inv.UPSTREAM_WORDS.search(q):
+            return None
+        genes = [g for g in dict.fromkeys(_SYMBOL.findall(q)) if g in self.genes]
+        cells = [c for c in self.lineages if re.search(rf"\b{re.escape(c.lower())}s?\b", q.lower())]
+        return (genes[0], cells[0]) if genes and cells else None
+
+    def _screen(self) -> None:
+        """The analyst's upstream screen goes on the record before anyone proposes: every ligand raised in the disease
+        whose receptor the responding cells carry, ranked, with the cells that send it and the routes to the gene's
+        activating transcription factors. On p033 the inducer the scientist reached was fifth on this screen, and
+        reached the conference only as the cut-off end of one ledger answer; members chose among the signals the
+        ledger had already tested. Run by code (one deterministic call), posted as a card; no one reads it aloud."""
+        target = self.screen_target()
+        if target is None:
+            return
+        gene, cell = target
+        cid = f"C{len(self.state['checks']) + 1}"
+        old = self._reuse(f"check:{cid}")
+        if old is not None:
+            self._post(old)
+            self.state["checks"].append({"id": cid, "turn": old["reply_to"], "question": old["card"]["question"],
+                                         "status": old["card"]["status"]})
+            return
+        rid = f"R{self.first_rid + len(self.state['checks']) * (self.r.cfg.thread_steps + 2):04d}"
+        self._doing("analyst", f"running the upstream screen for {gene} in {cell}")
+        res = self.tb.run(ToolCall(tool="upstream_screen", args={"gene": gene, "cell": cell}), rid)
+        self.mine.append(res)
+        self.results[rid] = res
+        (self.dir / "conference_results.json").write_text(json.dumps([x.model_dump() for x in self.mine],
+                                                                     ensure_ascii=False))
+        if not res.ok:
+            self.r.event(stage="conference", action="no screen", gene=gene, cell=cell, why=res.summary[:300])
+            return
+        table = res.summary.split("\nC. Matrix")[0].split("\nNext:")[0].strip()  # candidates, receptors, routes
+        question = f"What could induce {gene} in {cell}? The upstream screen, run before anyone proposes."
+        opening = next((t["id"] for t in self.turns if t["step"] == "framing:open"), "")
+        card = {"id": cid, "question": question, "asked_by": "moderator", "status": "answered", "answer": table,
+                "result_ids": [rid], "tools": ["upstream_screen"], "candidates": [],
+                "results": [{"id": rid, "tool": res.tool, "args": res.args, "ok": True,
+                             "summary": agents.clip(res.summary, 9000)}],
+                "decisive_observation": "", "observable_here": ""}
+        self.state["checks"].append({"id": cid, "turn": opening, "question": question, "status": "answered"})
+        self._post({"id": self._tid(), "at": _now(), "step": f"check:{cid}", "kind": "card", "speaker": "analyst",
+                    "to": "all", "reply_to": opening, "text": f"Ran the upstream screen: what could induce {gene} in "
+                    f"{cell}", "card": card, "moment": self.state["moment"], "round": self.state["round"],
+                    "marks": [f"{cid}: the upstream screen for {gene} in {cell}"], "attachments": [rid]})
+
     def _independent(self) -> None:
         """Proposals made apart: each member in cfg.independent drafts from the case and the puzzles alone, none
         seeing another's, all at once; then they are posted in a fixed order. One shared transcript steers every
@@ -872,7 +927,7 @@ class Conference:
                 "make, raised here beyond the comparator, that is known to induce the response in the responding cells "
                 "directly or through a receptor they carry. How code reads each explanation's first signal now:\n"
                 f"{rows}\nWeigh every signal this disease raises beyond every comparator (the list in the case material) "
-                "and the ledger's screens of what could induce the response, not only the signals already named. A "
+                "and the analyst's upstream screen if it is on the record, not only the signals already named. A "
                 "starter the comparator shares cannot by itself explain a difference the comparator lacks: say what "
                 "else would. Give each explanation its starter (starters). Where a raised signal from cells present "
                 "early would start the program better than anything on the table, propose that explanation, whole. "

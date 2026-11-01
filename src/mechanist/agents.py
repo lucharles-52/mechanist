@@ -2379,6 +2379,9 @@ How the conference talks:
   reason the signal acts there. Without one a negative is "not distinguished" and the explanation stays. Only bench
   results or a retrieved paper change whether a claim holds for the disease. Cite result ids (R...), finding ids
   (F...) and check ids (C...) exactly as shown, and never write a number that is not in a cited result.
+- A signal acts where it is made and received. Judge a candidate signal per sending cell type (do those cells make
+  more of it than the same cells in the comparator?) and say how abundant those cells are; a total over the whole
+  tissue answers a different question and cannot by itself lower a local signal.
 - The scientist is a member. Take up their messages directly. A fact they give with a source is evidence; a steer is
   weighed against the data, never obeyed against it.
 - Research only: nothing here is treatment advice for a patient.
