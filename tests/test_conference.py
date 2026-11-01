@@ -251,6 +251,22 @@ def test_a_conference_runs_takes_up_the_scientist_and_freezes_its_plan(projects,
     assert again["ranking"] == state["ranking"] and again["plan"]["experiments"] == state["plan"]["experiments"]
 
 
+def test_a_source_run_without_findings_is_refused(projects, tmp_path):
+    """p061's findings scan wrote an empty list from a 19,012-gene object; the conference then had no raised
+    ligands, no cell types and no gene names, so its starter test, screen and autocrine check all ran blind."""
+    import json
+
+    import pytest
+
+    from mechanist.conference import ConferenceError
+    src = _source(projects, tmp_path)
+    (src / "findings.json").write_text(json.dumps({"findings": [], "digest_ids": [], "chance_separations": {}}))
+    kc = ConferenceConfig(question="Why?", source=str(src), rounds=1, min_rounds=1, checks=1)
+    conf = Conference(Runner(_cfg(projects), tmp_path / "empty", llm_backend=Replay({}), cells=make_cells()), kc)
+    with pytest.raises(ConferenceError, match="has no findings"):
+        conf.run()
+
+
 def test_the_screen_runs_only_for_a_gene_in_a_named_cell_type():
     from types import SimpleNamespace
 

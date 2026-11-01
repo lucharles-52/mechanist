@@ -59,12 +59,15 @@ def main(argv: list[str] | None = None) -> None:
         out = Runner(cfg, a.run_root / run_id).run(stop_after=a.stop_after)
         print(out)
     elif a.cmd == "conference":
-        from mechanist.conference import Conference, start
+        from mechanist.conference import Conference, ConferenceError, start
         runner, kc = start(a.source, a.run_root / a.run_id, a.question, rounds=a.rounds, checks=a.checks,
                            ask_wait=a.ask_wait)
         if not kc.question:
             ap.error("a new conference needs --question")
-        Conference(runner, kc).run()
+        try:
+            Conference(runner, kc).run()
+        except ConferenceError as exc:  # the source run cannot carry a conference: say why, without a traceback
+            raise SystemExit(f"conference not started: {exc}") from None
         print(a.run_root / a.run_id)
     else:
         rows = {}

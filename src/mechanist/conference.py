@@ -32,6 +32,10 @@ from mechanist import investigate as inv
 from mechanist.records import Dataset, Finding, Hypothesis, Question, ToolCall, ToolResult
 
 LEDGER = ("load", "findings", "dossier", "check", "chase", "revise")
+
+
+class ConferenceError(RuntimeError):
+    """The conference cannot start on this source run (its message says what to fix)."""
 ROLES = tuple(agents.CONFERENCE_MEMBERS)
 SPECIALISTS = ("clinician", "immunologist", "tissue", "outsider")
 SCIENTIST_KINDS = ("question", "fact", "steer", "answer", "idea", "result")
@@ -160,6 +164,15 @@ class Conference:
         self.reference = ds.reference_group
         self.comparators = [g for g in ds.groups if g not in (self.disease, self.reference)]
         fs = [Finding.model_validate(f) for f in ctx["findings"]["findings"]]
+        if not fs:
+            # p061 (31 October): a source run whose findings scan wrote an empty list silently disabled the raised
+            # ligands, the upstream screen and the autocrine check, and three openly autocrine explanations took the
+            # top three ranks unflagged. A conference without findings is not worth running.
+            raise ConferenceError(
+                f"{src.name} has no findings ({src / 'findings.json'} lists none), so the conference would have no "
+                f"ligands raised beyond the comparator, no cell types and no gene names: its starter test, upstream "
+                f"screen and autocrine check would all pass or fail by default. Fix the source run's findings stage "
+                f"first (a single-patient design needs per-sample comparisons), then start the conference on it.")
         self.finding_ids = {f.id for f in fs}
         shown = [f for f in fs if f.id in set(ctx["findings"]["digest_ids"])]
         shown = sorted(sorted(shown, key=lambda f: -f.priority)[: self.r.cfg.investigate_digest], key=lambda f: f.id)

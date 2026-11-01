@@ -906,6 +906,9 @@ class Runner:
             kb = KnowledgeBase(self.kb_dir) if self.cfg.knowledge else None
             kb = kb if kb is not None and kb.available else None  # gene roles and target-gene scores need it
             fs = fnd.build_findings(s, fc, expr, lab_tables=lab, primary=self.cfg.disease, kb=kb)
+            if not fs:  # p061 wrote an empty list from a 19,012-gene object and every later stage ran blind
+                self.event(stage="findings", action="none", genes=len(expr.genes) if expr else 0,
+                           lineages=expr.lineages if expr else [])
             dg = fnd.digest(fs, fc)
             return {"findings": fs, "digest_ids": [f.id for f in dg],
                     "chance_separations": fnd.expected_chance_separations(fc, s, expr, lab, self.cfg.disease)}
