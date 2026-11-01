@@ -62,6 +62,22 @@ STOP = frozenset(("the", "and", "for", "with", "that", "this", "from", "what", "
                   "patient", "patients"))
 SAME_TOPIC = 0.38  # word overlap at which a new question to the scientist repeats an open one (calibrated on M1)
 _SYMBOL = re.compile(r"\b[A-Z][A-Z0-9]{1,9}(?:-[A-Z0-9]{1,4})?\b")
+# The close is what the scientist reads. Written as a commitment, in this order, because the first closes led with
+# the answer and then buried it in hedges, and one ended on a caveat without ever naming the next experiment.
+CLOSE = """Close the conference for the scientist. Say what you think is going on, in this order, and keep to it:
+1. OUR ANSWER: the leading explanation in one or two plain sentences, stated as the conference's best reading of
+   what is happening in this tissue. Name it (E id) and say it as a claim, not as an uncertainty.
+2. THE RIVAL: the closest explanation that is still live, in one sentence, and the single observation that would
+   tell it from the leader.
+3. HOW TO SETTLE IT: the first experiment from the plan, by X id, what it measures, and what each of the two
+   predicts. If a result the scientist can get from records or the clinic would move it more, say that instead.
+4. HOW SURE, AND WHAT WOULD BREAK IT: your confidence as a judgment, labelled as one, in a few words; then the one
+   or two things that most weaken the leader, and what finding would prove it wrong.
+Write for a biologist reading quickly: plain sentences about cells and signals, no more than six or seven result
+ids in the whole message, and no lists of what the data cannot do. "The data cannot say" is not a conclusion: every
+conference ends with a best reading and a way to test it, however provisional. Do not end on a caveat or on what is
+impossible here; the last sentence names the next thing to do. The plan's predictions are frozen now.
+Use text and done."""
 STILL = ("it moved nothing (no explanation, prediction, ranking with a reason, check, finding that a check cannot split "
          "two explanations, confirmation with a cited id, or question to the scientist)")
 
@@ -1010,11 +1026,7 @@ class Conference:
                             "against it. Use text and treatments.")
         if st["plan"]["experiments"]:
             st["plan"]["frozen_at"] = _now()
-        self._say_and_check("moderator", "plan:close",
-                            "Close the conference for the scientist: the leading explanation for the question and how "
-                            "sure the conference is (a judgment, labelled as one), the strongest evidence for and "
-                            "against it, what would prove it wrong, and the first experiment. The plan's predictions "
-                            "are frozen now. Use text and done.")
+        self._say_and_check("moderator", "plan:close", CLOSE)
 
 
 def start(source: Path, run_dir: Path, question: str, **kw) -> tuple:

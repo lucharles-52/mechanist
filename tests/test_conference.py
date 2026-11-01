@@ -198,6 +198,10 @@ def test_a_conference_runs_takes_up_the_scientist_and_freezes_its_plan(projects,
     assert all(t["marks"] for t in turns if t["kind"] == "message")
     assert turns[0]["marks"] == ["opened the question"]
     assert state["done"] and state["plan"]["frozen_at"] and state["plan"]["experiments"][0]["id"] == "X1"
+    # the close is a commitment: the answer first, the rival, how to settle it, and only then how sure
+    close = script.users["moderator"][-1]
+    assert "1. OUR ANSWER" in close and "2. THE RIVAL" in close and "3. HOW TO SETTLE IT" in close
+    assert '"The data cannot say" is not a conclusion' in close and "the last sentence names the next thing to do" in close
     # every explanation gets the starter question after the widening, before the field is set; code reads each
     # starter against the signals the disease raises beyond every comparator
     assert steps.index("ideas:widened") < steps.index("ideas:starters") < steps.index("ideas:field")
