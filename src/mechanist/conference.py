@@ -388,6 +388,15 @@ class Conference:
         if st["disagreement"]:
             d = st["disagreement"]
             out.append(f"Now on: {d['text']} (between {', '.join(d['between']) or '-'}; {d['member']} answers)")
+        if st["explanations"]:
+            out.append("Starters side by side (code's reading; an autocrine starter does not explain a difference "
+                       "from the comparator):")
+            for e in st["explanations"]:
+                raised = (self.raised_in(e["starter"]["signal"], e["starter"]["from"]) if e.get("starter")
+                          else self.raised_in(f"{e['starts']} {e['signal']}"))
+                out.append(f"- {e['id']}: {(e.get('starter') or {}).get('signal') or '(none given)'} from "
+                           f"{(e.get('starter') or {}).get('from') or '?'} — {self.raised_words(raised)}"
+                           + ("; autocrine" if self.autocrine(e) else ""))
         for c in st["checks"]:
             out.append(f"Check {c['id']} ({c['turn']}): {c['question']} -> {c['status']}")
         for u in st["unsplit"]:
@@ -644,6 +653,13 @@ class Conference:
         return ("raised beyond the comparator: " + "; ".join(f"{g} in {', '.join(c)}" for g, c in raised.items())
                 if raised else "not raised beyond the comparator in the cells named")
 
+    def autocrine(self, e: dict) -> bool:
+        """The starter comes from the responding cells themselves: it is part of the program it is meant to start,
+        so it needs its own cause and cannot be what began the difference."""
+        st = e.get("starter") or {}
+        frm, to = str(st.get("from") or "").lower(), f"{e.get('responder', '')} {e.get('receptor', '')}".lower()
+        return bool(frm) and any(c.lower() in frm and c.lower() in to for c in self.lineages)
+
     def starter_text(self, e: dict) -> str:
         """How code reads an explanation's first signal: its starter if one was given, else what it says starts it."""
         st = e.get("starter")
@@ -653,10 +669,14 @@ class Conference:
         head = (f"Starter: {st['signal']} from {st['from'] or '?'} via {st['receptor'] or '?'}." if st else
                 "Starter not yet given.")
         if raised:
-            return head + " Raised beyond every comparator here: " + "; ".join(
+            head += " Raised beyond every comparator in the cells that send it: " + "; ".join(
                 f"{g} ({', '.join(c)})" for g, c in raised.items()) + "."
-        return head + (f" None of {', '.join(named)} is raised beyond every comparator here." if named else
-                       " It names no signal raised beyond every comparator here.")
+        else:
+            head += (f" None of {', '.join(named)} is raised beyond every comparator in the cells that send it."
+                     if named else " It names no signal raised beyond every comparator in the cells that send it.")
+        return head + (" AUTOCRINE: the responding cells make it themselves, so it is part of the program it is "
+                       "meant to start and needs its own cause; being raised in those cells is what is to be "
+                       "explained, not an explanation of it." if self.autocrine(e) else "")
 
     # ---- the analyst's checks --------------------------------------------------------------------------------
     def _check(self, asked: dict) -> dict | None:
@@ -934,12 +954,31 @@ class Conference:
                 "Use text, starters, propose and revise.")
 
     def starter_gaps(self) -> str:
-        """Explanations whose first signal is not yet shown to be raised beyond the comparator (for the moderator)."""
-        gaps = [e["id"] for e in self.state["explanations"]
-                if not (self.raised_in(e["starter"]["signal"], e["starter"]["from"]) if e.get("starter")
-                        else self.raised_in(f"{e['starts']} {e['signal']}"))]
-        return ("" if not gaps else f" Explanations whose starter is missing or not raised beyond the comparator: "
-                f"{', '.join(gaps)}. Before one of them is ranked first, put the starter question to its proposer.")
+        """What the moderator must weigh before it ranks: starters not shown to be raised in the cells that send
+        them, and starters the responding cells make themselves (F2b ranked an autocrine starter first on a test
+        that an autocrine signal passes by definition)."""
+        gaps, auto = [], []
+        for e in self.state["explanations"]:
+            raised = (self.raised_in(e["starter"]["signal"], e["starter"]["from"]) if e.get("starter")
+                      else self.raised_in(f"{e['starts']} {e['signal']}"))
+            if not raised:
+                gaps.append(e["id"])
+            elif self.autocrine(e):
+                auto.append(e["id"])
+        out = ""
+        if gaps:
+            out += (f" Starters missing or not raised in the cells that send them: {', '.join(gaps)}. Before one of "
+                    f"them is ranked first, put the starter question to its proposer.")
+        if auto:
+            out += (f" Autocrine starters (the responding cells make the signal themselves): {', '.join(auto)}. Such "
+                    f"a starter passes 'raised beyond every comparator in these cells' by definition, so it cannot "
+                    f"be the reason to rank one explanation above another; say what causes it, or rank on what each "
+                    f"explanation explains and predicts.")
+        if len(self.state["explanations"]) > 1:
+            out += (" When you rank, compare the leader's starter with the others' on the same test (the starters "
+                    "side by side in the live comparison) and say why it wins; do not call one 'the only' starter "
+                    "that meets a test others also meet.")
+        return out
 
     def _plan(self) -> None:
         st = self.state

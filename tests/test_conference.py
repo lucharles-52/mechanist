@@ -143,7 +143,7 @@ def _script(run):
 
 def test_a_conference_runs_takes_up_the_scientist_and_freezes_its_plan(projects, tmp_path, monkeypatch):
     from mechanist.tools import Toolbox
-    monkeypatch.setattr(Toolbox, "raised_ligands", lambda self, d: {"TNFSF14": ["Neutrophil", "Macrophage"]})
+    monkeypatch.setattr(Toolbox, "raised_ligands", lambda self, d: {"TNFSF14": ["Neutrophil", "Macrophage"], "INHBA": ["Fibroblast"]})
     screen = ("UPSTREAM SCREEN: why do Fibroblast cells make CXCL13?\nCandidate senders, ranked: LTB@B cell, "
               "TNFSF14@Neutrophil\nA. Signals from OTHER cell types: TNFSF14 from Neutrophil -> LTBR [every PG sample > "
               "every comparator]\nC. Matrix, adhesion ligands: COL1A1@Fibroblast\nNext: judge these as a scientist")
@@ -218,7 +218,18 @@ def test_a_conference_runs_takes_up_the_scientist_and_freezes_its_plan(projects,
     assert "starter for E1: TNF from macrophages (not raised beyond the comparator in the cells named)" in marks
     assert "starter for E4: TNFSF14 (LIGHT) from neutrophils (raised beyond the comparator: TNFSF14 in Neutrophil)" in marks
     assert conf.raised_in("TNFSF14", "keratinocytes") == {}  # raised, but not by the cells the starter names
-    assert "Raised beyond every comparator here: TNFSF14 (Neutrophil)." in conf.comparison_text()  # by the cells named
+    assert "Raised beyond every comparator in the cells that send it: TNFSF14 (Neutrophil)." in conf.comparison_text()
+    # a starter the responding cells make themselves is marked, and cannot be the reason to rank it first
+    auto = {"id": "E9", "by": "tissue", "responder": "Fibroblast", "receptor": "ACVR1B", "starts": "", "signal": "",
+            "starter": {"signal": "INHBA", "from": "collagen-rich fibroblasts (autocrine)", "receptor": "ACVR1B"}}
+    assert conf.autocrine(auto) and "AUTOCRINE" in conf.starter_text(auto)
+    assert not conf.autocrine({**auto, "starter": {"signal": "TNFSF14", "from": "neutrophils", "receptor": "LTBR"}})
+    conf.state["explanations"].append(auto)
+    gaps = conf.starter_gaps()
+    assert "Autocrine starters (the responding cells make the signal themselves): E9" in gaps
+    assert "do not call one 'the only' starter" in gaps
+    assert "- E9: INHBA from collagen-rich fibroblasts (autocrine)" in conf.comparison_text()
+    conf.state["explanations"].pop()
     # experiments belong in the plan: a draft that plans one during the ideas is sent back, and nothing is planned
     assert "experiments belong in the plan" in script.users["outsider"][5]
     assert all(x["turn"] >= next(t["id"] for t in turns if t["moment"] == "plan") for x in state["plan"]["experiments"])
