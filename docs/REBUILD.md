@@ -430,6 +430,13 @@ to ask what else those patients share.
   attempts raised neutrophil LIGHT, all five builders kept it, and the top circuit carries "Neutrophil → TNFSF14 →
   LTBR/HVEM → CXCL13" as a likely edge; after the dry lab the circuit's title and summary no longer name it, and no
   experiment perturbs LIGHT (the nearest tests IL-1/TNF blockade). Retention now holds; development is what fails.
+- **Proposals made apart** (M1c and M1d, same code but for M1c's id bug; scored with `retention_audit --conference`):
+  M1c ranked 2 of 12 (Fresh eyes and the tissue biologist each proposed neutrophil LIGHT on fibroblast LTβR, the
+  latter after checking the puzzle against the raised-signals list; all four planned experiments make a prediction
+  for it); M1d never (its four proposals went to activin, lymphotoxin and IL-1/TNF). Two of eight separate proposals
+  reached LIGHT, against five of five leap-probe samples with the starter framing on a smaller packet (phenotype,
+  dossier, difference account; no ledger). The effect is not reliable on p033, and the large ledger may be what
+  dilutes it. The code was frozen here (8feba6b) and run unchanged on p061 and p043 (jobs 9860068, 9860070).
 
 ## 9. Decisions needed
 
