@@ -478,6 +478,25 @@ as satisfied by an autocrine signal, which it trivially is, while macrophage TNF
 against Sweet max 3.3% on the screen) meets the same test and was never weighed that way. The next question is
 selection, not invention.
 
+**The ranking fix** (bc69016, 1 November): a starter whose sending cells are the responding cells is marked
+AUTOCRINE (part of the program it is meant to start, so it needs its own cause); the live comparison lists every
+explanation's starter side by side with code's reading; and before ranking, the moderator is told to compare the
+leader's starter with the others' on the same test and not to call one "the only" starter meeting a test others
+also meet. Two further replicates (F3a, F3b):
+
+| | separate proposals naming LIGHT | final rank | experiments for it |
+|---|---|---|---|
+| F2a, F2b (screen only) | 2 of 4, 4 of 4 | 1 of 9, **6 of 10** | all 4, none |
+| F3a, F3b (with the ranking fix) | 2 of 4, 4 of 4 | **3 of 11, 2 of 10** | 3 of 3, 3 of 3 |
+
+Across four replicates every run now carries it; with the fix both rank it in the top three with experiments that
+test it, where before one replicate buried it sixth with none. F3b's moderator ranked on the new terms explicitly
+("E10/E7/E3 keep a non-autocrine starter raised in its sender ... E9/E1 trail as senderless/autocrine"), and its
+leader is an intrinsic-substate account whose own starter line reads "no non-autocrine starter available" —
+honest, and the kind of claim the plan's experiments can now separate. What still wins on p033 is a fibroblast
+competence account; the conference cannot split competence from an engaged lymphotoxin route in these data, which
+is what its frozen experiments are for.
+
 ## 9. Decisions needed
 
 - **Treatment recommendations.** AGENTS.md says therapeutic text is never a recommendation for a patient. If the
