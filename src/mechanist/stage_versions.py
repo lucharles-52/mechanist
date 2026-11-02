@@ -19,6 +19,9 @@ import json
 from pathlib import Path
 
 STAGE_VERSIONS: dict[str, int] = {
+    # 2: the per-sample scan follows the design's sample minimum: an index patient's one sample is compared with every
+    # reference sample (it was skipped, so p061 had no findings at all); cohort output is unchanged (2026-11-02)
+    "findings": 2,
     # 2: recent work judged by the paper's year; question ids count as evidence (2026-10-25)
     "novelty": 2,
     # 2: cell roles (what a population is doing: state and job) in hypotheses and circuits; the function question is

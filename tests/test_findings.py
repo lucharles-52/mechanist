@@ -48,3 +48,32 @@ def test_digest_and_chance(study, findings):
     assert "chance" in digest_line(next(f for f in d if f.kind == "panel_expression"))
     chance = expected_chance_separations(cfg, study, lab_tables=True, primary="PG")
     assert chance["PG vs Control"] == round(2 * 25 / 15, 1)
+
+
+def test_an_index_patient_sample_is_scanned_against_every_reference_sample(monkeypatch):
+    """p061 (one DRESS patient, five healthy donors) had no findings at all: the per-sample scan skipped every group
+    with fewer than two samples, whatever the design. It now follows the design's minimum (investigate.MIN_N, set by
+    the runner): one sample for an index patient, two otherwise."""
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from mechanist import findings as fnd
+    from mechanist import investigate as inv
+    samples = ["P1", "H1", "H2", "H3"]
+    genes = np.array(["UP", "FLAT", "DOWN"])
+    cpm = np.array([[[400.0, 50.0, 2.0], [40.0, 50.0, 60.0], [50.0, 55.0, 70.0], [45.0, 48.0, 65.0]]])  # (lin, sample, gene)
+    pct = np.array([[[60.0, 30.0, 1.0], [10.0, 30.0, 40.0], [12.0, 31.0, 45.0], [11.0, 29.0, 42.0]]])
+    e = fnd.Expression(lineages=["T cell"], samples=samples, genes=genes, cpm=cpm, pct=pct,
+                       cells=np.array([[300, 200, 250, 220]]), source="test", label="test")
+    ds = SimpleNamespace(study="pX", groups={"Patient": ["P1"], "Healthy": ["H1", "H2", "H3"]},
+                         reference_group="Healthy", review_status="reviewed")
+    study = SimpleNamespace(dataset=ds, tables={}, standard_contrast=None)
+    cfg = FindingsConfig()
+    monkeypatch.setattr(inv, "MIN_N", 2)  # a cohort design: one sample is too few to compare
+    assert fnd.build_findings(study, cfg, e, primary="Patient") == []
+    monkeypatch.setattr(inv, "MIN_N", 1)  # an index patient: the one sample against every reference sample
+    out = fnd.build_findings(study, cfg, e, primary="Patient")
+    got = {(f.feature, f.direction) for f in out}
+    assert got == {("UP", "up"), ("DOWN", "down")}  # FLAT never separates
+    assert all(any(c.startswith("small_n") for c in f.caveats) for f in out)

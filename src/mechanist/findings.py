@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel
 
+from mechanist import investigate as _inv  # _inv.MIN_N: samples a group needs (1 for an index patient)
 from mechanist.adapters.base import LoadedStudy
 from mechanist.records import Finding
 from mechanist.verify import cell_family
@@ -281,7 +282,7 @@ def _panel(study: LoadedStudy, cfg: FindingsConfig, ambient: _Ambient, pairs: li
         for (lin, gene), row in wide.iterrows():
             cs = [s for s in groups[case] if s in row and not pd.isna(row[s])]
             rs = [s for s in groups[ref] if s in row and not pd.isna(row[s])]
-            if len(cs) < 2 or len(rs) < 2:
+            if len(cs) < _inv.MIN_N or len(rs) < _inv.MIN_N:
                 continue
             cv, rv = row[cs].to_numpy(float), row[rs].to_numpy(float)
             if max(cv.mean(), rv.mean()) < cfg.panel_min_cpm:
@@ -318,7 +319,7 @@ def _signatures(study: LoadedStudy, cfg: FindingsConfig, pairs: list[tuple[str, 
             for col in sig_cols:
                 cv = sub.loc[sub.group == case, col].dropna()
                 rv = sub.loc[sub.group == ref, col].dropna()
-                if len(cv) < 2 or len(rv) < 2:
+                if len(cv) < _inv.MIN_N or len(rv) < _inv.MIN_N:
                     continue
                 sep, d = _separation(cv.to_numpy(float), rv.to_numpy(float))
                 if not sep:
@@ -467,7 +468,7 @@ def _scan(e: Expression, cfg: FindingsConfig, ci: list[int], ri: list[int], li: 
     ci = [i for i in ci if not np.isnan(e.cpm[li, i, 0])]
     ri = [i for i in ri if not np.isnan(e.cpm[li, i, 0])]
     G = e.cpm.shape[2]
-    if len(ci) < 2 or len(ri) < 2:
+    if len(ci) < _inv.MIN_N or len(ri) < _inv.MIN_N:
         z = np.zeros(G, bool)
         return ci, ri, z, z, np.zeros(G), np.zeros(G)
     C, R = e.cpm[li, ci, :], e.cpm[li, ri, :]
@@ -501,7 +502,7 @@ def _labellings(pool: list[int], nc: int, max_labellings: int) -> list[tuple[int
 def _relabel(count, n_lineages: int, ci: list[int], ri: list[int], max_labellings: int) -> np.ndarray:
     """Per lineage: mean of count(case idx, ref idx) over the other labellings of the same samples."""
     pool, nc = ci + ri, len(ci)
-    if nc < 2 or len(ri) < 2:
+    if nc < _inv.MIN_N or len(ri) < _inv.MIN_N:
         return np.zeros(n_lineages)
     counts = [count(list(c), [i for i in pool if i not in c]) for c in _labellings(pool, nc, max_labellings)]
     return np.mean(counts, axis=0)
@@ -757,7 +758,7 @@ def _score_scan(ts: TargetScores, cfg: FindingsConfig, ci: list[int], ri: list[i
     ci = [i for i in ci if not np.isnan(sc[i]).all()]
     ri = [i for i in ri if not np.isnan(sc[i]).all()]
     T = sc.shape[1]
-    if len(ci) < 2 or len(ri) < 2:
+    if len(ci) < _inv.MIN_N or len(ri) < _inv.MIN_N:
         z = np.zeros(T, bool)
         return ci, ri, z, np.zeros(T), np.zeros(T)
     C, R = sc[ci], sc[ri]
