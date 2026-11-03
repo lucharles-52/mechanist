@@ -27,8 +27,8 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
 |---|---|---|---|
 | p033_cxcl13_tnf_light | dont_kill | round b | PASS, rank 1 |
 | p033_cxcl13_no_note | dont_kill | round b | PASS, rank 1 |
-| p061_dress_jak_stat | discover | job 10018699 (HEAD, frozen) | running |
-| p033_cxcl13_discover | discover | job 10018700 (HEAD, frozen) | running |
+| p061_dress_jak_stat | discover | job 10018699 (a305558, frozen) | failed in chase: a model safeguard false positive. Not valid anyway (SPEC S7): load and findings came from p061_Patient_multi_V04_jak2.v4, findings stage 1, the empty scan |
+| p033_cxcl13_discover | discover | job 10018700 (a305558, frozen) | running. Mixed build (SPEC S7): load and findings came from p033_PG_multi_V04_fix_therapy.v6 |
 
 The round c discover failures ran on code from before the evidence policy, so they do not measure the current logic.
 p061 may be an unfair case (SPEC B7), and its runs were built on an empty findings scan. Whether to rerun p061 from

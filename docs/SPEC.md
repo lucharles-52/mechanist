@@ -230,6 +230,15 @@ Open questions the review raised:
   merging to main needs the user's go-ahead.
 - **S6. Nothing study-specific in code.** Group order, panel and adapter settings come from the study config.
   [code; AGENTS.md]
+- **S7. One build, one code tree.** Every stage output in a run, a published version, a benchmark score or a
+  conference's ledger was made by the same frozen code tree (commit plus `preflight.tree_identity`, clean). A stage
+  output from another tree is never reused, whatever its stage number says: the stage reruns. A run that starts from
+  another run's outputs (`inputs`, `.vN` versions, back-update, a conference `--source`) is accepted only when that
+  source carries the same tree; otherwise the run starts from `load`. The site builder and `cmd_score` refuse a run
+  whose stages name more than one tree. The LLM request cache may be shared, since an identical request is the same
+  call. [not built: the stage fingerprint uses the hand-set `CODE_VERSION`, `PROMPT_VERSION` and stage numbers, not
+  the tree; the 3 Nov discover reruns took `load` and `findings` (stage 1, made by 0ca6cab or earlier) from published
+  runs, so p061's measured the empty findings scan; back-update reruns only the stages that are behind]
 
 ## Open decisions
 
