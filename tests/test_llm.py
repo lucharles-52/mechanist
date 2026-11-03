@@ -349,3 +349,45 @@ def test_seats_rest_until_their_reset_and_new_seats_join_a_running_pool(tmp_path
     b._backend = lambda a: Fake(pool.account_id(a))
     _, usage = b.chat("t", [{"role": "user", "content": "x"}])
     assert used == ["dee"] and usage["account"] == "subscription dee"
+
+
+def test_a_safeguard_refusal_is_retried_once_on_the_fallback_model(tmp_path, monkeypatch):
+    # 3 Nov: two benchmark runs died on "Sonnet 5.5's safeguards flagged this message" in the CLI backend, which had
+    # no fallback (the API backend has the server-side one)
+    import json as _json
+
+    from mechanist.llm import ClaudeCLI, LLMConfig
+    log = tmp_path / "calls.jsonl"
+    fake = tmp_path / "claude"
+    fake.write_text("#!/usr/bin/env python3\n"
+                    "import json, os, sys\n"
+                    "a = sys.argv[1:]; sys.stdin.read(); m = a[a.index('--model') + 1]\n"
+                    "open(os.environ['FAKE_LOG'], 'a').write(json.dumps(m) + '\\n')\n"
+                    "if m == 'sonnet':\n"
+                    "    print(json.dumps({'is_error': True, 'result': \"API Error: Sonnet 5.5's safeguards flagged "
+                    "this message (https://www.anthropic.com/legal/aup).\"})); sys.exit(1)\n"
+                    "print(json.dumps({'result': 'ok from ' + m, 'session_id': 's', 'usage': {}, 'total_cost_usd': 0}))\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("FAKE_LOG", str(log))
+    monkeypatch.setattr("shutil.which", lambda name: str(fake))
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    b = ClaudeCLI(LLMConfig(backend="claude_cli", model="sonnet", external_ok=True))
+    text, usage = b.chat("plan", [{"role": "user", "content": "x"}])
+    assert text == "ok from opus" and usage["served_by"] == "opus"
+    assert [_json.loads(x) for x in log.read_text().splitlines()] == ["sonnet", "opus"]  # no retries on the same model
+
+
+def test_a_refusal_on_the_fallback_model_too_ends_the_call(tmp_path, monkeypatch):
+    import pytest
+
+    from mechanist.llm import ClaudeCLI, LLMConfig
+    fake = tmp_path / "claude"
+    fake.write_text("#!/usr/bin/env python3\nimport json, sys\nsys.stdin.read()\n"
+                    "print(json.dumps({'is_error': True, 'result': \"API Error: safeguards flagged this message\"}))\n"
+                    "sys.exit(1)\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr("shutil.which", lambda name: str(fake))
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    b = ClaudeCLI(LLMConfig(backend="claude_cli", model="sonnet", external_ok=True))
+    with pytest.raises(RuntimeError, match="refused this request on sonnet and on the fallback opus"):
+        b.chat("plan", [{"role": "user", "content": "x"}])

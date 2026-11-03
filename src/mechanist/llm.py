@@ -48,6 +48,9 @@ class LLMConfig(BaseModel):
     # server-side fallback (beta): a classifier refusal (e.g. a false-positive "bio" flag on biomedical text) is
     # retried by the API on the model Anthropic recommends for that category; "" disables it
     fallbacks: str = "default"
+    # claude_cli: the model a request goes to, once, when the CLI says the model's safeguards flagged it (a false
+    # positive on biomedical text killed two benchmark runs on 3 Nov); "" disables it
+    refusal_model: str = "opus"
     effort: str = "medium"
     thread_effort: str = ""
     context_ttl: str = "1h"
@@ -271,6 +274,7 @@ class ClaudeCLI:
                 env.pop("ANTHROPIC_API_KEY", None)  # use the subscription login, never a stray key
             if max_output:  # set after the clean-up above, which drops every inherited CLAUDE_CODE_* setting
                 env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = str(max_output)
+            served, first = model or self.cfg.model, ""
             for attempt in range(3):
                 p = subprocess.run(cmd, check=False, input=prompt, capture_output=True, text=True, cwd=cwd, env=env,
                                    timeout=self.cfg.timeout)
@@ -281,12 +285,24 @@ class ClaudeCLI:
                 if not out.get("is_error") and p.returncode == 0:
                     usage = dict(out.get("usage") or {})
                     usage["total_cost_usd"] = out.get("total_cost_usd")
+                    if first:  # a refusal was answered by the fallback model: recorded for the report
+                        usage["served_by"] = served
                     if session:
                         return str(out.get("result") or ""), usage, out.get("session_id")
                     return str(out.get("result") or ""), usage
                 if "not logged in" in str(out.get("result", "")).lower():
                     raise RuntimeError("claude CLI is not logged in: run `claude setup-token` and export "
                                        "CLAUDE_CODE_OAUTH_TOKEN, or run `claude` and /login")
+                if REFUSAL.search(str(out.get("result", ""))):  # the same request on the same model is refused again
+                    fb = self.cfg.refusal_model
+                    if first or not fb or fb == served:
+                        raise RuntimeError(f"claude CLI: the model's safeguards refused this request "
+                                           + (f"on {first} and on the fallback {served}" if first else
+                                              f"on {served}, with no other fallback model set"))
+                    first, served = served, fb
+                    cmd = [x for i, x in enumerate(cmd) if x != "--model" and (i == 0 or cmd[i - 1] != "--model")]
+                    cmd += ["--model", fb]
+                    continue
                 if sid or re.search(r"credit balance|limit.*resets", str(out.get("result", "")), re.IGNORECASE):
                     break  # a resume failure falls back to a fresh call; billing and usage limits do not retry
                 if attempt < 2:
@@ -298,6 +314,9 @@ class ClaudeCLI:
             else:
                 sp.unlink(missing_ok=True)
 
+
+# The CLI's answer when the model's safeguards flag a request (a classifier false positive, often on biomedical text)
+REFUSAL = re.compile(r"safeguards flagged|can't respond to this message with", re.IGNORECASE)
 
 # Calls whose reply is longer than the CLI's default output cap (32k tokens): the circuits merge restates every
 # circuit of every attempt, and a reply cut off at the cap is unparseable JSON.
