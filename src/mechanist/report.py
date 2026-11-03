@@ -487,7 +487,7 @@ def build(cfg, ctx: dict, run_dir: Path) -> tuple[str, dict]:
           (f"Run `{run_dir.name}` · {dt.date.today().isoformat()} · model `{m['model']}` · "
           f"{len(qs)} questions · {len(results)} data queries"), ""]
 
-    L += answer_section(ctx)
+    L += answer_section(ctx, cfg.disease)
     circ = circuits_section(ctx)
     L += circ
     dry = drylab_section(ctx)
@@ -810,23 +810,25 @@ KIND_LAYOUT = {
 KIND_WORDS = {"positive": "Finding", "negative": "Ruled against", "exploratory": "Lead"}
 
 
-def _groups(ctx: dict) -> tuple[str, str, str]:
+def _groups(ctx: dict, case: str | None = None) -> tuple[str, str, str]:
+    """(disease, comparators, reference) column heads. The stored groups are in name order, so the disease is the
+    run's `disease` (`case`), not the first name."""
     load = ctx.get("load") or {}
     names = list((load.get("groups") or {}).keys())
     ref = load.get("reference_group") or ""
-    disease = names[0] if names else "Disease"
+    disease = case if case in names else names[0] if names else "Disease"
     others = [g for g in names if g not in (disease, ref)]
     return disease, " / ".join(others) or "Comparator", ref or "Normal"
 
 
-def answer_section(ctx: dict) -> list[str]:
+def answer_section(ctx: dict, case: str | None = None) -> list[str]:
     """What is new, then the submitter's question answered (docs/BETS.md): each with a committed call, how sure, why,
     what would prove it wrong, the cheapest test and a contrast with the comparator and normal skin."""
     ro = ctx.get("ruled_out") or {}
     new, ans = ro.get("whats_new") or [], ro.get("answers") or []
     if not new and not ans:
         return []
-    g = _groups(ctx)
+    g = _groups(ctx, case)
     L = []
     if new:
         L += ["## What's new", ""]

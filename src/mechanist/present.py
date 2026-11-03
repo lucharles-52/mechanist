@@ -114,10 +114,12 @@ def cited_ids(circuits: list[dict]) -> set[str]:
     return set(ID_RE.findall(json.dumps(circuits)))
 
 
-def groups(ctx: dict) -> list[tuple[str, list[str]]]:
+def groups(ctx: dict, case: str | None = None) -> list[tuple[str, list[str]]]:
+    """(group, samples) in display order: the disease (`case`, the run's `disease`) first, the reference last. The
+    stored groups are in name order, so without `case` the first name would be taken for the disease."""
     g = (ctx.get("load") or {}).get("groups") or {}
     ref = (ctx.get("load") or {}).get("reference_group")
-    order = sorted(g, key=lambda k: (k == ref, list(g).index(k)))  # disease first, reference (control) last
+    order = sorted(g, key=lambda k: (k != case, k == ref, list(g).index(k)))
     return [(k, list(g[k])) for k in order]
 
 
@@ -206,7 +208,7 @@ def write_page(run: Path, llm=None) -> dict:
     want = cited_ids(circuits)
     avail = sorted(k for k in pdata if k[0] in want)
     items = agents.run_items(ctx, cfg.design)
-    gs = groups(ctx)
+    gs = groups(ctx, cfg.disease)
     pats = {k: _pattern(pdata[k], gs) for k in avail}
     source = json.dumps({"circuits": circuits, "ranking": circ.get("ranking", "")}, ensure_ascii=False)
     if llm is None:
@@ -631,7 +633,7 @@ def render_interpretation(run: Path, built: dict, tabs: list[tuple[str, str, boo
     from mechanist.runner import RunConfig
     ctx, _ = load_run(run)
     cfg = RunConfig.from_yaml(run / "config.yaml")
-    page, panels, gs = built["page"], built["panels"], groups(ctx)
+    page, panels, gs = built["page"], built["panels"], groups(ctx, cfg.disease)
     cs = page.get("circuits") or []
     lead = cs[0] if cs else {}
     cards = {k["id"]: i + 1 for i, k in enumerate(lead.get("cards") or [])}
@@ -1215,7 +1217,7 @@ def render_mechanism(run: Path, tabs: list[tuple[str, str, bool]], study: str, s
     from mechanist.runner import RunConfig
     ctx, results = load_run(run)
     cfg = RunConfig.from_yaml(run / "config.yaml")
-    gs = groups(ctx)
+    gs = groups(ctx, cfg.disease)
     pdata = panel_data(results)
     circ = ctx["circuits"]
     shorts = shorts or {}
@@ -1424,7 +1426,7 @@ def render_experiments(run: Path, tabs: list[tuple[str, str, bool]], study: str,
             + '</section><section id="tiers"><h2>By setting</h2><p class="sub">Where the agent says each experiment is '
             'done.</p><div class="tablewrap" style="max-width:520px">'
             f'<table><tr><th>Setting</th><th class="c">Experiments</th></tr>{tier_rows}</table></div></section>'
-            + _credit() + "</div>" + _scripts(groups(ctx), {}) + DETAILS_JS + "</body></html>")
+            + _credit() + "</div>" + _scripts(groups(ctx, cfg.disease), {}) + DETAILS_JS + "</body></html>")
 
 
 def render_treatments(run: Path, tabs: list[tuple[str, str, bool]], study: str, sub: str, shorts: dict) -> str:
@@ -1481,7 +1483,7 @@ def render_treatments(run: Path, tabs: list[tuple[str, str, bool]], study: str, 
             'was looked up by code before any model call. Support: summed share of attempts behind the circuits that '
             'carry the gene.</p><div class="tablewrap"><table><tr><th>Gene</th><th>Circuits</th><th class="c">'
             f'Support</th><th>Untested links</th><th>Drugs listed</th></tr>{trows}</table></div></section>'
-            + _credit() + "</div>" + _scripts(groups(ctx), {}) + DETAILS_JS + "</body></html>")
+            + _credit() + "</div>" + _scripts(groups(ctx, cfg.disease), {}) + DETAILS_JS + "</body></html>")
 
 
 # ---- the plain-language pass (display only): every rewrite must keep the original's numbers, genes and ids ------------
