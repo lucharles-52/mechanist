@@ -519,16 +519,20 @@ class AnthropicAPI:
 # limit, or a rate limit that outlasted every retry (accounts are separate organisations with separate limits)
 EXHAUSTED = re.compile(r"credit balance|usage limits?|spend(ing)? limit|limit.{0,80}resets|HTTP 429",
                        re.IGNORECASE | re.DOTALL)
+# a seat whose login no longer works (token revoked or expired): rest it for a day and move on, as for EXHAUSTED
+LOGGED_OUT = re.compile(r"failed to authenticate|oauth token (revoked|expired|has expired)|invalid api key|HTTP 401",
+                        re.IGNORECASE)
 
 
 class ClaudeAccounts:
     """Claude through an ordered list of accounts (API keys and the subscription login), one backend per account.
-    Each call goes to the first account that is not resting; one that runs out (EXHAUSTED) rests for REST_S and the
-    call moves on to the next. When every account is out, the last account's error is raised unchanged, so a queue can
+    Each call goes to the first account that is not resting; one that runs out (EXHAUSTED) rests for REST_S, one that is
+    logged out (LOGGED_OUT) for a day, and the call moves on to the next. When every account is out, the last account's error is raised unchanged, so a queue can
     still read its reset time or pause for credit. Every call records which account answered it and whether it was
     billed. Cached replies are shared across accounts: the cache key names the models, not the account."""
 
     REST_S = 1800
+    LOGGED_OUT_REST_S = 86400
 
     def __init__(self, cfg: LLMConfig):
         if not cfg.external_ok:
@@ -602,15 +606,18 @@ class ClaudeAccounts:
             try:
                 text, usage = self._backend(account).chat(tag, messages, temperature)
             except RuntimeError as exc:
-                if not EXHAUSTED.search(str(exc)):
+                logged_out = bool(LOGGED_OUT.search(str(exc)))
+                if not logged_out and not EXHAUSTED.search(str(exc)):
                     raise
-                until = pool.reset_at(str(exc)) or time.time() + self.REST_S
+                until = time.time() + self.LOGGED_OUT_REST_S if logged_out else (
+                    pool.reset_at(str(exc)) or time.time() + self.REST_S)
                 with self._lock:
                     fresh = now >= self._resting.get(account, 0.0)
                     self._resting[account] = until
-                pool.mark(account, "ran_out", pool.reset_at(str(exc)))  # every other run rests it too
+                pool.mark(account, "ran_out", until if logged_out else pool.reset_at(str(exc)))  # every other run too
                 if fresh and self.on_switch:
-                    self.on_switch(f"{self.label(account)} is out of usage or credit; resting it until "
+                    why = "is logged out" if logged_out else "is out of usage or credit"
+                    self.on_switch(f"{self.label(account)} {why}; resting it until "
                                    f"{time.strftime('%H:%M', time.localtime(until))} and moving on ({str(exc)[-160:]})")
                 last = exc
                 continue

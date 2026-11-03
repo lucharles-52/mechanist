@@ -250,6 +250,26 @@ def test_pool_order_off_and_shared_resting(tmp_path, monkeypatch):
     assert used == ["me"] and usage["account"] == "subscription" and usage["billed"] is False
 
 
+def test_a_logged_out_seat_rests_and_the_call_moves_on(tmp_path, monkeypatch):
+    from mechanist import llm, pool
+    monkeypatch.setenv("MECHANIST_POOL_DIR", str(tmp_path))
+    for f in ("oauth_token_ann", "oauth_token_bo"):
+        (tmp_path / f).write_text("x")
+    accts = [f"subscription:{tmp_path}/oauth_token_ann", f"subscription:{tmp_path}/oauth_token_bo"]
+    b = llm.ClaudeAccounts(llm.LLMConfig(backend="claude", model="opus", external_ok=True, accounts=accts))
+
+    class Revoked:
+        def chat(self, tag, messages, temperature=None):
+            raise RuntimeError("claude CLI failed (1): Failed to authenticate: OAuth token revoked.")
+
+    class Fine:
+        def chat(self, tag, messages, temperature=None):
+            return "ok", {}
+    b._backends = dict(zip(accts, (Revoked(), Fine())))
+    assert b.chat("t", [{"role": "user", "content": "x"}])[0] == "ok"
+    assert pool.resting(accts[0]) and not pool.resting(accts[1])
+
+
 def test_cli_passes_the_stage_effort_and_drops_an_inherited_one(tmp_path, monkeypatch):
     import json as _json
 
