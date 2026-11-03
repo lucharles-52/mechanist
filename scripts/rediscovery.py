@@ -230,9 +230,17 @@ if [ ! -f "$SNAP/.frozen" ]; then
   date > "$SNAP/.frozen"
 fi
 cd "$SNAP"
-"$UV" run --frozen --extra cells {run_line}
+# the run streams to the portal while it goes (docs/LIVE.md): the relay starts beside it and ends, after a last pass,
+# when the run has ended; it never touches the run. Watch only: a message from the portal makes a discover run not blind
+"$UV" run --frozen --extra cells {run_line} &
+RUN=$!
+python3 scripts/live.py relay {out} --every 30 --watch $RUN > {logs}/relay.log 2>&1 &
+STATUS=0
+wait $RUN || STATUS=$?
+wait
 "$UV" run --frozen python scripts/rediscovery.py score --runs {runs} --case {case} \\
   --run {out_name} --json {out}/rediscovery.json || true
+exit $STATUS
 """
 
 

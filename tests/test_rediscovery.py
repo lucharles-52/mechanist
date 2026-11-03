@@ -116,3 +116,11 @@ def test_a_discover_case_runs_from_load_not_from_the_base_run():
     line = rd.run_line({"tier": "discover"}, base="/runs/old", out="/runs/new", cfg="/c.yaml")
     assert "--from" not in line and "mechanist" in line and "run" in line
     assert "--from /runs/old" in rd.run_line({"tier": "dont_kill"}, base="/runs/old", out="/runs/new", cfg="/c.yaml")
+
+
+def test_a_benchmark_job_streams_to_the_portal_while_it_runs():
+    # the relay starts beside the run and ends with it, as a study run's does (docs/LIVE.md)
+    job = rd.SBATCH.format(case="c", logs="/l", code="/code", run_line="mechanist run --run-id x", out="/runs/x",
+                           out_name="x", cfg="/c.yaml", runs="/runs", snap="/snap")
+    assert "scripts/live.py relay /runs/x" in job and "--watch $RUN" in job
+    assert job.index("mechanist run") < job.index("live.py relay") < job.index("rediscovery.py score")
