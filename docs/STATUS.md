@@ -1,0 +1,66 @@
+# Mechanist status, 2026-11-03
+
+This file holds the open threads collected from every Mechanist session before they were archived. Rules live in
+SPEC.md; this file lists only work and decisions still pending. Delete an item when it is done.
+
+## Code
+
+- Branch `no-weak-demotions` (71fed9a) is 19 commits ahead of `main` (0ca6cab), and its tests pass. It holds:
+  - the evidence policy (SPEC E1-E5);
+  - the login fix for revoked seats;
+  - the conference prototype and its viewer;
+  - fix-group-order (SITE_VERSION 6);
+  - the single-patient findings minimum (a305558).
+- Merging it to main back-updates the published studies, so the merge needs the user's go-ahead (SPEC S5).
+- `main` has not been pushed since 26 Oct.
+- `scientist-personas` (5a590e0) is not merged. It was left out on purpose, and parts of it ("commit to one") conflict
+  with SPEC R1/E3. If it is wanted, reapply it by hand against SPEC; do not merge it.
+- `ruled-out` (504c26d) is a stale merge whose content is already in HEAD. The branch can be deleted.
+- The main checkout `mechanist/` is on `fix-group-order`, not `main`.
+- One `~/.config/claude/oauth_token_*` seat is revoked. Log it in again or remove it.
+- The portal conference page is live on sati from the `portal-conference` worktree (Projects repo). Check that it is
+  committed.
+
+## Benchmark (SPEC B)
+
+| Case | Tier | Latest | Result |
+|---|---|---|---|
+| p033_cxcl13_tnf_light | dont_kill | round b | PASS, rank 1 |
+| p033_cxcl13_no_note | dont_kill | round b | PASS, rank 1 |
+| p061_dress_jak_stat | discover | job 10018699 (HEAD, frozen) | running |
+| p033_cxcl13_discover | discover | job 10018700 (HEAD, frozen) | running |
+
+The round c discover failures ran on code from before the evidence policy, so they do not measure the current logic.
+p061 may be an unfair case (SPEC B7), and its runs were built on an empty findings scan. Whether to rerun p061 from
+the findings stage is still undecided.
+
+## Decisions waiting on the user
+
+1. Merge `no-weak-demotions` to main, once the discover reruns are scored.
+2. Rerun p061 from the findings stage (several hours).
+3. Run the GPU recluster of the p033 T-cell and myeloid compartments. Revision 2 collapsed T cells to 4 clusters,
+   and five compartment reviews are owed after it.
+4. Publish p043 v4 (`runs/p043_drylab_v3.v4/`, macrophage W8/W9), or keep it as a candidate. Its circuits have not
+   been redrawn, and circuit 1 still merges CHIT1 and SPP1.
+5. Seven back-updated studies each have a circuit review candidate waiting (`backupdate.py approve/reject`), and
+   their owners have not been emailed. The p045 email stays held.
+6. `check_coherence`'s cap of 9 players: keep it or recalibrate. Five published circuits now exceed it.
+
+## Data hygiene
+
+- p033 revision 2 work is uncommitted in `Projects`:
+  - the gene-space merge mode in cl_analysis;
+  - `scripts/widen_gene_space.py`;
+  - the `run_study.py` empty-group skip.
+- Mechanist jobs 9866735, 9866737 and 9870704 ran on a half-rebuilt p033. Do not use them.
+- `Projects/p043/Results/adhoc_bueno_beti_macrophage/myeloid_cells.h5ad` was written into Results, against the
+  read-only rule. Move it under `runs/annotations/` or delete it.
+- The Mechanist adapter ignores the filled-zero record, and RD21L Ensembl-ID matching is still to do.
+
+## Not built (from SPEC)
+
+- Blinded scientist read of the top three (B6).
+- Held-out benchmark cases outside p033/p043/p061 (B5). The target is 8-10 public skin studies.
+- Per-link literature search (E7).
+- Develop-before-judge in the pipeline (C3).
+- The recruiter chain for "why are these cells here" (C1), proposed in the p043 session.

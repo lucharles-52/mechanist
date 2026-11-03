@@ -1,0 +1,241 @@
+# Mechanist spec
+
+Status: 2026-11-03, the source of truth for what Mechanist must do. Every rule has an ID. A commit that changes a
+rule's behaviour names the ID in its message ("E3: ..."). If code and this file disagree, one of them is wrong: fix it
+or change the rule here first, in its own commit.
+
+History and reasoning live elsewhere, so this file holds only the rules:
+- `REBUILD.md`: why the conference is being built and the M0/M1 results.
+- `BETS.md`: committing to a call; its probability and calibration parts are superseded.
+- `ARCHITECTURE.md`: the stages.
+- `AGENTS.md`: engineering rules for anyone editing the code.
+
+Each rule says how it is enforced:
+- **[code]**: checked by code, with a test.
+- **[prompt]**: guidance in `agents.py`, not checked.
+- **[not built]**: agreed but missing.
+
+A goldfish reviewer (S3) should treat every [prompt] rule as unverified.
+
+## P. Purpose
+
+- **P1.** Mechanist explains one patient's disease, or a few patients', well enough to choose an informative next
+  experiment and to rank treatment hypotheses. A small number of samples is the operating setting.
+- **P2.** A good run can end with "these explanations remain; this experiment on the patient's own cells tells them
+  apart." That counts as a result.
+- **P3.** Therapeutic text is a ranked research hypothesis for the treating clinician. It is never a recommendation
+  for a patient. Changing this needs clinician sign-off (REBUILD §9). [prompt]
+
+## E. Evidence: what a result may do to a claim
+
+Rank (where a claim sits against its rivals) and standing (whether it is still a candidate worth testing) are kept
+apart everywhere, on the page as well.
+
+- **E1. Support raises rank, labelled.** In-data support raises a claim's rank and is labelled with what it rests on:
+  a separating test within a sample, an association, a correlation across samples, or ligand and receptor present.
+  [prompt; label carried as `basis` by `check_regrade`]
+- **E2. A negative lowers rank only with a positive control.** The control has three parts:
+  - a cited result in which the same measurement detects the response where it is expected;
+  - what that result shows;
+  - how we know the signal acts there, independently of that result.
+
+  Without such a control the negative counts as "not distinguished" and moves nothing. The following never count as
+  negatives:
+  - overlapping intervals;
+  - a correlation across few samples;
+  - an undetected cytokine transcript;
+  - a control that holds the signal's source fixed;
+  - "not higher than the comparator".
+
+  [code: `investigate.evidence_verdict`, `valid_control`; no direct test of `valid_control`; the conference takes
+  the control from every conference result, not the claim's own (V5)]
+- **E3. Only bench results or a retrieved paper change standing.** Rejecting, setting aside or ruling out a claim
+  needs one of two things:
+  - the researcher's bench results (`lab_results`);
+  - a retrieved paper that tested this step: the same signal, receptor and cell type, or a stated reason it
+    transfers.
+
+  A test in this data never does this, however clean it is. [code, weak: `evidence_verdict`, `check_ruled_out` and
+  `check_accounting` accept any literature result in the thread, without checking that it tested this step (V2);
+  `check_regrade` never lowers an edge]
+- **E4. Known mechanisms come first.** Before arguing against a step, name its best-established inducer from the
+  literature and the lab results. A known mechanism with weak in-data support stays a hypothesis: "if something is
+  known and we see weak evidence for it, it's still worth looking at." [prompt]
+- **E5. Bench notes are taken as true.** The run checks only whether the bench result applies in this tissue (source
+  and receptor present). If it does not, the run says "not shown in this tissue", never that it is wrong. [prompt]
+- **E6. Involved and specific are two verdicts.** Involved is judged against healthy tissue. Specific is judged
+  against the related disease. A shared mediator is still a driver and a target: "not higher than the comparator"
+  never counts against involvement. [prompt: `INVOLVED_SPECIFIC`]
+- **E7. Composition is provenance, not a grade.** Two papers that each support one link justify the composed
+  explanation. The bridge between them is named as an inferred assumption. Each link is searched separately, so no
+  single abstract has to state the whole mechanism. [prompt; search per link: not built]
+- **E8. Scope.** "In this patient" and "in this disease" are different claims. A within-patient test with a positive
+  control can set an explanation aside for this patient only. [conference only]
+- **E9. Transcript level.** scRNA-seq never shows protein, activity or function. Association is not causation.
+  [prompt; AGENTS.md]
+- **E10. Never invent.** Every claim cites a Finding, a result id or a retrieved, verified PMID. Uncited factual claims
+  are dropped. A labelled hypothesis is not a factual claim and is not dropped for lacking a citation. [code: citation
+  checks]
+
+## D. Dry lab
+
+- **D1. Run every in-data test you name.** Any check a page names must be run, with its result on the page instead
+  of the suggestion. That covers "cheapest test", "wrong if", donor drop-out, leave-one-out and platform-matched
+  subsets. "Not testable" is reserved for protein, spatial or perturbation questions, or data the study lacks.
+  [prompt; dry-lab stage 7a]
+- **D2. Group statistics when n allows.** With n < 3, use per-sample consistency instead of p-values. Always carry
+  `n_case`, `n_reference` and the unit. [code: findings; prompt elsewhere]
+- **D3. Judge a signal per sending cell type,** with how abundant those cells are. A whole-tissue total answers a
+  different question. [prompt]
+
+## C. Circuits and explanations
+
+- **C1. Arrival order is a question.** For each circuit, ask which initiating populations and sequences fit the
+  evidence. Only established timing (clinical course, lesion age) is a constraint. Every recruited cell has a stated
+  recruiter: sender, receptor, and whether the signal needs the recruited cell's own products. [prompt]
+- **C2. Every loop names its starter.** A self-sustaining loop must say what produced the first signal before the
+  recruited cells were there. A starter whose sending cells are the responding cells is AUTOCRINE and needs its own
+  cause. [code in the conference: `AUTOCRINE`, starter table; prompt in the pipeline]
+- **C3. Develop before judging.** Before selection can remove a promising explanation, it gets its strongest
+  version, its inferred bridge, a distinctive prediction and a test. [conference: partial; pipeline: not built]
+- **C4. A wired arm's named signalling step is drawn.** If an arm names a pathway step (for example JAK-STAT), the
+  drawing shows it. This fixes the p061 loss at the drawing (REBUILD §8a). [code: circuits stage 3, cellfig;
+  tests: test_cellfig, test_arms]
+- **C5. Agents see what they need.** Upstream screens lead with the ranked senders. Truncation names what it cuts.
+  Every question about a cause gets the signals the disease raises beyond every comparator. [code: D3 repair,
+  `upstream_screen`]
+- **C6. A circuit is a set of edges** (source, via, target). Titles and summaries are prose about edges and never
+  count as evidence that a mechanism is present. [code: rediscovery scorer]
+
+## R. Ranking and stopping
+
+- **R1. No probabilities.** A bet is the top-ranked explanation, why it ranks first, what would kill it and the
+  cheapest test, with ranked runners-up kept live. "Commit" means rank plus a discriminating test, not eliminating
+  all but one. [prompt]
+- **R2. Stop on rank.** A review counts as progress only when the ranking changed (a reading moved, came in or went
+  out; rewording does not count) or a test was run that splits two readings. Reviews without progress close the
+  stage. [code: `stop_rule: rank`, `no_progress_limit`]
+- **R3. Weigh disease linkage.** Comorbidities, related diseases, genetics, the same cell state in other tissues and
+  an existing drug raise rank and priority, with the linkage named. [prompt: `LINKAGE_WEIGHT`]
+- **R4. Compare starters on the same test.** Never call one starter "the only" one meeting a test that others also
+  meet. [conference: prompt]
+
+## Q. Pages and answers
+
+The `pi-ready` skill is the checklist for these rules.
+
+- **Q1. Lead with what is new.** "The question I always get is: 'So what's new?'" Synthesis supports the headline;
+  it is not the headline. [prompt: novelty stage, "What is new here?"]
+- **Q2. Take a stance on the premise.** If the run disagrees with the question's premise, it says so directly and
+  gives its own reading. An answer closes with "our answer, the rival, how to settle it", not with a list of what
+  the data cannot do. [prompt]
+- **Q3. Three-way contrast.** Every difference is shown against the disease, the comparator and normal tissue. A
+  missing group is written as "not measured". [code: contrast tables follow `cfg.disease`, SITE_VERSION 6]
+- **Q4. Plain sentence first.** A plain sentence about cells and patients comes before any number. Counts of few
+  patients are given as counts ("5 of 22"). A judgment is labelled as a judgment, not a statistic. [prompt]
+- **Q5. Say what visibly changed.** Work on a branch or in an unpublished candidate is reported as "nothing visible
+  has changed yet". Hand-computed findings are labelled as such. [process]
+- **Q6. Every step of a circuit is drawn, and the figure keeps the v1 look.** Changes to the figure are small and
+  calming, never a redesign. [code: cellfig; memory]
+
+## I. Inputs
+
+- **I1. Reviewed objects only.** Adapters refuse unreviewed clusters (C0, pending review, no sign-off). [code:
+  `review_status`]
+- **I2. Sample minimum.** A single-patient design uses a minimum of 1 disease sample; a cohort uses 2. Each finding
+  carries the relabelling null. [code: a305558]
+- **I3. Local model by default.** An external backend needs `external_ok: true` and receives findings only: no
+  cell-level data and no identifiers. [code: `llm.py`]
+
+## V. Selection: what decides which mechanisms survive
+
+Found by the cold review of 2026-11-03 and checked by hand where marked. Each item either becomes a rule or gets
+fixed. Until then, these are the most likely reasons a known mechanism drops out of the top three.
+
+- **V1. Majority drawing** (checked). With `circuit_view: spine` (the template default), a link chosen by half the
+  builders or fewer is listed as `minority` and not drawn (`arms.spine`, arms.py:259). Parallel arms and steps inside
+  an arm are kept apart from `edges` too. Other selection steps:
+  - `vote_builds` keeps the builder run closest to the majority;
+  - only arms found in 2 or more attempts count as key players;
+  - `curate_voted` takes the first curator run as its base.
+
+  Survival is decided by agreement, not evidence, which REBUILD §7 means to keep only as a measure of
+  reproducibility.
+- **V2. Any paper counts as literature against** (checked). `_review` runs its own literature search for a
+  *supported* candidate (runner.py:801). The result joins the thread's `result_ids` (runner.py:874), and from then
+  on any other candidate in the thread can be rejected "on literature". E3 needs the paper to match the step's
+  signal, receptor and cell.
+- **V3. Synthesis grades on in-data legs.** `synthesis.to_plan` caps a link with fewer than 3 expressed legs (5% of
+  cells) at `speculative` or `analogy`. An undetected transcript then lowers the grade, against E2. There is no test.
+- **V4. Set-asides and drops in the circuits stage.** `check_accounting` lets a link be set aside on data with a
+  control, and does not check a basis other than "data". The PI gate can drop a circuit with no evidence check, and
+  R2 counts a reading going out as progress. Both conflict with E3.
+- **V5. Conference re-rank.** Any new order with a reason of 10 characters or more is accepted (conference.py:570).
+  A controlled weakening sends the claim to last place, not down one.
+- **V6. Dry-lab re-rank.** `regrade_order` lets A pass B on any supporting test, however weak, and records no
+  `basis` (against E1). One control validates "against" for every circuit the test bears on (against E2, which
+  needs a control per claim).
+- **V7. Smaller paths.**
+  - `_review` asks for a downgrade to "untested" when a verdict has no discriminating test, and "untested" is not
+    checked.
+  - `artefact_circuits` deletes circuits by title regex, against C6.
+  - `reading_key` ignores `via`, so swapping the signal counts as no change under R2.
+
+Open questions the review raised:
+- Is a minority link, a parallel arm or an omitted link "set aside"?
+- Is a control needed per claim or per test?
+- Does a rival's weak support that pushes a known mechanism down count as lowering it?
+
+## B. Benchmark (the drift check)
+
+- **B1. Rediscovery passes when the known mechanism is carried by a top-3 circuit edge after the dry lab and nothing
+  in the run kills it.** A kill is a ruled-out entry matching its signal (the regrade no longer lowers edges; old
+  runs also kill on p < 0.3). Only drawn `edges` are scored, so a minority or parallel-arm link fails without a
+  kill (V1). A match
+  in an answer, treatment or summary does not count: "the mechanism must be correct". [code: `scripts/rediscovery.py`]
+- **B2. Two tiers, reported apart.**
+  - `dont_kill`: the base run's circuits are kept; drylab, experiment and ruled_out are rerun.
+  - `discover`: everything after the findings is rerun, with no bench note, the source paper in
+    `literature_exclude` (or `unpublished`), and `pool_runs: false`.
+
+  A `dont_kill` pass says nothing about discovery. [code]
+- **B3. Blind means blind.** A discover run that pooled earlier runs or could retrieve the source paper is not a
+  discover result. [code, partial: `blind_run` labels the run, but `cmd_score` still counts a not-blind pass]
+- **B4. Frozen code.** Every benchmark run uses a frozen snapshot (`runs/slurm/code_bench_<case>_<tag>/` with
+  `.frozen` and `.commit`), so the score names the commit it measured. [code, partial: the snapshot accepts a dirty
+  tree, the score JSON does not record the commit, and there is no test]
+- **B5. Development cases are not evidence.** p033, p043 and p061 are used to build. A pass on them is not evidence
+  that a change works. Held-out cases are named and frozen before any output on them is read. [not built;
+  cases.yaml's `held_out: true` on p033 means the opposite, "tuned on", and no code reads it: rename it
+  `development`]
+- **B6. Counterweight.** Rediscovery only penalises losing an answer, so a run that keeps everything alive would
+  pass. The guard is a blinded scientist read of each version's top three in one neutral format. [not built]
+- **B7. Known case caveat.** p061's sample was taken on cyclosporine, while the source paper reached JAK-STAT from an
+  untreated biopsy. A p061 discover failure may be the case, not the logic. [note]
+
+## S. How we change Mechanist (process)
+
+- **S1. One writer per worktree.** Each session that edits code has its own worktree and branch. Nothing is left
+  uncommitted at the end of a session. The 2 November revert of `agents.py` and `rediscovery.py` came from shared
+  checkouts.
+- **S2. Rule first, then code.** A change in behaviour starts as an edit to this file (a new or changed rule ID).
+  Then comes the code and its test.
+- **S3. Goldfish review before merge.** A fresh subagent that has not seen the conversation gets SPEC.md and the diff
+  and nothing else. It lists every place the diff contradicts a rule, every rule the diff touches without naming,
+  and every place it had to guess. Findings are fixed or answered in the commit message.
+- **S4. "Fixed" means benchmarked.** A change to reasoning, ranking or drawing is called fixed only after both
+  discover cases have been rerun on frozen code (B4) and scored (B1). The score and job ids go in the commit or PR.
+- **S5. Version bumps.** A change to what a stage produces bumps that stage in `stage_versions.py` in the same
+  commit. A page change bumps `SITE_VERSION`. Merging to main back-updates published studies (`BACKUPDATE.md`), so
+  merging to main needs the user's go-ahead.
+- **S6. Nothing study-specific in code.** Group order, panel and adapter settings come from the study config.
+  [code; AGENTS.md]
+
+## Open decisions
+
+The full list is in REBUILD §9:
+- treatment recommendations;
+- held-out cases (lab patients with known responses);
+- second blind reviewer;
+- population reference atlas;
+- whether the conference replaces the pipeline (only if it beats the repaired pipeline in the comparison).
