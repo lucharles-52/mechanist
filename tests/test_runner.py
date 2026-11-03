@@ -616,3 +616,18 @@ def test_dossier_and_check_text_tolerate_loose_model_output():
                            "unexpected": ["a bare string"]})
     assert "[1, Q02]" in t and "a bare string" in t
     assert "F0001" in agents.dossier_text({"data_observations": [{"text": "x", "ids": "F0001"}, "plain"]})
+
+
+def test_a_stage_made_by_another_code_tree_is_not_reused(projects, tmp_path, monkeypatch):
+    # SPEC S7: the stage fingerprint names the code tree, so a rerun on changed code redoes every stage
+    from mechanist import build
+    run_dir = tmp_path / "t"
+    monkeypatch.setattr(build, "_TREE", "A")
+    Runner(_cfg(projects), run_dir, llm_backend=Replay({})).run(stop_after="findings")
+    assert json.loads((run_dir / "state.json").read_text())["findings"]["tree"] == "A"
+    Runner(_cfg(projects), run_dir, llm_backend=Replay({})).run(stop_after="findings")  # same tree: reused
+    monkeypatch.setattr(build, "_TREE", "B")
+    Runner(_cfg(projects), run_dir, llm_backend=Replay({})).run(stop_after="findings")
+    ev = [json.loads(x) for x in (run_dir / "events.jsonl").read_text().splitlines()]
+    assert [e["action"] for e in ev if e["stage"] == "findings" and e["action"] in ("start", "skip")] == \
+        ["start", "skip", "start"]

@@ -34,10 +34,14 @@ The round c discover failures ran on code from before the evidence policy, so th
 p061 may be an unfair case (SPEC B7), and its runs were built on an empty findings scan. Whether to rerun p061 from
 the findings stage is still undecided.
 
+- SPEC S7 is built on `no-weak-demotions`. Before merging to main: every published study records no code tree, so the
+  post-merge back-update, a portal refine and a conference on any of them will be refused. Decide how published studies
+  are rebuilt from load on one tree (cost: a full run per study) before the merge.
+
 ## Decisions waiting on the user
 
 1. Merge `no-weak-demotions` to main, once the discover reruns are scored.
-2. Rerun p061 from the findings stage (several hours).
+2. Rerun p061 from the findings stage: superseded by SPEC S7, whose clean reruns run every case from load.
 3. Run the GPU recluster of the p033 T-cell and myeloid compartments. Revision 2 collapsed T cells to 4 clusters,
    and five compartment reviews are owed after it.
 4. Publish p043 v4 (`runs/p043_drylab_v3.v4/`, macrophage W8/W9), or keep it as a candidate. Its circuits have not

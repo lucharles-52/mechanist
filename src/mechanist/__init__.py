@@ -9,7 +9,8 @@ def code_stamp() -> dict:
     import subprocess
     from pathlib import Path
     root = Path(__file__).resolve().parents[2]
-    stamp = {"version": __version__, "commit": "", "dirty": None, "frozen": (root / ".frozen").exists()}
+    from mechanist import build  # SPEC S7: the tree names the code exactly, uncommitted edits included
+    stamp = {"version": __version__, "commit": "", "dirty": None, "frozen": (root / ".frozen").exists(), "tree": build.tree()}
     f = root / ".commit"
     if f.exists():
         parts = f.read_text().split()

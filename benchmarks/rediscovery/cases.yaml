@@ -4,7 +4,7 @@
 # naming its signal ruled out or set aside.
 #
 # tier: dont_kill keeps the base run's circuits and reruns drylab, experiment and ruled_out: does the run keep a known
-#   mechanism alive? discover reruns every stage after the findings, with no bench note, the source paper excluded
+#   mechanism alive? discover runs every stage from load on one frozen code tree (SPEC S7), with no bench note, the source paper excluded
 #   (literature_exclude, or unpublished: true) and no pooling of earlier runs: does the run find it on its own?
 #   Report the two tiers apart; a dont_kill pass says nothing about discovery.
 # mechanism.edges: every edge must match an edge of the same circuit. Each names fields of the circuit's edges
@@ -12,7 +12,8 @@
 #   an edge matches when every field it names matches one of that field's patterns. A ruled-out entry kills an edge
 #   when its signal matches the edge's via (and its sender the edge's source, where both name one).
 # held_out: true for a study the stage prompts were tuned on (p033); its score is not evidence that the change works.
-# base: the published run whose stages up to the circuits (dont_kill) or the findings (discover) are reused.
+# base: for dont_kill, the run whose circuits are kept (it must be built by the same code tree, SPEC S7); for discover,
+#   only the run whose config.yaml the case starts from (nothing of its output is reused).
 # lab_results: the researcher's bench note for this case ("" = none: the literature and data alone must carry it).
 #
 # To add: public skin single-cell studies whose mechanism a later paper proved (a drug response, a knockout), with the

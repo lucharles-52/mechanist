@@ -5,8 +5,8 @@
 
 Two tiers, reported apart (benchmarks/rediscovery/cases.yaml):
 - dont_kill: the base run's circuits are kept; the stages after them rerun. Does the run keep the mechanism alive?
-- discover: everything after the findings reruns, with no bench note, the source paper excluded from the literature
-  and no pooling of earlier runs. Does the run find the mechanism on its own?
+- discover: every stage runs from load on the frozen copy (SPEC S7), with no bench note, the source paper excluded from
+  the literature and no pooling of earlier runs. Does the run find the mechanism on its own?
 A mechanism is a set of circuit edges (source, via, target, as the circuits record them); a circuit carries it when
 every edge matches one of its edges. It is killed when a dry-lab regrade lowered a matching edge, or a ruled-out link
 or inducer naming its signal was ruled out or set aside. No free-text matching on titles or summaries.
@@ -31,13 +31,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from run_stage import sources
 
+from mechanist import build
+from mechanist.preflight import TREE as TREE_DIRS
 from mechanist import investigate as inv
 from mechanist.runner import STAGES
 
 CASES = ROOT / "benchmarks" / "rediscovery" / "cases.yaml"
 TIERS = ("dont_kill", "discover")
 EDGE_FIELDS = ("source", "via", "target", "any")  # any: the whole edge (source, via and target)
-# what each tier reruns: dont_kill keeps the circuits; discover reruns every stage after the findings
+# what each tier reruns: dont_kill keeps the circuits; discover runs everything from load (run_line)
 RERUN = {"dont_kill": ["drylab", "experiment", "ruled_out"],
          "discover": [s for s in STAGES["staged"][STAGES["staged"].index("findings") + 1:] if s != "report"]}
 
@@ -173,6 +175,13 @@ def blind_run(run: Path, case: dict) -> bool:
             and not cfg.get("pool_runs") and {str(x) for x in case.get("literature_exclude") or []} <= excluded)
 
 
+def with_build(s: dict, run: Path) -> dict:
+    """SPEC S7: a score counts only for one clean build. A run whose chain names more than one code tree, none, or
+    uncommitted edits fails, whatever its circuits say, and the score says why."""
+    why = build.problem(run)
+    return {**s, "build": why, "pass": s["pass"] and not why, "trees": sorted(build.trees(run))}
+
+
 def cmd_score(a) -> int:
     runs = Path(a.runs).resolve()
     out = []
@@ -182,7 +191,7 @@ def cmd_score(a) -> int:
             print(f"{case['id']}: no run at {run}")
             continue
         blind = (blind_run(run, case) if a.run else False) if case["tier"] == "discover" else None
-        out.append({**score(load_run(run), case, blind), "run": run.name})
+        out.append({**with_build(score(load_run(run), case, blind), run), "run": run.name})
     for tier in TIERS:
         rows = [s for s in out if s["tier"] == tier]
         if not rows:
@@ -192,6 +201,8 @@ def cmd_score(a) -> int:
             note = "" if s["blind"] is None else "  (blind)" if s["blind"] else "  (NOT blind)"
             print(f"{'PASS' if s['pass'] else 'FAIL'}  {s['case']}  ({s['run']})  circuit rank {s['circuit_rank']}, "
                   f"{len(s['kills'])} kill(s){note}")
+            if s["build"]:
+                print(f"      not one clean build: {s['build']}")
             for k in s["kills"]:
                 print("      killed in " + json.dumps(k, ensure_ascii=False))
     if a.json:
@@ -219,11 +230,19 @@ if [ ! -f "$SNAP/.frozen" ]; then
   date > "$SNAP/.frozen"
 fi
 cd "$SNAP"
-"$UV" run --frozen --extra cells python scripts/run_stage.py \\
-  --from {base} --stage {stages} --out {out} --config {cfg}
+"$UV" run --frozen --extra cells {run_line}
 "$UV" run --frozen python scripts/rediscovery.py score --runs {runs} --case {case} \\
   --run {out_name} --json {out}/rediscovery.json || true
 """
+
+
+def run_line(case: dict, base, out, cfg) -> str:
+    """What the job runs. SPEC S7: a discover case runs every stage from load on the frozen copy (reusing a published
+    run's findings would mix code trees); a dont_kill case reruns its stages on a base run built by the same copy."""
+    if case["tier"] == "discover":
+        out = Path(out)
+        return f"mechanist run --config {cfg} --run-root {out.parent} --run-id {out.name}"
+    return f"python scripts/run_stage.py --from {base} --stage {','.join(RERUN[case['tier']])} --out {out} --config {cfg}"
 
 
 def snapshot(snap: Path) -> None:
@@ -247,6 +266,10 @@ def snapshot(snap: Path) -> None:
 
 def cmd_plan(a) -> int:
     runs = Path(a.runs).resolve()
+    import subprocess
+    if subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain", "--", *TREE_DIRS], capture_output=True,
+                      text=True, check=False).stdout.strip():
+        raise SystemExit("uncommitted edits in the code: commit them first (SPEC S7: a benchmark names one clean tree)")
     for case in load_cases(a.case):
         base = runs / case["base"]
         cfg = yaml.safe_load((base / "config.yaml").read_text())
@@ -261,7 +284,8 @@ def cmd_plan(a) -> int:
         out_name = f"bench_{case['id']}_{a.tag}"
         snapshot(runs / "slurm" / f"code_{out_name}")
         (work / "run.sbatch").write_text(SBATCH.format(
-            case=case["id"], logs=work, code=ROOT, base=base, stages=",".join(RERUN[case["tier"]]), out=runs / out_name,
+            case=case["id"], logs=work, code=ROOT, run_line=run_line(case, base, runs / out_name, work / "config.yaml"),
+            out=runs / out_name,
             out_name=out_name, cfg=work / "config.yaml", runs=runs, snap=runs / "slurm" / f"code_{out_name}"))
         print(f"{case['id']}: sbatch {work / 'run.sbatch'}")
     return 0

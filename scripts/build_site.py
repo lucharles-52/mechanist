@@ -251,6 +251,10 @@ def build(run: Path, portal: bool, human: bool = True, cache: Path | None = None
     """The page's HTML. The prose caches and the build stamp (site/build.json, read by scripts/backupdate.py) go to
     RUN/site, or to `cache` for a preview, which then writes nothing into the run."""
     cache = cache or run / "site"
+    from mechanist import build as one_build
+    why = one_build.problem(run)  # SPEC S7: a page never shows stages made by two code trees
+    if "more than one code tree" in why:
+        raise SystemExit(f"{run.name} is not one clean build: {why}")
     ctx, res = load_run(run)
     dirs = run_dirs(run)
     groups = ctx["load"]["groups"]
@@ -675,7 +679,9 @@ def code_of(dirs: list[Path]) -> dict:
         out.append({"run": d.name, **(json.loads(f.read_text()) if f.exists() else {"version": "before 0.4"})})
     from mechanist import __version__, code_stamp
     site = code_stamp()
-    return {"runs": out, "version": out[0].get("version") if out else "?", "site": site}
+    from mechanist import build as one_build  # SPEC S7: "" for one clean build, else why not (a run from before S7)
+    why = one_build.problem(dirs[0]) if dirs else ""
+    return {"runs": out, "version": out[0].get("version") if out else "?", "site": site, "build": why}
 
 
 def esc(x) -> str:

@@ -17,6 +17,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from mechanist import build
 from mechanist import investigate as inv
 from mechanist import report
 from mechanist.runner import STAGES, RunConfig, Runner
@@ -24,19 +25,7 @@ from mechanist.runner import STAGES, RunConfig, Runner
 
 def sources(src: Path) -> list[Path]:
     """The run folder, then the folders it was itself rerun from (a partial rerun records its source), in order."""
-    out, cur = [], src
-    while cur is not None and cur not in out:
-        out.append(cur)
-        nxt = None
-        ev = cur / "events.jsonl"
-        if ev.exists():
-            for line in ev.read_text().splitlines():
-                d = json.loads(line)
-                if d.get("action") == "inputs" and d.get("source"):
-                    p = Path(d["source"])
-                    nxt = p if p.is_absolute() else cur.parent.parent / p
-        cur = nxt
-    return out
+    return build.sources(src)
 
 
 def main() -> None:
@@ -65,6 +54,10 @@ def main() -> None:
     if bad:
         raise SystemExit(f"unknown stage {bad}; stages: {', '.join(order)}")
     todo.sort(key=order.index)
+    try:  # SPEC S7: stages carried over from the source must come from this code tree
+        build.require_same(a.src)
+    except build.MixedBuild as e:
+        raise SystemExit(str(e))
     chain = sources(a.src)
 
     def find(name: str) -> Path | None:

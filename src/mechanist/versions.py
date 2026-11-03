@@ -151,10 +151,14 @@ def load_inputs(path: Path, plan_ids: set[str], fetch: Callable[[str], dict] | N
 def make(parent: Path, inputs_path: Path, inputs: dict, label: str = "") -> Path:
     """A new version folder after `parent`: the inputs and their files copied in, version.json written, and the
     parent named as its source so every loader reads the version as parent plus changes."""
+    from mechanist import build
+    build.require_same(parent)  # SPEC S7: a version is built by the code that built its parent
     root = root_of(parent)
     n = max([v["version"] for v in family(root, pending=True)] + [1]) + 1
     child = root.with_name(f"{root.name}.v{n}")
     child.mkdir()
+    from mechanist import code_stamp  # the code that builds this version (SPEC S7: the same tree as its parent)
+    (child / "code.json").write_text(json.dumps(code_stamp(), indent=1))
     shutil.copy2(inputs_path, child / "inputs.yaml")
     if (parent / "files").is_dir():  # earlier versions' attachments, so their links keep working
         shutil.copytree(parent / "files", child / "files")
@@ -259,10 +263,14 @@ def diff(old: dict, new: dict) -> dict:
 def make_update(parent: Path, label: str, update: dict) -> Path:
     """A new version after `parent` made by a code update, not new input (docs/BACKUPDATE.md): no items; version.json
     says which stages were rerun with which code. The parent stays as it was, so the update can be rolled back."""
+    from mechanist import build
+    build.require_same(parent)  # SPEC S7: a version is built by the code that built its parent
     root = root_of(parent)
     n = max([v["version"] for v in family(root, pending=True)] + [1]) + 1
     child = root.with_name(f"{root.name}.v{n}")
     child.mkdir()
+    from mechanist import code_stamp  # the code that builds this version (SPEC S7: the same tree as its parent)
+    (child / "code.json").write_text(json.dumps(code_stamp(), indent=1))
     if (parent / "files").is_dir():  # earlier versions' attachments, so their links keep working
         shutil.copytree(parent / "files", child / "files")
     rec = {"version": n, "pending": bool(update.get("lane") == "review"), "parent": parent.name, "date": dt.date.today().isoformat(), "by": "Mechanist update",

@@ -170,6 +170,8 @@ class Conference:
         led = self.dir / "ledger"
         led.mkdir(exist_ok=True)
         src = Path(self.cfg.source)
+        from mechanist import build
+        build.require_same(src)  # SPEC S7: the ledger was made by this code tree
         for name in LEDGER:
             if not (led / f"{name}.json").exists():
                 shutil.copy2(src / f"{name}.json", led / f"{name}.json")

@@ -98,3 +98,21 @@ def test_a_discover_run_is_blind_only_with_its_own_circuits_and_the_paper_exclud
     assert rd.blind_run(tmp_path, case)
     (tmp_path / "config.yaml").write_text(yaml.safe_dump({"literature_exclude": [], "pool_runs": False}))
     assert not rd.blind_run(tmp_path, case)
+
+
+def test_a_mixed_build_never_passes(tmp_path):
+    # SPEC S7: a score names one clean code tree, or the run fails whatever its circuits say
+    import json as _j
+    parent, run = tmp_path / "base", tmp_path / "bench"
+    for d, tree in ((parent, "B"), (run, "A")):
+        d.mkdir()
+        (d / "code.json").write_text(_j.dumps({"commit": "c", "dirty": False, "tree": tree}))
+    (run / "events.jsonl").write_text(_j.dumps({"action": "inputs", "source": str(parent)}) + "\n")
+    s = rd.with_build(rd.score(_ctx(), CASE), run)
+    assert not s["pass"] and "more than one code tree" in s["build"]
+
+
+def test_a_discover_case_runs_from_load_not_from_the_base_run():
+    line = rd.run_line({"tier": "discover"}, base="/runs/old", out="/runs/new", cfg="/c.yaml")
+    assert "--from" not in line and "mechanist" in line and "run" in line
+    assert "--from /runs/old" in rd.run_line({"tier": "dont_kill"}, base="/runs/old", out="/runs/new", cfg="/c.yaml")

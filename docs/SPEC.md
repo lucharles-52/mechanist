@@ -236,9 +236,12 @@ Open questions the review raised:
   another run's outputs (`inputs`, `.vN` versions, back-update, a conference `--source`) is accepted only when that
   source carries the same tree; otherwise the run starts from `load`. The site builder and `cmd_score` refuse a run
   whose stages name more than one tree. The LLM request cache may be shared, since an identical request is the same
-  call. [not built: the stage fingerprint uses the hand-set `CODE_VERSION`, `PROMPT_VERSION` and stage numbers, not
-  the tree; the 3 Nov discover reruns took `load` and `findings` (stage 1, made by 0ca6cab or earlier) from published
-  runs, so p061's measured the empty findings scan; back-update reruns only the stages that are behind]
+  call. [code: `build.py` (tree in every stage fingerprint and code stamp; `require_same` in `run_stage.py`,
+  `versions.make`/`make_update`, the conference's source); `rediscovery.py` fails a mixed, unrecorded or dirty chain,
+  refuses to plan from a dirty checkout, and runs discover cases from load; `build_site.py` refuses two trees and
+  records why a run from before S7 is not clean; tests in `test_build.py`, `test_runner.py`, `test_rediscovery.py`.
+  Consequence: no published study records a tree, so back-update, refine and a conference on one of them are refused
+  until the study is rebuilt from load on one tree]
 
 ## Open decisions
 

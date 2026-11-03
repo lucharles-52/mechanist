@@ -51,6 +51,7 @@ results:
 def test_a_version_is_a_new_folder_that_points_to_its_parent(tmp_path):
     run = tmp_path / "runs" / "p1_X_multi_S1"
     run.mkdir(parents=True)
+    _built_here(run)
     (run / "state.json").write_text(json.dumps({"report": {"finished": "2026-10-19T10:00:00"}}))
     inp = _inputs(tmp_path, "results:\n  - experiment: E1\n    outcome: negative\n    found: nothing at the edge\n")
     items = versions.load_inputs(inp, {"E1"})
@@ -111,6 +112,7 @@ def test_bench_grades_need_a_result_that_fits_and_a_refuted_step_costs_rank():
 def test_a_later_version_keeps_earlier_items_citable_and_numbers_after_them(tmp_path):
     run = tmp_path / "runs" / "p1_X_multi_S1"
     run.mkdir(parents=True)
+    _built_here(run)
     inp = _inputs(tmp_path, "results:\n  - experiment: E1\n    outcome: positive\n    found: SIG1 at the edge\n")
     v2 = versions.make(run, inp, versions.load_inputs(inp, {"E1"}))
     (tmp_path / "code").mkdir()
@@ -144,3 +146,9 @@ analyses:
             (tmp_path / "notes.txt").write_text("x")
         with pytest.raises(versions.InputError):
             versions.load_inputs(p, set())
+
+
+def _built_here(run):
+    """A stand-in run built by this code: its code.json names the running tree (SPEC S7)."""
+    from mechanist import code_stamp
+    (run / "code.json").write_text(json.dumps(code_stamp()))

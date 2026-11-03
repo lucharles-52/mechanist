@@ -79,6 +79,7 @@ def test_a_waiting_candidate_is_not_made_twice(tmp_path, monkeypatch):
 def test_update_versions_and_pending_candidates(tmp_path):
     root = tmp_path / "runs" / "p001_run"
     root.mkdir(parents=True)
+    _built_here(root)
     auto = versions.make_update(root, "Mechanist update abc: novelty", {"lane": "auto", "stages": ["novelty"]})
     cand = versions.make_update(auto, "Mechanist update abc: drylab", {"lane": "review", "stages": ["drylab"]})
     assert auto.name == "p001_run.v2" and cand.name == "p001_run.v3"
@@ -107,3 +108,9 @@ def test_a_rolled_back_update_is_held_until_the_version_moves(tmp_path, monkeypa
     assert p["lane"] == "up to date" and p["held"] == {"novelty": 2}
     monkeypatch.setattr(sv, "STAGE_VERSIONS", {"novelty": 3})  # a newer change to the stage: offered again
     assert bu.plan_study("p001")["auto"] == ["novelty", "ruled_out"]
+
+
+def _built_here(run):
+    """A stand-in run built by this code: its code.json names the running tree (SPEC S7)."""
+    from mechanist import code_stamp
+    (run / "code.json").write_text(json.dumps(code_stamp()))
