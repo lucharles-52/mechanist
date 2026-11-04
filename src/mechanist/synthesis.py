@@ -133,7 +133,19 @@ def build(llm, tag: str, phenotype: str, items: str, lineages: list[str], arms: 
             f"ARMS (from {k} attempts; 'attempts' says which found each):\n{json.dumps(arms, ensure_ascii=False)[:60000]}"
             + (f"\n\n{previous}" if previous else ""))
     ans = _ask(llm, tag, BUILDER_SYSTEM, user)
-    return [r for r in (ans or {}).get("readings") or [] if isinstance(r, dict)]
+    readings = [r for r in (ans or {}).get("readings") or [] if isinstance(r, dict)]
+    for r in readings:
+        for ln in r.get("links") or []:
+            for f in ("signal", "receptor", "response"):
+                ln[f] = _genes(ln.get(f))
+    return readings
+
+
+def _genes(v) -> list[str]:
+    """A gene field as a list: the model sometimes writes one gene, or several joined by "/" or ",", as a string."""
+    if isinstance(v, str):
+        return [g.strip() for g in v.replace("/", ",").split(",") if g.strip()]
+    return [str(g) for g in v or [] if g is not None and str(g).strip()]
 
 
 def critique(llm, tag: str, phenotype: str, items: str, arms: list[dict], readings: list[dict], checks: str) -> dict:
