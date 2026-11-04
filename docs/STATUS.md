@@ -30,6 +30,7 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
 | p061_dress_jak_stat | discover | round d, job 10018699 (a305558) | crashed in chase (a model safeguard false positive); a mixed build in any case |
 | p033_cxcl13_discover | discover | round d, job 10018700 (a305558) | rank 2 on the old scorer; FAIL under S7: built on outputs of 10 earlier runs |
 | both discover cases | discover | round e, 3 replicates each, c4ddfce, tree 9f65f2113cdb, from load | no measurement: none of the 6 reached the circuit. 4 stopped on the CLI session limit (p061 x3 at chase/circuits, p033 r1 resumed as 10037040 at candidates), p033 r3 on a Sonnet safeguard refusal at chase, p033 r2 on a bug (a gene written as a string crashed lit_check at circuits; fixed). Six parallel CLI runs exhaust one subscription session |
+| both discover cases | discover | round f, 3 replicates each, a10097d, tree 25f261a9889f, from load; two at a time (one per case), first wave from 00:10 4 Nov | jobs 10045460-65, queued |
 
 The round c discover failures ran on code from before the evidence policy, so they do not measure the current logic.
 p061 may be an unfair case (SPEC B7), and its runs were built on an empty findings scan. Whether to rerun p061 from
