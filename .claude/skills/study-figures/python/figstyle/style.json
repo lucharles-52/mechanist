@@ -1,0 +1,22 @@
+{
+  "units": "points (72 per inch)",
+  "double_column_width_pt": 510.23622,
+  "single_column_width_pt": 255.11811,
+  "font_family": "Arial, Helvetica, sans-serif",
+  "font_sizes": {"panel_letter": 9, "title": 7, "axis_label": 6, "tick": 5.5, "legend": 5.5},
+  "line_widths": {"axis": 0.5, "curve": 1.0, "error_bar": 0.6, "paired_connector": 0.4},
+  "cohort_order": ["1", "13", "6", "11", "5"],
+  "cohorts": {
+    "1": {"label": "Mel. (Int.)", "color": "#66a99c"},
+    "13": {"label": "Mel. (Ext.)", "color": "#b96d91"},
+    "6": {"label": "Lung (Int.)", "color": "#83a970"},
+    "11": {"label": "Lung (Ext.)", "color": "#d6a24c"},
+    "5": {"label": "MCC", "color": "#8b83ba"}
+  },
+  "methods": {"Method A": "#0072b2", "Method B": "#cc79a7", "Method C": "#009e73", "Method D": "#d55e00", "Method E": "#8d83bc"},
+  "phenotypes": {"CD163": "#cc79a7", "CD8": "#0072b2", "FoxP3": "#e69f00", "FoxP3CD8": "#009e73", "Other": "#999999", "Tumor": "#56b4e9"},
+  "display_names": {"CD163": "CD163+ myeloid cells", "CD8": "CD8+ T cells", "FoxP3": "FoxP3+ T cells", "FoxP3CD8": "CD8+FoxP3+ T cells", "Other": "Other", "Tumor": "Melanoma cells"},
+  "survival": {"Good": "#4c956c", "Intermediate": "#d6a24c", "Poor": "#b65050"},
+  "bars": {"fill_opacity": 0.5, "stroke_width": 0.5},
+  "points": {"individual_radius": 0.8, "individual_opacity": 0.3, "summary_radius": 2.6}
+}
