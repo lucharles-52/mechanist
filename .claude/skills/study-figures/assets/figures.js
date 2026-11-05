@@ -9,6 +9,7 @@
  *   SF.strip(el, spec)    one column per group, one dot per sample, a summary tick; optional log axis
  *   SF.scatter(el, spec)  two measures per sample, coloured by group; optional arrows between samples
  *   SF.lines(el, spec)    one line per sample or series over an ordered axis (deciles, stages)
+ *   SF.heatmap(el, spec)  signed scores, rows x comparisons; blank = not significant
  *   SF.ranges(el, spec)   rows of measures: comparator groups as range bars, focus samples as named points
  *
  * Shared spec keys: letter ("a"), title, caption-free (captions live in the page), height, groups [{id, label,
@@ -364,5 +365,38 @@
     return svg;
   }
 
-  root.SF = { strip, scatter, lines, ranges, pointer, style: ST };
+  // ---------------------------------------------------------------- heatmap: signed scores, rows x columns
+  // Diverging around zero: up colour for positive, down colour for negative, opacity by size; a blank cell is "not
+  // significant / not tested" and shows a dash, never a zero.
+  function heatmap(host, spec) {
+    const rows = spec.rows, cols = spec.cols;
+    const L = spec.left || 70, T = spec.top || 96, cw = spec.cellW || 46, ch = spec.cellH || 24;
+    const W = L + cw * cols.length + 12, H = T + ch * rows.length + 30;
+    const svg = frame(host, spec, W, H);
+    const g = el("g", {}, svg);
+    const vmax = spec.max || Math.max(1e-9, ...rows.flatMap((r) => r.v.filter((x) => x !== null).map(Math.abs)));
+    const up = spec.up || "#d6463f", down = spec.down || "#2a78d6";
+    cols.forEach((c, j) => {
+      const x = L + cw * (j + 0.5);
+      text(g, x, T - 8, c, { "text-anchor": "start", transform: `rotate(-45 ${x} ${T - 8})`, "font-size": ST.tick - 0.5, fill: ST.axis });
+    });
+    const marks = [];
+    rows.forEach((r, i) => {
+      const y = T + ch * i;
+      text(g, L - 8, y + ch / 2 + 4, r.label, { "text-anchor": "end", "font-size": ST.tick });
+      r.v.forEach((v, j) => {
+        const x = L + cw * j;
+        const cell = el("rect", { x: x + 1, y: y + 1, width: cw - 2, height: ch - 2, rx: 2,
+          fill: v === null ? ST.hair : v > 0 ? up : down, "fill-opacity": v === null ? 0.35 : 0.15 + 0.75 * Math.min(1, Math.abs(v) / vmax) }, g);
+        text(g, x + cw / 2, y + ch / 2 + 4, v === null ? "–" : (v > 0 ? "+" : "") + v.toFixed(1),
+          { "text-anchor": "middle", "font-size": ST.tick - 1, fill: v !== null && Math.abs(v) / vmax > 0.6 ? "#ffffff" : ST.ink });
+        interactive(cell, `<b>${r.label}</b> · ${cols[j]}<br>${v === null ? "not significant" : (spec.measure || "score") + " " + fmt(v, 2)}`);
+        marks.push(cell);
+      });
+    });
+    reveal(svg, marks);
+    return svg;
+  }
+
+  root.SF = { strip, scatter, lines, ranges, heatmap, pointer, style: ST };
 })(window);
