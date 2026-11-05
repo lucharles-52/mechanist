@@ -1,0 +1,116 @@
+# Redesign: Mechanist's logic, phase by phase (started 2026-11-05)
+
+Worked through with the user one phase at a time. Each phase records what it does today, what goes wrong (with run
+g1, `bench_p033_cxcl13_discover_20261104g1`, as the example) and what was decided. Builds on REBUILD.md; where they
+disagree, this file is newer.
+
+Why: on round g's own evidence the model reasons backward to the right receptor every time, and reaches the lab's
+answer once asked what started the process (STATUS, framing probe, 5 Nov). The pipeline reasons forward from lists
+(ligands, receptors, the field's account) and selects by vote, so that reasoning is not kept.
+
+## Phase 1: what the run sets out to explain (decided)
+
+Today: nothing decides it. The run starts from the field's account (dossier) and the panel's proposals; the data's
+differences (23,081 rows in g1) are first shown whole to the circuit builder, stage 16 of 23. g1's most striking
+stromal finding (fibroblast CXCL13, 29-43% of cells in PG against 0-3% in Sweet) had its cause first asked at chase.
+
+Decided:
+1. Code ranks the differences that set the disease apart from the comparator AND from normal tissue.
+2. Each is compared with the field's account in both directions, on two questions (is the difference known; is its
+   cause known):
+   - seen, known, cause known: affirmation. Not explained again; kept as a positive control for the evidence policy.
+   - seen, known, cause unknown: a puzzle.
+   - seen, not in the field's account: a surprise, a puzzle ranked highest. Labelled "not found", not "new"; the
+     novelty stage judges newness.
+   - known, not seen: a missing expectation; a puzzle or a stated limit of the data (cells, compartment, treatment).
+   A difference from normal only is usually shared by every lesion and is not a surprise.
+3. The model picks the 3-5 puzzles most worth explaining and writes each as a "why" question. The submitter's
+   question, when there is one, is answered first and the puzzles serve it.
+4. Everything after this phase exists to answer those questions, backward.
+
+## Phase 2: proposing explanations (decided in part)
+
+Today: five specialists propose whole mechanisms before any "why" is asked; g1's five candidates mostly described
+what cells do (a CXCL5 recruitment loop, CXCL13+ organiser fibroblasts attracting B cells), not why they got that
+way. The builder later joins everything forward into circuits that share most of their parts.
+
+Decided:
+1. Explanations are built per puzzle, backward: what is known to cause this observation (any tissue); which routes
+   leave their footprint here; which of their ligands are raised in senders present early; does the order of events
+   work; commit to a lead and a rival with a different starter.
+2. The circuit is the story the run exists to tell, so it is built afterwards, critically, from the puzzle
+   explanations (phase 4), not merged or voted from pieces.
+
+3. Choosing among explanations for one puzzle: each is scored on explicit criteria (known cause of this response,
+   a composed bridge allowed if named; footprint in the responders; ligand raised in a sender beyond comparator and
+   normal; sender present before the response; puzzles explained), with code checking what it can. The specialists,
+   having proposed apart, then debate the lead and the strongest rival head to head on those criteria. The judge
+   keeps room for judgment: it may rank against the criteria, but says which criterion it overrides and why, on the
+   page. Ties are kept and handed to the experiment. No votes.
+   - Guard against a debate that performs: a message must change a criterion's reading, bring a result, or ask for
+     a check; otherwise it is not posted (as in the conference, REBUILD 8b).
+
+## Phase 3: testing (decided)
+
+Today: six stages (investigate, synthesize, critique, chase, linkage, revise), about half of g1's six hours, before
+any circuit exists. Narrow threads that cannot see each other, results cut at 3,500 characters (how LIGHT went
+missing, REBUILD 8a), PI rounds, and a ledger the builder reads much later. g1's best reasoning (LTβR for CXCL13)
+sat in that ledger and was not used.
+
+Decided:
+1. Before the debate, code runs the standard checks for every criterion of every explanation: the sender screen
+   (each ligand per sending cell type, disease vs comparator vs normal, per sample, with cell counts), the receptor
+   and the route's footprint in responding vs non-responding cells, and the per-sample link between sender and
+   response. These are the checks nobody asked for when LIGHT was missed.
+2. During the debate, tests are run on demand: a member challenging a criterion asks for a check, the analyst runs
+   it with the data tools, and the result comes back into the debate as a card that changes the criterion's reading.
+3. Literature checks run the same way, per step ("does this route induce this gene?"), allowing a composed bridge.
+4. No result is cut silently: a card that must be shortened names what it left out.
+
+## Phase 4: building the circuit (decided)
+
+Today: curator, five builders, a three-legs check, a critic, and merging of every piece two attempts found. g1's lead
+circuit has 20 edges, gene-list edges ("IL1A/IL1B/TNF → IL1R1/IL1RAP/TNFRSF1A → CXCL5/CXCL13/RELB"), and its three
+alternatives share 11 links.
+
+Decided:
+1. The players are the puzzle explanations from phase 2. A configuration is one way of arranging them: joined into one
+   mechanism where one explanation's output is another's input, or side by side as parallel processes. Each
+   configuration is an alternative; so is a different starter. Configurations are shown side by side.
+2. Every join is a claim with its own test (for example: do samples with more CXCL13+ fibroblasts have more CXCR5+ B
+   cells?). Keeping two processes apart is a claim too.
+3. One signal per edge. A story starts with the first event and ends at the phenotype; every recruited cell has a
+   recruiter; clinical features it does not reach are named as gaps.
+4. Parts every configuration shares are drawn once, as common ground.
+5. Ranking is by what is most likely true: the phase 2 criteria for each part and the tests of each join, a
+   head-to-head debate, and the judge's stated call. Where the data cannot separate two configurations, they tie and
+   the experiment decides.
+6. A last critical pass: the specialists attack the lead configuration's weakest join; that join becomes the first
+   experiment.
+
+## Phase 5: experiments and treatments (decided)
+
+Today: derived mechanically. g1 planned 14 broad experiments, each testing a whole circuit at once, and ranked
+drug-database hits by how many circuits hold the target gene (marimastat first).
+
+Decided:
+1. Experiments are a short ordered plan; each says which configuration it would rule out. The first tests the lead's
+   weakest join or separates the top two (p033: patient fibroblasts + TNF, LIGHT or both; then with the patient's
+   neutrophils ± LTβR blockade).
+2. Treatments are reasoned from the configurations: for each, the node it hits, which configurations hold that node,
+   the drug, and the clinical evidence in this disease.
+3. Be bold: the lead configuration's specific node ranks first (p033: LIGHT/LTβR blockade, e.g. quisovalimab), as both
+   a treatment hypothesis and a test of the mechanism. The node every likely configuration shares follows as the
+   robust option (p033: TNF blockade, with trial evidence in PG), marked as such.
+
+## Build order and test (proposed)
+
+The case conference (REBUILD 8b: proposals made apart, the starter step, cards, a moderator) already has most of
+phases 2-3; this is closer to evolving it than the staged pipeline.
+1. Phase 1, the puzzles: code ranks differences against comparator and normal, classifies them against the field's
+   account, the model writes the "why" questions.
+2. Phases 2-3: per-puzzle backward explanations, standard checks by code, criteria, the head-to-head debate.
+3. Phase 4: configurations, joins as claims, the last critical pass.
+4. Phase 5: the plan and the bold treatment ranking.
+Each step is tested on p033's frozen g1 evidence and graded against `benchmarks/answer_keys/p033.md`, then on a
+held-out case that fails the memory probe (SPEC B5; none chosen yet).
