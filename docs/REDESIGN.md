@@ -187,6 +187,28 @@ First runs on P1 (5 Nov 2026; `runs/redesign_p033_explain_g1`, `_g2`). Acceptanc
 - Open: lead flips between runs, a link confounded by sender abundance, an IL-1/TNF + LIGHT pairing that no proposer
   makes, near-duplicate explanations (LTB+LTA vs LTB+LIGHT from B cells).
 
+Fixes after g2 (5 Nov 2026):
+- **Link.** "Met" now also needs the link to hold within a group (rho >= 0.3 in a group of >= 4 samples). Code also
+  correlates the sender's share of cells with the observation. If that share tracks the observation as well as the
+  signal does, and the signal adds nothing once the share is held constant (partial rho < 0.3), the link is
+  "partly: follows sender abundance".
+- **EX3b.** Screen candidates that no specialist proposed are checked like the rest, as proposer "screen": up to 10,
+  other cells first, at most 3 of the responding cell's own ligands.
+- **Check arguments.** Cards accept the argument forms agents send: comma lists, and `covary` given gene and
+  lineage separately.
+
+g3 (`runs/redesign_p033_explain_g3`): **acceptance met on P1**.
+- The rival is the key's answer: macrophage IL1A + LIGHT + TNF, proposed by the clinician and the immunologist.
+- The lead is B-cell LTB via LTβR, the key's lymphoid-initiated rival. Its link held within Sweet (0.70). B-cell share
+  tracked CXCL13 at only 0.48, so the abundance rule did not apply; the data do not show that confound here.
+- The judge kept the two apart with the test that splits them: early pathergy lesions before the B-cell influx, and
+  fibroblast co-culture with LTβR-Fc, anti-LIGHT or IL-1R blockade. That is the key's own discriminating
+  experiment.
+- The lead was B-cell LTB in 2 of 3 runs (g1 led with macrophage IL1A, without the knowledge base).
+- The screen added 10 explanations. 8 were the fibroblast's own ligands (WNT2, POSTN, ...), which the judge read as
+  program members, not inducers; hence the cap of 3. g3 ran before that cap and before the last argument form
+  (`ligand/sender/gene/lineage`), which failed one card.
+
 ## Phase 4: building the circuit (decided)
 
 Today: curator, five builders, a three-legs check, a critic, and merging of every piece two attempts found. g1's lead

@@ -1,6 +1,7 @@
 """Phases 2-3 (docs/REDESIGN.md, EX1-EX7): explanations per puzzle, backward, checked by code, debated, judged."""
 
 import json
+from types import SimpleNamespace
 
 from mechanist import explain
 
@@ -203,3 +204,61 @@ def test_one_puzzle_end_to_end_on_synthetic_cells():
     assert e1["score"] > e2["score"] and out["provisional"] == {"lead": "E1", "rival": "E2"}
     assert out["judgment"]["lead"] == "E1" and out["judgment"]["unstated_overrides"] == []
     assert all(d["why_dropped"] for d in out["dropped"])  # the debate replies were empty: nothing posted
+
+
+def test_a_link_seen_only_across_the_group_contrast_is_partly():
+    tb = _toolbox()
+    r = explain.check_link(tb, _e(1, "LIG", "Neutrophil"), OBS)
+    assert r["rho"] >= 0.5 and r["reading"] == "partly" and "only across the group contrast" in r["basis"]
+
+
+def test_a_link_that_follows_how_many_sender_cells_there_are_is_partly():
+    class Fake:
+        cells = SimpleNamespace(gene_names=["LIG", "OBS"])
+
+        def covary(self, a, b, control=None):
+            if control:
+                return "", {"partial_all": (9, 0.05, 0.9)}, []
+            if a.startswith("lineage:"):
+                return "", {"rho_all": 0.9}, []
+            return "", {"rho_all": 0.85, "rho_within": {"Other": 0.6}, "null": {"frac": 0.03}}, []
+    r = explain.check_link(Fake(), _e(1, "LIG", "Bcell"), OBS)
+    assert r["reading"] == "partly" and "follows sender abundance" in r["basis"] and r["partial_rho"] == 0.05
+
+    class Own(Fake):
+        def covary(self, a, b, control=None):
+            return ("", {"rho_all": 0.1}, []) if a.startswith("lineage:") else super().covary(a, b, control)
+    assert explain.check_link(Own(), _e(1, "LIG", "Bcell"), OBS)["reading"] == "met"
+
+
+def test_screen_candidates_nobody_proposed_are_checked_too():
+    proposed = [_e(1, "LIG", "Neutrophil")]
+    screen = {"candidates": [
+        {"ligand": "LIG", "sender": "Neutrophil", "kind": "paracrine", "receptor_on_cell": True, "receptors": ["REC"]},
+        {"ligand": "TNF", "sender": "Macrophage", "kind": "paracrine", "receptor_on_cell": True,
+         "receptors": ["TNFRSF1A", "TNFRSF1B (low)"]},
+        {"ligand": "COL1A1", "sender": "Fibroblast", "kind": "matrix", "receptor_on_cell": True, "receptors": ["X"]},
+        {"ligand": "IL1B", "sender": "Macrophage", "kind": "paracrine", "receptor_on_cell": False, "receptors": []},
+        {"ligand": "IL1A", "sender": "Macrophage", "kind": "paracrine", "receptor_on_cell": True,
+         "receptors": ["IL1R1"]}]}
+    got = explain.screen_candidates(screen, proposed, cap=5)
+    assert [(e["id"], e["signal"], e["receptor"], e["proposers"]) for e in got] == [
+        ("E2", ["TNF"], ["TNFRSF1A"], ["screen"]), ("E3", ["IL1A"], ["IL1R1"], ["screen"])]
+    assert len(explain.screen_candidates(screen, proposed, cap=1)) == 1
+    assert explain.screen_candidates(None, proposed) == []
+
+
+def test_check_arguments_are_taken_in_the_forms_agents_send():
+    assert explain._args("coexpression", {"genes_b": "NFKB2, RELB"})["genes_b"] == ["NFKB2", "RELB"]
+    a = explain._args("covary", {"gene_a": "LIG", "lineage_a": "Neutrophil", "gene_b": "OBS", "lineage_b": "Fib"})
+    assert a == {"a": "LIG@Neutrophil", "b": "OBS@Fib"}
+    a = explain._args("covary", {"ligand": "LIG", "sender": "Neutrophil", "gene": "OBS", "lineage": "Fib"})
+    assert a == {"a": "LIG@Neutrophil", "b": "OBS@Fib"}
+
+
+def test_the_cells_own_ligands_take_few_screen_places():
+    own = [{"ligand": f"W{i}", "sender": "Fibroblast", "kind": "autocrine", "receptor_on_cell": True,
+            "receptors": ["R"]} for i in range(6)]
+    other = [{"ligand": "TNF", "sender": "Macrophage", "kind": "paracrine", "receptor_on_cell": True, "receptors": ["R"]}]
+    got = explain.screen_candidates({"candidates": own + other}, [])
+    assert [e["signal"][0] for e in got] == ["TNF", "W0", "W1", "W2"]

@@ -290,22 +290,54 @@ def check_footprint(tb, e: dict, obs: dict, groups: dict, case: str, seed: int =
 
 
 def check_link(tb, e: dict, obs: dict) -> dict:
+    """The sender's signal against the observation across samples. 'met' needs all three: strong (rho >= 0.5),
+    specific (fewer than 25% of disease-up genes correlate as well), and holding within a group, not only across the
+    group contrast. The sender's share of the tissue is checked too: when it tracks the observation as well as the
+    signal does and the signal adds nothing once it is held constant, the link follows how many sender cells there
+    are, not what they make."""
     sig = next((g for g in e["signal"] if g in set(map(str, tb.cells.gene_names))), None)
     if sig is None or not e["sender_in_data"]:
         return {"reading": "not checked", "basis": "no signal gene and sender in these data to correlate"}
+    a, b, ab = f"{sig}@{e['sender']}", f"{obs['gene']}@{obs['cell']}", f"lineage:{e['sender']}"
     try:
-        text, data, _c = tb.covary(f"{sig}@{e['sender']}", f"{obs['gene']}@{obs['cell']}")
+        text, data, _c = tb.covary(a, b)
     except Exception as exc:  # noqa: BLE001 - a check that cannot run is said, not hidden
         return {"reading": "not checked", "basis": f"{type(exc).__name__}: {exc}"}
     rho, null = data.get("rho_all"), data.get("null") or {}
     if rho is None or math.isnan(rho):
         return {"reading": "not checked", "basis": text[:600]}
     frac = null.get("frac")
-    reading = ("met" if rho >= 0.5 and (frac is None or frac < 0.25) else "partly" if rho >= 0.5 else "not met")
-    basis = (f"{sig}@{e['sender']} against {obs['gene']}@{obs['cell']} across samples: Spearman {rho:.2f}"
-             + (f"; {frac:.0%} of disease-up genes correlate as well, so not specific" if frac is not None
-                and frac >= 0.25 else f"; {frac:.0%} of disease-up genes correlate as well" if frac is not None else ""))
-    return {"reading": reading, "basis": basis, "rho": rho, "null_frac": frac}
+    within = {g: r for g, r in (data.get("rho_within") or {}).items() if r is not None and not math.isnan(r)}
+    holds = any(r >= 0.3 for r in within.values())
+    abund = partial = abund_err = None
+    try:
+        _t, d2, _c = tb.covary(ab, b)
+        abund = d2.get("rho_all")
+        if abund is not None and not math.isnan(abund) and abund >= 0.5:
+            _t, d3, _c = tb.covary(a, b, control=[ab])
+            partial = (d3.get("partial_all") or [None, None])[1]
+    except Exception as exc:  # noqa: BLE001 - the abundance control is extra; the link is still read without it
+        abund_err = f"{type(exc).__name__}: {exc}"
+    follows_abundance = (abund is not None and not math.isnan(abund) and abund >= rho - 0.1 and abund >= 0.5
+                         and (partial is None or partial < 0.3))
+    gaps = []
+    if frac is not None and frac >= 0.25:
+        gaps.append(f"not specific ({frac:.0%} of disease-up genes correlate as well)")
+    if not holds:
+        gaps.append("only across the group contrast (" + (", ".join(f"within {g} {r:.2f}" for g, r in within.items())
+                                                           or "no group has >= 4 samples") + ")")
+    if follows_abundance:
+        gaps.append(f"follows sender abundance ({e['sender']} share of cells rho {abund:.2f}"
+                    + (f"; holding it constant, partial rho {partial:+.2f}" if partial is not None else "") + ")")
+    reading = "not met" if rho < 0.5 else "partly" if gaps else "met"
+    basis = (f"{a} against {b} across samples: Spearman {rho:.2f}"
+             + (f"; {frac:.0%} of disease-up genes correlate as well" if frac is not None else "")
+             + ("; " + ", ".join(f"within {g} {r:.2f}" for g, r in within.items()) if within else "")
+             + (f"; {e['sender']} share of cells rho {abund:.2f}" if abund is not None and not math.isnan(abund) else "")
+             + (f"; sender abundance not checked ({abund_err})" if abund_err else "")
+             + (". Partly: " + "; ".join(gaps) if gaps and rho >= 0.5 else ""))
+    return {"reading": reading, "basis": basis, "rho": rho, "null_frac": frac, "within": within,
+            "abundance_rho": abund, "partial_rho": partial}
 
 
 def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict], search) -> None:
@@ -367,6 +399,37 @@ def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict]
         e["known"]["bridge_verified"] = steps_ok
 
 
+SCREEN_MAX = 10
+AUTOCRINE_MAX = 3
+
+
+def screen_candidates(screen_data: dict | None, es: list[dict], cap: int = SCREEN_MAX) -> list[dict]:
+    """EX3b: every screen candidate a specialist did not propose, with its receptor on the responding cells, becomes
+    an explanation that code checks like the rest (proposer "screen"), so a signal the data support cannot go
+    missing because no one thought of it. Matrix and contact ligands are left out; the cap keeps the table readable."""
+    covered = {(g.upper(), e["sender"].lower()) for e in es for g in e["signal"]}
+    out, n, own = [], len(es), 0
+    cands = (screen_data or {}).get("candidates") or []
+    for d in sorted(cands, key=lambda d: d.get("kind") != "paracrine"):  # other cells first; the screen's order within
+        if len(out) >= cap:
+            break
+        if d.get("kind") == "autocrine" and own >= AUTOCRINE_MAX:  # its own ligands are mostly its program
+            continue
+        lig, sender = str(d.get("ligand", "")).upper(), str(d.get("sender", ""))
+        if (not lig or not sender or d.get("kind") == "matrix" or not d.get("receptor_on_cell")
+                or (lig, sender.lower()) in covered):
+            continue
+        covered.add((lig, sender.lower()))
+        own += d.get("kind") == "autocrine"
+        recs = [r for r in d.get("receptors") or [] if not r.endswith("(low)")]
+        n += 1
+        out.append({"id": f"E{n}", "title": f"{lig} from {sender} (from the screen)", "proposers": ["screen"],
+                    "signal": [lig], "sender": sender, "sender_in_data": True, "receptor": recs, "route": "",
+                    "starter": "", "known": {"pmid": "", "bridge": []}, "footprint": [], "early_pmid": "",
+                    "explains": [], "predicts": "", "criteria": {}})
+    return out
+
+
 def standard_checks(tb, es: list[dict], obs: dict, puzzle_ids: set[str]) -> None:
     """EX4-EX5: every explanation's code-checked criteria; 'early' is the proposer's claim, marked judgment."""
     groups = tb._groups()
@@ -379,7 +442,8 @@ def standard_checks(tb, es: list[dict], obs: dict, puzzle_ids: set[str]) -> None
                        "link": check_link(tb, e, obs)}
         for k, v in e["checks"].items():
             e["criteria"][k] = {"reading": v["reading"], "basis": v["basis"], "by": "code"}
-        e["criteria"]["early"] = {"reading": "judgment", "basis": e["starter"] or "no starter given",
+        e["criteria"]["early"] = {"reading": "judgment", "basis": e["starter"] or ("no proposer argued it (from the "
+                                  "screen)" if e["proposers"] == ["screen"] else "no starter given"),
                                   "by": "proposer", "pmid": e["early_pmid"]}
         ex = [p for p in e["explains"] if p in puzzle_ids]
         e["criteria"]["explains"] = {"reading": "met" if ex else "not met",
@@ -417,11 +481,29 @@ def table_text(es: list[dict]) -> str:
     return "\n".join(out)
 
 
+def _args(tool: str, args: dict) -> dict:
+    """The argument forms agents send, put in the tool's form: a comma list where a gene list is meant, and covary
+    given gene and lineage separately."""
+    a = dict(args or {})
+    for key in ("genes_a", "genes_b", "genes"):
+        if isinstance(a.get(key), str) and "," in a[key]:
+            a[key] = [g.strip() for g in a[key].split(",") if g.strip()]
+    if tool == "covary":
+        for x in ("a", "b"):
+            if x not in a and a.get(f"gene_{x}") and a.get(f"lineage_{x}"):
+                a[x] = f"{a.pop(f'gene_{x}')}@{a.pop(f'lineage_{x}')}"
+        if "a" not in a and a.get("ligand") and a.get("sender"):
+            a["a"] = f"{a.pop('ligand')}@{a.pop('sender')}"
+        if "b" not in a and a.get("gene") and a.get("lineage"):
+            a["b"] = f"{a.pop('gene')}@{a.pop('lineage')}"
+    return a
+
+
 def _card(tb, k: int, tool: str, args: dict, asked_by: str) -> dict:
     if tool not in CHECK_TOOLS:
         return {"id": f"C{k}", "tool": tool, "args": args, "ok": False, "asked_by": asked_by,
                 "summary": f"not run: {tool!r} is not one of {', '.join(CHECK_TOOLS)}"}
-    r = tb.run(ToolCall(tool=tool, args=args), f"R{9000 + k:04d}")
+    r = tb.run(ToolCall(tool=tool, args=_args(tool, args)), f"R{9000 + k:04d}")
     return {"id": f"C{k}", "tool": tool, "args": args, "ok": r.ok, "asked_by": asked_by,
             "summary": agents.clip(r.summary, CARD_CAP), "caveats": list(r.caveats or [])}
 
@@ -518,6 +600,7 @@ def explain_puzzle(llm, tag: str, tb, puzzle: dict, obs: dict, puzzles: list[dic
     case = gather(tb, puzzle, obs, search, disease)
     text = case_text(puzzle, obs, case, puzzles, lineages, phenotype)
     es = propose(llm, tag, text, lineages, workers)
+    es += screen_candidates(case.get("screen_data"), es)
     for e in es:
         e["criteria"] = {}
     standard_checks(tb, es, obs, {p["id"] for p in puzzles if p["id"] != puzzle["id"]})
