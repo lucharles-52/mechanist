@@ -9,6 +9,7 @@
  *   SF.strip(el, spec)    one column per group, one dot per sample, a summary tick; optional log axis
  *   SF.scatter(el, spec)  two measures per sample, coloured by group; optional arrows between samples
  *   SF.lines(el, spec)    one line per sample or series over an ordered axis (deciles, stages)
+ *   SF.panels(el, spec)   several populations side by side on one shared y axis (small multiples)
  *   SF.heatmap(el, spec)  signed scores, rows x comparisons; blank = not significant
  *   SF.ranges(el, spec)   rows of measures: comparator groups as range bars, focus samples as named points
  *
@@ -365,20 +366,82 @@
     return svg;
   }
 
+  // ---------------------------------------------------------------- panels: several populations, one shared y axis
+  // One picture per finding: each population is a panel of group columns (one dot per sample, a tick at the mean or
+  // median), all on the same y scale so panels compare by eye. Panel titles sit above; groups are labelled once per
+  // panel and carry a colour rule.
+  function panels(host, spec) {
+    const groups = spec.groups, P = spec.panels;
+    const colW = spec.colWidth || 40, gap = 26, L = 54, R = 8, T = spec.title ? 62 : 40, B = 40;
+    const pw = colW * groups.length;
+    const W = L + R + P.length * pw + (P.length - 1) * gap, H = spec.height || 250;
+    const svg = frame(host, spec, W, H);
+    svg.style.maxWidth = Math.round(W * 1.15) + "px";   // a two-panel chart must not blow up to the card's width
+    const g = el("g", {}, svg);
+    const all = P.flatMap((pn) => pn.points.map((p) => p.value)).filter((v) => v !== null && !Number.isNaN(v));
+    const y = linear(0, spec.max || niceMax(Math.max(...all) * 1.05), H - B, T);
+    yAxis(g, y, L, T, H - B, spec.ylabel, 40);
+    for (const v of ticksFor(y, 4)) if (v > 0) el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: ST.hair, "stroke-width": 1, "stroke-dasharray": "2 4" }, g);
+    const marks = [];
+    P.forEach((pn, k) => {
+      const x0 = L + 8 + k * (pw + gap);
+      text(g, x0 + pw / 2, T - 16, pn.title, { "text-anchor": "middle", "font-size": ST.label + 1, "font-weight": 600 });
+      if (k) el("line", { x1: x0 - gap / 2, x2: x0 - gap / 2, y1: T - 4, y2: H - B + 30, stroke: ST.hair, "stroke-width": 1 }, g);
+      groups.forEach((gr, i) => {
+        const cx = x0 + colW * (i + 0.5);
+        text(g, cx, H - B + 15, gr.short || gr.label, { "text-anchor": "middle", "font-size": ST.tick - 1, fill: ST.axis });
+        el("line", { x1: cx - 9, x2: cx + 9, y1: H - B + 21, y2: H - B + 21, stroke: gr.color, "stroke-width": 2.4 }, g);
+        const pts = pn.points.filter((p) => p.group === gr.id && p.value !== null && !Number.isNaN(p.value));
+        const vals = pts.map((p) => p.value);
+        const m = spec.summary === "median" ? median(vals) : vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+        if (m !== null && pts.length > 1) {
+          const sm = el("line", { x1: cx - colW * 0.38, x2: cx + colW * 0.38, y1: y(m), y2: y(m), stroke: ST.ink, "stroke-width": 2.2, class: "sf-summary" }, g);
+          interactive(sm, `<b>${pn.title} · ${gr.label}</b><br>${spec.summary === "median" ? "median" : "mean"} ${fmt(m)}${spec.unit || ""} · ${pts.length} samples`);
+        }
+        pts.forEach((p) => {
+          const c = el("circle", { cx: cx + jitter(p.sample + pn.title, colW * 0.5), cy: y(p.value), r: ST.point + 0.4, fill: gr.color,
+            "fill-opacity": 0.72, stroke: ST.paper, "stroke-width": 0.8, class: "sf-pt" }, g);
+          interactive(c, `<b>${p.sample}</b> · ${gr.label}<br>${pn.title}: ${fmt(p.value)}${spec.unit || ""}`);
+          marks.push(c);
+        });
+      });
+    });
+    reveal(svg, marks);
+    return svg;
+  }
+
   // ---------------------------------------------------------------- heatmap: signed scores, rows x columns
   // Diverging around zero: up colour for positive, down colour for negative, opacity by size; a blank cell is "not
   // significant / not tested" and shows a dash, never a zero.
   function heatmap(host, spec) {
-    const rows = spec.rows, cols = spec.cols;
-    const L = spec.left || 70, T = spec.top || 96, cw = spec.cellW || 46, ch = spec.cellH || 24;
-    const W = L + cw * cols.length + 12, H = T + ch * rows.length + 30;
+    let cols = spec.cols, rows = spec.rows;
+    if (spec.dropEmpty !== false) {  // a comparison or a row with nothing significant says nothing; drop it
+      const keep = cols.map((_, j) => rows.some((r) => r.v[j] !== null));
+      cols = cols.filter((_, j) => keep[j]);
+      rows = rows.map((r) => ({ ...r, v: r.v.filter((_, j) => keep[j]) })).filter((r) => r.v.some((v) => v !== null));
+    }
+    if (spec.sort !== false) {
+      const score = (r) => { const v = r.v.filter((x) => x !== null); return v.reduce((a, b) => a + b, 0) / (v.length || 1); };
+      rows = [...rows].sort((a, b) => score(b) - score(a));
+    }
+    const L = spec.left || 70, T = spec.top || 58, cw = spec.cellW || 74, ch = spec.cellH || 26;
+    const W = L + cw * cols.length + 12, H = T + ch * rows.length + 46;
     const svg = frame(host, spec, W, H);
     const g = el("g", {}, svg);
     const vmax = spec.max || Math.max(1e-9, ...rows.flatMap((r) => r.v.filter((x) => x !== null).map(Math.abs)));
     const up = spec.up || "#d6463f", down = spec.down || "#2a78d6";
     cols.forEach((c, j) => {
       const x = L + cw * (j + 0.5);
-      text(g, x, T - 8, c, { "text-anchor": "start", transform: `rotate(-45 ${x} ${T - 8})`, "font-size": ST.tick - 0.5, fill: ST.axis });
+      const [a, bb] = String(c).split(/ vs /);   // "Sweet vs Healthy" -> two short lines
+      text(g, x, T - 22, a, { "text-anchor": "middle", "font-size": ST.tick, "font-weight": 600 });
+      if (bb) text(g, x, T - 8, "vs " + bb, { "text-anchor": "middle", "font-size": ST.tick - 1, fill: ST.muted });
+    });
+    // colour key
+    const ky = T + ch * rows.length + 22;
+    [[-1, `higher in the second group`], [1, `higher in the first group`]].forEach(([sgn, lab], k) => {
+      const kx = L + k * 190;
+      el("rect", { x: kx, y: ky - 9, width: 14, height: 11, rx: 2, fill: sgn > 0 ? (spec.up || "#d6463f") : (spec.down || "#2a78d6"), "fill-opacity": 0.8 }, g);
+      text(g, kx + 20, ky, lab, { "font-size": ST.tick - 1, fill: ST.muted });
     });
     const marks = [];
     rows.forEach((r, i) => {
@@ -398,5 +461,5 @@
     return svg;
   }
 
-  root.SF = { strip, scatter, lines, ranges, heatmap, pointer, style: ST };
+  root.SF = { strip, panels, scatter, lines, ranges, heatmap, pointer, style: ST };
 })(window);
