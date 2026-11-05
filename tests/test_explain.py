@@ -21,7 +21,7 @@ def _toolbox():
     """Three groups of three samples. Fibroblasts (100 per sample): in the disease OBS is on in 30 cells, with REC,
     FP1 and FP2 on in the same cells; elsewhere OBS and the footprint are off and REC is on in 5. Neutrophils (50) make
     LIG only in the disease. Macrophages (50) make LIG2 equally everywhere. BG0-BG29 are on at random in 30% of all
-    cells (the background a footprint is compared with)."""
+    cells (the background a footprint is compared with). FM1 and FM2 mark every fibroblast."""
     from types import SimpleNamespace
 
     import numpy as np
@@ -30,7 +30,7 @@ def _toolbox():
 
     from mechanist.tools import CellData, Toolbox
     rng = np.random.default_rng(1)
-    genes = ["OBS", "REC", "FP1", "FP2", "LIG", "LIG2"] + [f"BG{i}" for i in range(30)]
+    genes = ["OBS", "REC", "FP1", "FP2", "LIG", "LIG2"] + [f"BG{i}" for i in range(30)] + ["FM1", "FM2"]
     groups = {"Dis": ["D1", "D2", "D3"], "Other": ["O1", "O2", "O3"], "Norm": ["N1", "N2", "N3"]}
     obs, rows = [], []
     for g, ss in groups.items():
@@ -42,7 +42,7 @@ def _toolbox():
                     on = lin == "Fibroblast" and dis and i < 30
                     r = [int(on), int(on or (lin == "Fibroblast" and i >= 95)), int(on and i < 25), int(on and i < 25),
                          int(lin == "Neutrophil" and dis and i < 20), int(lin == "Macrophage" and i < 10)]
-                    rows.append(r + list((rng.random(30) < 0.3).astype(int)))
+                    rows.append(r + list((rng.random(30) < 0.3).astype(int)) + [int(lin == "Fibroblast")] * 2)
     cells = CellData.from_frame(pd.DataFrame(obs), sparse.csr_matrix(np.array(rows, dtype=float)), genes)
     ds = SimpleNamespace(study="pX", groups=groups, reference_group="Norm")
     return Toolbox(SimpleNamespace(dataset=ds, standard_contrast=None), [], cells, primary="Dis")
@@ -264,3 +264,50 @@ def test_the_cells_own_ligands_take_few_screen_places():
     other = [{"ligand": "TNF", "sender": "Macrophage", "kind": "paracrine", "receptor_on_cell": True, "receptors": ["R"]}]
     got = explain.screen_candidates({"candidates": own + other}, [])
     assert [e["signal"][0] for e in got] == ["TNF", "W0", "W1", "W2"]
+
+
+def _mixed_toolbox(switched: bool):
+    """'Bcell' clusters: in the disease all 60 cells per sample carry the markers M1 and M2; elsewhere only 10 of 60
+    do, the rest are other cells (no markers). OBS is on in 50% of true cells everywhere (switched=False: the cluster's
+    makeup is the whole difference) or only in the disease's true cells (switched=True)."""
+    import numpy as np
+    import pandas as pd
+    from scipy import sparse
+
+    from mechanist.tools import CellData, Toolbox
+    genes = ["OBS", "M1", "M2", "T1", "T2"]
+    groups = {"Dis": ["D1", "D2", "D3"], "Other": ["O1", "O2", "O3"], "Norm": ["N1", "N2", "N3"]}
+    obs, rows = [], []
+    for g, ss in groups.items():
+        for s in ss:
+            for i in range(60):
+                true = g == "Dis" or i < 10
+                obs.append({"sample": s, "group": g, "lineage": "Bcell", "state": "b"})
+                on = true and i % 2 == 0 and (g == "Dis" or not switched)
+                rows.append([int(on), int(true), int(true), 0, 0])
+            for i in range(60):
+                obs.append({"sample": s, "group": g, "lineage": "Tcell", "state": "t"})
+                rows.append([0, 0, 0, 1, 1])
+    cells = CellData.from_frame(pd.DataFrame(obs), sparse.csr_matrix(np.array(rows, dtype=float)), genes)
+    ds = SimpleNamespace(study="pX", groups=groups, reference_group="Norm")
+    return Toolbox(SimpleNamespace(dataset=ds, standard_contrast=None), [], cells, primary="Dis")
+
+
+def test_a_difference_made_by_what_the_cluster_is_made_of_fails_its_premise():
+    o = {"id": "X01", "gene": "OBS", "cell": "Bcell", "text": "t"}
+    r = explain.premise(_mixed_toolbox(switched=False), o)
+    assert r["reading"] == "fails" and "what the cluster is made of" in r["basis"]
+    r = explain.premise(_mixed_toolbox(switched=True), o)
+    assert r["reading"] == "questionable" and "mostly other cells" in r["basis"]
+    assert explain.premise(_toolbox(), OBS)["reading"] == "holds"
+
+
+def test_the_judge_rules_a_premise_out_only_on_cards_that_ran():
+    a, b = _e(1, "LIG", "Neutrophil"), _e(2, "LIG2", "Macrophage")
+    cards = [{"id": "C1", "tool": "covary", "ok": True, "summary": "s"},
+             {"id": "C2", "tool": "covary", "ok": False, "summary": "s"}]
+    said = {"premise": {"verdict": "fails", "why": "cluster", "evidence": ["C1"]}, "ranking": ["E1", "E2"]}
+    assert explain.judge(TagLLM(("judge", said)), "t", "c", [a, b], a, b, [], cards)["premise"]["verdict"] == "fails"
+    bare = dict(said, premise={"verdict": "fails", "why": "cluster", "evidence": ["C2", "C9"]})
+    v = explain.judge(TagLLM(("judge", bare)), "t", "c", [a, b], a, b, [], cards)["premise"]
+    assert v["verdict"] == "holds" and "unsupported" in v

@@ -92,6 +92,62 @@ def _papers_text(papers: list[dict]) -> str:
                      for p in papers) or "(none retrieved)"
 
 
+PURE_MIN = 20  # true cells of the type pooled per comparator group, before its rate is read
+
+
+def premise(tb, obs: dict) -> dict:
+    """EX0: is the observation about the cells, or about what the cluster is made of? A cell of the type is one carrying
+    at least two of the type's own markers (genes detected in many of its cells and few of any other type). Per group:
+    how many of the cluster's cells are true cells, and the gene's rate in the true cells only. 'fails' when a
+    comparator group's true cells carry the gene as often as the disease's do (the difference was the cluster's
+    makeup); 'questionable' when the comparators' clusters are mostly other cells, or hold too few true cells to
+    compare; 'holds' otherwise."""
+    c, groups, case = tb.cells, tb._groups(), tb.case
+    lm = c.lineage_mask(obs["cell"])
+    own = {str(v) for v in c.obs.lineage[lm].unique()}
+    idx = sorted({j for k, v in tb._lineage_markers().items() if k in own for j in v})
+    if not idx:
+        return {"reading": "not checked", "basis": f"no markers found for {obs['cell']}"}
+    B = c.X[:, idx]
+    need = 2 if len(idx) >= 2 else 1
+    pure = np.asarray((B > 0).sum(1)).ravel() >= need
+    x = c.gene(obs["gene"]) > 0
+    smp = c.obs["sample"].to_numpy()
+    rows, per = {}, {}
+    for g, ss in groups.items():
+        m = lm & np.isin(smp, ss)
+        n, npure = int(m.sum()), int((m & pure).sum())
+        rows[g] = {"cells": n, "true": npure, "purity": npure / n * 100 if n else None,
+                   "pct_all": float(x[m].mean() * 100) if n else None,
+                   "pct_true": float(x[m & pure].mean() * 100) if npure >= PURE_MIN else None}
+        if g == case:
+            per = {s_: float(x[lm & pure & (smp == s_)].mean() * 100) for s_ in ss
+                   if (lm & pure & (smp == s_)).sum() >= PURE_MIN}
+    mk = ", ".join(str(c.gene_names[j]) for j in idx[:8])
+    text = "; ".join(f"{g}: {r['true']} of {r['cells']} cells carry the markers"
+                     + (f" ({r['purity']:.0f}%)" if r["purity"] is not None else "")
+                     + (f", {obs['gene']} in {r['pct_true']:.1f}% of them" if r["pct_true"] is not None else
+                        ", too few to read") for g, r in rows.items())
+    basis = f"{obs['cell']} markers ({mk}). {text}"
+    cr = rows.get(case, {})
+    if not per or cr.get("purity") is None:
+        return {"reading": "not checked", "basis": basis, "groups": rows}
+    case_low = min(per.values())
+    others = {g: r for g, r in rows.items() if g != case and r["cells"]}
+    caught = [g for g, r in others.items() if r["pct_true"] is not None and r["pct_true"] >= case_low]
+    mixed = [g for g, r in others.items() if r["purity"] is not None and r["purity"] < 0.5 * cr["purity"]]
+    thin = [g for g, r in others.items() if r["pct_true"] is None]
+    if caught:
+        return {"reading": "fails", "groups": rows, "basis": basis + f". In true {obs['cell']} cells {', '.join(caught)} "
+                f"carry {obs['gene']} as often as the lowest {case} sample ({case_low:.1f}%): the difference is what the "
+                f"cluster is made of, not the cells switching {obs['gene']} on"}
+    if mixed or thin:
+        return {"reading": "questionable", "groups": rows, "basis": basis + ". " + "; ".join(
+            [f"the {', '.join(mixed)} cluster is mostly other cells"] * bool(mixed)
+            + [f"{', '.join(thin)} has too few true cells to compare"] * bool(thin))}
+    return {"reading": "holds", "basis": basis, "groups": rows}
+
+
 def case_text(puzzle: dict, obs: dict, case: dict, puzzles: list[dict], lineages: list[str], phenotype: str) -> str:
     other = "\n".join(f"{p['id']} {p['why']}" for p in puzzles if p["id"] != puzzle["id"])
     screen = case["screen"] or f"(no screen: {case['screen_error'] or 'not run'})"
@@ -99,6 +155,8 @@ def case_text(puzzle: dict, obs: dict, case: dict, puzzles: list[dict], lineages
         f"Disease phenotype (study configuration, not data): {phenotype or '(not given)'}",
         f"THE PUZZLE {puzzle['id']}: {puzzle['why']}",
         f"THE OBSERVATION ({obs['id']}): {obs['text']}",
+        *([f"PREMISE CHECK by code ({case['premise']['reading']}): {case['premise']['basis']}"]
+          if case.get("premise") else []),
         *([(f"Switched on in the same cells (program members or partners): "
             f"{', '.join(g for g in (puzzle.get('program') or puzzle.get('partners') or []) if g != obs['gene'])}")]
           if puzzle.get("program") or puzzle.get("partners") else []),
@@ -588,7 +646,14 @@ def judge(llm, tag: str, case: str, es: list[dict], lead: dict | None, rival: di
     lead_id = d.get("lead") if d.get("lead") in ids else (ranking[0] if ranking else None)
     rival_id = d.get("rival") if d.get("rival") in ids and d.get("rival") != lead_id else next(
         (i for i in ranking if i != lead_id), None)
-    return {"ranking": ranking, "lead": lead_id, "rival": rival_id, "tie": bool(d.get("tie")),
+    pr = d.get("premise") if isinstance(d.get("premise"), dict) else {}
+    card_ids = {c["id"] for c in cards if c.get("ok")}
+    ev = [x for x in pr.get("evidence") or [] if x in card_ids]
+    fails = pr.get("verdict") == "fails" and bool(ev)  # a premise is ruled out only on cards that ran
+    premise_v = {"verdict": "fails" if fails else "holds", "why": _s(pr.get("why"), 1200), "evidence": ev,
+                 **({"unsupported": "the judge said it fails but cited no card that ran"}
+                    if pr.get("verdict") == "fails" and not ev else {})}
+    return {"premise": premise_v, "ranking": ranking, "lead": lead_id, "rival": rival_id, "tie": bool(d.get("tie")),
             "split_by": _s(d.get("split_by"), 600), "why": _s(d.get("why"), 2000), "overrides": overrides,
             "unstated_overrides": unstated}
 
@@ -598,6 +663,12 @@ def explain_puzzle(llm, tag: str, tb, puzzle: dict, obs: dict, puzzles: list[dic
                    phenotype: str, rounds: int = 2, workers: int = 4) -> dict:
     lineages = sorted(map(str, tb.cells.obs.lineage.unique()))
     case = gather(tb, puzzle, obs, search, disease)
+    case["premise"] = premise(tb, obs) if obs.get("direction", "up") == "up" else None
+    if case["premise"] and case["premise"]["reading"] == "fails":  # nothing to explain: said, and no one proposes
+        return {"id": puzzle["id"], "why": puzzle["why"], "status": "premise fails", "observation": obs,
+                "case": {k: v for k, v in case.items() if k != "screen_data"}, "explanations": [],
+                "provisional": {"lead": None, "rival": None}, "debate": [], "dropped": [], "cards": [],
+                "judgment": {}}
     text = case_text(puzzle, obs, case, puzzles, lineages, phenotype)
     es = propose(llm, tag, text, lineages, workers)
     es += screen_candidates(case.get("screen_data"), es)
@@ -608,9 +679,10 @@ def explain_puzzle(llm, tag: str, tb, puzzle: dict, obs: dict, puzzles: list[dic
     lead, rival = head_to_head(es)
     posted, dropped, cards = (debate(llm, tag, tb, es, lead, rival, text, rounds) if lead and rival else ([], [], []))
     verdict = judge(llm, tag, text, es, lead, rival, posted, cards) if es else {}
+    status = "premise fails" if (verdict.get("premise") or {}).get("verdict") == "fails" else "explained"
     for e in es:
         e["score"] = score(e)
-    return {"id": puzzle["id"], "why": puzzle["why"], "status": "explained", "observation": obs,
+    return {"id": puzzle["id"], "why": puzzle["why"], "status": status, "observation": obs,
             "case": {k: v for k, v in case.items() if k != "screen_data"},
             "explanations": es, "provisional": {"lead": lead["id"] if lead else None,
                                                 "rival": rival["id"] if rival else None},

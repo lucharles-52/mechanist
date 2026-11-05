@@ -230,6 +230,37 @@ g4, all puzzles (`runs/redesign_p033_explain_g4`, 5 Nov 2026):
 - **Check arguments:** two cards failed on yet more `covary` argument names (`target`, `target_gene`,
   `target_lineage`). They are now accepted.
 
+After g4: two fixes.
+- **EX0, premise check (code).** Before proposing, the observed cell type is checked group by group.
+  - Lineage markers come from the data, not from a fixed list: the lineage's top 8 marker genes.
+  - A true cell carries at least 2 of them.
+  - For each group the check reports purity and the gene's detection rate, both in all cells and in true cells. True
+    cells must number at least 20 to be read.
+  - Fails: a comparator sample has as large a share of true cells expressing the gene as the lowest case sample.
+    explain stops with status "premise fails" and proposes nothing.
+  - Questionable: a comparator's purity is under half the case's, or it has too few true cells. The reading goes into
+    the case, and the judge must rule on it.
+  - The judge returns a premise verdict. It may rule "fails" only by citing cards that ran; otherwise the verdict
+    reverts to "holds" and is marked unsupported.
+- **EX7, screen candidates.** The judge prompt now ranks screen candidates by the same criteria as the rest. Placing
+  one below an explanation with weaker checks is an override and must be named.
+
+g5, P1 and P5 rerun (`runs/redesign_p033_explain_g5`, 5 Nov 2026):
+- **P5, premise questionable.** The "B cell" cluster is 96% true B cells in PG, 23% in Sweet and 3% (13 cells, too
+  few to read) in Control. Among true B cells TNFRSF13C is detected in 53% in PG against 18% in Sweet.
+  - The judge ruled the premise holds in a narrowed form. Most of the gap is composition. A card restricted to true B
+    cells left a 2–3 fold per-cell excess over Sweet, not about 10 fold.
+  - Lead: fibroblast CXCL13 drawing B cells in (rho 0.93 with TNFRSF13C), which ties P5 to P1. Rival: macrophage
+    TGFB1, a screen candidate.
+- **P1:** the premise holds (fibroblast purity 96–100% in every group). The lead is B-cell LTB again (4 of 5 runs).
+  The rival is neutrophil LTB + LIGHT, with only part of the key's myeloid route (no IL1A/TNF this time).
+- **Screen candidates:** 0 unstated overrides in either puzzle, against 10 and 1 in g4. The screen candidates sit
+  inside the ranking.
+- Caveats:
+  - One data-derived B-cell marker is XIST, which is sex-linked. The 2-marker rule limits the effect, but marker
+    selection should drop sex-linked genes.
+  - The judge's verdict has no "narrowed" option, so a premise that partly holds reads as "holds".
+
 ## Phase 4: building the circuit (decided)
 
 Today: curator, five builders, a three-legs check, a critic, and merging of every piece two attempts found. g1's lead

@@ -2595,7 +2595,14 @@ a reading the cards undercut, biology the criteria miss), but every time your ra
 that code scored higher, name the criterion you override and why ("overrides"). Name the lead and the rival (the
 strongest explanation with a different starter). When the data cannot separate them, say it is a tie and name the
 observation or experiment that would split them ("split_by"); ties are kept, not broken by preference. No votes: who
-proposed an explanation, or how many did, is not a reason.
+proposed an explanation, or how many did, is not a reason. Explanations from the screen (proposer "screen") were
+put in by code and argued by no one; rank them by the same criteria, and placing one below an explanation code scored
+lower is an override like any other: name it.
 
-Reply with JSON only: {"ranking": [E ids, most likely first], "lead": E id, "rival": E id, "tie": true/false,
-"split_by": text, "why": 3-6 plain sentences, "overrides": [{"explanation": E id, "criterion", "why"}]}"""
+Before ranking, ask whether there is anything to explain. If the cards show the observation is not the cells changing
+(the cluster is made of different cells in different groups, the signal is another cell type's RNA, too few cells to
+read), say the premise fails and cite the cards that show it; then the ranking is kept only as a record.
+
+Reply with JSON only: {"premise": {"verdict": "holds"|"fails", "why": text, "evidence": [card ids]}, "ranking": [E ids,
+most likely first], "lead": E id, "rival": E id, "tie": true/false, "split_by": text, "why": 3-6 plain sentences,
+"overrides": [{"explanation": E id, "criterion", "why"}]}"""
