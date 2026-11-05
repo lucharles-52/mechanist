@@ -496,6 +496,31 @@ THREAD_RETRY = ("Your last reply could not be used ({err}). Reply with ONE JSON 
                 '{{"purpose", "tool", "args"}} or your answer {{"answer": {{...}}}}.')
 
 
+def _invoke_call(reply: str) -> dict | None:
+    """A tool call the model wrote in its own markup (<invoke name=..><parameter name=..>..</parameter></invoke>)
+    instead of JSON, read as {"purpose", "tool", "args"}; None when the reply is not one complete call."""
+    m = re.search(r'<invoke name="([\w.-]+)">(.*?)</invoke>', reply, re.DOTALL)
+    if not m:
+        return None
+    params = {}
+    for k, v in re.findall(r'<parameter name="([\w.-]+)">(.*?)</parameter>', m.group(2), re.DOTALL):
+        v = v.strip("\n")
+        try:
+            params[k] = json.loads(v) if v[:1] in '[{"' or v in ("true", "false", "null") or re.fullmatch(r"-?\d+(\.\d+)?", v) else v
+        except ValueError:
+            params[k] = v
+    purpose = params.pop("purpose", "")
+    return {"purpose": str(purpose), "tool": m.group(1), "args": params}
+
+
+def _unusable(reply: str) -> str:
+    """An unusable reply as the history shows it: its opening words, without markup or a runaway tail. Sent back
+    whole (an unclosed <invoke>, then thousands of blank lines and stray tags), the request was refused by the
+    model's safeguards every time (round f, p033 replicate 2)."""
+    text = re.sub(r"\s+", " ", re.sub(r"</?[\w.-]+[^>]*>", " ", reply)).strip()
+    return f"(reply not in the JSON form: {text[:300]})"
+
+
 def run_thread(llm: LoggedLLM, tag: str, system: str, user: str, execute, max_steps: int,
                result_cap: int = 3500, review=None) -> tuple[dict | None, list[dict]]:
     """The tool loop for one question. execute(tool, args) runs a tool and returns its ToolResult. review(answer) may
@@ -510,14 +535,18 @@ def run_thread(llm: LoggedLLM, tag: str, system: str, user: str, execute, max_st
     for turn in range(max_steps + 5):
         reply = llm.chat(f"{tag}:s{turn}", messages)
         try:
-            d = parse_json(reply)
+            d = _invoke_call(reply)
+            if d is not None:  # kept in the history as the JSON form the protocol asks for
+                reply = json.dumps(d, ensure_ascii=False)
+            else:
+                d = parse_json(reply)
             if not isinstance(d, dict) or not (isinstance(d.get("answer"), dict) or d.get("tool")):
                 raise ValueError("neither a tool call nor an answer")
         except ValueError as exc:
             if retried:
                 break
             retried = True
-            messages += [{"role": "assistant", "content": reply},
+            messages += [{"role": "assistant", "content": _unusable(reply)},
                          {"role": "user", "content": THREAD_RETRY.format(err=str(exc)[:200])}]
             continue
         retried = False
