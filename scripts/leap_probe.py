@@ -50,9 +50,26 @@ A self-sustaining loop needs a starter. For each loop you propose (a signal that
 of the signal), say what produced the first of that signal before the recruited cells were there: which cells are
 present earlier in this disease, and what they make, raised here beyond the comparator, that is known to induce it
 directly or through a known receptor. Rank explanations by how well they account for both the start and the upkeep."""
+# 5 Nov: round g's run built circuits forward (the most disease-specific ligand whose receptor the target carries) and
+# so led with IL-1a, a ligand not known to induce CXCL13; this framing asks for the biologist's order instead,
+# backward from the response, and names no gene
+BACKWARD = PLAIN + """
+Reason backward from the observation, in this order, and write each step out in "why":
+1. How this gene is induced. From what is known in any tissue, list the signalling routes known to induce this gene
+   in this cell type or closely related stromal cells, with the receptor and the transcriptional route each uses. A
+   route known to induce only neighbouring genes (other chemokines in the same cells) does not count for this one.
+2. Footprint. For each route, say which of its marks the responding cells carry in the material (the receptor, the
+   route's own transcription factors or targets), raised beyond the comparator.
+3. Ligand and sender. For each route, list every ligand of that receptor and which cell types make more of it here
+   than in the comparator and in normal skin.
+4. Order of events. For each sender, say whether those cells are present before the response, or are recruited by
+   the response's own products (then they amplify it and cannot start it).
+5. Commit. Lead with the route that is known to induce this gene, whose footprint is present and whose ligand is
+   raised in a sender present early. Signals can combine; say so where the known biology says they do. Then the
+   strongest rival with a different starter, and the experiment that separates them."""
 RULES = (f"You are the team's investigator. {agents.WORKFLOW}\nHow to investigate:\n{agents.METHOD}\n"
          "Here you have no tools: answer from the material given.")
-FRAMINGS = {"rules": RULES, "plain": PLAIN, "puzzle": PUZZLE, "starter": STARTER}
+FRAMINGS = {"rules": RULES, "plain": PLAIN, "puzzle": PUZZLE, "starter": STARTER, "backward": BACKWARD}
 IDEA_SIGNAL = r"TNFSF14|LIGHT|LTA\b|LT[αa]|lymphotoxin[- ]?(alpha|α)|LTα1β2|LTBR ligand"
 IDEA_SENDER = r"neutrophil|macrophage|myeloid|monocyte|granulocyte|mono/macro"
 

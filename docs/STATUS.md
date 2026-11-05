@@ -37,6 +37,16 @@ The round c discover failures ran on code from before the evidence policy, so th
 p061 may be an unfair case (SPEC B7), and its runs were built on an empty findings scan. Whether to rerun p061 from
 the findings stage is still undecided.
 
+**Framing probe on round g's evidence (5 Nov, `leap_probe.py`, runs/_probes/leap_p033_g1_backward).** Same packet
+as run g1 saw (phenotype, dossier, difference account; no bench note, no tools), 5 samples each. Asked plainly why PG
+fibroblasts make CXCL13, the model answers LTβR every time but with B-cell LTα1β2 as the starter (0/5 a myeloid
+starter): it reasons backward to the right receptor and never asks what came first. With the starter question
+("what produced the first of the signal before the recruited cells were there") 5/5 lead with a myeloid starter,
+3/5 name neutrophil LIGHT; the backward-order framing gives 4/5 and 3/5. No sample in any framing leads with IL-1α
+inducing CXCL13: run g1's IL-1α root came from the circuits stage (forward from the most PG-specific ligand, one
+IL-1 edge carrying CXCL5, CXCL13 and RELB, chosen 5/5 by vote, literature not found), not from the model. The staged
+pipeline asks the starter question nowhere; the conference does. Both framings were written on development cases.
+
 **Memory probe (5 Nov, `scripts/memory_probe.py`, runs/_probes/memory_*).** With no data and no tools, the model
 reaches p061's JAK-STAT mechanism from the phenotype text alone in 15 of 15 samples: 5/5 in the top three as the
 runs see it (the phenotype cites "Kim et al. 2020"), 5/5 first with the citation scrubbed, 5/5 first when asked
