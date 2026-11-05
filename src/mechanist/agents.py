@@ -18,7 +18,7 @@ from mechanist.investigate import normalize_id
 from mechanist.llm import LoggedLLM, parse_json
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v39"
+PROMPT_VERSION = "v40"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -2611,7 +2611,9 @@ CONFIGURE_SYSTEM = """You are the {role} on a team building the mechanism of a d
 puzzles. {persona}
 
 You work alone: nobody else's configurations are shown to you. Each puzzle has been explained on its own; its lead
-and rival explanations are the players, each with code's readings of its criteria. A configuration is one way of
+and rival explanations are the players, with any near rival that brings another signal ("also-ran"), each with code's
+score and readings. An also-ran ranked below the rival in its puzzle; use one when it makes the mechanism hang together
+better, and say why. A configuration is one way of
 arranging players into the disease's mechanism:
 - parts: the players it uses, each with ONE signal (one signal per edge; a player whose signal is two genes becomes
   two parts if both matter). At most one explanation per puzzle; a puzzle left out is listed under "left_out" with why.

@@ -181,3 +181,17 @@ def test_configure_end_to_end():
 def test_no_players_no_configurations():
     out = configure.configure(TagLLM(), "cf", _toolbox(), PUZZLES, [EXPLAINED[2]], "")
     assert out["status"] == "no players" and out["no_players"][0]["puzzle"] == "P9"
+
+
+def test_near_rivals_with_a_new_signal_become_also_rans():
+    p = _puzzle("P1", "CHEM", "Fibroblast", [("E1", ["LTB"], "B cell", ["LTBR"], 10),
+                                             ("E2", ["OSM", "IL1A"], "Neutrophil", ["OSMR"], 8),
+                                             ("E3", ["OSM", "LIGHT"], "Neutrophil", ["LTBR"], 7),
+                                             ("E4", ["LIGHT"], "Macrophage", ["LTBR"], 7),
+                                             ("E5", ["IL1A"], "Macrophage", ["IL1R1"], 6),
+                                             ("E6", ["TGFB1"], "Macrophage", ["TGFBR2"], 5),
+                                             ("E7", ["WNT2"], "Fibroblast", ["FZD"], 7)], "E1", "E2")
+    p["explanations"][6]["criteria"] = {"link": {"reading": "not met"}}
+    ps, _ = configure.players([p])
+    assert {k: v["role"] for k, v in ps.items()} == {"P1:E1": "lead", "P1:E2": "rival", "P1:E3": "also-ran"}
+    # E4 brings no new signal once E3 is in, E5 none either, E6 is below the margin, E7's link failed

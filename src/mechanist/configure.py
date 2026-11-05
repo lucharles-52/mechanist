@@ -1,6 +1,8 @@
 """Phase 4 of the redesign (docs/REDESIGN.md, CF0-CF8): the circuit as configurations of the puzzles' explanations.
 
-The players are each explained puzzle's lead and rival (phase 3). The specialists arrange them apart into
+The players are each explained puzzle's lead and rival (phase 3), plus near rivals that bring a signal neither has
+(an also-ran: within ALSO_RAN_MARGIN of the rival's score, its link not failed, up to PLAYERS_PER_PUZZLE players), so
+a signal that lost the rival slot by a point in in-tissue scores still reaches the configurations. The specialists arrange them apart into
 configurations: parts with one signal each, joined where one part's output is another's input, or kept apart. Code
 tests every join and apart claim in the data and checks the rules (a recruited cell has a recruiter, a left-out puzzle
 has a reason, the starter has nothing joined into it); the lead and the rival configuration are debated; the judge
@@ -26,8 +28,14 @@ RULE_COST = 2  # points off a configuration's score per broken rule
 
 
 # ---- CF0: the players and the tissue ----------------------------------------------------------------------------
+PLAYERS_PER_PUZZLE = 4  # lead, rival and up to two also-rans
+ALSO_RAN_MARGIN = 2  # an also-ran scores at least the rival's score minus this
+
+
 def players(explained: list[dict]) -> tuple[dict[str, dict], list[dict]]:
-    """Each explained puzzle's lead and rival, as the judge named them; puzzles with none are said, with why."""
+    """Each explained puzzle's lead and rival, as the judge named them, then also-rans in the judge's order: each brings
+    a signal no chosen player has, scores within ALSO_RAN_MARGIN of the rival and its link is not failed. Puzzles with
+    no players are said, with why."""
     out, notes = {}, []
     for p in explained:
         if p.get("status") != "explained":
@@ -38,10 +46,19 @@ def players(explained: list[dict]) -> tuple[dict[str, dict], list[dict]]:
         j = p.get("judgment") or {}
         by = {e["id"]: e for e in p.get("explanations") or []}
         rank = j.get("ranking") or []
-        for role in ("lead", "rival"):
-            e = by.get(j.get(role) or (p.get("provisional") or {}).get(role))
-            if e is None:
-                continue
+        chosen = [(role, by.get(j.get(role) or (p.get("provisional") or {}).get(role))) for role in ("lead", "rival")]
+        chosen = [(r, e) for r, e in chosen if e is not None]
+        if chosen:
+            floor = int(chosen[-1][1].get("score") or 0) - ALSO_RAN_MARGIN
+            order = [by[i] for i in rank if i in by] + sorted(
+                (e for i, e in by.items() if i not in rank), key=lambda e: -int(e.get("score") or 0))
+            for e in order:
+                covered = {g for _, c in chosen for g in c["signal"]}
+                if (len(chosen) < PLAYERS_PER_PUZZLE and e not in [c for _, c in chosen]
+                        and set(e["signal"]) - covered and int(e.get("score") or 0) >= floor
+                        and ((e.get("criteria") or {}).get("link") or {}).get("reading") != "not met"):
+                    chosen.append(("also-ran", e))
+        for role, e in chosen:
             pid = f"{p['id']}:{e['id']}"
             out[pid] = {"id": pid, "puzzle": p["id"], "role": role, "tie": bool(j.get("tie")), "title": e["title"],
                         "signal": list(e["signal"]), "sender": e["sender"], "receptor": list(e["receptor"]),
@@ -91,7 +108,8 @@ def case_text(puzzles: list[dict], explained: list[dict], ps: dict, notes: list[
                   for ln, v in comp.items()]
     return "\n\n".join([
         f"Disease phenotype (study configuration, not data): {phenotype or '(not given)'}",
-        "THE PUZZLES AND THEIR PLAYERS (lead and rival of each, with code's readings):\n" + "\n".join(lines),
+        "THE PUZZLES AND THEIR PLAYERS (lead, rival and near rivals bringing another signal, with code's "
+        "readings):\n" + "\n".join(lines),
         "COMPOSITION, by code: each cell type's mean share of the cells per group, and whether the disease raises "
         "it:\n" + "\n".join(comp_lines),
         "THE PUZZLE LIST:\n" + "\n".join(f"{p['id']} {p['why']}" for p in puzzles)])

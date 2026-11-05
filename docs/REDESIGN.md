@@ -335,9 +335,19 @@ CF steps, in order:
 - **Smoke run on P1+P3 only.** The six-check debate budget ran out before the outsider spoke, which dropped a
   reverse-direction check. The budget is now one check per member per round, and in g1 the outsider's turn ran.
 
-Open before Phase 5: let a puzzle's other explanations that are close to its rival (the same signal family, or within
-a score margin) become players, so a signal such as LIGHT that loses the slot to OSM/IL-1 still reaches the
-configurations. Then a held-out case.
+**Also-rans (g2, `runs/redesign_p033_configure_g2`).** After the lead and the rival, each puzzle can take near
+rivals. They are taken in the judge's order. Each must bring a signal no chosen player has, score at least the rival's
+score − 2, and have a link that is not "not met". The cap is 4 players per puzzle. On p033 this added neutrophil LIGHT
+(P1:E4), macrophage TGF-β1, fibroblast activin A and others: 14 players instead of 8.
+
+- The lead is unchanged: K3, B-cell LT organiser. The rival is K5, injury-born IL-1. There were 0 unstated overrides.
+- **No configuration used LIGHT.** The reason sits upstream. In Phase 3, P1:E4's "known" criterion reads not met ("no
+  retrieved paper shows the step"), while B-cell LTB through the same LTβR → CXCL13 route reads met (PMID 41482555).
+  The proposers see LIGHT as a route without literature, and the judge says so: "the only P1 route with literature
+  behind it".
+- The next fix is therefore in the Phase 3 literature step. A route credited for one ligand of a receptor (LTβR →
+  CXCL13) should be searched for every ligand of that receptor (LIGHT, LTα1β2). That is a general retrieval rule
+  about shared receptors, not a p033 patch. Then comes a held-out case.
 
 ## Phase 5: experiments and treatments (decided)
 
