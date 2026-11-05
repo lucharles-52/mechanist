@@ -79,7 +79,6 @@ def main(argv: list[str] | None = None) -> None:
         print(a.run_root / a.run_id)
     elif a.cmd == "puzzles":
         from mechanist import puzzles
-        from mechanist.runner import RunConfig, Runner
         runner = Runner(RunConfig.from_yaml(a.source / "config.yaml"), a.run_root / a.run_id)
         out = puzzles.run(runner, a.source, a.question, a.per_lineage, a.limit, a.by_fold)
         for p in out["puzzles"]:

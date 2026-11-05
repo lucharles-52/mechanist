@@ -91,6 +91,23 @@ def test_affirmations_and_invented_sources_never_become_puzzles():
                                "why": "two PG samples, few keratinocytes"}]
 
 
+def test_a_puzzle_is_one_observation_with_context_from_the_same_cells_only():
+    reply = json.loads(json.dumps(REPLY))
+    reply["puzzles"] = [{"why": "Why do PG fibroblasts make CXCL13?", "from": ["X01", "X02", "X03", "X99"]}]
+    p = puzzles.frame(FakeLLM(reply), "t", _diffs(), ITEMS, MISSING, "PG phenotype", "")["puzzles"][0]
+    assert p["from"] == ["X01"] and p["context"] == ["X02"]  # X03 is in neutrophils, X99 does not exist
+
+
+def test_a_question_that_does_not_name_its_observation_is_dropped():
+    # run 1 on p033 asked "why do PG lesions build a B-cell follicle program?" from fibroblast CXCL13: the framing
+    # already leaned to B cells
+    reply = json.loads(json.dumps(REPLY))
+    reply["puzzles"] = [{"why": "Why do PG lesions build a B-cell follicle program?", "from": ["X01"]},
+                        {"why": "Why do PG fibroblasts make CXCL5?", "from": ["X02"]}]
+    ps = puzzles.frame(FakeLLM(reply), "t", _diffs(), ITEMS, MISSING, "PG phenotype", "")["puzzles"]
+    assert [p["from"] for p in ps] == [["X02"]]
+
+
 def test_the_submitters_question_comes_first_and_the_puzzles_serve_it():
     q = "What drives the ulcer's undermined border?"
     llm = FakeLLM(REPLY)
@@ -102,7 +119,7 @@ def test_the_submitters_question_comes_first_and_the_puzzles_serve_it():
 
 def test_no_more_than_five_puzzles_are_kept():
     reply = json.loads(json.dumps(REPLY))
-    reply["puzzles"] = [{"why": f"Why {i}?", "from": ["X01"]} for i in range(8)]
+    reply["puzzles"] = [{"why": f"Why CXCL13, reading {i}?", "from": ["X01"]} for i in range(8)]
     out = puzzles.frame(FakeLLM(reply), "t", _diffs(), ITEMS, MISSING, "PG phenotype", "")
     assert len(out["puzzles"]) == 5
 

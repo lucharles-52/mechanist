@@ -43,8 +43,12 @@ everything it can:
 - PZ2. The class comes from the model's citations, checked by code: a difference is known only if it cites a D item
   that exists, and its cause is known only if it cites one for the cause. Both: affirmation. Known only: open. None:
   surprise ("not found in the field's account"). An invented id counts as no citation.
-- PZ3. 3-5 puzzles, each a "why" question built from X or M ids that exist. A puzzle whose differences are all
-  affirmations is dropped; ids that do not exist are dropped, and a puzzle left with none is dropped.
+- PZ3. 3-5 puzzles. Each is one observation (decided with the user, 5 Nov): one X or M id that exists and is not an
+  affirmation or a limit, asked as a "why" question that names the observation's gene or feature and puts no
+  mechanism in the question. Up to three other differences in the same cells may stand beside it as context; ids in
+  other cells, invented ids and a question that does not name its observation are dropped. (First version bundled
+  12-22 differences per puzzle and framed fibroblast CXCL13 as "why do PG lesions build a B-cell follicle program",
+  which already leans to B cells.)
 - PZ4. The submitter's question, when given, is P1, verbatim; the puzzles follow.
 - PZ5. Each M item is marked a puzzle or a limit of the data, with the reason.
 Output `puzzles.json` in the run folder: differences with classes, missing expectations, puzzles.
@@ -57,7 +61,12 @@ First runs on p033 (5 Nov, `runs/redesign_p033_puzzles_g1`):
 - Run 2 passes: X45 "Fibroblast CXCL13 up in PG ... PG 1045.5, 643.7; Control 0.1-1.1; Sweet 2.1-16.0", in P1.
 - Still weak: (a) puzzles are lineage bundles of 12-22 differences, and P1 is framed as "why do PG lesions build a
   B-cell follicle program", which already leans to B cells; (b) all 88 differences read "surprise": the dossier
-  (32 items) states almost nothing at gene level, so it cannot affirm a difference. Both open.
+  (32 items) states almost nothing at gene level, so it cannot affirm a difference.
+- Run 3, one observation per puzzle (PZ3): P1 "Why do dermal fibroblasts in both PG lesions express CXCL13 at high
+  levels (about 640-1050) when fibroblasts from Sweet's syndrome (2-16) and normal skin (≤1) barely express it?" is
+  the answer key's puzzle, asked without a mechanism. P2 macrophage MMP12, P3 neutrophil PI3, P4 neutrophil HSPA1A
+  lower than Sweet (a heat-shock gene, possibly dissociation stress: a job for the artefact check), P5 no PG-specific
+  neutrophil MMP9 (a missing expectation). Still open: (b), the dossier cannot affirm gene-level differences.
 
 ## Phase 2: proposing explanations (decided in part)
 

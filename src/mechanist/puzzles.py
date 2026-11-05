@@ -7,28 +7,12 @@ most worth explaining as "why" questions. Code checks every citation and decides
 
 from __future__ import annotations
 
+from mechanist import agents
 from mechanist.synthesis import _ask
 
 MAX_PUZZLES = 5
 
-SYSTEM = """You frame a study for a team that will explain it. You read what sets the disease apart in these cells
-against what the field already knows, and choose what is worth explaining.
 
-For each difference (X ids), say whether the field's account (D ids) already reports it ("known": the D id, else
-null) and whether it reports what causes it ("cause_known": the D id that gives the cause, else null). Cite a D id
-only when that item states it; a general statement about the disease does not make a specific difference known.
-
-For each expectation the data did not show (M ids), say whether it is a puzzle (the data should have shown it) or a
-limit of these data (too few cells or samples, the compartment sampled, treatment at biopsy), and why.
-
-Then write the 3-5 puzzles most worth explaining, most surprising first. A puzzle is a "why" question about these
-patients' cells, built from X or M ids. Prefer differences the field does not report, or whose cause it does not
-know; a difference whose cause the field already explains is an affirmation, not a puzzle. Put together differences
-that one question covers (the same cells changing together). Name the cells and say what separates the disease from
-the comparator and from normal tissue.
-
-Reply with JSON only: {"differences": [{"id", "known": D id or null, "cause_known": D id or null}],
-"missing": [{"id", "kind": "puzzle" | "limit", "why"}], "puzzles": [{"why": the question, "from": [X or M ids]}]}"""
 
 
 def _fmt(v) -> str:
@@ -94,7 +78,7 @@ def frame(llm, tag: str, diffs: list[dict], items: list[tuple[str, str, str]], m
         "WHAT THE FIELD KNOWS (the dossier):\n" + "\n".join(f"{i} [{s}] {t[:400]}" for i, s, t in items),
         "EXPECTED BUT NOT SEEN IN THESE DATA (the data check):\n" + ("\n".join(f"{m['id']} {m['text'][:400]}"
                                                                         for m in ms) or "(none)")])
-    ans = _ask(llm, tag, SYSTEM, user) or {}
+    ans = _ask(llm, tag, agents.PUZZLES_SYSTEM, user) or {}
     said = {d.get("id"): d for d in ans.get("differences") or [] if isinstance(d, dict)}
     out_d = []
     for x in diffs:
@@ -110,17 +94,22 @@ def frame(llm, tag: str, diffs: list[dict], items: list[tuple[str, str, str]], m
         out_m.append({**m, "kind": k.get("kind") if k.get("kind") in ("puzzle", "limit") else "unmarked",
                       "why": str(k.get("why") or "")})
     mk = {m["id"]: m["kind"] for m in out_m}
-    order = ("surprise", "open", "puzzle", "unmarked")
     ps = [{"id": "", "why": question, "from": [], "class": "question"}] if question else []
+    lineage = {x["id"]: x["lineage"] for x in out_d}
+    feature = {x["id"]: str(x["gene"]) for x in out_d}
     for p in ans.get("puzzles") or []:
         if not isinstance(p, dict) or not str(p.get("why") or "").strip():
             continue
-        src = [i for i in p.get("from") or [] if i in cls or i in mk]
-        kinds = [cls.get(i) or mk.get(i) for i in src]
-        if not src or all(k in ("affirmation", "limit") for k in kinds):
+        why = str(p["why"]).strip()
+        ids = [i for i in list(p.get("from") or []) + list(p.get("context") or []) if i in cls or i in mk]
+        if not ids or (cls.get(ids[0]) or mk.get(ids[0])) in ("affirmation", "limit"):
             continue
-        best = min((k for k in kinds if k in order), key=order.index)
-        ps.append({"id": "", "why": str(p["why"]).strip(), "from": src, "class": best})
+        obs = ids[0]  # one observation (PZ3); the question must name it, so it cannot be swapped for a framing
+        if obs in feature and feature[obs].lower() not in why.lower():
+            continue
+        ctx = [i for i in dict.fromkeys(ids[1:]) if i in lineage and i != obs
+               and lineage.get(i) == lineage.get(obs)][:3]
+        ps.append({"id": "", "why": why, "from": [obs], "context": ctx, "class": cls.get(obs) or mk.get(obs)})
         if len(ps) >= MAX_PUZZLES + bool(question):
             break
     for i, p in enumerate(ps, 1):
@@ -133,7 +122,6 @@ def run(runner, source, question: str = "", per_lineage: int = 4, limit: int = 4
     import json
     from pathlib import Path
 
-    from mechanist import agents
     from mechanist.records import Finding
 
     src = Path(source)

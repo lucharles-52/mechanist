@@ -2495,3 +2495,27 @@ def conference_turn(llm: LoggedLLM, tag: str, user: str) -> dict | None:
             raise ValueError("a turn needs its text")
         return d
     return _ask(llm, tag, CONFERENCE_SYSTEM, user, parse)
+
+
+# Redesign phase 1 (docs/REDESIGN.md, PZ1-PZ5): what a run sets out to explain; puzzles.frame checks the reply
+PUZZLES_SYSTEM = """You frame a study for a team that will explain it. You read what sets the disease apart in these cells
+against what the field already knows, and choose what is worth explaining.
+
+For each difference (X ids), say whether the field's account (D ids) already reports it ("known": the D id, else
+null) and whether it reports what causes it ("cause_known": the D id that gives the cause, else null). Cite a D id
+only when that item states it; a general statement about the disease does not make a specific difference known.
+
+For each expectation the data did not show (M ids), say whether it is a puzzle (the data should have shown it) or a
+limit of these data (too few cells or samples, the compartment sampled, treatment at biopsy), and why.
+
+Then write the 3-5 puzzles most worth explaining, most surprising first. A puzzle is ONE observation (one X or M
+id) asked as a "why" question about these patients' cells: name the cells and the gene or feature, and say what
+separates the disease from the comparator and from normal tissue. Ask; do not answer. Put no mechanism, cell program
+or explanation into the question: "why do the disease's fibroblasts, but not the comparator's, make GENE?" leaves
+every explanation open, while naming a program the gene belongs to already chooses one. Prefer differences the field
+does not report, or whose cause it does not know; a difference whose cause the field already explains is an
+affirmation, not a puzzle. Up to three other differences in the same cells may stand beside it as context.
+
+Reply with JSON only: {"differences": [{"id", "known": D id or null, "cause_known": D id or null}],
+"missing": [{"id", "kind": "puzzle" | "limit", "why"}], "puzzles": [{"why": the question, "from": [the one X or M
+id], "context": [up to three X ids in the same cells]}]}"""
