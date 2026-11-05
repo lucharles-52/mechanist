@@ -399,15 +399,17 @@ def check_link(tb, e: dict, obs: dict) -> dict:
 
 
 def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict], search) -> None:
-    """EX4 literature: code searches each explanation's step ("<signal> <gene>") and each bridge step, a reader says
-    which retrieved paper shows the step, and a PMID counts only if it was retrieved for that step."""
+    """EX4 literature: code searches each explanation's step ("<signal> <gene>" for each signal gene), its receptor's
+    route ("<receptor> <gene>") and each bridge step; a reader says which retrieved paper shows the step, the route or
+    each bridge step. A PMID counts only if it was retrieved for that step; a route paper counts for every explanation
+    acting through that receptor, since a receptor shown to induce the gene is known for each of its ligands."""
     case_ids = {p["pmid"] for p in case_papers}
     blocks = []
     for e in es:
         e["papers"], steps = [], []
-        sig = e["signal"][0] if e["signal"] else ""
-        queries = [("direct", f"{sig} {obs['gene']}")] + [(f"step {i}", f"{b['from']} {b['to']}")
-                                                          for i, b in enumerate(e["known"]["bridge"], 1)]
+        queries = ([("direct", f"{g} {obs['gene']}") for g in e["signal"][:LIT_GENES]]
+                   + [(f"route {r}", f"{r} {obs['gene']}") for r in e["receptor"][:LIT_GENES]]
+                   + [(f"step {i}", f"{b['from']} {b['to']}") for i, b in enumerate(e["known"]["bridge"], 1)])
         for label, q in queries:
             got = []
             if search is not None and q.strip():
@@ -432,19 +434,31 @@ def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict]
                   + _papers_text(case_papers))
     ans = _ask(llm, f"{tag}:literature", agents.EXPLAIN_LITERATURE_SYSTEM, "\n\n".join(blocks)) or {}
     got = {d.get("id"): d for d in ans.get("explanations") or [] if isinstance(d, dict)}
+    route_papers: dict[str, set] = {}  # receptor -> papers retrieved for its route or for any ligand acting through it
+    for e in es:
+        for r in e["receptor"]:
+            route_papers.setdefault(r, set()).update(p["pmid"] for st in e["lit_steps"] if st["label"] in (
+                "direct", f"route {r}") for p in st["papers"])
     for e in es:
         d = got.get(e["id"], {})
-        direct_ok = case_ids | {p["pmid"] for p in e["lit_steps"][0]["papers"]}
+        direct_papers = {p["pmid"] for st in e["lit_steps"] if st["label"] == "direct" for p in st["papers"]}
+        direct_ok = case_ids | direct_papers
         direct = _pmid(d.get("direct"))
+        route = _pmid(d.get("route"))
+        route_via = next((r for r in e["receptor"] if route and route in case_ids | route_papers.get(r, set())), "")
         steps_ok = []
-        for i, st in enumerate(e["lit_steps"][1:], 1):
-            ok = case_ids | {p["pmid"] for p in st["papers"]} | {p["pmid"] for p in e["lit_steps"][0]["papers"]}
+        for i, st in enumerate([st for st in e["lit_steps"] if st["label"].startswith("step ")], 1):
+            ok = case_ids | {p["pmid"] for p in st["papers"]} | direct_papers
             said = next((_pmid(b.get("pmid")) for b in d.get("bridge") or [] if isinstance(b, dict)
                          and str(b.get("step")) == str(i)), "")
             steps_ok.append(said if said in ok else "")
         direct = direct if direct in direct_ok else ""
         if direct:
             e["criteria"]["known"] = {"reading": "met", "basis": f"PMID {direct} shows the step directly", "by": "code"}
+        elif route_via:
+            e["criteria"]["known"] = {"reading": "partly", "basis": f"the route is shown: PMID {route} shows "
+                                      f"{route_via} signalling inducing {obs['gene']}; that this signal acts through "
+                                      f"{route_via} here is the explanation's claim", "by": "code"}
         elif steps_ok and all(steps_ok):
             e["criteria"]["known"] = {"reading": "partly", "basis": "a composed bridge, each step shown: "
                                       + "; ".join(f"{b['from']} -> {b['to']} PMID {p}" for b, p in
@@ -454,9 +468,11 @@ def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict]
                                       + (f" (cited {', '.join(p for p in [e['known']['pmid']] if p)}: not retrieved "
                                          f"or not showing it)" if e["known"]["pmid"] else ""), "by": "code"}
         e["known"]["verified"] = direct
+        e["known"]["route_verified"] = route if route_via else ""
         e["known"]["bridge_verified"] = steps_ok
 
 
+LIT_GENES = 3  # signal and receptor genes searched per explanation
 SCREEN_MAX = 10
 AUTOCRINE_MAX = 3
 

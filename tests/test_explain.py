@@ -336,3 +336,17 @@ def test_sex_linked_genes_never_mark_a_lineage():
     tb = Toolbox(SimpleNamespace(dataset=ds, standard_contrast=None), [], cells, primary="G")
     fib = {genes[j] for j in tb._lineage_markers()["Fibroblast"]}
     assert fib == {"FM1", "FM2"}
+
+
+def test_a_receptor_route_shown_for_one_ligand_counts_partly_for_every_ligand_of_that_receptor():
+    es = [_e(1, "LIG", "Neutrophil", receptor=("REC",)), _e(2, "LIG2", "Macrophage", receptor=("REC",)),
+          _e(3, "LIG3", "Macrophage", receptor=("OTHER",))]
+    es[1]["signal"] = ["OSM", "LIG2"]  # every signal gene is searched, not only the first
+    search = _search({"LIG OBS": ["111111"], "REC OBS": ["222222"]})
+    reply = {"explanations": [{"id": "E1", "direct": "111111"}, {"id": "E2", "route": "111111"},
+                              {"id": "E3", "route": "222222"}]}
+    llm = TagLLM(("literature", reply))
+    explain.literature(llm, "t", es, OBS, [], search)
+    assert [st["query"] for st in es[1]["lit_steps"]] == ["OSM OBS", "LIG2 OBS", "REC OBS"]
+    assert [e["criteria"]["known"]["reading"] for e in es] == ["met", "partly", "not met"]  # 222222: REC, not OTHER
+    assert "REC signalling" in es[1]["criteria"]["known"]["basis"] and es[1]["known"]["route_verified"] == "111111"

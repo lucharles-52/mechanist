@@ -18,7 +18,7 @@ from mechanist.investigate import normalize_id
 from mechanist.llm import LoggedLLM, parse_json
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v40"
+PROMPT_VERSION = "v41"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -2562,12 +2562,16 @@ Reply with JSON only: {{"explanations": [{{"title", "signal": [genes], "sender",
 EXPLAIN_LITERATURE_SYSTEM = """For each explanation below you see its claimed step (a signal from a sender inducing a
 gene in a cell type), the PMIDs its proposer cited, any bridge of steps, and the papers a literature search returned
 for the step and for each bridge step (titles and verbatim abstract sentences), then papers on what induces the gene.
-Say which retrieved paper shows the signal (or its route) inducing the gene ("direct": that PMID, else null), and for
-each bridge step which retrieved paper shows that step ("bridge": [{"step": its number, "pmid": PMID or null}]). A
-paper counts only when its title or quoted sentences state the step; the same genes merely mentioned together do not.
-The cell type may differ from this study's: a step shown in another tissue still counts as known.
+Papers retrieved for one explanation's receptor route are shown under it; another explanation acting through the same
+receptor may cite them too. Say which retrieved paper shows one of the explanation's signal genes inducing the gene
+("direct": that PMID, else null); which shows the explanation's receptor, activated by any of its ligands or an
+agonist, inducing the gene ("route": that PMID, else null); and for each bridge step which retrieved paper shows that
+step ("bridge": [{"step": its number, "pmid": PMID or null}]). A paper counts only when its title or quoted sentences
+state the step; the same genes merely mentioned together do not. The cell type may differ from this study's: a step
+shown in another tissue still counts as known.
 
-Reply with JSON only: {"explanations": [{"id": the E id, "direct": PMID or null, "bridge": [{"step", "pmid"}]}]}"""
+Reply with JSON only: {"explanations": [{"id": the E id, "direct": PMID or null, "route": PMID or null, "bridge":
+[{"step", "pmid"}]}]}"""
 
 EXPLAIN_DEBATE_SYSTEM = """You are the {role} in a head-to-head debate between two explanations of one puzzle, the
 lead and the rival, judged on explicit criteria: known (a paper shows the signal or route induces the gene), receptor
