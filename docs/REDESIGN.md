@@ -283,6 +283,62 @@ Decided:
 6. A last critical pass: the specialists attack the lead configuration's weakest join; that join becomes the first
    experiment.
 
+### Phase 4 build (`src/mechanist/configure.py`, `mechanist configure --source <run> --explanations <run>`)
+
+CF steps, in order:
+1. Players: each explained puzzle's lead and rival (id `P1:E1`). A puzzle that is not explained, or whose premise
+   fails, gives a note instead.
+2. Four members propose configurations apart, which are merged: parts (one signal per part), joins ("feeds": a
+   responding cell's output is another part's signal; "recruits": a chemokine draws in a named cell type of another
+   part), apart claims, a starter, gaps and puzzles left out.
+3. Code tests every distinct join once (J ids):
+   - feeds: the link check on the output against the receiving part's observation;
+   - recruits: the receptor on the recruited cells, plus the chemokine against their share of the tissue, across
+     samples and within each group;
+   - apart: the two outputs do not move together within groups.
+4. Code checks the rules:
+   - every raised recruited cell has a recruiter, or is named in gaps;
+   - no puzzle is left out silently;
+   - the starter has no join into it;
+   - every part is joined or kept apart.
+   Score = the players' explanation scores + join points (met 2, partly 1) − 2 per broken rule.
+5. Lead-against-rival debate: one check per member per round. A reading changes only with a card that ran.
+6. The judge ranks. A configuration placed above a higher-scoring one without a stated reason is recorded as an
+   unstated override.
+7. Last pass: four attacks on the lead, then the lead's weakest join, which gives the first experiment.
+
+**p033 g1** (`runs/redesign_p033_configure_g1`, on explain g6; graded against `benchmarks/answer_keys/p033.md`):
+- **Inputs.** 4 of 5 puzzles explained; P2 (neutrophil HSPA1A) was not explained in this build. There were 8
+  configurations and 15 joins. The judge made 0 unstated overrides, and every configuration named its gaps.
+- **Lead K3 (39): B-cell lymphotoxin turns fibroblasts into CXCL13+ organizers, which recruit more B cells.**
+  This is the key's third rival (lymphoid-initiated). The configuration names the arrival question as a gap ("what
+  first brings B cells, or first switches on CXCL13, is not shown"). Under the 31 Oct rule that is allowed: arrival
+  order is a question, not an exclusion.
+- **Rival K6 (34): innate IL-1 switches on fibroblast CXCL13, which then recruits the B cells.** This is the key's
+  IL-1 arm, which earns partial credit.
+- **First experiment.** It attacks J10, the claim that the CXCL13 program and the OSM-driven EGFL6/CXCL5 program are
+  separate:
+  - fibroblasts stimulated with LTα1β2/LTβR agonist, IL-1α, TNF or OSM;
+  - PG explants given LTβR-Fc, anakinra, anti-TNF or anti-OSM;
+  - read out CXCL13 with EGFL6/CXCL5 per cell, plus p52/RELB against p65.
+  This is close to the key's decisive experiment, except that LIGHT is not named.
+- **Missed.**
+  - LIGHT and TNF never reach a configuration. Neutrophil LIGHT (P1 E2-E4, scores 7) and macrophage LIGHT (P5 E2)
+    lost the lead and rival slots, and only lead and rival become players. That is a Phase 4 design limit, not a
+    model error.
+  - The CXCL5 → CXCR2 neutrophil loop is only a gap: no recruits join for neutrophils was proposed.
+- **Join readings.**
+  - Every "B cells recruited by CXCL13" join reads not met: CXCR5 is on 17% of PG B cells, the rho with B-cell
+    share is 0.40-0.48, and the within-Sweet rho is negative.
+  - CXCL13 feeding B-cell TNFRSF13C reads met (rho 0.93), as does B-cell LTB feeding macrophage MMP12 (rho 0.79).
+  - These are correlational. Under the weak-data rule they add rank and never demote.
+- **Smoke run on P1+P3 only.** The six-check debate budget ran out before the outsider spoke, which dropped a
+  reverse-direction check. The budget is now one check per member per round, and in g1 the outsider's turn ran.
+
+Open before Phase 5: let a puzzle's other explanations that are close to its rival (the same signal family, or within
+a score margin) become players, so a signal such as LIGHT that loses the slot to OSM/IL-1 still reaches the
+configurations. Then a held-out case.
+
 ## Phase 5: experiments and treatments (decided)
 
 Today: derived mechanically. g1 planned 14 broad experiments, each testing a whole circuit at once, and ranked
