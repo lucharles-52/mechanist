@@ -252,8 +252,10 @@ def test_check_arguments_are_taken_in_the_forms_agents_send():
     assert explain._args("coexpression", {"genes_b": "NFKB2, RELB"})["genes_b"] == ["NFKB2", "RELB"]
     a = explain._args("covary", {"gene_a": "LIG", "lineage_a": "Neutrophil", "gene_b": "OBS", "lineage_b": "Fib"})
     assert a == {"a": "LIG@Neutrophil", "b": "OBS@Fib"}
-    a = explain._args("covary", {"ligand": "LIG", "sender": "Neutrophil", "gene": "OBS", "lineage": "Fib"})
-    assert a == {"a": "LIG@Neutrophil", "b": "OBS@Fib"}
+    for b in ({"gene": "OBS", "lineage": "Fib"}, {"target": "OBS", "target_lineage": "Fib"},
+              {"target_gene": "OBS", "target_lineage": "Fib"}):
+        assert explain._args("covary", {"ligand": "LIG", "sender": "Neutrophil", **b}) == {"a": "LIG@Neutrophil",
+                                                                                           "b": "OBS@Fib"}
 
 
 def test_the_cells_own_ligands_take_few_screen_places():

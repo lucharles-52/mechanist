@@ -488,14 +488,14 @@ def _args(tool: str, args: dict) -> dict:
     for key in ("genes_a", "genes_b", "genes"):
         if isinstance(a.get(key), str) and "," in a[key]:
             a[key] = [g.strip() for g in a[key].split(",") if g.strip()]
-    if tool == "covary":
-        for x in ("a", "b"):
-            if x not in a and a.get(f"gene_{x}") and a.get(f"lineage_{x}"):
-                a[x] = f"{a.pop(f'gene_{x}')}@{a.pop(f'lineage_{x}')}"
-        if "a" not in a and a.get("ligand") and a.get("sender"):
-            a["a"] = f"{a.pop('ligand')}@{a.pop('sender')}"
-        if "b" not in a and a.get("gene") and a.get("lineage"):
-            a["b"] = f"{a.pop('gene')}@{a.pop('lineage')}"
+    if tool == "covary":  # every name seen for the two sides: the sender's signal (a) and the observation (b)
+        side = {"a": (("gene_a", "ligand", "signal", "source_gene"), ("lineage_a", "sender", "source_lineage")),
+                "b": (("gene_b", "target_gene", "target", "gene"), ("lineage_b", "target_lineage", "lineage"))}
+        for x, (gks, lks) in side.items():
+            g = next((k for k in gks if a.get(k)), None)
+            lin = next((k for k in lks if a.get(k)), None)
+            if x not in a and g and lin:
+                a[x] = f"{a.pop(g)}@{a.pop(lin)}"
     return a
 
 

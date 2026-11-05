@@ -209,6 +209,27 @@ g3 (`runs/redesign_p033_explain_g3`): **acceptance met on P1**.
   program members, not inducers; hence the cap of 3. g3 ran before that cap and before the last argument form
   (`ligand/sender/gene/lineage`), which failed one card.
 
+g4, all puzzles (`runs/redesign_p033_explain_g4`, 5 Nov 2026):
+- **P1:** the lead is B-cell LTB via LTβR (3 of 4 runs). The rival is neutrophil LIGHT + IL1A + TNF via
+  LTβR/IL-1R1/TNFR1: the key's myeloid route again, so acceptance holds.
+- **P2:** a "down" puzzle, not explained in this build.
+- **P3:** fibroblast EGFL6 program. Lead neutrophil OSM (link 0.88, within Sweet 1.00), rival macrophage IL1A. There
+  are no screen candidates, because no curated TF reaches EGFL6.
+- **P4:** macrophage MMP12 program. Fibroblast INHBA and B-cell LTB are kept as a tie, with neither footprint above
+  chance.
+- **P5:** B-cell TNFRSF13C. The debate found that the premise fails: the "B cell" cluster in Sweet and Control is
+  mostly not B cells (CD79A 0–22%, CD19 near 0, against 81–92% CD79A in PG). In the few true B cells there,
+  TNFRSF13C is present. The excess therefore reflects mature B cells being present, not BAFF-R being switched on.
+  The judge said so but still ranked explanations.
+  - Open: a puzzle needs a "premise fails" outcome.
+  - Phase 1 should check lineage purity (marker genes in the cluster per group) before a difference becomes a
+    puzzle.
+- **Judge on screen candidates:** the judge ranked proposed explanations above screen candidates with higher scores
+  without naming an override (10 unstated in P5, 1 in P1).
+  - Open: the judge prompt should say that screen candidates are ranked by the same criteria.
+- **Check arguments:** two cards failed on yet more `covary` argument names (`target`, `target_gene`,
+  `target_lineage`). They are now accepted.
+
 ## Phase 4: building the circuit (decided)
 
 Today: curator, five builders, a three-legs check, a critic, and merging of every piece two attempts found. g1's lead
