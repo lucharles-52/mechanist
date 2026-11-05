@@ -1,5 +1,10 @@
 # Redesign: Mechanist's logic, phase by phase (started 2026-11-05)
 
+Branch `redesign` (worktree `mechanist-redesign`), cut from `no-weak-demotions` at adb332c (main plus the S7 clean
+builds, the thread fixes, the probes and this plan; `fix-group-order` is already inside) with `study-figures` merged
+in. All redesign work happens here; nothing is merged in from other branches piecemeal. `scientist-personas` (26 Oct,
+never merged) is left out: it predates main and its rules are carried by the pi-ready skill and the phases below.
+
 Worked through with the user one phase at a time. Each phase records what it does today, what goes wrong (with run
 g1, `bench_p033_cxcl13_discover_20261104g1`, as the example) and what was decided. Builds on REBUILD.md; where they
 disagree, this file is newer.

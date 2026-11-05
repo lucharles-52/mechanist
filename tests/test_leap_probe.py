@@ -15,5 +15,7 @@ def test_the_scorer_counts_the_idea_by_sender_and_signal():
 
 
 def test_every_framing_shares_the_packet_and_the_starter_names_no_gene():
-    assert set(lp.FRAMINGS) == {"rules", "plain", "puzzle", "starter"}
-    assert "starter" in lp.STARTER and not any(g in lp.STARTER for g in ("TNFSF14", "LIGHT", "CXCL13", "neutrophil"))
+    assert set(lp.FRAMINGS) == {"rules", "plain", "puzzle", "starter", "backward"}
+    for text in (lp.STARTER, lp.BACKWARD):
+        assert not any(g in text for g in ("TNFSF14", "LIGHT", "CXCL13", "neutrophil", "LTBR", "lymphotoxin", "IL-1"))
+    assert "starter" in lp.STARTER and "Order of events" in lp.BACKWARD
