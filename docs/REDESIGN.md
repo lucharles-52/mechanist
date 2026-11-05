@@ -349,6 +349,28 @@ score − 2, and have a link that is not "not met". The cap is 4 players per puz
   CXCL13) should be searched for every ligand of that receptor (LIGHT, LTα1β2). That is a general retrieval rule
   about shared receptors, not a p033 patch. Then comes a held-out case.
 
+**Literature retrieval fix (explain g8, configure g4).** Two general rules in `explain.literature` and
+`knowledge.Literature.search`:
+
+- Searches cover every signal gene (up to 3) and add a route query per receptor ("LTBR CXCL13"). A route paper retrieved
+  for any explanation sharing that receptor counts for all of them, read "partly": the route is shown, and that this
+  ligand acts through it here is the explanation's claim.
+- Europe PMC's relevance ranking favours recent reviews, so direct and route steps also search a pre-2016 window with
+  each gene symbol expanded to its protein name and aliases (mygene.info, cached; empty on error).
+
+On p033 (P1, CXCL13): every LIGHT explanation now reads known "partly" via PMID 22044682 (LTβR blockade lowers
+CXCL13), neutrophil OSM reads met (PMID 23797667), macrophage IL-1α reads partly via IL1R1 (PMID 27579026). Before,
+pure-LIGHT, OSM and IL-1α explanations read "not met". P3's readings are still all "not met" (not yet looked at).
+
+- configure g4: the lead is K1, neutrophil-first (neutrophil LIGHT → fibroblast CXCL13 → B cells, B-cell LTB deepening
+  the program), 27. The rival is K2, wound-bed fibroblast plus macrophage IL-1α, 26. The B-cell LT hub (lymphoid
+  start) fell to third. 0 unstated overrides.
+- Against the p033 key: the lead's starter matches the key's myeloid LIGHT via LTβR, but alone; the key wants TNF/IL-1
+  together with LIGHT. The rival is the key's "IL-1α alone" alternative. The split_by (early lesions before B cells;
+  LIGHT/LTβR vs IL-1R blockade on PG fibroblasts) is close to the key's decisive experiment. The first experiment
+  tests J1 (CXCL13 recruits the B cells), the weakest join, rather than the LIGHT → CXCL13 step.
+- This is one case, tuned on. A held-out case comes before any claim.
+
 ## Phase 5: experiments and treatments (decided)
 
 Today: derived mechanically. g1 planned 14 broad experiments, each testing a whole circuit at once, and ranked
