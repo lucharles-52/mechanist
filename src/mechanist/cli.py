@@ -59,6 +59,13 @@ def main(argv: list[str] | None = None) -> None:
     x.add_argument("--only", default="", help="comma-separated puzzle ids (default: all)")
     x.add_argument("--rounds", type=int, default=2)
     x.add_argument("--kb-dir", type=Path, default=None, help="the knowledge base (default: the source run's)")
+    f = sub.add_parser("configure", help="phase 4 of the redesign: configurations of the explanations (docs/REDESIGN.md)")
+    f.add_argument("--source", type=Path, required=True, help="the run whose records (findings.json) are read")
+    f.add_argument("--explanations", type=Path, required=True, help="the phase 2-3 run whose explanations.json it uses")
+    f.add_argument("--run-id", required=True)
+    f.add_argument("--run-root", type=Path, default=RUN_ROOT)
+    f.add_argument("--rounds", type=int, default=2)
+    f.add_argument("--kb-dir", type=Path, default=None, help="the knowledge base (default: the source run's)")
     c = sub.add_parser("compare")
     c.add_argument("runs", nargs="+", type=Path)
     a = ap.parse_args(argv)
@@ -92,6 +99,21 @@ def main(argv: list[str] | None = None) -> None:
         for p in out["puzzles"]:
             print(f"{p['id']} [{p['class']}] {p['why']}  <- {', '.join(p['from'])}")
         print(a.run_root / a.run_id / "puzzles.json")
+    elif a.cmd == "configure":
+        from mechanist import configure
+        cfg = RunConfig.from_yaml(a.source / "config.yaml")
+        if a.kb_dir:
+            cfg.kb_dir = str(a.kb_dir)
+        runner = Runner(cfg, a.run_root / a.run_id)
+        out = configure.run(runner, a.source, a.explanations, a.rounds)
+        j, by = out.get("judgment") or {}, {c["id"]: c for c in out.get("configurations") or []}
+        for c in out.get("configurations") or []:
+            mark = " LEAD" if c["id"] == j.get("lead") else " RIVAL" if c["id"] == j.get("rival") else ""
+            print(f"{c['id']}{mark} score {c['score']}: {c['title']}")
+        fe = out.get("first_experiment") or {}
+        if fe.get("join"):
+            print(f"first experiment tests {fe['join']}: {fe['why'][:300]}")
+        print(a.run_root / a.run_id / "configurations.json")
     elif a.cmd == "explain":
         from mechanist import explain
         cfg = RunConfig.from_yaml(a.source / "config.yaml")

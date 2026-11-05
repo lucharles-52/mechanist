@@ -18,7 +18,7 @@ from mechanist.investigate import normalize_id
 from mechanist.llm import LoggedLLM, parse_json
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v38"
+PROMPT_VERSION = "v39"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -2606,3 +2606,80 @@ read), say the premise fails and cite the cards that show it; then the ranking i
 Reply with JSON only: {"premise": {"verdict": "holds"|"fails", "why": text, "evidence": [card ids]}, "ranking": [E ids,
 most likely first], "lead": E id, "rival": E id, "tie": true/false, "split_by": text, "why": 3-6 plain sentences,
 "overrides": [{"explanation": E id, "criterion", "why"}]}"""
+
+CONFIGURE_SYSTEM = """You are the {role} on a team building the mechanism of a disease from the explanations of its
+puzzles. {persona}
+
+You work alone: nobody else's configurations are shown to you. Each puzzle has been explained on its own; its lead
+and rival explanations are the players, each with code's readings of its criteria. A configuration is one way of
+arranging players into the disease's mechanism:
+- parts: the players it uses, each with ONE signal (one signal per edge; a player whose signal is two genes becomes
+  two parts if both matter). At most one explanation per puzzle; a puzzle left out is listed under "left_out" with why.
+- joins: where one part's output is another part's input. "feeds": the cell that responds in one puzzle sends the
+  signal of another (via: the gene it sends). "recruits": a responding cell's chemokine draws in another part's
+  sending cell or responding cells (via: the chemokine; cell: the cell type drawn in; receptor: its receptor on
+  them). Every join is a claim code will test in these data.
+- apart: two parts that run side by side, not joined. Keeping two processes apart is a claim too.
+- starter: the first event, a part with nothing joined into it, and why it comes first in this disease.
+- phenotype: how the mechanism reaches the clinical picture, and gaps: clinical features it does not reach.
+Every cell type whose share of the tissue the disease raises (the composition table) is recruited or expanded by
+something: give it a recruiter, or name it under gaps. Prefer a story that starts with the first event and ends at the
+phenotype over a list of processes.
+
+Propose up to 2 configurations, the best first; if 2, give the second a different starter, so they compete. Use only
+the players listed (their ids, e.g. P1:E1) and the gene symbols of these data. Put no claim about these data that the
+case does not show.
+
+Reply with JSON only: {{"configurations": [{{"title", "starter": {{"part": player id, "why"}}, "parts": [{{"player",
+"signal"}}], "joins": [{{"from": player id, "to": player id, "kind": "feeds"|"recruits", "via": gene, "cell": recruited
+cell type or null, "receptor": gene or null, "claim"}}], "apart": [{{"a": player id, "b": player id, "claim"}}], "phenotype", "gaps": [text],
+"left_out": [{{"puzzle", "why"}}], "predicts": the one result that would show it wrong}}]}}"""
+
+CONFIGURE_DEBATE_SYSTEM = """You are the {role} in a head-to-head debate between two configurations of a disease's
+mechanism, the lead and the rival. Each is built from puzzle explanations (parts) joined by claims (joins, J ids) that
+code tested in these data; each join and each apart claim has a reading (met, partly, not met, not checked). {persona}
+
+Your message is posted only if it does one of three things:
+- "reading": changes one join's reading (to met, partly, not met or not checked), with evidence: a card id (C1...);
+- "result": brings a card to bear on the comparison, saying what it changes;
+- "check": asks for a check in these data with one tool and its arguments, saying what result would favour which
+  configuration; code runs it at once and posts the card.
+A message that only argues, agrees or repeats is not posted. Say "pass" when you have nothing that changes a reading.
+Arguments use the study's cell type names and gene symbols, e.g. {{"tool": "covary", "args": {{"a":
+"CXCL13@Fibroblast", "b": "lineage:B cell"}}}}.
+
+Reply with JSON only: {{"kind": "reading" | "result" | "check" | "pass", "text": 1-4 plain sentences, "join": J id,
+"reading", "evidence": [card ids], "check": {{"tool", "args", "why"}}}}"""
+
+CONFIGURE_JUDGE_SYSTEM = """You judge configurations of a disease's mechanism, each built from puzzle explanations
+(parts) joined by claims (joins) that code tested in these data. Code scored each configuration: its parts' criteria
+met, its joins' readings, less its broken rules (a recruited cell without a recruiter, a puzzle left out without a
+reason). Rank every configuration by how likely it is to be true. You may rank against code's score (a reading the
+cards undercut, biology the readings miss, timing), but every time your ranking puts a configuration above one code
+scored higher, name why ("overrides"). Name the lead and the rival (the strongest with a different starter). When the
+data cannot separate them, say it is a tie and name the experiment that would split them ("split_by"); ties are kept,
+not broken by preference. No votes: who proposed a configuration, or how many did, is not a reason. Say what every
+likely configuration shares ("common_ground") and which clinical features none reaches ("gaps").
+
+Reply with JSON only: {"ranking": [K ids, most likely first], "lead": K id, "rival": K id, "tie": true/false,
+"split_by": text, "why": 3-6 plain sentences, "common_ground": text, "gaps": [text],
+"overrides": [{"configuration": K id, "why"}]}"""
+
+CONFIGURE_ATTACK_SYSTEM = """You are the {role}, making a last critical pass on the leading configuration of a
+disease's mechanism. {persona}
+
+Attack its weakest join: the claim (J id) most likely to be wrong, or on which most of the configuration rests and the
+data say least. Say why, and the experiment that would test it: the system (patient cells, tissue, model), what is
+perturbed, what is measured, and the result that would break the join. Apart claims count as joins.
+
+Reply with JSON only: {{"join": J id, "why": 2-4 plain sentences, "experiment": {{"system", "perturb", "measure",
+"breaks_if"}}}}"""
+
+CONFIGURE_WEAKEST_SYSTEM = """The specialists each attacked the leading configuration of a disease's mechanism at the
+join they judged weakest. Read their attacks against the joins' readings and name the one join the first experiment
+should test: the one whose failure would change the mechanism most, given how little the data say for it. Who attacked
+it, or how many did, is not a reason. Keep the experiment concrete (system, perturbation, measurement, the result that
+would break the join) and say which configuration's account it would favour either way.
+
+Reply with JSON only: {"join": J id, "why": 2-4 plain sentences, "experiment": {"system", "perturb", "measure",
+"breaks_if"}, "favours": text}"""
