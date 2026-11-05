@@ -25,12 +25,14 @@ MISSING = [{"text": "IL-36 is not raised in PG keratinocytes here.", "question_i
 
 
 class FakeLLM:
-    def __init__(self, reply):
-        self.reply, self.seen = reply, []
+    """Replies in order; the last one repeats."""
+
+    def __init__(self, *replies):
+        self.replies, self.seen = list(replies), []
 
     def complete(self, tag, system, user):
         self.seen.append(user)
-        return json.dumps(self.reply)
+        return json.dumps(self.replies[min(len(self.seen), len(self.replies)) - 1])
 
 
 GROUPS = {"PG": ["PG4L", "PGB"], "Sweet": ["S1", "S2"], "Control": ["C1", "C2"]}
@@ -157,3 +159,67 @@ def test_a_gene_switched_on_only_in_the_disease_is_kept_beside_the_largest_gaps(
     assert [x["gene"] for x in tb.striking(per_lineage=1)] == ["BROAD"]  # the coverage check's ranking, unchanged
     got = [(x["gene"], x.get("by")) for x in tb.striking(per_lineage=1, by_fold=1)]
     assert got == [("BROAD", "gap"), ("SWITCH", "fold")]
+
+
+PAPERS = {"CXCL13": [{"pmid": "111", "title": "CXCL13 in pyoderma gangrenosum lesions", "quotes": ["CXCL13 is raised."]}],
+          "CXCL5": [{"pmid": "222", "title": "IL-1 induces CXCL5 in PG fibroblasts", "quotes": ["IL-1 drives CXCL5."]}],
+          "S100A8": []}
+
+
+def _search(seen):
+    def search(query, n=5):
+        seen.append(query)
+        gene = query.split()[0]
+        return "", {"query": query, "papers": PAPERS.get(gene, []), "hits": len(PAPERS.get(gene, []))}
+    return search
+
+
+FRAME = {"differences": [{"id": "X01"}, {"id": "X02"}, {"id": "X03"}], "missing": [],
+         "disease_terms": ["pyoderma gangrenosum"],
+         "puzzles": [{"why": "Why do PG fibroblasts make CXCL13?", "from": ["X01"]},
+                     {"why": "Why do PG fibroblasts make CXCL5?", "from": ["X02"]},
+                     {"why": "Why are PG neutrophils S100A8-high?", "from": ["X03"]}]}
+
+
+def test_known_needs_a_paper_retrieved_for_that_observation():
+    judge = {"candidates": [{"id": "X01", "known": "111", "cause_known": None},
+                            {"id": "X02", "known": "999", "cause_known": None},  # not retrieved for X02
+                            {"id": "X03", "known": None, "cause_known": None}]}
+    queries = []
+    out = puzzles.frame(FakeLLM(FRAME, judge), "t", _diffs(), ITEMS, MISSING, "PG phenotype", "",
+                        search=_search(queries))
+    cls = {x["id"]: (x["class"], x["known"]) for x in out["differences"]}
+    assert cls["X01"] == ("open", "PMID 111") and cls["X02"] == ("surprise", None)
+    assert queries == ["CXCL13 pyoderma gangrenosum", "CXCL5 pyoderma gangrenosum", "S100A8 pyoderma gangrenosum"]
+    assert out["disease_terms"] == ["pyoderma gangrenosum"]
+    assert [p["from"] for p in out["puzzles"]] == [["X01"], ["X02"], ["X03"]]
+    assert out["puzzles"][0]["papers"] == ["111"]
+
+
+def test_a_candidate_the_literature_already_explains_is_dropped():
+    judge = {"candidates": [{"id": "X01", "known": None, "cause_known": None},
+                            {"id": "X02", "known": "222", "cause_known": "222"},
+                            {"id": "X03", "known": None, "cause_known": None}]}
+    out = puzzles.frame(FakeLLM(FRAME, judge), "t", _diffs(), ITEMS, MISSING, "PG phenotype", "",
+                        search=_search([]))
+    assert {x["id"]: x["class"] for x in out["differences"]}["X02"] == "affirmation"
+    assert [p["from"] for p in out["puzzles"]] == [["X01"], ["X03"]]
+
+
+def test_the_configured_disease_terms_win_over_the_models():
+    queries = []
+    puzzles.frame(FakeLLM(FRAME, {"candidates": []}), "t", _diffs(), ITEMS, MISSING, "PG phenotype", "",
+                  search=_search(queries), disease_terms=["neutrophilic dermatosis"])
+    assert queries[0] == "CXCL13 neutrophilic dermatosis"
+
+
+def test_a_search_that_did_not_run_or_failed_says_so():
+    # run 4 on p033 read the wrong Toolbox attribute: no search ran, and every candidate looked like "no papers"
+    out = puzzles.frame(FakeLLM(FRAME), "t", _diffs(), ITEMS, MISSING, "PG phenotype", "")
+    assert out["literature"] == "not searched"
+
+    def broken(query, n=5):
+        raise OSError("network down")
+    out = puzzles.frame(FakeLLM(FRAME, {"candidates": []}), "t", _diffs(), ITEMS, MISSING, "PG phenotype", "",
+                        search=broken)
+    assert out["literature"] == "searched" and out["puzzles"][0]["search_error"] == "OSError: network down"

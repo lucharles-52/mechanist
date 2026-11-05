@@ -43,6 +43,13 @@ everything it can:
 - PZ2. The class comes from the model's citations, checked by code: a difference is known only if it cites a D item
   that exists, and its cause is known only if it cites one for the cause. Both: affirmation. Known only: open. None:
   surprise ("not found in the field's account"). An invented id counts as no citation.
+- PZ2a. Known is checked against the literature, not only the dossier (decided with the user, 5 Nov; on p033 a
+  32-item dossier affirmed none of 88 differences). The framing call nominates up to 8 candidate puzzles and the
+  words the literature uses for the disease (used when the config sets no `disease_terms`). For each candidate code
+  searches Europe PMC for the observation's gene with the disease (the run's literature tool: the blinded source
+  paper excluded, study identifiers refused). A second call reads each candidate's retrieved papers and cites a PMID
+  for "known" and for "cause known"; a PMID that was not retrieved for that candidate counts as no citation. A
+  candidate that turns out an affirmation is dropped and the next one takes its place.
 - PZ3. 3-5 puzzles. Each is one observation (decided with the user, 5 Nov): one X or M id that exists and is not an
   affirmation or a limit, asked as a "why" question that names the observation's gene or feature and puts no
   mechanism in the question. Up to three other differences in the same cells may stand beside it as context; ids in
@@ -67,6 +74,12 @@ First runs on p033 (5 Nov, `runs/redesign_p033_puzzles_g1`):
   the answer key's puzzle, asked without a mechanism. P2 macrophage MMP12, P3 neutrophil PI3, P4 neutrophil HSPA1A
   lower than Sweet (a heat-shock gene, possibly dissociation stress: a job for the artefact check), P5 no PG-specific
   neutrophil MMP9 (a missing expectation). Still open: (b), the dossier cannot affirm gene-level differences.
+- Run 5, known checked in the literature (PZ2a; run 4 read the wrong Toolbox attribute and searched nothing, now
+  marked in the output): 7 candidates searched with "pyoderma gangrenosum", 1-5 papers each. None reports its
+  observation in PG (CXCL13: reviews of tertiary lymphoid structures and hidradenitis; PI3: elafin in keratinocytes,
+  PG skin only as a positive control; MMP12: one hidradenitis paper), so all five puzzles stay surprises, now on
+  evidence. P1 is still fibroblast CXCL13.
+- Open, raised by the user: genes that change together (a program) are lost when a puzzle is one gene.
 
 ## Phase 2: proposing explanations (decided in part)
 

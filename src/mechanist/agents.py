@@ -2508,7 +2508,7 @@ only when that item states it; a general statement about the disease does not ma
 For each expectation the data did not show (M ids), say whether it is a puzzle (the data should have shown it) or a
 limit of these data (too few cells or samples, the compartment sampled, treatment at biopsy), and why.
 
-Then write the 3-5 puzzles most worth explaining, most surprising first. A puzzle is ONE observation (one X or M
+Then write the puzzles most worth explaining, most surprising first. A puzzle is ONE observation (one X or M
 id) asked as a "why" question about these patients' cells: name the cells and the gene or feature, and say what
 separates the disease from the comparator and from normal tissue. Ask; do not answer. Put no mechanism, cell program
 or explanation into the question: "why do the disease's fibroblasts, but not the comparator's, make GENE?" leaves
@@ -2517,5 +2517,15 @@ does not report, or whose cause it does not know; a difference whose cause the f
 affirmation, not a puzzle. Up to three other differences in the same cells may stand beside it as context.
 
 Reply with JSON only: {"differences": [{"id", "known": D id or null, "cause_known": D id or null}],
-"missing": [{"id", "kind": "puzzle" | "limit", "why"}], "puzzles": [{"why": the question, "from": [the one X or M
-id], "context": [up to three X ids in the same cells]}]}"""
+"missing": [{"id", "kind": "puzzle" | "limit", "why"}], "disease_terms": [the words the literature uses for this
+disease, most specific first], "puzzles": [{"why": the question, "from": [the one X or M id], "context": [up to three
+X ids in the same cells]}]} with up to 8 puzzles: each is then searched in the literature, and one the literature
+already explains drops out."""
+
+PUZZLES_JUDGE_SYSTEM = """For each candidate puzzle below you see the observation and the papers a literature search
+returned for it (titles and verbatim abstract sentences). Say whether these papers already report the observation in
+this disease ("known": the PMID that reports it, else null) and whether they report what causes it ("cause_known":
+the PMID that shows the cause, else null). Cite only a PMID listed under that candidate, and only when its title or
+quoted sentences state it; the same gene in another disease or another cell type does not make it known here.
+
+Reply with JSON only: {"candidates": [{"id": the X id, "known": PMID or null, "cause_known": PMID or null}]}"""

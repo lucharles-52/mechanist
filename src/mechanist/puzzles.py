@@ -11,6 +11,7 @@ from mechanist import agents
 from mechanist.synthesis import _ask
 
 MAX_PUZZLES = 5
+MAX_CANDIDATES = 8  # nominated, then searched; an affirmation drops out and the next takes its place
 
 
 
@@ -64,9 +65,10 @@ def _cls(known, cause) -> str:
 
 
 def frame(llm, tag: str, diffs: list[dict], items: list[tuple[str, str, str]], missing: list[dict], phenotype: str,
-          question: str) -> dict:
-    """The model's reading, checked: classes from real citations (PZ2), puzzles from real ids and never from
-    affirmations alone (PZ3), the submitter's question first (PZ4), each missing expectation marked (PZ5)."""
+          question: str, search=None, disease_terms: list[str] | None = None) -> dict:
+    """The model's reading, checked: classes from real citations (PZ2), the candidates' papers searched and read
+    (PZ2a; search(query, n) -> (text, {"papers": [...]}), the run's literature tool), puzzles from real ids and never
+    from affirmations (PZ3), the submitter's question first (PZ4), each missing expectation marked (PZ5)."""
     dids = {i for i, _s, _t in items}
     ms = [{"id": f"M{k:02d}", "text": str(m.get("text", "") if isinstance(m, dict) else m)} for k, m in
           enumerate(missing, 1)]
@@ -94,9 +96,9 @@ def frame(llm, tag: str, diffs: list[dict], items: list[tuple[str, str, str]], m
         out_m.append({**m, "kind": k.get("kind") if k.get("kind") in ("puzzle", "limit") else "unmarked",
                       "why": str(k.get("why") or "")})
     mk = {m["id"]: m["kind"] for m in out_m}
-    ps = [{"id": "", "why": question, "from": [], "class": "question"}] if question else []
     lineage = {x["id"]: x["lineage"] for x in out_d}
     feature = {x["id"]: str(x["gene"]) for x in out_d}
+    cands = []
     for p in ans.get("puzzles") or []:
         if not isinstance(p, dict) or not str(p.get("why") or "").strip():
             continue
@@ -109,12 +111,61 @@ def frame(llm, tag: str, diffs: list[dict], items: list[tuple[str, str, str]], m
             continue
         ctx = [i for i in dict.fromkeys(ids[1:]) if i in lineage and i != obs
                and lineage.get(i) == lineage.get(obs)][:3]
-        ps.append({"id": "", "why": why, "from": [obs], "context": ctx, "class": cls.get(obs) or mk.get(obs)})
+        cands.append({"id": "", "why": why, "from": [obs], "context": ctx, "papers": []})
+        if len(cands) >= MAX_CANDIDATES:
+            break
+    terms = [t for t in (disease_terms or ans.get("disease_terms") or []) if str(t).strip()]
+    if search is not None and cands:
+        _literature(llm, tag, cands, out_d, feature, search, terms)
+    cls = {x["id"]: x["class"] for x in out_d}
+    ps = [{"id": "", "why": question, "from": [], "class": "question"}] if question else []
+    for c in cands:
+        k = cls.get(c["from"][0]) or mk.get(c["from"][0])
+        if k == "affirmation":
+            continue
+        ps.append({**c, "class": k})
         if len(ps) >= MAX_PUZZLES + bool(question):
             break
     for i, p in enumerate(ps, 1):
         p["id"] = f"P{i}"
-    return {"differences": out_d, "missing": out_m, "puzzles": ps}
+    return {"differences": out_d, "missing": out_m, "disease_terms": terms,
+            "literature": "searched" if search is not None else "not searched", "puzzles": ps}
+
+
+def _literature(llm, tag, cands, out_d, feature, search, terms) -> None:
+    """PZ2a: each candidate observation searched with the disease, the papers read, and a PMID kept only if it was
+    retrieved for that observation."""
+    term = terms[0] if terms else ""
+    blocks = []
+    for c in cands:
+        obs = c["from"][0]
+        if obs not in feature:
+            continue
+        try:
+            _text, data = search(f"{feature[obs]} {term}".strip(), n=5)
+        except Exception as exc:  # noqa: BLE001  a failed search leaves the candidate as the dossier left it, marked
+            data = {}
+            c["search_error"] = f"{type(exc).__name__}: {exc}"
+        papers = [x for x in data.get("papers") or [] if x.get("pmid")]
+        c["papers"] = [str(x["pmid"]) for x in papers]
+        blocks.append(f"{obs} ({c['why']})\n" + ("\n".join(
+            f"  PMID {x['pmid']} {x.get('title', '')}" + "".join(f'\n    "{q}"' for q in x.get("quotes") or [])
+            for x in papers) or "  no papers found"))
+    if not blocks:
+        return
+    ans = _ask(llm, f"{tag}:literature", agents.PUZZLES_JUDGE_SYSTEM, "\n\n".join(blocks)) or {}
+    got = {d.get("id"): d for d in ans.get("candidates") or [] if isinstance(d, dict)}
+    retrieved = {c["from"][0]: set(c["papers"]) for c in cands}
+    for x in out_d:
+        if x["id"] not in got:
+            continue
+        d, ok = got[x["id"]], retrieved.get(x["id"], set())
+        k = str(d.get("known") or "").replace("PMID", "").strip()
+        ca = str(d.get("cause_known") or "").replace("PMID", "").strip()
+        x["known"] = x["known"] or (f"PMID {k}" if k in ok else None)
+        x["cause_known"] = x["cause_known"] or (f"PMID {ca}" if ca in ok else None)
+        x["known"] = x["known"] or x["cause_known"]
+        x["class"] = _cls(x["known"], x["cause_known"])
 
 
 def run(runner, source, question: str = "", per_lineage: int = 4, limit: int = 40, by_fold: int = 4) -> dict:
@@ -133,8 +184,10 @@ def run(runner, source, question: str = "", per_lineage: int = 4, limit: int = 4
     diffs = differences(tb.striking(per_lineage=per_lineage, limit=limit, by_fold=by_fold), rows, disease, groups)
     items = agents.run_items(ctx, runner.cfg.design)
     missing = (ctx["check"].get("summary") or {}).get("expected_absent") or []
+    lit = tb.lit  # None when the config turns literature off: puzzles.json then says "not searched"
     out = frame(runner.llm, f"puzzles:{src.name}", diffs, items, missing, runner.cfg.disease_phenotype or "",
-                question)
+                question, search=lit.search if lit is not None else None,
+                disease_terms=[t for t in runner.cfg.disease_terms if str(t).strip()])
     # a probe on another build's records records both trees; a real run makes them in one tree (SPEC S7)
     pre = src / "preflight.json"
     out = {"source": src.name, "source_code": json.loads(pre.read_text()).get("code") if pre.exists() else None,
