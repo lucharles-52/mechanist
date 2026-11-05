@@ -2037,10 +2037,12 @@ class Toolbox:
         return "\n".join(out), data, ["transcripts: a gene's mRNA, not its protein, secretion or activity",
                                        f"samples with < {MIN_CELLS} {lineage} cells are left out"]
 
-    def striking(self, per_lineage: int = 3, limit: int = 24) -> list[dict]:
+    def striking(self, per_lineage: int = 3, limit: int = 24, by_fold: int = 0) -> list[dict]:
         """The clearest differences of the disease, computed (no list): per lineage, the genes above (or below) every
         sample of every other group with the largest gaps, sample-wide and likely-ambient genes left out. The coverage
-        check (docs/ARMS.md) makes sure the investigation examines each of them."""
+        check (docs/ARMS.md) makes sure the investigation examines each of them. With by_fold, each lineage also gives
+        its top genes by fold (scale-free), kept beside the gap list and not cut by it: a gene switched on only in the
+        disease can separate as cleanly with a small gap (p033 fibroblast CXCL13 ranked 16th by gap)."""
         c = self.cells
         groups = {g: c.samples[c.samples.group == g]["sample"].tolist() for g in self.order}
         case = groups[self.case]
@@ -2063,10 +2065,27 @@ class Toolbox:
                         break
                     if g in wide or (k == "up_all" and self._made_elsewhere(g, ln, ch["case"])):
                         continue
-                    out.append({"lineage": str(ln), "gene": str(g), "direction": word, "gap": float(gap)})
+                    out.append({"lineage": str(ln), "gene": str(g), "direction": word, "gap": float(gap), "by": "gap"})
                     kept += 1
         out.sort(key=lambda x: -x["gap"])
-        return out[:limit]
+        out = out[:limit]
+        if by_fold:
+            have = {(x["lineage"], x["gene"]) for x in out}
+            extra = []
+            for ln, ch in changes.items():
+                for k, word in (("up_all", "up"), ("down_all", "down")):
+                    gaps = {g: gap for gap, g, _ in ch["rows"][k]}
+                    kept = 0
+                    for f, g in sorted(((f, g) for g, f in ch["fold"].get(k, {}).items()), reverse=True):
+                        if kept >= by_fold:
+                            break
+                        if (str(ln), g) in have or g in wide or (k == "up_all" and self._made_elsewhere(g, ln, ch["case"])):
+                            continue
+                        extra.append({"lineage": str(ln), "gene": str(g), "direction": word,
+                                      "gap": float(gaps.get(g, 0.0)), "fold": float(f), "by": "fold"})
+                        kept += 1
+            out += sorted(extra, key=lambda x: -x["fold"])
+        return out
 
     def _donor_account(self, groups: dict, others: list[str], changes: dict, n: int) -> list[str]:
         """The difference account for studies with many patients (RANK_MIN+ samples in the disease and a comparator):

@@ -33,6 +33,32 @@ Decided:
    question, when there is one, is answered first and the puzzles serve it.
 4. Everything after this phase exists to answer those questions, backward.
 
+### Phase 1 build (`src/mechanist/puzzles.py`, `mechanist puzzles --source <run>`)
+
+Inputs, all existing records: `Toolbox.striking` (genes beyond every sample of every other group, sample-wide and
+ambient genes left out), separated composition findings, the dossier items numbered by `agents.run_items` (D01...),
+the data check's `expected_absent` (M01...), the phenotype and the submitter's question. One model call; code decides
+everything it can:
+- PZ1. Each difference (X01...) is shown with all three groups, per sample, from the findings rows.
+- PZ2. The class comes from the model's citations, checked by code: a difference is known only if it cites a D item
+  that exists, and its cause is known only if it cites one for the cause. Both: affirmation. Known only: open. None:
+  surprise ("not found in the field's account"). An invented id counts as no citation.
+- PZ3. 3-5 puzzles, each a "why" question built from X or M ids that exist. A puzzle whose differences are all
+  affirmations is dropped; ids that do not exist are dropped, and a puzzle left with none is dropped.
+- PZ4. The submitter's question, when given, is P1, verbatim; the puzzles follow.
+- PZ5. Each M item is marked a puzzle or a limit of the data, with the reason.
+Output `puzzles.json` in the run folder: differences with classes, missing expectations, puzzles.
+Acceptance on p033 (g1's records): fibroblast CXCL13 is a puzzle, shown with PG, Sweet and Control.
+
+First runs on p033 (5 Nov, `runs/redesign_p033_puzzles_g1`):
+- Run 1 failed acceptance: CXCL13 was not among the 40 differences. `striking` ranks by gap in points and kept 4 per
+  lineage; CXCL13 was 16th of 338 raised fibroblast genes (INHBA, EGFL6, WNT5A, WNT2 first). Fixed by `by_fold`: each
+  lineage also gives its top genes by fold, so a gene switched on only in the disease is kept.
+- Run 2 passes: X45 "Fibroblast CXCL13 up in PG ... PG 1045.5, 643.7; Control 0.1-1.1; Sweet 2.1-16.0", in P1.
+- Still weak: (a) puzzles are lineage bundles of 12-22 differences, and P1 is framed as "why do PG lesions build a
+  B-cell follicle program", which already leans to B cells; (b) all 88 differences read "surprise": the dossier
+  (32 items) states almost nothing at gene level, so it cannot affirm a difference. Both open.
+
 ## Phase 2: proposing explanations (decided in part)
 
 Today: five specialists propose whole mechanisms before any "why" is asked; g1's five candidates mostly described

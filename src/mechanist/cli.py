@@ -43,6 +43,14 @@ def main(argv: list[str] | None = None) -> None:
     k.add_argument("--rounds", type=int, default=5)
     k.add_argument("--checks", type=int, default=8)
     k.add_argument("--ask-wait", type=int, default=0, help="seconds a question to the scientist waits while watched")
+    z = sub.add_parser("puzzles", help="phase 1 of the redesign: what a run sets out to explain (docs/REDESIGN.md)")
+    z.add_argument("--source", type=Path, required=True, help="the run whose findings, dossier and data check it reads")
+    z.add_argument("--run-id", required=True)
+    z.add_argument("--run-root", type=Path, default=RUN_ROOT)
+    z.add_argument("--question", default="", help="the submitter's question, answered first")
+    z.add_argument("--per-lineage", type=int, default=4)
+    z.add_argument("--limit", type=int, default=40)
+    z.add_argument("--by-fold", type=int, default=4, help="per lineage, genes kept by fold beside the largest gaps")
     c = sub.add_parser("compare")
     c.add_argument("runs", nargs="+", type=Path)
     a = ap.parse_args(argv)
@@ -69,6 +77,14 @@ def main(argv: list[str] | None = None) -> None:
         except ConferenceError as exc:  # the source run cannot carry a conference: say why, without a traceback
             raise SystemExit(f"conference not started: {exc}") from None
         print(a.run_root / a.run_id)
+    elif a.cmd == "puzzles":
+        from mechanist import puzzles
+        from mechanist.runner import RunConfig, Runner
+        runner = Runner(RunConfig.from_yaml(a.source / "config.yaml"), a.run_root / a.run_id)
+        out = puzzles.run(runner, a.source, a.question, a.per_lineage, a.limit, a.by_fold)
+        for p in out["puzzles"]:
+            print(f"{p['id']} [{p['class']}] {p['why']}  <- {', '.join(p['from'])}")
+        print(a.run_root / a.run_id / "puzzles.json")
     else:
         rows = {}
         for d in a.runs:
