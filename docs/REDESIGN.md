@@ -134,6 +134,59 @@ Decided:
 3. Literature checks run the same way, per step ("does this route induce this gene?"), allowing a composed bridge.
 4. No result is cut silently: a card that must be shortened names what it left out.
 
+### Phases 2-3 build (`src/mechanist/explain.py`, `mechanist explain --source <run> --puzzles <run>`)
+
+Per puzzle, on the same records phase 1 read. Ligand-receptor pairs enter here, as part of an explanation, not as
+puzzles (a pair already claims one cell signals to another; decided with the user, 5 Nov).
+- EX1. The case for one puzzle, put together by code before anyone proposes: the observation per sample; the
+  upstream screen (`Toolbox.upstream_screen`: the gene's activating TFs on the cell, the receptors on the cell with
+  routes to them, the ligands raised in a sender); what is known to induce the gene in any tissue (Europe PMC, the
+  run's literature tool, PMIDs kept); and every signal the disease raises beyond every comparator. A puzzle without
+  a gene raised in a cell type (the submitter's question, a missing expectation, a loss) is marked "not explained
+  in this build", not dropped.
+- EX2. Proposals apart: each specialist (clinician, immunologist, tissue, outsider) sees the case, none sees another's,
+  and proposes up to 2 explanations, backward, in one form: the signal that induces the observation, the cells that
+  send it, the receptor on the responding cells, the route to the gene; known (a PMID from this puzzle's papers, or
+  a composed bridge naming each step with its PMID); the footprint (2-6 other genes the route switches on in the
+  responding cells); the starter (why the senders are there before the response); the other puzzles it explains.
+- EX3. Explanations with the same signal from the same sender are merged, proposers kept.
+- EX4. The standard checks, by code, for every explanation (phase 3.1): sender (each signal gene per cell type per
+  sample, with cell counts; read as beyond every comparator and normal sample in the named sender, raised but
+  overlapping, or not raised; the strongest other sender named); receptor (on the responding cells per sample, and
+  in observation-positive against observation-negative cells of the disease); footprint (in observation-positive
+  against -negative cells, and per group); link (per sample, the signal in its sender against the observation, with
+  the null of disease-up genes); literature (a cited PMID counts only if retrieved; code also searches "<signal>
+  <gene>" so the step is checked even when the proposer cited nothing).
+- EX5. Criteria, each read met / partly / not met / not checked, with the result behind it: known cause, receptor,
+  footprint, sender raised, link, sender early (the proposer's claim with its citation; marked judgment), other
+  puzzles explained.
+- EX6. Head to head: code takes the lead and the strongest rival with a different starter by criteria met. The
+  specialists debate them in up to 2 rounds; a message is posted only if it changes a criterion's reading (with a
+  result or PMID), brings a result, or asks for a check. A check is run at once by code with the data tools and
+  posted in full as a card (a card that is shortened says what it left out).
+- EX7. The judge ranks the explanations. Where its ranking goes against the criteria it names the criterion and why.
+  A tie is kept and goes to the experiment, with the observation that would split them. No votes.
+Output `explanations.json` in the run folder. Acceptance on p033 (g1's records), graded against the answer key: for
+P1 (fibroblast CXCL13) the lead or the rival is myeloid TNF/IL-1 with LIGHT through LTβR, and the standard checks
+in section 4 of the key are on the page.
+
+First runs on P1 (5 Nov 2026; `runs/redesign_p033_explain_g1`, `_g2`). Acceptance is **partly met**.
+- g1 ran without the knowledge base: this worktree has no `kb/` data, and the run fell back silently. The lead was
+  macrophage IL1A, with link met (0.67, within Sweet 0.56, 6% null). The rival was neutrophil LTB/LTA via LTβR. LIGHT
+  from neutrophils came 4th. The run now stops when the knowledge base is missing (`--kb-dir`).
+- g2 ran with the knowledge base. The lead was B-cell LTB (+LIGHT) via LTβR (link 0.87, 3% null). The rival was
+  neutrophil LIGHT + OSM via LTβR/OSMR. The rival is myeloid LIGHT via LTβR, but neither run paired it with TNF or
+  IL-1. TNF and IL1B were never proposed, although both are in the screen. The lead is the key's lymphoid-initiated
+  rival. Its link likely follows B-cell abundance (57% vs 23% of cells in the two PG samples); the judge said so,
+  but still ranked it first.
+- Section 4 of the key: per-sender, per-sample percentages with cell counts are present, and so are receptors in
+  CXCL13+ vs CXCL13− fibroblasts and the per-sample link with a null. "n of N patients" is not stated as such.
+- The debate behaved as intended. Every post brought a check or a reading change with a card. Single-gene
+  footprint readouts (NFKB2, CCL19, SOCS3, MMP3) were at chance for both routes, so no footprint separates them.
+  Two agent checks failed on argument form (a comma list passed as one gene; `covary` given four named args).
+- Open: lead flips between runs, a link confounded by sender abundance, an IL-1/TNF + LIGHT pairing that no proposer
+  makes, near-duplicate explanations (LTB+LTA vs LTB+LIGHT from B cells).
+
 ## Phase 4: building the circuit (decided)
 
 Today: curator, five builders, a three-legs check, a critic, and merging of every piece two attempts found. g1's lead

@@ -2529,3 +2529,73 @@ the PMID that shows the cause, else null). Cite only a PMID listed under that ca
 quoted sentences state it; the same gene in another disease or another cell type does not make it known here.
 
 Reply with JSON only: {"candidates": [{"id": the X id, "known": PMID or null, "cause_known": PMID or null}]}"""
+
+# ---- the redesign, phases 2-3 (docs/REDESIGN.md, EX1-EX7) ----------------------------------------------------
+EXPLAIN_SYSTEM = """You are the {role} on a team explaining one puzzle in a study. {persona}
+
+You work alone: nobody else's proposals are shown to you. Reason BACKWARD from the observation, the way a scientist
+does: what is known to cause this observation, in any tissue? Which of those routes could act here: are the receptor
+and the route's transcription factors on the responding cells (the upstream screen)? Which ligand of such a route is
+raised in a sending cell type of this disease, beyond the comparator and normal tissue? Are those senders present
+before the response (a loop that keeps itself going still needs a first signal from cells that were there first)?
+Does the order of events work?
+
+Propose up to 2 explanations, the best first. If you propose 2, give the second a different starter (a different
+sending cell or signal), so they compete. Each says:
+- signal: the gene(s) of the signal that induces the observation (ligand genes, or the cause if it is not a ligand)
+- sender: the cell type that sends it, named exactly as in the list of cell types in these data
+- receptor: the receptor gene(s) on the responding cells
+- route: receptor -> pathway/transcription factor -> the gene, in a few words
+- known: {{"pmid": a PMID from the papers shown that shows this signal or route induces the gene, or null;
+  "bridge": [{{"from": A, "to": B, "pmid": PMID or null}}] when no paper shows the whole step but a chain of known
+  steps composes it; name each step}}
+- footprint: 2-6 other genes this route would switch on in the responding cells, which a check can look for
+- starter: why the senders are there before the response, in this disease; early_pmid if you know a paper for it
+- explains: the ids of other puzzles of this run it would also explain
+- predicts: the one result that would show it wrong
+Cite only PMIDs shown to you; do not invent one (a missing citation is allowed, an invented one is not). Use gene
+symbols. Put no claim about these data that the case does not show.
+
+Reply with JSON only: {{"explanations": [{{"title", "signal": [genes], "sender", "receptor": [genes], "route",
+"known": {{"pmid", "bridge"}}, "footprint": [genes], "starter", "early_pmid", "explains": [P ids], "predicts"}}]}}"""
+
+EXPLAIN_LITERATURE_SYSTEM = """For each explanation below you see its claimed step (a signal from a sender inducing a
+gene in a cell type), the PMIDs its proposer cited, any bridge of steps, and the papers a literature search returned
+for the step and for each bridge step (titles and verbatim abstract sentences), then papers on what induces the gene.
+Say which retrieved paper shows the signal (or its route) inducing the gene ("direct": that PMID, else null), and for
+each bridge step which retrieved paper shows that step ("bridge": [{"step": its number, "pmid": PMID or null}]). A
+paper counts only when its title or quoted sentences state the step; the same genes merely mentioned together do not.
+The cell type may differ from this study's: a step shown in another tissue still counts as known.
+
+Reply with JSON only: {"explanations": [{"id": the E id, "direct": PMID or null, "bridge": [{"step", "pmid"}]}]}"""
+
+EXPLAIN_DEBATE_SYSTEM = """You are the {role} in a head-to-head debate between two explanations of one puzzle, the
+lead and the rival, judged on explicit criteria: known (a paper shows the signal or route induces the gene), receptor
+(on the responding cells), footprint (the route's other genes in the responding cells), sender (the signal raised in
+the sending cells beyond the comparator and normal tissue), link (per sample, the signal against the observation),
+early (the senders are there before the response), explains (other puzzles). {persona}
+
+Your message is posted only if it does one of three things:
+- "reading": changes one criterion's reading for the lead or the rival (to met, partly, not met or not checked), with
+  evidence: a card id (C1...) or a PMID shown in the case;
+- "result": brings a card or a PMID to bear on the comparison, saying what it changes;
+- "check": asks for a check in these data with one tool and its arguments, saying what result would favour which
+  explanation; code runs it at once and posts the card.
+A message that only argues, agrees or repeats is not posted. Say "pass" when you have nothing that changes a reading.
+Arguments use the study's cell type names and gene symbols, e.g. {{"tool": "coexpression", "args": {{"lineage":
+"Fibroblast", "genes_a": "CXCL13", "genes_b": "LTBR"}}}} or {{"tool": "gene_profile", "args": {{"gene": "TNFSF14"}}}}.
+
+Reply with JSON only: {{"kind": "reading" | "result" | "check" | "pass", "text": 1-4 plain sentences,
+"explanation": E id, "criterion", "reading", "evidence": [card ids or PMIDs], "check": {{"tool", "args", "why"}}}}"""
+
+EXPLAIN_JUDGE_SYSTEM = """You judge one puzzle's explanations. Code has read each criterion from the data and the
+literature; the debate may have changed some readings with evidence. Rank every explanation by how likely it is to be
+true. Use the criteria, and keep room for judgment: you may rank against them (a criterion code could not read well,
+a reading the cards undercut, biology the criteria miss), but every time your ranking puts an explanation above one
+that code scored higher, name the criterion you override and why ("overrides"). Name the lead and the rival (the
+strongest explanation with a different starter). When the data cannot separate them, say it is a tie and name the
+observation or experiment that would split them ("split_by"); ties are kept, not broken by preference. No votes: who
+proposed an explanation, or how many did, is not a reason.
+
+Reply with JSON only: {"ranking": [E ids, most likely first], "lead": E id, "rival": E id, "tie": true/false,
+"split_by": text, "why": 3-6 plain sentences, "overrides": [{"explanation": E id, "criterion", "why"}]}"""

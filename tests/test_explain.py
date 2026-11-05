@@ -1,0 +1,205 @@
+"""Phases 2-3 (docs/REDESIGN.md, EX1-EX7): explanations per puzzle, backward, checked by code, debated, judged."""
+
+import json
+
+from mechanist import explain
+
+
+class TagLLM:
+    """Replies by tag: the first rule whose text is in the tag answers; unknown tags get {}."""
+
+    def __init__(self, *rules):
+        self.rules, self.tags = list(rules), []
+
+    def complete(self, tag, system, user):
+        self.tags.append(tag)
+        return json.dumps(next((r for k, r in self.rules if k in tag), {}))
+
+
+def _toolbox():
+    """Three groups of three samples. Fibroblasts (100 per sample): in the disease OBS is on in 30 cells, with REC,
+    FP1 and FP2 on in the same cells; elsewhere OBS and the footprint are off and REC is on in 5. Neutrophils (50) make
+    LIG only in the disease. Macrophages (50) make LIG2 equally everywhere. BG0-BG29 are on at random in 30% of all
+    cells (the background a footprint is compared with)."""
+    from types import SimpleNamespace
+
+    import numpy as np
+    import pandas as pd
+    from scipy import sparse
+
+    from mechanist.tools import CellData, Toolbox
+    rng = np.random.default_rng(1)
+    genes = ["OBS", "REC", "FP1", "FP2", "LIG", "LIG2"] + [f"BG{i}" for i in range(30)]
+    groups = {"Dis": ["D1", "D2", "D3"], "Other": ["O1", "O2", "O3"], "Norm": ["N1", "N2", "N3"]}
+    obs, rows = [], []
+    for g, ss in groups.items():
+        dis = g == "Dis"
+        for s in ss:
+            for lin, n in (("Fibroblast", 100), ("Neutrophil", 50), ("Macrophage", 50)):
+                for i in range(n):
+                    obs.append({"sample": s, "group": g, "lineage": lin, "state": lin.lower()})
+                    on = lin == "Fibroblast" and dis and i < 30
+                    r = [int(on), int(on or (lin == "Fibroblast" and i >= 95)), int(on and i < 25), int(on and i < 25),
+                         int(lin == "Neutrophil" and dis and i < 20), int(lin == "Macrophage" and i < 10)]
+                    rows.append(r + list((rng.random(30) < 0.3).astype(int)))
+    cells = CellData.from_frame(pd.DataFrame(obs), sparse.csr_matrix(np.array(rows, dtype=float)), genes)
+    ds = SimpleNamespace(study="pX", groups=groups, reference_group="Norm")
+    return Toolbox(SimpleNamespace(dataset=ds, standard_contrast=None), [], cells, primary="Dis")
+
+
+OBS = {"id": "X01", "gene": "OBS", "cell": "Fibroblast", "text": "Fibroblast OBS up in Dis"}
+
+
+def _e(i, signal, sender, receptor=("REC",), footprint=("FP1", "FP2"), pmid="", bridge=(), explains=()):
+    return {"id": f"E{i}", "title": f"{signal} from {sender}", "proposers": ["tissue"], "signal": [signal],
+            "sender": sender, "sender_in_data": True, "receptor": list(receptor), "route": "", "starter": "early",
+            "known": {"pmid": pmid, "bridge": list(bridge)}, "footprint": list(footprint), "early_pmid": "",
+            "explains": list(explains), "predicts": "", "criteria": {}}
+
+
+def test_only_a_gene_raised_in_a_cell_type_is_explained_in_this_build():
+    diffs = {"X01": {"id": "X01", "gene": "OBS", "lineage": "Fibroblast", "direction": "up", "by": "fold", "text": "t"},
+             "X02": {"id": "X02", "gene": "HSP", "lineage": "Neutrophil", "direction": "down", "by": "gap", "text": "t"},
+             "X03": {"id": "X03", "gene": "B cell", "lineage": "", "direction": "up", "by": "composition", "text": "t"}}
+    assert explain.observation({"from": ["X01"]}, diffs)["gene"] == "OBS"
+    assert explain.observation({"from": ["X02"]}, diffs) is None
+    assert explain.observation({"from": ["X03"]}, diffs) is None
+    assert explain.observation({"from": []}, diffs) is None  # the submitter's question
+
+
+def test_proposals_are_made_apart_merged_by_signal_and_sender_and_capped():
+    one = {"explanations": [{"title": "a", "signal": ["LIG"], "sender": "neutrophils", "receptor": "REC"},
+                            {"title": "b", "signal": "LIG2", "sender": "Macrophage", "receptor": ["REC"]},
+                            {"title": "c", "signal": "OTHER", "sender": "Macrophage"}]}
+    llm = TagLLM(("propose", one))
+    es = explain.propose(llm, "t", "case", ["Fibroblast", "Macrophage", "Neutrophil"], workers=1)
+    assert sorted(t.rsplit(":", 1)[1] for t in llm.tags) == sorted(explain.MEMBERS)  # one call each, none shared
+    assert [(e["signal"], e["sender"]) for e in es] == [(["LIG"], "Neutrophil"), (["LIG2"], "Macrophage")]
+    assert es[0]["proposers"] == list(explain.MEMBERS)  # same signal, same sender: one explanation, every proposer
+    assert es[0]["sender_in_data"]
+
+
+def test_the_sender_check_reads_beyond_every_other_group_and_names_other_senders():
+    tb = _toolbox()
+    groups, counts = tb._groups(), explain._counts(tb)
+    good = explain.check_sender(tb, _e(1, "LIG", "Neutrophil"), groups, "Dis", counts)
+    assert good["reading"] == "met" and "D1 40.0% of 50" in good["basis"]
+    flat = explain.check_sender(tb, _e(2, "LIG2", "Macrophage"), groups, "Dis", counts)
+    assert flat["reading"] == "not met"
+    wrong = explain.check_sender(tb, _e(3, "LIG", "Macrophage"), groups, "Dis", counts)
+    assert wrong["reading"] == "not met" and "also Neutrophil beyond" in wrong["basis"]
+    missing = explain.check_sender(tb, _e(4, "NOPE", "Macrophage"), groups, "Dis", counts)
+    assert missing["reading"] == "not checked" and "not in the single-cell object" in missing["basis"]
+
+
+def test_the_receptor_is_read_on_the_responding_cells_against_the_others():
+    tb = _toolbox()
+    r = explain.check_receptor(tb, _e(1, "LIG", "Neutrophil"), OBS, tb._groups(), "Dis")
+    assert r["reading"] == "met" and "100% of 30" in r["basis"]
+    none = explain.check_receptor(tb, _e(1, "LIG", "Neutrophil", receptor=("LIG2",)), OBS, tb._groups(), "Dis")
+    assert none["reading"] == "not met"
+
+
+def test_the_footprint_must_beat_random_genes_in_the_same_cells():
+    tb = _toolbox()
+    fp = explain.check_footprint(tb, _e(1, "LIG", "Neutrophil"), OBS, tb._groups(), "Dis")
+    assert fp["reading"] == "met" and set(fp["genes"]) == {"FP1", "FP2"}
+    bg = explain.check_footprint(tb, _e(1, "LIG", "Neutrophil", footprint=("BG1", "BG2")), OBS, tb._groups(), "Dis")
+    assert bg["reading"] == "not met"
+    assert explain.check_footprint(tb, _e(1, "LIG", "Neutrophil", footprint=()), OBS, tb._groups(),
+                                   "Dis")["reading"] == "not checked"
+
+
+def test_standard_checks_fill_every_criterion_and_mark_early_as_judgment():
+    tb = _toolbox()
+    es = [_e(1, "LIG", "Neutrophil", explains=("P2", "P9"))]
+    explain.standard_checks(tb, es, OBS, {"P2", "P3"})
+    c = es[0]["criteria"]
+    assert {k for k in explain.CRITERIA if k != "known"} <= set(c)
+    assert c["early"]["reading"] == "judgment" and c["explains"]["basis"] == "also explains P2"  # P9 is not a puzzle
+    assert c["link"]["reading"] in explain.READINGS
+
+
+def _search(table):
+    def search(q, n=5):
+        return "", {"papers": [{"pmid": p, "title": f"{q} paper", "quotes": []} for p in table.get(q, [])]}
+    return search
+
+
+def test_a_pmid_counts_only_if_retrieved_for_that_step_and_a_bridge_needs_every_step():
+    es = [_e(1, "LIG", "Neutrophil", pmid="111111"), _e(2, "LIG2", "Macrophage", pmid="999999"),
+          _e(3, "LIG", "Macrophage", bridge=[{"from": "LIG", "to": "TF", "pmid": "333333"},
+                                             {"from": "TF", "to": "OBS", "pmid": "444444"}])]
+    search = _search({"LIG OBS": ["111111"], "LIG2 OBS": [], "LIG TF": ["333333"], "TF OBS": ["444444"]})
+    reply = {"explanations": [{"id": "E1", "direct": "111111"}, {"id": "E2", "direct": "999999"},
+                              {"id": "E3", "direct": None, "bridge": [{"step": 1, "pmid": "333333"},
+                                                                       {"step": 2, "pmid": "444444"}]}]}
+    explain.literature(TagLLM(("literature", reply)), "t", es, OBS, [], search)
+    assert [e["criteria"]["known"]["reading"] for e in es] == ["met", "not met", "partly"]
+    assert es[0]["known"]["verified"] == "111111" and es[1]["known"]["verified"] == ""
+
+
+def test_the_rival_has_a_different_starter():
+    a = _e(1, "LIG", "Neutrophil")
+    same = _e(2, "LIG", "Neutrophil")
+    other = _e(3, "LIG2", "Macrophage")
+    a["criteria"] = {"sender": {"reading": "met"}, "known": {"reading": "met"}}
+    same["criteria"] = {"sender": {"reading": "met"}}
+    other["criteria"] = {"receptor": {"reading": "partly"}}
+    lead, rival = explain.head_to_head([other, same, a])
+    assert (lead["id"], rival["id"]) == ("E1", "E3")
+
+
+def test_the_debate_posts_only_changes_results_and_checks():
+    tb = _toolbox()
+    lead, rival = _e(1, "LIG", "Neutrophil"), _e(2, "LIG2", "Macrophage")
+    lead["papers"], rival["papers"] = ["111111"], []
+    for e in (lead, rival):
+        e["criteria"] = {k: {"reading": "not checked", "basis": "", "by": "code"} for k in explain.CRITERIA}
+    replies = [("debate:1:clinician", {"kind": "pass", "text": "I agree with the lead."}),
+               ("debate:1:immunologist", {"kind": "check", "text": "Is LIG in neutrophils?",
+                                          "check": {"tool": "covary", "args": {"a": "LIG@Neutrophil", "b": "OBS@Fibroblast"}, "why": "w"}}),
+               ("debate:1:tissue", {"kind": "reading", "text": "C1 shows it", "explanation": "E1",
+                                    "criterion": "sender", "reading": "met", "evidence": ["C1"]}),
+               ("debate:1:outsider", {"kind": "reading", "text": "trust me", "explanation": "E2",
+                                      "criterion": "known", "reading": "met", "evidence": ["PMID 555555"]}),
+               ("debate:2:clinician", {"kind": "check", "text": "x", "check": {"tool": "compute", "args": {}}}),
+               ("debate:2:immunologist", {"kind": "result", "text": "PMID 111111 shows it", "evidence": ["111111"]})]
+    posted, dropped, cards = explain.debate(TagLLM(*replies), "t", tb, [lead, rival], lead, rival, "case", rounds=2)
+    assert [(p["speaker"], p["kind"]) for p in posted] == [("immunologist", "check"), ("tissue", "reading"),
+                                                           ("clinician", "check"), ("immunologist", "result")]
+    assert cards[0]["ok"] and "LIG" in cards[0]["summary"]
+    assert not cards[1]["ok"] and "not run" in cards[1]["summary"]  # agent-written code is not a standard check here
+    assert lead["debate_readings"][0]["to"] == "met" and "debate_readings" not in rival  # PMID 555555 was not retrieved
+    assert {d["speaker"] for d in dropped if d["round"] == 1} == {"clinician", "outsider"}
+
+
+def test_the_judge_must_name_the_criterion_it_overrides():
+    a, b = _e(1, "LIG", "Neutrophil"), _e(2, "LIG2", "Macrophage")
+    a["criteria"] = {"sender": {"reading": "met"}, "receptor": {"reading": "met"}}
+    b["criteria"] = {"sender": {"reading": "not met"}}
+    silent = {"ranking": ["E2", "E1", "E7"], "lead": "E2", "rival": "E1", "why": "I like it"}
+    v = explain.judge(TagLLM(("judge", silent)), "t", "case", [a, b], a, b, [], [])
+    assert v["ranking"] == ["E2", "E1"] and v["unstated_overrides"] == ["E2 above E1"]
+    said = dict(silent, overrides=[{"explanation": "E2", "criterion": "sender", "why": "dropout in macrophages"},
+                                   {"explanation": "E2", "criterion": "vibes", "why": "x"}])
+    v = explain.judge(TagLLM(("judge", said)), "t", "case", [a, b], a, b, [], [])
+    assert v["unstated_overrides"] == [] and [o["criterion"] for o in v["overrides"]] == ["sender"]
+
+
+def test_one_puzzle_end_to_end_on_synthetic_cells():
+    tb = _toolbox()
+    prop = {"explanations": [{"title": "neutrophil LIG", "signal": ["LIG"], "sender": "Neutrophil",
+                              "receptor": ["REC"], "footprint": ["FP1", "FP2"], "known": {"pmid": "111111"}},
+                             {"title": "macrophage LIG2", "signal": ["LIG2"], "sender": "Macrophage",
+                              "receptor": ["REC"], "footprint": ["BG3"]}]}
+    llm = TagLLM(("propose", prop), ("literature", {"explanations": [{"id": "E1", "direct": "111111"}]}),
+                 ("judge", {"ranking": ["E1", "E2"], "lead": "E1", "rival": "E2", "why": "w"}))
+    puzzle = {"id": "P1", "why": "Why do Dis fibroblasts make OBS?", "from": ["X01"]}
+    out = explain.explain_puzzle(llm, "t", tb, puzzle, OBS, [puzzle], _search({"LIG OBS": ["111111"]}), "Dis", "",
+                                 rounds=1, workers=1)
+    assert out["case"]["screen_error"]  # no knowledge base in the synthetic toolbox: said, not hidden
+    e1, e2 = out["explanations"]
+    assert e1["score"] > e2["score"] and out["provisional"] == {"lead": "E1", "rival": "E2"}
+    assert out["judgment"]["lead"] == "E1" and out["judgment"]["unstated_overrides"] == []
+    assert all(d["why_dropped"] for d in out["dropped"])  # the debate replies were empty: nothing posted

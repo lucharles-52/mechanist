@@ -51,6 +51,14 @@ def main(argv: list[str] | None = None) -> None:
     z.add_argument("--per-lineage", type=int, default=4)
     z.add_argument("--limit", type=int, default=40)
     z.add_argument("--by-fold", type=int, default=4, help="per lineage, genes kept by fold beside the largest gaps")
+    x = sub.add_parser("explain", help="phases 2-3 of the redesign: explanations per puzzle (docs/REDESIGN.md)")
+    x.add_argument("--source", type=Path, required=True, help="the run whose findings it reads (as phase 1 did)")
+    x.add_argument("--puzzles", type=Path, required=True, help="the phase 1 run whose puzzles.json it explains")
+    x.add_argument("--run-id", required=True)
+    x.add_argument("--run-root", type=Path, default=RUN_ROOT)
+    x.add_argument("--only", default="", help="comma-separated puzzle ids (default: all)")
+    x.add_argument("--rounds", type=int, default=2)
+    x.add_argument("--kb-dir", type=Path, default=None, help="the knowledge base (default: the source run's)")
     c = sub.add_parser("compare")
     c.add_argument("runs", nargs="+", type=Path)
     a = ap.parse_args(argv)
@@ -84,6 +92,20 @@ def main(argv: list[str] | None = None) -> None:
         for p in out["puzzles"]:
             print(f"{p['id']} [{p['class']}] {p['why']}  <- {', '.join(p['from'])}")
         print(a.run_root / a.run_id / "puzzles.json")
+    elif a.cmd == "explain":
+        from mechanist import explain
+        cfg = RunConfig.from_yaml(a.source / "config.yaml")
+        if a.kb_dir:
+            cfg.kb_dir = str(a.kb_dir)
+        runner = Runner(cfg, a.run_root / a.run_id)
+        out = explain.run(runner, a.source, a.puzzles, [x for x in a.only.split(",") if x], a.rounds)
+        for p in out["puzzles"]:
+            j = p.get("judgment") or {}
+            by = {e["id"]: e for e in p.get("explanations") or []}
+            line = lambda i, by=by: (f"{i} {', '.join(by[i]['signal'])} from {by[i]['sender']}" if i in by else "-")
+            print(f"{p['id']} [{p['status']}] lead {line(j.get('lead'))}; rival {line(j.get('rival'))}"
+                  + (" (tie)" if j.get("tie") else ""))
+        print(a.run_root / a.run_id / "explanations.json")
     else:
         rows = {}
         for d in a.runs:
