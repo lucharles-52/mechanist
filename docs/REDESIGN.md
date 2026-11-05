@@ -257,8 +257,9 @@ g5, P1 and P5 rerun (`runs/redesign_p033_explain_g5`, 5 Nov 2026):
 - **Screen candidates:** 0 unstated overrides in either puzzle, against 10 and 1 in g4. The screen candidates sit
   inside the ranking.
 - Caveats:
-  - One data-derived B-cell marker is XIST, which is sex-linked. The 2-marker rule limits the effect, but marker
-    selection should drop sex-linked genes.
+  - One data-derived B-cell marker was XIST, which is sex-linked. Fixed: lineage markers now leave out sex-linked
+    genes (`findings.SEX_GENES`); CD37 replaces XIST. Rechecked on p033: P1 still holds; P5 is still questionable,
+    with Sweet's B-cell purity at 35% (was 23%) and TNFRSF13C in 12% of its true B cells against 53% in PG.
   - The judge's verdict has no "narrowed" option, so a premise that partly holds reads as "holds".
 
 ## Phase 4: building the circuit (decided)

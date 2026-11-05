@@ -311,3 +311,28 @@ def test_the_judge_rules_a_premise_out_only_on_cards_that_ran():
     bare = dict(said, premise={"verdict": "fails", "why": "cluster", "evidence": ["C2", "C9"]})
     v = explain.judge(TagLLM(("judge", bare)), "t", "c", [a, b], a, b, [], cards)["premise"]
     assert v["verdict"] == "holds" and "unsupported" in v
+
+
+def test_sex_linked_genes_never_mark_a_lineage():
+    """XIST on in every fibroblast (all donors female in that lineage's samples) is as specific as FM1, yet it marks
+    the donors, not the cell type."""
+    from types import SimpleNamespace
+
+    import numpy as np
+    import pandas as pd
+    from scipy import sparse
+
+    from mechanist.tools import CellData, Toolbox
+    genes = ["FM1", "FM2", "XIST", "NM1", "NM2"]
+    obs, rows = [], []
+    for s in ("S1", "S2"):
+        for lin in ("Fibroblast", "Neutrophil"):
+            for _ in range(40):
+                obs.append({"sample": s, "group": "G", "lineage": lin, "state": lin.lower()})
+                f = int(lin == "Fibroblast")
+                rows.append([f, f, f, 1 - f, 1 - f])
+    cells = CellData.from_frame(pd.DataFrame(obs), sparse.csr_matrix(np.array(rows, dtype=float)), genes)
+    ds = SimpleNamespace(study="pX", groups={"G": ["S1", "S2"]}, reference_group="G")
+    tb = Toolbox(SimpleNamespace(dataset=ds, standard_contrast=None), [], cells, primary="G")
+    fib = {genes[j] for j in tb._lineage_markers()["Fibroblast"]}
+    assert fib == {"FM1", "FM2"}

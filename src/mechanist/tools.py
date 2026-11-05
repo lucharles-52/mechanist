@@ -1249,7 +1249,8 @@ class Toolbox:
             B = c.X.copy()
             B.data = (B.data > 0).astype(float)
             frac = np.asarray((M @ B).todense()) / np.bincount(code, minlength=len(lins))[:, None]
-            ok = ~np.array([bool(EXCLUDE_GENE.match(g)) for g in c.gene_names])
+            from mechanist.findings import SEX_GENES  # sex-linked genes mark the donors, not the cell type
+            ok = ~np.array([bool(EXCLUDE_GENE.match(g)) or g.upper() in SEX_GENES for g in c.gene_names])
             out = {}
             for i, lin in enumerate(lins):
                 other = np.delete(frac, i, axis=0).max(axis=0)

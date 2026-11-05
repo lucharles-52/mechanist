@@ -52,6 +52,9 @@ STAGE_VERSIONS: dict[str, int] = {
     # dbace3f) (2026-10-31)
     **{s: 3 for s in ("check",)}, **{s: 4 for s in ("investigate", "drylab", "ruled_out")},
     "chase": 5, "circuits": 5,
+    # 3: lineage markers leave out sex-linked genes (XIST was a "B cell" marker in p033), so cell-type targets change;
+    # contamination_check and upstream_screen use the same markers (2026-11-05)
+    "therapy": 3,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 
