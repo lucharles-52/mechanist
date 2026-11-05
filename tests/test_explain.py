@@ -122,8 +122,9 @@ def test_standard_checks_fill_every_criterion_and_mark_early_as_judgment():
 
 
 def _search(table):
-    def search(q, n=5):
-        return "", {"papers": [{"pmid": p, "title": f"{q} paper", "quotes": []} for p in table.get(q, [])]}
+    def search(q, n=5, **kw):
+        key = q + (" <=" + str(kw["until"]) if kw.get("until") else "")
+        return "", {"papers": [{"pmid": p, "title": f"{q} paper", "quotes": []} for p in table.get(key, [])]}
     return search
 
 
@@ -350,3 +351,12 @@ def test_a_receptor_route_shown_for_one_ligand_counts_partly_for_every_ligand_of
     assert [st["query"] for st in es[1]["lit_steps"]] == ["OSM OBS", "LIG2 OBS", "REC OBS"]
     assert [e["criteria"]["known"]["reading"] for e in es] == ["met", "partly", "not met"]  # 222222: REC, not OTHER
     assert "REC signalling" in es[1]["criteria"]["known"]["basis"] and es[1]["known"]["route_verified"] == "111111"
+
+
+def test_signal_and_route_steps_also_search_older_work_by_protein_name():
+    es = [_e(1, "LIG", "Neutrophil", receptor=("REC",))]
+    search = _search({"LIG OBS": ["111111"], "LIG OBS <=2016": ["111111", "200000"]})
+    explain.literature(TagLLM(("literature", {"explanations": [{"id": "E1", "direct": "200000"}]})), "t", es, OBS, [],
+                       search)
+    assert [p["pmid"] for p in es[0]["lit_steps"][0]["papers"]] == ["111111", "200000"]  # merged, no duplicate
+    assert es[0]["criteria"]["known"]["reading"] == "met"

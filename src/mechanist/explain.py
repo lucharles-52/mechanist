@@ -413,12 +413,17 @@ def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict]
         for label, q in queries:
             got = []
             if search is not None and q.strip():
-                try:
-                    _t, d = search(q, n=5)
-                    got = [{"pmid": str(p["pmid"]), "title": p.get("title", ""), "quotes": list(p.get("quotes") or [])[:2]}
-                           for p in d.get("papers") or [] if p.get("pmid")]
-                except Exception as exc:  # noqa: BLE001
-                    e["search_error"] = f"{type(exc).__name__}: {exc}"
+                # relevance ranking favours recent reviews; the step itself is often shown in older work that names
+                # the proteins (LIGHT, lymphotoxin beta receptor), so the signal and route steps search that window too
+                for kw in [{}] + ([{"until": LIT_OLDER, "names": True}] if not label.startswith("step") else []):
+                    try:
+                        _t, d = search(q, n=5, **kw)
+                        got += [{"pmid": str(p["pmid"]), "title": p.get("title", ""),
+                                 "quotes": list(p.get("quotes") or [])[:2]}
+                                for p in d.get("papers") or [] if p.get("pmid")
+                                and str(p["pmid"]) not in {x["pmid"] for x in got}]
+                    except Exception as exc:  # noqa: BLE001
+                        e["search_error"] = f"{type(exc).__name__}: {exc}"
             steps.append({"label": label, "query": q, "papers": got})
             e["papers"] += [p["pmid"] for p in got]
         e["lit_steps"] = steps
@@ -473,6 +478,7 @@ def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict]
 
 
 LIT_GENES = 3  # signal and receptor genes searched per explanation
+LIT_OLDER = 2016  # the second search window for signal and route steps: published up to this year
 SCREEN_MAX = 10
 AUTOCRINE_MAX = 3
 

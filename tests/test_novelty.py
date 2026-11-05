@@ -158,3 +158,22 @@ def test_site_carries_the_novelty_stage():
     assert d["dropped"] == 2 and d["terms"] == ["dermatofibrosarcoma"] and d["claims"][0]["claim"] == "c"
     tpl = (Path(__file__).parents[1] / "src" / "mechanist" / "site_template.html").read_text()
     assert 'data-view="novelty"' in tpl and '"novelty","reasoning"' in tpl and "function novelty()" in tpl
+
+
+def test_literature_names_expand_gene_symbols_and_until_bounds_the_years(tmp_path):
+    import urllib.parse
+    urls = []
+
+    def fetch(url):
+        urls.append(url)
+        if "mygene" in url:
+            return {"hits": [{"symbol": "TNFSF14", "name": "TNF superfamily member 14",
+                              "alias": ["CD258", "HVEML", "LIGHT", "LTg"]}]} if "TNFSF14" in url else {"hits": []}
+        return {"hitCount": 1, "resultList": {"result": []}}
+    lit = Literature(tmp_path, set(), fetch=fetch)
+    _t, d = lit.search("TNFSF14 CXCL13", 5, until=2016, names=True)
+    q = urllib.parse.unquote_plus(urls[-1])
+    assert '(TNFSF14 OR "TNF superfamily member 14" OR "HVEML" OR "LIGHT") AND CXCL13' in q
+    assert "PUB_YEAR:[1900 TO 2016]" in q and d["until"] == 2016
+    assert lit.gene_names("TNFSF14") == ["TNF superfamily member 14", "HVEML", "LIGHT"]  # cached, no new fetch
+    assert sum("mygene" in u for u in urls) == 2  # TNFSF14 and CXCL13 once each

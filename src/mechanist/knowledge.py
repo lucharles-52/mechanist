@@ -331,15 +331,48 @@ class Literature:
                 time.sleep(2 * (attempt + 1))
         return {}
 
-    def search(self, query: str, n: int = 5, since: int | None = None) -> tuple[str, dict]:
-        """since: only papers published from that year on (a recent-work check). The data carry `hits`, Europe PMC's
-        count of all matching abstracts, so a search can show that a combination has (almost) never been reported."""
+    def gene_names(self, symbol: str) -> list[str]:
+        """A human gene symbol's official name and up to two letter-only aliases (mygene.info, cached), since abstracts
+        often name a protein (LIGHT, lymphotoxin beta receptor) rather than its symbol. Empty when unknown or offline."""
+        url = "https://mygene.info/v3/query?" + urllib.parse.urlencode(
+            {"q": f"symbol:{symbol}", "species": "human", "fields": "name,alias,symbol", "size": "1"})
+        hit = self.cache / f"{hashlib.sha256(url.encode()).hexdigest()}.json"
+        try:
+            body = json.loads(hit.read_text()) if hit.exists() else self._fetch(url)
+        except (OSError, ValueError):
+            return []
+        if not hit.exists():
+            hit.write_text(json.dumps(body))
+        h = next((x for x in body.get("hits") or [] if str(x.get("symbol", "")).upper() == symbol.upper()), None)
+        if h is None:
+            return []
+        alias = h.get("alias") or []
+        alias = [alias] if isinstance(alias, str) else alias
+        words = [a for a in alias if re.fullmatch(r"[A-Z]{3,}", a)][:2]
+        return [x for x in [str(h.get("name") or "")] + words if x and x.upper() != symbol.upper()]
+
+    def _expand(self, q: str) -> str:
+        """Each gene symbol in a clean query becomes (SYMBOL OR "its name" OR ALIAS), the terms joined by AND."""
+        parts = []
+        for t in q.split():
+            names = self.gene_names(t) if re.fullmatch(r"[A-Z][A-Z0-9-]{1,14}", t) else []
+            parts.append("(" + " OR ".join([t] + [f'"{x}"' for x in names]) + ")" if names else t)
+        return " AND ".join(parts)
+
+    def search(self, query: str, n: int = 5, since: int | None = None, until: int | None = None,
+               names: bool = False) -> tuple[str, dict]:
+        """since/until: only papers published from / up to that year (a recent-work check, or the older mechanistic
+        work that relevance ranking buries under recent reviews). names: also match each gene's official name and
+        aliases. The data carry `hits`, Europe PMC's count of all matching abstracts, so a search can show that a
+        combination has (almost) never been reported."""
         q = self.check_query(query)
         n = max(1, min(int(n), 12))
         year = int(since) if since else None
-        if year is not None and not 1900 < year < 2200:
-            raise KnowledgeError("since must be a publication year")
-        params = {"query": f"({q}) AND SRC:MED AND HAS_ABSTRACT:y" + (f" AND PUB_YEAR:[{year} TO 3000]" if year else ""),
+        last = int(until) if until else None
+        if any(y is not None and not 1900 < y < 2200 for y in (year, last)):
+            raise KnowledgeError("since and until must be publication years")
+        params = {"query": f"({self._expand(q) if names else q}) AND SRC:MED AND HAS_ABSTRACT:y"
+                  + (f" AND PUB_YEAR:[{year or 1900} TO {last or 3000}]" if year or last else ""),
                   "format": "json", "resultType": "core", "pageSize": str(n)}
         url = EPMC + "?" + urllib.parse.urlencode(params)
         key = hashlib.sha256(url.encode()).hexdigest()
@@ -368,9 +401,10 @@ class Literature:
                          + "".join(f'\n  "{s}"' for s in quotes))
         hits = int(body.get("hitCount") or 0)
         text = (f"Europe PMC, query '{q}'" + (f" (published {year} or later)" if year else "")
+                + (f" (published {last} or earlier)" if last else "") + (" (with gene names)" if names else "")
                 + f" — {hits} matching abstracts in all; {len(papers)} shown (other studies, not this one). Quotes are "
                 f"verbatim from abstracts:\n" + ("\n".join(lines) or "no matching papers"))
-        return text, {"query": q, "papers": papers, "hits": hits, "since": year}
+        return text, {"query": q, "papers": papers, "hits": hits, "since": year, "until": last}
 
 
 class Trials:
