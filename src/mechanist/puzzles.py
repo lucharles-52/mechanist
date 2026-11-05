@@ -65,7 +65,8 @@ def _cls(known, cause) -> str:
 
 
 def frame(llm, tag: str, diffs: list[dict], items: list[tuple[str, str, str]], missing: list[dict], phenotype: str,
-          question: str, search=None, disease_terms: list[str] | None = None) -> dict:
+          question: str, search=None, disease_terms: list[str] | None = None, programs=None, disease: str = "",
+          others: list[str] | None = None) -> dict:
     """The model's reading, checked: classes from real citations (PZ2), the candidates' papers searched and read
     (PZ2a; search(query, n) -> (text, {"papers": [...]}), the run's literature tool), puzzles from real ids and never
     from affirmations (PZ3), the submitter's question first (PZ4), each missing expectation marked (PZ5)."""
@@ -117,6 +118,8 @@ def frame(llm, tag: str, diffs: list[dict], items: list[tuple[str, str, str]], m
     terms = [t for t in (disease_terms or ans.get("disease_terms") or []) if str(t).strip()]
     if search is not None and cands:
         _literature(llm, tag, cands, out_d, feature, search, terms)
+    if programs is not None:
+        _programs(cands, out_d, programs, disease, others or [])
     cls = {x["id"]: x["class"] for x in out_d}
     ps = [{"id": "", "why": question, "from": [], "class": "question"}] if question else []
     for c in cands:
@@ -130,6 +133,37 @@ def frame(llm, tag: str, diffs: list[dict], items: list[tuple[str, str, str]], m
         p["id"] = f"P{i}"
     return {"differences": out_d, "missing": out_m, "disease_terms": terms,
             "literature": "searched" if search is not None else "not searched", "puzzles": ps}
+
+
+def _and(xs: list[str]) -> str:
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
+def _programs(cands, out_d, programs, disease, others) -> None:
+    """PZ6: where code finds a strong program around a candidate's (raised) gene, the program is the puzzle, asked in
+    fixed words that name only the genes; the model's question is kept as `asked`."""
+    by = {x["id"]: x for x in out_d}
+    for c in cands:
+        x = by.get(c["from"][0])
+        if not x or x["direction"] != "up":
+            continue
+        try:
+            prog = programs(x["lineage"], x["gene"])
+        except Exception as exc:  # noqa: BLE001  no program found is the safe reading; the failure is marked
+            c["program_error"] = f"{type(exc).__name__}: {exc}"
+            continue
+        if not prog:
+            continue
+        if not prog.get("members"):
+            if prog.get("partners"):
+                c["partners"] = list(prog["partners"])
+                c["enrichment"] = prog.get("enrichment")
+            continue
+        ln, g, ms = x["lineage"], x["gene"], list(prog["members"])
+        c["asked"], c["program"] = c["why"], [g] + ms
+        c["enrichment"] = prog.get("enrichment")
+        c["why"] = (f"Why do {disease} {ln} cells switch on {g} together with {_and(ms)} in the same cells, when "
+                    f"{' and '.join(others)} {ln} cells do not?")
 
 
 def _literature(llm, tag, cands, out_d, feature, search, terms) -> None:
@@ -187,7 +221,9 @@ def run(runner, source, question: str = "", per_lineage: int = 4, limit: int = 4
     lit = tb.lit  # None when the config turns literature off: puzzles.json then says "not searched"
     out = frame(runner.llm, f"puzzles:{src.name}", diffs, items, missing, runner.cfg.disease_phenotype or "",
                 question, search=lit.search if lit is not None else None,
-                disease_terms=[t for t in runner.cfg.disease_terms if str(t).strip()])
+                disease_terms=[t for t in runner.cfg.disease_terms if str(t).strip()],
+                programs=(tb.program_around if tb.has_cells else None), disease=disease,
+                others=[g for g in groups if g != disease])
     # a probe on another build's records records both trees; a real run makes them in one tree (SPEC S7)
     pre = src / "preflight.json"
     out = {"source": src.name, "source_code": json.loads(pre.read_text()).get("code") if pre.exists() else None,

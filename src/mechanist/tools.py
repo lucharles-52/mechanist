@@ -976,6 +976,41 @@ class Toolbox:
                 [("ratio = observed double-positive / expected if independent; with few double-positive cells it is "
                  "noisy")])
 
+    def program_around(self, lineage: str, anchor: str, pool: int = 40, min_enrichment: float = 2.0,
+                       min_both: float = 5.0, min_cover: float = 20.0, min_members: int = 3, cap: int = 6) -> dict:
+        """The genes switched on with an anchor in the same cells (docs/REDESIGN.md, PZ6), chosen selectively. A
+        partner is a gene beyond every sample of every other group in this lineage (the top `pool` by gap and by
+        fold) that, in every disease sample, is at least `min_enrichment` x as common in anchor-positive as in
+        anchor-negative cells, is in at least `min_cover`% of the anchor's cells, and is double-positive in at least
+        `min_both`% of all cells. Enrichment, not observed/expected: that ratio is capped at 1/(share of anchor cells),
+        so an abundant anchor (p033 CXCL13, 42.5% of PG4L fibroblasts) could never reach 2x. `min_members` partners or
+        more make a program (`members`, at most `cap`); fewer stay `partners`, context beside the puzzle."""
+        ch = self._changes(lineage)
+        rows = ch["rows"]["up_all"]
+        by_gap = [g for _gap, g, _ in rows[:pool]]
+        by_fold = [g for _f, g in sorted(((f, g) for g, f in ch["fold"].get("up_all", {}).items()), reverse=True)[:pool]]
+        cand = [g for g in dict.fromkeys(by_gap + by_fold)
+                if g != anchor and not self._made_elsewhere(g, lineage, ch["case"])]
+        case = set(self.cells.samples[self.cells.samples.group == self.case]["sample"])
+        kept = {}
+        for g in cand:
+            _text, data, _cav = self.coexpression(lineage, anchor, g)
+            d = {s: v for s, v in data.items() if s in case}
+            if len(d) < len(case) or not d:
+                continue
+            enr = {}
+            for s, v in d.items():
+                pa, pb, pab = v["pct_a"] / 100, v["pct_b"] / 100, v["pct_both"] / 100
+                if pa <= 0 or pa >= 1 or 100 * pab / pa < min_cover or 100 * pab < min_both:
+                    break
+                enr[s] = round(float((pab / pa) / max((pb - pab) / (1 - pa), 1e-3)), 2)
+            if len(enr) == len(d) and min(enr.values()) >= min_enrichment:
+                kept[g] = enr
+        top = sorted(kept, key=lambda g: (-min(kept[g].values()), g))[:cap]
+        prog = len(top) >= min_members
+        return {"anchor": anchor, "lineage": lineage, "members": top if prog else [], "partners": [] if prog else top,
+                "enrichment": {g: kept[g] for g in top}}
+
     def program_score(self, lineage: str, genes):
         c = self.cells
         genes = [genes] if isinstance(genes, str) else list(genes)

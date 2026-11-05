@@ -56,6 +56,16 @@ everything it can:
   other cells, invented ids and a question that does not name its observation are dropped. (First version bundled
   12-22 differences per puzzle and framed fibroblast CXCL13 as "why do PG lesions build a B-cell follicle program",
   which already leans to B cells.)
+- PZ6. A program becomes the puzzle when code finds a strong one (decided with the user, 5 Nov), selectively: a
+  member is a gene beyond every comparator and normal sample in the same cell type, switched on in the same cells as
+  the anchor (in every disease sample: at least 2x as common in anchor-positive as in anchor-negative cells, in at
+  least 20% of the anchor's cells, and double-positive in at least 5% of all cells); at least 3 members make a
+  program, at most 6 are kept; fewer stay beside the puzzle as partners. (First version used observed/expected
+  double positives, which is capped at 1/(share of anchor cells): CXCL13 in 42.5% of PG4L fibroblasts could never
+  reach 2x, and no program was found anywhere on p033.) The question is then written by
+  code in fixed words naming only the genes ("Why do the disease's fibroblasts switch on CXCL13 together with A, B
+  and C in the same cells, when the comparator's and normal fibroblasts do not?"), so no label for the program enters
+  it. Below that bar the puzzle stays one observation.
 - PZ4. The submitter's question, when given, is P1, verbatim; the puzzles follow.
 - PZ5. Each M item is marked a puzzle or a limit of the data, with the reason.
 Output `puzzles.json` in the run folder: differences with classes, missing expectations, puzzles.
@@ -79,7 +89,11 @@ First runs on p033 (5 Nov, `runs/redesign_p033_puzzles_g1`):
   observation in PG (CXCL13: reviews of tertiary lymphoid structures and hidradenitis; PI3: elafin in keratinocytes,
   PG skin only as a positive control; MMP12: one hidradenitis paper), so all five puzzles stay surprises, now on
   evidence. P1 is still fibroblast CXCL13.
-- Open, raised by the user: genes that change together (a program) are lost when a puzzle is one gene.
+- Programs (PZ6), run 7: P3 "Why do PG Fibroblast cells switch on EGFL6 together with SP6, NOS1AP, CXCL5, SEZ6L2,
+  ADAMDEC1 and CHI3L2 in the same cells, when Control and Sweet Fibroblast cells do not?" and P4 macrophage MMP12
+  with CYP27B1, GPR68 and S1PR2. P1 CXCL13 stays one observation with CXCL5 as its partner (in 66-69% of CXCL13+
+  fibroblasts; DSC2 and the likely contaminants TREM1 and KCNJ6 fall below the 20% coverage bar). Neutrophil PI3 has
+  one partner (SLPI) and no program.
 
 ## Phase 2: proposing explanations (decided in part)
 
