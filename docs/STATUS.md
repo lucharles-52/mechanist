@@ -37,6 +37,14 @@ The round c discover failures ran on code from before the evidence policy, so th
 p061 may be an unfair case (SPEC B7), and its runs were built on an empty findings scan. Whether to rerun p061 from
 the findings stage is still undecided.
 
+**Memory probe (5 Nov, `scripts/memory_probe.py`, runs/_probes/memory_*).** With no data and no tools, the model
+reaches p061's JAK-STAT mechanism from the phenotype text alone in 15 of 15 samples: 5/5 in the top three as the
+runs see it (the phenotype cites "Kim et al. 2020"), 5/5 first with the citation scrubbed, 5/5 first when asked
+what the paper found. So a p061 discover pass does not show discovery; the model already knows the answer. p033
+(unpublished) does not: 0/5 from its phenotype, every sample proposing IL-1/IL-17/CXCL8 neutrophil loops. Its
+rank-1 passes needed the data. Rule to adopt: a new benchmark case counts as discovery only if it fails this probe
+first (the AI Scientist paper's before/after-cutoff contamination check, applied per case).
+
 - SPEC S7 is built on `no-weak-demotions`. Before merging to main: every published study records no code tree, so the
   post-merge back-update, a portal refine and a conference on any of them will be refused. Decide how published studies
   are rebuilt from load on one tree (cost: a full run per study) before the merge.
@@ -67,7 +75,8 @@ the findings stage is still undecided.
 ## Not built (from SPEC)
 
 - Blinded scientist read of the top three (B6).
-- Held-out benchmark cases outside p033/p043/p061 (B5). The target is 8-10 public skin studies.
+- Held-out benchmark cases outside p033/p043/p061 (B5). The target is 8-10 public skin studies, each failing the
+  memory probe before it is admitted.
 - Per-link literature search (E7).
 - Develop-before-judge in the pipeline (C3).
 - The recruiter chain for "why are these cells here" (C1), proposed in the p043 session.
