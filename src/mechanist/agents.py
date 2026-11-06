@@ -18,7 +18,7 @@ from mechanist.investigate import normalize_id
 from mechanist.llm import LoggedLLM, parse_json
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v41"
+PROMPT_VERSION = "v42"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -2566,12 +2566,14 @@ Papers retrieved for one explanation's receptor route are shown under it; anothe
 receptor may cite them too. Say which retrieved paper shows one of the explanation's signal genes inducing the gene
 ("direct": that PMID, else null); which shows the explanation's receptor, activated by any of its ligands or an
 agonist, inducing the gene ("route": that PMID, else null); and for each bridge step which retrieved paper shows that
-step ("bridge": [{"step": its number, "pmid": PMID or null}]). A paper counts only when its title or quoted sentences
-state the step; the same genes merely mentioned together do not. The cell type may differ from this study's: a step
-shown in another tissue still counts as known.
+step ("bridge": [{"step": its number, "pmid": PMID or null}]). Then, once for each receptor in the RECEPTORS list,
+say which retrieved paper shows that receptor, activated by any ligand or agonist, inducing the gene ("routes": that
+PMID, else null); it counts for every explanation acting through that receptor. A paper counts only when its title or
+quoted sentences state the step; the same genes merely mentioned together do not. The cell type may differ from this
+study's: a step shown in another tissue still counts as known.
 
 Reply with JSON only: {"explanations": [{"id": the E id, "direct": PMID or null, "route": PMID or null, "bridge":
-[{"step", "pmid"}]}]}"""
+[{"step", "pmid"}]}], "routes": [{"receptor": symbol, "pmid": PMID or null}]}"""
 
 EXPLAIN_DEBATE_SYSTEM = """You are the {role} in a head-to-head debate between two explanations of one puzzle, the
 lead and the rival, judged on explicit criteria: known (a paper shows the signal or route induces the gene), receptor

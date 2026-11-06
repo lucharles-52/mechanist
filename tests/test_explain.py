@@ -375,3 +375,14 @@ def test_a_bridge_step_written_as_prose_is_searched_by_its_symbols_in_both_windo
                        "t", es, OBS, [], search)
     assert es[0]["lit_steps"][-1]["papers"][0]["pmid"] == "333333"
     assert es[0]["known"]["bridge_verified"] == ["333333"]
+
+
+def test_a_receptor_route_read_once_counts_for_every_explanation_through_that_receptor():
+    es = [_e(1, "LIG", "Neutrophil", receptor=("REC",)), _e(2, "LIG2", "B cell", receptor=("REC",)),
+          _e(3, "LIG3", "Macrophage", receptor=("OTHER",))]
+    search = _search({"REC OBS": ["555555"], "OTHER OBS": ["666666"]})
+    reply = {"explanations": [{"id": "E1"}, {"id": "E2"}, {"id": "E3"}],
+             "routes": [{"receptor": "REC", "pmid": "555555"}, {"receptor": "OTHER", "pmid": "555555"}]}
+    explain.literature(TagLLM(("literature", reply)), "t", es, OBS, [], search)
+    assert [e["criteria"]["known"]["reading"] for e in es] == ["partly", "partly", "not met"]  # 555555 not OTHER's
+    assert es[1]["known"]["route_verified"] == "555555"

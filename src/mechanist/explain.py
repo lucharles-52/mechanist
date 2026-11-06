@@ -454,6 +454,9 @@ def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict]
                       + "".join(f"\n  Papers for {s['label']} ({s['query']}):\n" + "\n".join(
                           f"    PMID {p['pmid']} {p['title']}" + "".join(f'\n      "{q}"' for q in p["quotes"])
                           for p in s["papers"]) for s in steps if s["papers"]))
+    receptors = list(dict.fromkeys(r for e in es for r in e["receptor"]))
+    if receptors:
+        blocks.append("RECEPTORS: " + ", ".join(receptors))
     blocks.append("PAPERS ON WHAT INDUCES " + obs["gene"] + " (any explanation may cite these):\n"
                   + _papers_text(case_papers))
     ans = _ask(llm, f"{tag}:literature", agents.EXPLAIN_LITERATURE_SYSTEM, "\n\n".join(blocks)) or {}
@@ -463,6 +466,13 @@ def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict]
         for r in e["receptor"]:
             route_papers.setdefault(r, set()).update(p["pmid"] for st in e["lit_steps"] if st["label"] in (
                 "direct", f"route {r}") for p in st["papers"])
+    # a receptor's route is read once and holds for every ligand acting through it, so it cannot hinge on whether
+    # the reader repeats it under each explanation
+    shown = {}
+    for x in ans.get("routes") or []:
+        r, pm = (x.get("receptor"), _pmid(x.get("pmid"))) if isinstance(x, dict) else ("", "")
+        if r in route_papers and pm and pm in case_ids | route_papers[r]:
+            shown.setdefault(r, pm)
     for e in es:
         d = got.get(e["id"], {})
         direct_papers = {p["pmid"] for st in e["lit_steps"] if st["label"] == "direct" for p in st["papers"]}
@@ -470,6 +480,9 @@ def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict]
         direct = _pmid(d.get("direct"))
         route = _pmid(d.get("route"))
         route_via = next((r for r in e["receptor"] if route and route in case_ids | route_papers.get(r, set())), "")
+        if not route_via:
+            route_via = next((r for r in e["receptor"] if r in shown), "")
+            route = shown.get(route_via, "")
         steps_ok = []
         for i, st in enumerate([st for st in e["lit_steps"] if st["label"].startswith("step ")], 1):
             ok = case_ids | {p["pmid"] for p in st["papers"]} | direct_papers
