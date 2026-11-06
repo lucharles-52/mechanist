@@ -177,7 +177,7 @@ def _norm(e: dict, member: str, lineages: list[str]) -> dict | None:
     match = next((ln for ln in lineages if ln.lower() == sender.lower()), None) or next(
         (ln for ln in lineages if ln.lower() in sender.lower() or sender.lower() in ln.lower()), None) if sender else None
     known = e.get("known") if isinstance(e.get("known"), dict) else {"pmid": e.get("known")}
-    bridge = [{"from": _s(b.get("from"), 40), "to": _s(b.get("to"), 40), "pmid": _pmid(b.get("pmid"))}
+    bridge = [{"from": _s(b.get("from"), 80), "to": _s(b.get("to"), 80), "pmid": _pmid(b.get("pmid"))}
               for b in known.get("bridge") or [] if isinstance(b, dict)][:4]
     return {"title": _s(e.get("title"), 160), "proposers": [member], "signal": signal or [_s(e.get("signal"), 60)],
             "sender": match or sender, "sender_in_data": match is not None,
@@ -398,6 +398,25 @@ def check_link(tb, e: dict, obs: dict) -> dict:
             "abundance_rho": abund, "partial_rho": partial}
 
 
+_SYMBOL = re.compile(r"NF-[κk]B|[A-Z]{2,4}-(?:[0-9]{1,2}[αβγ]?|[αβγκ])|(?:[A-Z][A-Z0-9]{2,14}|[A-Z][0-9])(?![a-z])")
+_STOP = {"the", "a", "an", "of", "in", "and", "or", "to", "by", "via", "with", "state", "program", "module", "cells",
+         "cell", "activation", "induction", "transcription", "co-expression", "member", "also"}
+
+
+def _step_query(b: dict) -> str:
+    """A bridge step as a search: the gene and pathway symbols on each side (a proposer writes the step as prose, and
+    prose ANDed word by word finds nothing); two per side, and a side naming no symbol keeps two content words."""
+    def side(text: str) -> list[str]:
+        # drop asides of three or more words ("(no paper shown links ...)"); keep "(CXCL5)" or "(IL1A/IL1R1)"
+        text = re.sub(r"\((?:[^)\s]*\s+){2,}[^)]*\)?", " ", str(text))
+        syms = list(dict.fromkeys(_SYMBOL.findall(text)))
+        if syms:
+            return syms[:2]
+        words = [w for w in re.findall(r"[A-Za-z][A-Za-z-]+", text) if w.lower() not in _STOP]
+        return words[:2]
+    return " ".join(dict.fromkeys(side(b.get("from", "")) + side(b.get("to", ""))))
+
+
 def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict], search) -> None:
     """EX4 literature: code searches each explanation's step ("<signal> <gene>" for each signal gene), its receptor's
     route ("<receptor> <gene>") and each bridge step; a reader says which retrieved paper shows the step, the route or
@@ -409,13 +428,13 @@ def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict]
         e["papers"], steps = [], []
         queries = ([("direct", f"{g} {obs['gene']}") for g in e["signal"][:LIT_GENES]]
                    + [(f"route {r}", f"{r} {obs['gene']}") for r in e["receptor"][:LIT_GENES]]
-                   + [(f"step {i}", f"{b['from']} {b['to']}") for i, b in enumerate(e["known"]["bridge"], 1)])
+                   + [(f"step {i}", _step_query(b)) for i, b in enumerate(e["known"]["bridge"], 1)])
         for label, q in queries:
             got = []
             if search is not None and q.strip():
                 # relevance ranking favours recent reviews; the step itself is often shown in older work that names
-                # the proteins (LIGHT, lymphotoxin beta receptor), so the signal and route steps search that window too
-                for kw in [{}] + ([{"until": LIT_OLDER, "names": True}] if not label.startswith("step") else []):
+                # the proteins (LIGHT, lymphotoxin beta receptor), so every step searches that window too
+                for kw in [{}, {"until": LIT_OLDER, "names": True}]:
                     try:
                         _t, d = search(q, n=5, **kw)
                         got += [{"pmid": str(p["pmid"]), "title": p.get("title", ""),
@@ -478,7 +497,7 @@ def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict]
 
 
 LIT_GENES = 3  # signal and receptor genes searched per explanation
-LIT_OLDER = 2016  # the second search window for signal and route steps: published up to this year
+LIT_OLDER = 2016  # the second search window for every step: published up to this year
 SCREEN_MAX = 10
 AUTOCRINE_MAX = 3
 

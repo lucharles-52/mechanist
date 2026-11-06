@@ -360,3 +360,18 @@ def test_signal_and_route_steps_also_search_older_work_by_protein_name():
                        search)
     assert [p["pmid"] for p in es[0]["lit_steps"][0]["papers"]] == ["111111", "200000"]  # merged, no duplicate
     assert es[0]["criteria"]["known"]["reading"] == "met"
+
+
+def test_a_bridge_step_written_as_prose_is_searched_by_its_symbols_in_both_windows():
+    step = {"from": "LIG (made by neutrophils in early lesions)", "to": "RECA/ADAP -> NF-κB activation in fibro",
+            "pmid": "333333"}
+    assert explain._step_query(step) == "LIG RECA ADAP"
+    assert explain._step_query({"from": "inflammatory fibroblast state", "to": "OBS", "pmid": ""}) \
+        == "inflammatory fibroblast OBS"
+    es = [_e(1, "LIG", "Neutrophil", bridge=[step])]
+    search = _search({"LIG RECA ADAP <=2016": ["333333"]})
+    explain.literature(TagLLM(("literature", {"explanations": [{"id": "E1", "direct": None,
+                                                                "bridge": [{"step": 1, "pmid": "333333"}]}]})),
+                       "t", es, OBS, [], search)
+    assert es[0]["lit_steps"][-1]["papers"][0]["pmid"] == "333333"
+    assert es[0]["known"]["bridge_verified"] == ["333333"]
