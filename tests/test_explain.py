@@ -386,3 +386,11 @@ def test_a_receptor_route_read_once_counts_for_every_explanation_through_that_re
     explain.literature(TagLLM(("literature", reply)), "t", es, OBS, [], search)
     assert [e["criteria"]["known"]["reading"] for e in es] == ["partly", "partly", "not met"]  # 555555 not OTHER's
     assert es[1]["known"]["route_verified"] == "555555"
+
+
+def test_a_route_paper_found_under_a_sibling_receptors_query_still_counts():
+    es = [_e(1, "LIG", "Neutrophil", receptor=("REC", "SIB")), _e(2, "LIG2", "B cell", receptor=("REC",))]
+    search = _search({"SIB OBS": ["777777"]})
+    reply = {"explanations": [{"id": "E1"}, {"id": "E2"}], "routes": [{"receptor": "REC", "pmid": 777777}]}
+    explain.literature(TagLLM(("literature", reply)), "t", es, OBS, [], search)
+    assert [e["criteria"]["known"]["reading"] for e in es] == ["partly", "partly"]

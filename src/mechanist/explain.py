@@ -461,11 +461,12 @@ def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict]
                   + _papers_text(case_papers))
     ans = _ask(llm, f"{tag}:literature", agents.EXPLAIN_LITERATURE_SYSTEM, "\n\n".join(blocks)) or {}
     got = {d.get("id"): d for d in ans.get("explanations") or [] if isinstance(d, dict)}
-    route_papers: dict[str, set] = {}  # receptor -> papers retrieved for its route or for any ligand acting through it
+    # receptor -> every paper retrieved for an explanation acting through it (a paper on that receptor inducing the
+    # gene can surface under a sibling receptor's query); the reader still has to say it shows this receptor's route
+    route_papers: dict[str, set] = {}
     for e in es:
         for r in e["receptor"]:
-            route_papers.setdefault(r, set()).update(p["pmid"] for st in e["lit_steps"] if st["label"] in (
-                "direct", f"route {r}") for p in st["papers"])
+            route_papers.setdefault(r, set()).update(p["pmid"] for st in e["lit_steps"] for p in st["papers"])
     # a receptor's route is read once and holds for every ligand acting through it, so it cannot hinge on whether
     # the reader repeats it under each explanation
     shown = {}

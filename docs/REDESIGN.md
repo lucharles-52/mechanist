@@ -371,6 +371,28 @@ pure-LIGHT, OSM and IL-1α explanations read "not met". P3's readings are still 
   tests J1 (CXCL13 recruits the B cells), the weakest join, rather than the LIGHT → CXCL13 step.
 - This is one case, tuned on. A held-out case comes before any claim.
 
+**P3 and route consistency (explain g9-g11, configure g5-g7).** P3 (fibroblast EGFL6) read "not met" for every
+explanation. Its bridge steps were the cause: a proposer writes each step as prose, clipped at 40 characters
+("IL1R1/MYD88 -> NF-κB activation in derma"), and Europe PMC ANDs every word, so each step query found nothing.
+
+- Bridge steps now search their gene and pathway symbols, two per side; a side with no symbol keeps two content words.
+  Steps also search the pre-2016 window with protein names, and bridge ends keep 80 characters. In g9 every P3 step
+  query returns papers. Every P3 explanation still reads "not met": the last step, any signal or state inducing EGFL6,
+  has no retrieved paper. Probes of Europe PMC (EGFL6 with fibroblast, TGF-β, STAT3, hypoxia) find no inducer either,
+  so this reading looks right. EGFL6's inducer is unknown in the literature, which also makes it a candidate for what
+  is new.
+- g9 showed a second problem. Neutrophil LIGHT went back to "not met" because the reader cited the LTβR paper under no
+  explanation. The reader now answers once per receptor ("routes", prompt v42), and code applies that answer to every
+  explanation through the receptor. A paper counts if it was retrieved for any explanation acting through that receptor:
+  in g10 the reader named PMID 19139167 (LTβR signalling induces CXCL13 in aortic smooth muscle), which had surfaced
+  under a sibling receptor's query (TNFRSF1A) and was refused.
+- g11 reran g10 from g10's LLM cache, so only code differs. Every LTβR-ligand explanation in P1 (neutrophil and
+  macrophage LIGHT) reads "partly". configure g7: the lead is K3, innate-first (neutrophil OSM → fibroblast → activin A
+  → MMP12 macrophages → B-cell LT loop), 38. The rival is K5, macrophage IL-1 → fibroblast CXCL13 → B cells, 40. No
+  configuration took LIGHT this time: P1's LIGHT explanations scored 8, under the B-cell LT and OSM explanations at
+  9-10. Across g4, g5 and g7 the lead's starter moved between neutrophil LIGHT, macrophage LIGHT/IL-1 and neutrophil OSM.
+  That is run-to-run variance in proposals and judging, not a retrieval effect.
+
 ## Phase 5: experiments and treatments (decided)
 
 Today: derived mechanically. g1 planned 14 broad experiments, each testing a whole circuit at once, and ranked
