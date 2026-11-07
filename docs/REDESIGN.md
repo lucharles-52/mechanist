@@ -393,6 +393,19 @@ explanation. Its bridge steps were the cause: a proposer writes each step as pro
   9-10. Across g4, g5 and g7 the lead's starter moved between neutrophil LIGHT, macrophage LIGHT/IL-1 and neutrophil OSM.
   That is run-to-run variance in proposals and judging, not a retrieval effect.
 
+**Steadier starters (explain g12a-c, configure g8a-c).** Two general rules, no case-specific tuning.
+
+- Every signal of a bundle is also checked alone from the same sender. Proposers bundled the same signals differently
+  run to run (OSM+IL1A in one, OSM+LIGHT in the next), so a signal's score depended on its company. Single IL1A now
+  scores 10 from either neutrophils or macrophages.
+- Three repeats of p033 from fresh caches: leads K7 neutrophil OSM relay (38) vs K1 neutrophil OSM+LIGHT (38); K5
+  B-cell LT (31) vs K7 neutrophil OSM (28); K4 neutrophil OSM (30) vs K5 macrophage IL-1α (29). Neutrophil OSM sits in
+  the lead or rival every time, but the lead's starter still changes, and lead and rival are 0-3 points apart.
+- So code now decides the tie (`TIE_MARGIN` = 3): when the judge's lead and rival start differently and their scores
+  are within 3 points, the judgment is a tie whatever the judge said, both starters are reported, and the judge's
+  `split_by` names the experiment. On p033 all three repeats would have been ties, which is the honest reading: the
+  data do not yet separate an innate (neutrophil OSM) from a lymphoid (B-cell LT) or macrophage IL-1 start.
+
 ## Phase 5: experiments and treatments (decided)
 
 Today: derived mechanically. g1 planned 14 broad experiments, each testing a whole circuit at once, and ranked
