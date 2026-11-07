@@ -425,6 +425,37 @@ explanation. Its bridge steps were the cause: a proposer writes each step as pro
   not explained (P3's GZMK loss is a T-cell state change), and an intracellular pathway in the target cell has no slot
   in the sender -> signal -> receptor frame unless a cytokine carries it.
 
+**Losses and pathways (explain g3-g5, configure g3-g5 on p061; p033 explain g14-g15, configure g10-g11).**
+
+- Design. An explanation now has a `kind` (signal: a sender's ligand onto a receptor; pathway: an intracellular
+  program in the responding cell, named from the PROGENy list or as a TF regulon, with an optional upstream gene and
+  sender) and an `effect` (induces or represses). The direction the cause must move follows from both: an inducer
+  follows the observation, a repressor or a withdrawn inducer moves against it. For a loss the receptor and footprint
+  are read per disease sample in the observation's direction, and the link's gene null uses disease-down genes. A
+  pathway's sender criterion is its activity score in the responding cell; its link is that score against the
+  observation, capped at partly when the observed gene is itself one of the set's targets. A pathway whose activity
+  moves beyond every other sample opposite to its claim is flagged as reversed, so debate and judge see it.
+- g3 is void: the prompts carried "such as JAK-STAT" (EXPLAIN) and "e.g. JAK-STAT" (CONFIGURE), the held-out key's
+  own pathway. Both removed (v44). Rule kept: prompt examples never name a held-out answer.
+- g4 (v44): P3 (GZMK) and P4 (WIF1) losses now explained. P2 led with a TOX/antigen regulon; JAK-STAT was proposed
+  only as lost IL-2/STAT5 restraint and refuted, while the data show JAK-STAT activity strongly raised in patient
+  T cells. Configure dropped pathway parts named by their TF or upstream gene, so K1 was stromal only.
+- Fixes: pathway parts match by TF name, upstream gene or the name asked; "NFkB" resolves to PROGENy before the TF
+  set; the reversed flag above.
+- g5 against the key: near miss. P2 rival is E4, "cell-intrinsic JAK-STAT (STAT3) activation in lesional T cells,
+  driven by IL-6/IL-21" (activity +10.7 vs healthy -5.5 to +4.0; link rho 0.51, partly). The judge led with E2
+  (chronic drug-antigen TCR stimulation, TOX-type exhaustion; its footprint x1.93 in CXCL13+ vs CXCL13- T cells
+  against x1.06 for random genes) because E4's STAT3 targets sit at chance in CXCL13+ cells and its receptors are
+  less frequent there; the split test it names is IL21 enrichment and clonotype sharing. Configure leads (K1/K2 tied
+  by code) carry the T-cell arm (TOX regulon, EZH2 regulon) and the stromal Wnt/WIF1 -> mural OPG arm; JAK-STAT is
+  not in a configuration because configure takes leads. Right cells, the key's pathway named and kept as rival, not
+  led. Not tuned further.
+- p033 still behaves: g15 lead K3 (neutrophil LIGHT -> LTB-CXCL13 loop -> activin -> MMP12), and the HSPA1A loss
+  premise fails for the same reason in g14 and g15 (a shift toward an HSPA1A-low activated neutrophil state; the
+  matched state keeps HSPA1A).
+- Still out of scope: missing-expectation puzzles (p061 P1, S100A7A without IL-23/IL-17). Configure joins assume
+  induction except where one part's signal is named as feeding another.
+
 ## Phase 5: experiments and treatments (decided)
 
 Today: derived mechanically. g1 planned 14 broad experiments, each testing a whole circuit at once, and ranked
