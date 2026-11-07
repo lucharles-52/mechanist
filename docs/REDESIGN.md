@@ -403,8 +403,8 @@ explanation. Its bridge steps were the cause: a proposer writes each step as pro
   the lead or rival every time, but the lead's starter still changes, and lead and rival are 0-3 points apart.
 - So code now decides the tie (`TIE_MARGIN` = 3): when the judge's lead and rival start differently and their scores
   are within 3 points, the judgment is a tie whatever the judge said, both starters are reported, and the judge's
-  `split_by` names the experiment. On p033 all three repeats would have been ties, which is the honest reading: the
-  data do not yet separate an innate (neutrophil OSM) from a lymphoid (B-cell LT) or macrophage IL-1 start.
+  `split_by` names the experiment. On p033, repeats b and c would have been ties (repeat a's lead and rival both start
+  with neutrophil OSM, so it is not), which is the honest reading: the data do not yet separate an innate (neutrophil OSM) from a lymphoid (B-cell LT) or macrophage IL-1 start.
 
 ## Phase 5: experiments and treatments (decided)
 
