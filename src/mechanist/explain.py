@@ -39,9 +39,17 @@ def _s(x, cap: int = 600) -> str:
 
 
 def _genes(x) -> list[str]:
-    """Gene symbols named in a field (a list or text such as "TNF/IL1B" or "LTBR (and TNFRSF1A)")."""
-    text = " ".join(map(str, x)) if isinstance(x, (list, tuple)) else str(x or "")
-    return list(dict.fromkeys(_SYMBOL.findall(text.upper())))
+    """Gene symbols named in a field (a list or text such as "TNF/IL1B", "LTBR (and TNFRSF1A)" or "WIF1 loss (a cause
+    rather than a ligand)"). Symbols are read in the case written, so prose around them adds nothing; an item that is
+    one lower-case word ("tgfb1") is read as a symbol."""
+    out = []
+    for item in (x if isinstance(x, (list, tuple)) else [x]):
+        text = str(item or "")
+        found = _SYMBOL.findall(text)
+        if not found and re.fullmatch(r"\s*[A-Za-z][A-Za-z0-9]{1,9}\s*", text):
+            found = [text.strip().upper()]
+        out += found
+    return list(dict.fromkeys(out))
 
 
 def _pmid(x) -> str:
@@ -410,7 +418,7 @@ def check_link(tb, e: dict, obs: dict) -> dict:
             "abundance_rho": abund, "partial_rho": partial}
 
 
-_SYMBOL = re.compile(r"NF-[κk]B|[A-Z]{2,4}-(?:[0-9]{1,2}[αβγ]?|[αβγκ])|(?:[A-Z][A-Z0-9]{2,14}|[A-Z][0-9])(?![a-z])")
+_STEP_SYMBOL = re.compile(r"NF-[κk]B|[A-Z]{2,4}-(?:[0-9]{1,2}[αβγ]?|[αβγκ])|(?:[A-Z][A-Z0-9]{2,14}|[A-Z][0-9])(?![a-z])")
 _STOP = {"the", "a", "an", "of", "in", "and", "or", "to", "by", "via", "with", "state", "program", "module", "cells",
          "cell", "activation", "induction", "transcription", "co-expression", "member", "also"}
 
@@ -421,7 +429,7 @@ def _step_query(b: dict) -> str:
     def side(text: str) -> list[str]:
         # drop asides of three or more words ("(no paper shown links ...)"); keep "(CXCL5)" or "(IL1A/IL1R1)"
         text = re.sub(r"\((?:[^)\s]*\s+){2,}[^)]*\)?", " ", str(text))
-        syms = list(dict.fromkeys(_SYMBOL.findall(text)))
+        syms = list(dict.fromkeys(_STEP_SYMBOL.findall(text)))
         if syms:
             return syms[:2]
         words = [w for w in re.findall(r"[A-Za-z][A-Za-z-]+", text) if w.lower() not in _STOP]

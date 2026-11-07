@@ -406,3 +406,11 @@ def test_each_signal_of_a_bundle_is_also_checked_alone_from_the_same_sender():
     alone = next(e for e in es if e["signal"] == ["LIG"])
     assert alone["alone_from"] == ["LIG", "LIG2"] and alone["known"] == {"pmid": "123456", "bridge": []}
     assert [e["id"] for e in es] == ["E1", "E2", "E3"]
+
+
+def test_signal_fields_keep_hyphenated_symbols_and_drop_prose():
+    assert explain._genes(["HLA-DRA", "HLA-A", "CD86"]) == ["HLA-DRA", "HLA-A", "CD86"]
+    assert explain._genes(["WIF1 (loss; a cause rather than a ligand)", "WNT ligands (e.g. WNT2, WNT5A)"]) == \
+        ["WIF1", "WNT", "WNT2", "WNT5A"]
+    assert explain._genes("TNF/IL1B") == ["TNF", "IL1B"] and explain._genes("LTBR (and TNFRSF1A)") == ["LTBR", "TNFRSF1A"]
+    assert explain._genes(["tgfb1"]) == ["TGFB1"]
