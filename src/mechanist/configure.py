@@ -30,6 +30,7 @@ RULE_COST = 2  # points off a configuration's score per broken rule
 # ---- CF0: the players and the tissue ----------------------------------------------------------------------------
 PLAYERS_PER_PUZZLE = 4  # lead, rival and up to two also-rans
 ALSO_RAN_MARGIN = 2  # an also-ran scores at least the rival's score minus this
+TIE_MARGIN = 3  # a lead and rival with different starters this close in score are a tie, whatever the judge says
 
 
 def players(explained: list[dict]) -> tuple[dict[str, dict], list[dict]]:
@@ -461,6 +462,21 @@ def judge(llm, tag: str, case: str, cs: list[dict], ps: dict, reg: dict, lead: d
             "overrides": overrides, "unstated_overrides": unstated}
 
 
+def code_tie(verdict: dict, cs: list[dict], ps: dict) -> dict:
+    """The judge's lead and rival are a tie when their scores sit within TIE_MARGIN and they start differently: the
+    data have not separated the starters, so both are reported with the experiment that splits them."""
+    by = {c["id"]: c for c in cs}
+    lead, rival = by.get(verdict.get("lead")), by.get(verdict.get("rival"))
+    if not (lead and rival):
+        return verdict
+    gap = abs(lead["score"] - rival["score"])
+    if gap > TIE_MARGIN or _starter(lead, ps)[0] == _starter(rival, ps)[0] and _starter(lead, ps)[1] & _starter(rival, ps)[1]:
+        return verdict
+    return {**verdict, "tie": True, "tie_by": "judge" if verdict.get("tie") else "code",
+            "starters": [{"configuration": c["id"], "starter": c["starter"], "score": c["score"]} for c in (lead, rival)],
+            "tie_why": f"lead and rival differ by {gap} points (a tie is within {TIE_MARGIN}) and start differently"}
+
+
 # ---- CF7-CF8: the last critical pass and the first experiment ----------------------------------------------------
 def _experiment(x) -> dict:
     x = x if isinstance(x, dict) else {}
@@ -516,7 +532,7 @@ def configure(llm, tag: str, tb, puzzles: list[dict], explained: list[dict], phe
                               else ([], [], []))
     for c in cs:  # readings the debate changed count in the score the judge sees
         c["score"] = score(c, ps, reg)
-    verdict = judge(llm, tag, text, cs, ps, reg, lead, rival, posted, cards) if cs else {}
+    verdict = code_tie(judge(llm, tag, text, cs, ps, reg, lead, rival, posted, cards), cs, ps) if cs else {}
     by = {c["id"]: c for c in cs}
     top = by.get(verdict.get("lead"))
     attacks, first = last_pass(llm, tag, text, top, ps, reg, workers) if top else ([], {})

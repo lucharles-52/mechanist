@@ -195,3 +195,16 @@ def test_near_rivals_with_a_new_signal_become_also_rans():
     ps, _ = configure.players([p])
     assert {k: v["role"] for k, v in ps.items()} == {"P1:E1": "lead", "P1:E2": "rival", "P1:E3": "also-ran"}
     # E4 brings no new signal once E3 is in, E5 none either, E6 is below the margin, E7's link failed
+
+
+def test_a_close_lead_and_rival_with_different_starters_are_a_tie_whatever_the_judge_says():
+    ps = {"P1:E1": {"sender": "Neutrophil"}, "P1:E2": {"sender": "Macrophage"}, "P1:E3": {"sender": "Neutrophil"}}
+
+    def k(i, starter, score, sig):
+        return {"id": i, "starter": starter, "score": score, "parts": [{"player": starter, "signal": sig}]}
+    cs = [k("K1", "P1:E1", 30, "OSM"), k("K2", "P1:E2", 28, "IL1A"), k("K3", "P1:E3", 29, "OSM")]
+    v = configure.code_tie({"lead": "K1", "rival": "K2", "tie": False}, cs, ps)
+    assert v["tie"] and v["tie_by"] == "code" and [s["configuration"] for s in v["starters"]] == ["K1", "K2"]
+    assert not configure.code_tie({"lead": "K1", "rival": "K3", "tie": False}, cs, ps)["tie"]  # same starter
+    cs[1]["score"] = 26
+    assert not configure.code_tie({"lead": "K1", "rival": "K2", "tie": False}, cs, ps)["tie"]  # 4 points apart
