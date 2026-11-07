@@ -404,7 +404,26 @@ explanation. Its bridge steps were the cause: a proposer writes each step as pro
 - So code now decides the tie (`TIE_MARGIN` = 3): when the judge's lead and rival start differently and their scores
   are within 3 points, the judgment is a tie whatever the judge said, both starters are reported, and the judge's
   `split_by` names the experiment. On p033, repeats b and c would have been ties (repeat a's lead and rival both start
-  with neutrophil OSM, so it is not), which is the honest reading: the data do not yet separate an innate (neutrophil OSM) from a lymphoid (B-cell LT) or macrophage IL-1 start.
+  with neutrophil OSM, so it is not), which is the honest reading: the data do not yet separate an innate
+  (neutrophil OSM) from a lymphoid (B-cell LT) or macrophage IL-1 start.
+
+**First held-out case: p061 DRESS (explain g1-g2, configure g1-g2).** Key: JAK-STAT in expanded T cells
+(tofacitinib). Not tuned on; judged after the runs.
+
+- g1 exposed a parsing bug: signal fields were upper-cased before symbol extraction, so prose ("WIF1 (loss; a cause
+  rather than a ligand)") became signals CAUSE, RATHER..., which bundle singles then scored; and the step regex added
+  for bridge queries shadowed the signal regex, splitting HLA-DRA into HLA and DRA. Symbols are now read in the case
+  written, and the step regex has its own name. The p033 g12 runs predate this fix.
+- Three of five puzzles (P1 keratinocyte S100A7A without IL-23/IL-17, P3 T-cell GZMK loss, P4 fibroblast WIF1 loss)
+  are losses or missing expectations, which this build does not explain. Only P2 (T-cell CXCL13) and P5 (pericyte
+  TNFRSF11B) had players.
+- g2: P2's lead is myeloid antigen presentation (HLA-DRA, HLA-A, CD86 onto TCR/CD28); the route reads "persistent TCR
+  -> NFAT/BATF/TOX, with low IL-2/STAT5 tone from cyclosporine -> CXCL13". Configure's lead K1 (11, a judge override
+  over three at 14): persistent antigen drives CXCL13+ T cells, which supply TGFB1 to the mural program.
+- Against the key: right target cell (T cells), wrong mechanism. JAK-STAT appears only as low IL-2/STAT5 tone, framed
+  as a lost brake, and tofacitinib only in a retrieved paper. Judged a miss. Two general gaps it points to: losses are
+  not explained (P3's GZMK loss is a T-cell state change), and an intracellular pathway in the target cell has no slot
+  in the sender -> signal -> receptor frame unless a cytokine carries it.
 
 ## Phase 5: experiments and treatments (decided)
 
