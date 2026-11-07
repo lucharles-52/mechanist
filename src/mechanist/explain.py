@@ -59,11 +59,26 @@ def _pmid(x) -> str:
 
 # ---- EX1: the case for one puzzle -------------------------------------------------------------------------------
 def observation(puzzle: dict, diffs: dict[str, dict]) -> dict | None:
-    """The gene raised in a cell type that the puzzle asks about, or None when this build cannot explain it."""
+    """The gene raised or lost in a cell type that the puzzle asks about, or None when this build cannot explain it
+    (a change in what the tissue is made of, a missing expectation, the submitter's question)."""
     x = diffs.get((puzzle.get("from") or [""])[0])
-    if not x or x.get("direction") != "up" or x.get("by") == "composition":
+    if not x or x.get("direction") not in ("up", "down") or x.get("by") == "composition":
         return None
-    return {"id": x["id"], "gene": str(x["gene"]), "cell": str(x["lineage"]), "text": x.get("text", "")}
+    return {"id": x["id"], "gene": str(x["gene"]), "cell": str(x["lineage"]), "text": x.get("text", ""),
+            "direction": x["direction"]}
+
+
+def _down(obs: dict) -> bool:
+    return obs.get("direction", "up") == "down"
+
+
+def route_direction(e: dict, obs: dict) -> tuple[str, int]:
+    """Which way the explanation's cause should move in the disease, and the sign its link to the observation should
+    have: a cause that induces the gene moves with it (raised for a gain, withdrawn for a loss); one that represses it
+    moves against it."""
+    sign = -1 if e.get("effect") == "represses" else 1
+    up = (not _down(obs)) == (sign > 0)
+    return ("up" if up else "down"), sign
 
 
 def gather(tb, puzzle: dict, obs: dict, search, disease: str) -> dict:
@@ -81,7 +96,8 @@ def gather(tb, puzzle: dict, obs: dict, search, disease: str) -> dict:
         case["screen_error"] = str(exc)
     if search is not None:
         seen = set()
-        for q in (f"{gene} induction", f"{gene} expression induced by"):
+        for q in ((f"{gene} downregulation", f"{gene} expression repressed by") if _down(obs) else
+                  (f"{gene} induction", f"{gene} expression induced by")):
             try:
                 _t, d = search(q, n=8)
             except Exception as exc:  # noqa: BLE001  a failed search is marked, not hidden
@@ -140,9 +156,16 @@ def premise(tb, obs: dict) -> dict:
     cr = rows.get(case, {})
     if not per or cr.get("purity") is None:
         return {"reading": "not checked", "basis": basis, "groups": rows}
-    case_low = min(per.values())
     others = {g: r for g, r in rows.items() if g != case and r["cells"]}
-    caught = [g for g, r in others.items() if r["pct_true"] is not None and r["pct_true"] >= case_low]
+    if _down(obs):  # a loss: the comparators' true cells must carry the gene more often than every disease sample
+        case_high = max(per.values())
+        caught = [g for g, r in others.items() if r["pct_true"] is not None and r["pct_true"] <= case_high]
+        if caught:
+            return {"reading": "fails", "groups": rows, "basis": basis + f". In true {obs['cell']} cells "
+                    f"{', '.join(caught)} carry {obs['gene']} as rarely as the highest {case} sample ({case_high:.1f}%): "
+                    f"the loss is what the cluster is made of, not the cells switching {obs['gene']} off"}
+    case_low = min(per.values())
+    caught = [] if _down(obs) else [g for g, r in others.items() if r["pct_true"] is not None and r["pct_true"] >= case_low]
     mixed = [g for g, r in others.items() if r["purity"] is not None and r["purity"] < 0.5 * cr["purity"]]
     thin = [g for g, r in others.items() if r["pct_true"] is None]
     if caught:
@@ -156,28 +179,46 @@ def premise(tb, obs: dict) -> dict:
     return {"reading": "holds", "basis": basis, "groups": rows}
 
 
-def case_text(puzzle: dict, obs: dict, case: dict, puzzles: list[dict], lineages: list[str], phenotype: str) -> str:
+def case_text(puzzle: dict, obs: dict, case: dict, puzzles: list[dict], lineages: list[str], phenotype: str,
+              pathways: list[str] | None = None) -> str:
     other = "\n".join(f"{p['id']} {p['why']}" for p in puzzles if p["id"] != puzzle["id"])
     screen = case["screen"] or f"(no screen: {case['screen_error'] or 'not run'})"
+    loss = _down(obs)
     return "\n\n".join([
         f"Disease phenotype (study configuration, not data): {phenotype or '(not given)'}",
         f"THE PUZZLE {puzzle['id']}: {puzzle['why']}",
         f"THE OBSERVATION ({obs['id']}): {obs['text']}",
+        f"DIRECTION: a {'LOSS' if loss else 'GAIN'}: {obs['cell']} {'lose' if loss else 'gain'} {obs['gene']} in the "
+        f"disease.",
         *([f"PREMISE CHECK by code ({case['premise']['reading']}): {case['premise']['basis']}"]
           if case.get("premise") else []),
         *([(f"Switched on in the same cells (program members or partners): "
             f"{', '.join(g for g in (puzzle.get('program') or puzzle.get('partners') or []) if g != obs['gene'])}")]
           if puzzle.get("program") or puzzle.get("partners") else []),
         f"CELL TYPES IN THESE DATA (use these names): {', '.join(lineages)}",
-        f"THE UPSTREAM SCREEN, run by code for {obs['gene']} in {obs['cell']}:\n{screen}",
-        f"WHAT IS KNOWN TO INDUCE {obs['gene']} (any tissue; a literature search, abstracts only):\n"
-        + _papers_text(case["papers"]),
+        f"THE UPSTREAM SCREEN, run by code for {obs['gene']} in {obs['cell']} (routes known to induce it"
+        + ("; for a loss, an inducer that is withdrawn" if loss else "") + f"):\n{screen}",
+        f"WHAT IS KNOWN TO {'REPRESS' if loss else 'INDUCE'} {obs['gene']} (any tissue; a literature search, abstracts "
+        f"only):\n" + _papers_text(case["papers"]),
+        *([f"PATHWAYS whose activity code can score in the responding cells (from their target genes): "
+           f"{', '.join(pathways)}; or any transcription factor symbol (its regulon)"] if pathways else []),
         *([case["raised"]] if case["raised"] else []),
         f"THE OTHER PUZZLES OF THIS RUN:\n{other or '(none)'}"])
 
 
 # ---- EX2-EX3: proposals apart, merged ---------------------------------------------------------------------------
-def _norm(e: dict, member: str, lineages: list[str]) -> dict | None:
+def _norm(e: dict, member: str, lineages: list[str], cell: str = "", resolve=None) -> dict | None:
+    effect = "represses" if str(e.get("effect") or "").lower().startswith("repress") else "induces"
+    if e.get("kind") == "pathway":  # a pathway active (or silenced) in the responding cells themselves
+        raw = _s(e.get("pathway"), 60)
+        if not raw:
+            return None
+        name = resolve(raw) if resolve else None
+        n = _norm({**e, "kind": "signal", "signal": raw, "sender": cell}, member, lineages, cell)
+        return {**n, "title": _s(e.get("title"), 160), "kind": "pathway", "effect": effect,
+                "pathway": name or "", "pathway_asked": raw, "signal": [short_pathway(name) if name else raw],
+                "sender": cell, "sender_in_data": True, "upstream": _genes(e.get("upstream")),
+                "upstream_sender": _s(e.get("upstream_sender"), 80)}
     signal = _genes(e.get("signal"))
     if not signal and not _s(e.get("signal")):
         return None
@@ -187,7 +228,8 @@ def _norm(e: dict, member: str, lineages: list[str]) -> dict | None:
     known = e.get("known") if isinstance(e.get("known"), dict) else {"pmid": e.get("known")}
     bridge = [{"from": _s(b.get("from"), 80), "to": _s(b.get("to"), 80), "pmid": _pmid(b.get("pmid"))}
               for b in known.get("bridge") or [] if isinstance(b, dict)][:4]
-    return {"title": _s(e.get("title"), 160), "proposers": [member], "signal": signal or [_s(e.get("signal"), 60)],
+    return {"title": _s(e.get("title"), 160), "proposers": [member], "kind": "signal", "effect": effect,
+            "signal": signal or [_s(e.get("signal"), 60)],
             "sender": match or sender, "sender_in_data": match is not None,
             "receptor": _genes(e.get("receptor")), "route": _s(e.get("route"), 300),
             "known": {"pmid": _pmid(known.get("pmid")), "bridge": bridge},
@@ -196,7 +238,14 @@ def _norm(e: dict, member: str, lineages: list[str]) -> dict | None:
             "predicts": _s(e.get("predicts"), 400)}
 
 
-def propose(llm, tag: str, text: str, lineages: list[str], workers: int = 4) -> list[dict]:
+def short_pathway(name: str) -> str:
+    """"PROGENy JAK-STAT targets" -> "JAK-STAT"; "TF STAT3 targets" -> "STAT3 regulon"."""
+    m = re.match(r"^(PROGENy|TF) (.+) targets$", name)
+    return name if not m else m.group(2) if m.group(1) == "PROGENy" else f"{m.group(2)} regulon"
+
+
+def propose(llm, tag: str, text: str, lineages: list[str], workers: int = 4, cell: str = "",
+            resolve=None) -> list[dict]:
     """EX2: each specialist proposes from the case alone, none seeing another's; EX3: same signal from the same sender
     merged, proposers kept, and each signal of a bundle also checked alone."""
     def one(m):
@@ -208,10 +257,10 @@ def propose(llm, tag: str, text: str, lineages: list[str], workers: int = 4) -> 
     out: dict[tuple, dict] = {}
     for m, es in got:
         for e in es:
-            n = _norm(e, m, lineages)
+            n = _norm(e, m, lineages, cell, resolve)
             if n is None:
                 continue
-            key = (frozenset(n["signal"]), n["sender"].lower())
+            key = (frozenset(n["signal"]), n["sender"].lower(), n["kind"], n["effect"])
             if key in out:
                 if m not in out[key]["proposers"]:
                     out[key]["proposers"].append(m)
@@ -223,7 +272,7 @@ def propose(llm, tag: str, text: str, lineages: list[str], workers: int = 4) -> 
     # from the same sender: a signal is then judged on its own evidence, whatever bundle a run happens to propose
     for e in [e for e in out.values() if len(e["signal"]) > 1]:
         for g in e["signal"]:
-            key = (frozenset([g]), e["sender"].lower())
+            key = (frozenset([g]), e["sender"].lower(), e["kind"], e["effect"])
             if key in out:
                 out[key]["proposers"] = list(dict.fromkeys(out[key]["proposers"] + e["proposers"]))
                 continue
@@ -243,15 +292,20 @@ def _counts(tb) -> dict[tuple[str, str], int]:
     return {(str(k[0]), str(k[1])): int(v) for k, v in obs.groupby(["lineage", "sample"], observed=True).size().items()}
 
 
-def separation(vals: dict, groups: dict[str, list[str]], case: str) -> str:
+def separation(vals: dict, groups: dict[str, list[str]], case: str, direction: str = "up",
+               floor: float | None = 1.0) -> str:
     """beyond: every disease sample above every sample of every other group; raised: the disease's mean above each
-    other group's mean; not raised otherwise."""
-    cv = [vals[s] for s in groups.get(case, []) if vals.get(s) is not None]
-    others = {g: [vals[s] for s in ss if vals.get(s) is not None] for g, ss in groups.items() if g != case}
+    other group's mean; not raised otherwise. With direction "down" the same, below (a loss): beyond is every disease
+    sample under every other sample. floor: the side that has the gene must reach it (a % of cells) for beyond; None
+    for scores that are not percentages."""
+    sg = -1.0 if direction == "down" else 1.0
+    cv = [sg * vals[s] for s in groups.get(case, []) if vals.get(s) is not None]
+    others = {g: [sg * vals[s] for s in ss if vals.get(s) is not None] for g, ss in groups.items() if g != case}
     others = {g: v for g, v in others.items() if v}
     if not cv or not others:
         return "not measured"
-    if all(min(cv) > max(v) for v in others.values()) and np.mean(cv) >= 1.0:
+    present = np.mean(cv) if sg > 0 else min(-np.mean(v) for v in others.values())
+    if all(min(cv) > max(v) for v in others.values()) and (floor is None or present >= floor):
         return "beyond"
     if all(np.mean(cv) > np.mean(v) for v in others.values()):
         return "raised"
@@ -264,7 +318,9 @@ def _per_sample_text(vals: dict, groups: dict, counts: dict, lineage: str) -> st
                      for g, ss in groups.items() if any(vals.get(s) is not None for s in ss))
 
 
-def check_sender(tb, e: dict, groups: dict, case: str, counts: dict) -> dict:
+def check_sender(tb, e: dict, groups: dict, case: str, counts: dict, direction: str = "up") -> dict:
+    """The signal in its sender, beyond the comparators in the direction the route needs (raised; lowered for an
+    inducer withdrawn from a loss)."""
     rows, best = [], "not met"
     for g in e["signal"][:4]:
         try:
@@ -272,7 +328,7 @@ def check_sender(tb, e: dict, groups: dict, case: str, counts: dict) -> dict:
         except ToolError:
             rows.append({"gene": g, "error": "not in the single-cell object"})
             continue
-        sep = {ln: separation(v, groups, case) for ln, v in table.items()}
+        sep = {ln: separation(v, groups, case, direction) for ln, v in table.items()}
         mine = sep.get(e["sender"], "not measured")
         strong = sorted((ln for ln in table if ln != e["sender"] and sep[ln] in ("beyond", "raised")),
                         key=lambda ln: (sep[ln] != "beyond", -np.mean([table[ln][s] for s in groups[case]
@@ -285,11 +341,30 @@ def check_sender(tb, e: dict, groups: dict, case: str, counts: dict) -> dict:
         best = "met" if mine == "beyond" else ("partly" if mine == "raised" and best != "met" else best)
     if not any("reading" in r for r in rows):
         best = "not checked"
-    text = " | ".join(f"{r['gene']}: " + (r["error"] if "error" in r else
+    text = ("" if direction == "up" else "expected lowered (a withdrawn inducer); beyond = below every other "
+            "sample. ") + " | ".join(f"{r['gene']}: " + (r["error"] if "error" in r else
                       f"{r['reading']} in {r['sender']} ({r['per_sample']})"
                       + (f"; also {', '.join(o['cell'] + ' ' + o['reading'] for o in r['other_senders'])}"
                          if r["other_senders"] else "")) for r in rows)
     return {"reading": best, "basis": text, "rows": rows}
+
+
+def check_activity(tb, e: dict, obs: dict, groups: dict, case: str, direction: str = "up") -> dict:
+    """A pathway explanation's sender criterion: the pathway's activity in the responding cells (a per-sample score
+    from its target genes), beyond the comparators in the direction the route needs."""
+    if not e.get("pathway"):
+        return {"reading": "not checked", "basis": f"{e.get('pathway_asked') or 'the pathway'!r} is not a pathway or "
+                                                   f"regulon code can score"}
+    try:
+        vals = tb._score_feature(e["pathway"], obs["cell"])
+    except ToolError as exc:
+        return {"reading": "not checked", "basis": str(exc)}
+    sep = separation(vals, groups, case, direction, floor=None)
+    reading = {"beyond": "met", "raised": "partly"}.get(sep, "not met" if sep != "not measured" else "not checked")
+    per = "; ".join(f"{g} " + ", ".join(f"{vals[s]:+.2f}" for s in ss if vals.get(s) is not None)
+                    for g, ss in groups.items())
+    return {"reading": reading, "values": vals, "basis": f"{short_pathway(e['pathway'])} activity in {obs['cell']} "
+            f"(target-gene score per sample), expected {'raised' if direction == 'up' else 'lowered'}: {sep}. {per}"}
 
 
 def _pos_neg(tb, cell: str, gene: str, samples: list[str]):
@@ -305,6 +380,8 @@ def _pos_neg(tb, cell: str, gene: str, samples: list[str]):
 
 
 def check_receptor(tb, e: dict, obs: dict, groups: dict, case: str) -> dict:
+    if _down(obs):
+        return _receptor_on_cells(tb, e, obs, groups, case)
     c, rows = tb.cells, []
     for r in e["receptor"][:4]:
         try:
@@ -329,9 +406,55 @@ def check_receptor(tb, e: dict, obs: dict, groups: dict, case: str) -> dict:
     return {"reading": best, "basis": text, "rows": rows}
 
 
+def _receptor_on_cells(tb, e: dict, obs: dict, groups: dict, case: str) -> dict:
+    """For a loss there are few or no gene-positive cells to compare, so the receptor is read on the responding cells
+    of each disease sample."""
+    rows = []
+    for r in e["receptor"][:4]:
+        try:
+            v = tb._pct_table(tb.cells.gene(r)).get(obs["cell"], {})
+        except ToolError:
+            rows.append({"gene": r, "error": "not in the single-cell object"})
+            continue
+        on = {s: v[s] for s in groups.get(case, []) if v.get(s) is not None}
+        if not on:
+            rows.append({"gene": r, "error": f"too few {obs['cell']} cells"})
+            continue
+        reading = ("met" if min(on.values()) >= MIN_PCT else "partly" if max(on.values()) >= MIN_PCT else "not met")
+        rows.append({"gene": r, "reading": reading, "per_sample": on})
+    good = [r["reading"] for r in rows if "reading" in r]
+    best = ("met" if "met" in good else "partly" if "partly" in good else "not met" if good else "not checked")
+    text = " | ".join(f"{r['gene']}: " + (r["error"] if "error" in r else f"{r['reading']}; % of {obs['cell']} "
+                      f"cells in {case}: " + ", ".join(f"{s} {p:.0f}%" for s, p in r["per_sample"].items()))
+                      for r in rows) or "no receptor named"
+    return {"reading": best, "basis": text, "rows": rows}
+
+
+def _footprint_by_sample(tb, e: dict, obs: dict, groups: dict, case: str, direction: str) -> dict:
+    """The route's other genes in the responding cells, per sample, beyond the comparators in the observation's direction:
+    used when there are no gene-positive cells to set against negative ones (a loss) or the route represses."""
+    genes = [g for g in e["footprint"] if g != obs["gene"] and g not in e["signal"]]
+    present = [g for g in genes if g in set(map(str, tb.cells.gene_names))]
+    if not present:
+        return {"reading": "not checked", "basis": "no footprint gene named that is in the object" if genes else
+                "no footprint named", "rows": {}}
+    _t, sc, _c = tb.program_score(obs["cell"], present)
+    sep = separation(sc["pct"], groups, case, direction)
+    reading = {"beyond": "met", "raised": "partly"}.get(sep, "not met" if sep != "not measured" else "not checked")
+    by_group = {g: [sc["pct"][s] for s in ss if sc["pct"].get(s) is not None] for g, ss in groups.items()}
+    return {"reading": reading, "genes": present, "rows": {},
+            "basis": f"{', '.join(present)} in {obs['cell']} per sample, expected "
+                     f"{'raised' if direction == 'up' else 'lowered'}: {sep}; per group "
+                     + ", ".join(f"{g} " + "/".join(f"{v:.0f}" for v in vs) + "%" for g, vs in by_group.items() if vs)}
+
+
 def check_footprint(tb, e: dict, obs: dict, groups: dict, case: str, seed: int = 0) -> dict:
     """The route's other genes in observation-positive against -negative cells, against the same ratio for genes the
-    cell type expresses at random (positive cells often have more RNA, so every gene is detected more in them)."""
+    cell type expresses at random (positive cells often have more RNA, so every gene is detected more in them). For a
+    loss, or a route that represses, read per sample instead."""
+    _d, sign = route_direction(e, obs)
+    if _down(obs) or sign < 0:  # the footprint moves the way the observation does, whatever the cause does
+        return _footprint_by_sample(tb, e, obs, groups, case, "down" if _down(obs) else "up")
     c = tb.cells
     genes = [g for g in e["footprint"] if g != obs["gene"] and g not in e["signal"]]
     present = [g for g in genes if g in set(map(str, c.gene_names))]
@@ -372,11 +495,26 @@ def check_link(tb, e: dict, obs: dict) -> dict:
     specific (fewer than 25% of disease-up genes correlate as well), and holding within a group, not only across the
     group contrast. The sender's share of the tissue is checked too: when it tracks the observation as well as the
     signal does and the signal adds nothing once it is held constant, the link follows how many sender cells there
-    are, not what they make."""
-    sig = next((g for g in e["signal"] if g in set(map(str, tb.cells.gene_names))), None)
-    if sig is None or not e["sender_in_data"]:
-        return {"reading": "not checked", "basis": "no signal gene and sender in these data to correlate"}
-    a, b, ab = f"{sig}@{e['sender']}", f"{obs['gene']}@{obs['cell']}", f"lineage:{e['sender']}"
+    are, not what they make.
+    The sign follows the route: a repressor should correlate negatively, and its strength and specificity are read
+    on that side; for a loss the specificity null is genes lowered in the disease. A pathway explanation correlates
+    the pathway's activity in the responding cells; when the observation gene is one of the pathway's own targets the
+    link is partly circular and is capped at partly."""
+    direction, sign = route_direction(e, obs)
+    b = f"{obs['gene']}@{obs['cell']}"
+    circular = ""
+    if e.get("kind") == "pathway":
+        if not e.get("pathway"):
+            return {"reading": "not checked", "basis": "no pathway or regulon code can score"}
+        a, ab = f"score:{e['pathway']}@{obs['cell']}", f"lineage:{obs['cell']}"
+        targets = (getattr(tb, "_target_genes", None) or (lambda n: []))(e["pathway"])
+        if obs["gene"] in targets:
+            circular = f"{obs['gene']} is one of {short_pathway(e['pathway'])}'s own target genes"
+    else:
+        sig = next((g for g in e["signal"] if g in set(map(str, tb.cells.gene_names))), None)
+        if sig is None or not e["sender_in_data"]:
+            return {"reading": "not checked", "basis": "no signal gene and sender in these data to correlate"}
+        a, ab = f"{sig}@{e['sender']}", f"lineage:{e['sender']}"
     try:
         text, data, _c = tb.covary(a, b)
     except Exception as exc:  # noqa: BLE001 - a check that cannot run is said, not hidden
@@ -384,9 +522,11 @@ def check_link(tb, e: dict, obs: dict) -> dict:
     rho, null = data.get("rho_all"), data.get("null") or {}
     if rho is None or math.isnan(rho):
         return {"reading": "not checked", "basis": text[:600]}
+    if _down(obs) or sign < 0:  # the default null is disease-up genes correlating positively
+        null = tb._covary_null(data.get("a") or {}, b, rho, against="down" if _down(obs) else "up", sign=sign) or {}
     frac = null.get("frac")
     within = {g: r for g, r in (data.get("rho_within") or {}).items() if r is not None and not math.isnan(r)}
-    holds = any(r >= 0.3 for r in within.values())
+    holds = any(r * sign >= 0.3 for r in within.values())
     abund = partial = abund_err = None
     try:
         _t, d2, _c = tb.covary(ab, b)
@@ -396,24 +536,28 @@ def check_link(tb, e: dict, obs: dict) -> dict:
             partial = (d3.get("partial_all") or [None, None])[1]
     except Exception as exc:  # noqa: BLE001 - the abundance control is extra; the link is still read without it
         abund_err = f"{type(exc).__name__}: {exc}"
-    follows_abundance = (abund is not None and not math.isnan(abund) and abund >= rho - 0.1 and abund >= 0.5
-                         and (partial is None or partial < 0.3))
+    follows_abundance = (abund is not None and not math.isnan(abund) and abund * sign >= rho * sign - 0.1
+                         and abund * sign >= 0.5 and (partial is None or partial * sign < 0.3))
+    pool = f"disease-{'down' if _down(obs) else 'up'} genes"
     gaps = []
     if frac is not None and frac >= 0.25:
-        gaps.append(f"not specific ({frac:.0%} of disease-up genes correlate as well)")
+        gaps.append(f"not specific ({frac:.0%} of {pool} correlate as well)")
+    if circular:
+        gaps.append(f"partly circular ({circular})")
     if not holds:
         gaps.append("only across the group contrast (" + (", ".join(f"within {g} {r:.2f}" for g, r in within.items())
                                                            or "no group has >= 4 samples") + ")")
     if follows_abundance:
         gaps.append(f"follows sender abundance ({e['sender']} share of cells rho {abund:.2f}"
                     + (f"; holding it constant, partial rho {partial:+.2f}" if partial is not None else "") + ")")
-    reading = "not met" if rho < 0.5 else "partly" if gaps else "met"
+    reading = "not met" if rho * sign < 0.5 else "partly" if gaps else "met"
     basis = (f"{a} against {b} across samples: Spearman {rho:.2f}"
-             + (f"; {frac:.0%} of disease-up genes correlate as well" if frac is not None else "")
+             + (" (a repressor: expected negative)" if sign < 0 else "")
+             + (f"; {frac:.0%} of {pool} correlate as well" if frac is not None else "")
              + ("; " + ", ".join(f"within {g} {r:.2f}" for g, r in within.items()) if within else "")
              + (f"; {e['sender']} share of cells rho {abund:.2f}" if abund is not None and not math.isnan(abund) else "")
              + (f"; sender abundance not checked ({abund_err})" if abund_err else "")
-             + (". Partly: " + "; ".join(gaps) if gaps and rho >= 0.5 else ""))
+             + (". Partly: " + "; ".join(gaps) if gaps and rho * sign >= 0.5 else ""))
     return {"reading": reading, "basis": basis, "rho": rho, "null_frac": frac, "within": within,
             "abundance_rho": abund, "partial_rho": partial}
 
@@ -446,7 +590,9 @@ def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict]
     blocks = []
     for e in es:
         e["papers"], steps = [], []
-        queries = ([("direct", f"{g} {obs['gene']}") for g in e["signal"][:LIT_GENES]]
+        heads = e["signal"][:LIT_GENES] + (e.get("upstream") or [])[:1] if e.get("kind") == "pathway" else \
+            e["signal"][:LIT_GENES]
+        queries = ([("direct", f"{g} {obs['gene']}") for g in heads]
                    + [(f"route {r}", f"{r} {obs['gene']}") for r in e["receptor"][:LIT_GENES]]
                    + [(f"step {i}", _step_query(b)) for i, b in enumerate(e["known"]["bridge"], 1)])
         for label, q in queries:
@@ -467,8 +613,12 @@ def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict]
             e["papers"] += [p["pmid"] for p in got]
         e["lit_steps"] = steps
         cited = [e["known"]["pmid"]] + [b["pmid"] for b in e["known"]["bridge"]]
-        blocks.append(f"{e['id']} {', '.join(e['signal'])} from {e['sender']} via {', '.join(e['receptor']) or '?'} "
-                      f"induces {obs['gene']} in {obs['cell']}. Cited: {', '.join(p for p in cited if p) or 'none'}."
+        verb = "represses" if e.get("effect") == "represses" else "induces"
+        who = (f"{e['signal'][0]} activity in {obs['cell']}" + (f" (set off by {', '.join(e['upstream'])}"
+               f"{' from ' + e['upstream_sender'] if e.get('upstream_sender') else ''})" if e.get("upstream") else "")
+               if e.get("kind") == "pathway" else f"{', '.join(e['signal'])} from {e['sender']}")
+        blocks.append(f"{e['id']} {who} via {', '.join(e['receptor']) or '?'} "
+                      f"{verb} {obs['gene']} in {obs['cell']}. Cited: {', '.join(p for p in cited if p) or 'none'}."
                       + "".join(f"\n  BRIDGE step {i}: {b['from']} -> {b['to']} (cited {b['pmid'] or 'none'})"
                                 for i, b in enumerate(e["known"]["bridge"], 1))
                       + "".join(f"\n  Papers for {s['label']} ({s['query']}):\n" + "\n".join(
@@ -477,7 +627,8 @@ def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict]
     receptors = list(dict.fromkeys(r for e in es for r in e["receptor"]))
     if receptors:
         blocks.append("RECEPTORS: " + ", ".join(receptors))
-    blocks.append("PAPERS ON WHAT INDUCES " + obs["gene"] + " (any explanation may cite these):\n"
+    blocks.append(f"PAPERS ON WHAT {'LOWERS' if _down(obs) else 'INDUCES'} " + obs["gene"]
+                  + " (any explanation may cite these):\n"
                   + _papers_text(case_papers))
     ans = _ask(llm, f"{tag}:literature", agents.EXPLAIN_LITERATURE_SYSTEM, "\n\n".join(blocks)) or {}
     got = {d.get("id"): d for d in ans.get("explanations") or [] if isinstance(d, dict)}
@@ -515,7 +666,9 @@ def literature(llm, tag: str, es: list[dict], obs: dict, case_papers: list[dict]
             e["criteria"]["known"] = {"reading": "met", "basis": f"PMID {direct} shows the step directly", "by": "code"}
         elif route_via:
             e["criteria"]["known"] = {"reading": "partly", "basis": f"the route is shown: PMID {route} shows "
-                                      f"{route_via} signalling inducing {obs['gene']}; that this signal acts through "
+                                      f"{route_via} signalling "
+                                      f"{'repressing' if e.get('effect') == 'represses' else 'inducing'} "
+                                      f"{obs['gene']}; that this signal acts through "
                                       f"{route_via} here is the explanation's claim", "by": "code"}
         elif steps_ok and all(steps_ok):
             e["criteria"]["known"] = {"reading": "partly", "basis": "a composed bridge, each step shown: "
@@ -557,7 +710,7 @@ def screen_candidates(screen_data: dict | None, es: list[dict], cap: int = SCREE
         recs = [r for r in d.get("receptors") or [] if not r.endswith("(low)")]
         n += 1
         out.append({"id": f"E{n}", "title": f"{lig} from {sender} (from the screen)", "proposers": ["screen"],
-                    "signal": [lig], "sender": sender, "sender_in_data": True, "receptor": recs, "route": "",
+                    "kind": "signal", "effect": "induces", "signal": [lig], "sender": sender, "sender_in_data": True, "receptor": recs, "route": "",
                     "starter": "", "known": {"pmid": "", "bridge": []}, "footprint": [], "early_pmid": "",
                     "explains": [], "predicts": "", "criteria": {}})
     return out
@@ -569,7 +722,10 @@ def standard_checks(tb, es: list[dict], obs: dict, puzzle_ids: set[str]) -> None
     case, counts = tb.case, _counts(tb)
     for e in es:
         e.setdefault("criteria", {})
-        e["checks"] = {"sender": check_sender(tb, e, groups, case, counts),
+        direction, _sign = route_direction(e, obs)
+        sender = (check_activity(tb, e, obs, groups, case, direction) if e.get("kind") == "pathway"
+                  else check_sender(tb, e, groups, case, counts, direction))
+        e["checks"] = {"sender": sender,
                        "receptor": check_receptor(tb, e, obs, groups, case),
                        "footprint": check_footprint(tb, e, obs, groups, case),
                        "link": check_link(tb, e, obs)}
@@ -605,7 +761,12 @@ def head_to_head(es: list[dict]) -> tuple[dict | None, dict | None]:
 def table_text(es: list[dict]) -> str:
     out = []
     for e in es:
-        out.append(f"{e['id']} [{', '.join(e['proposers'])}] {e['title']}: {', '.join(e['signal'])} from {e['sender']}"
+        what = (f"{e['signal'][0]} activity in the responding cells"
+                + (f", set off by {', '.join(e['upstream'])}" + (f" from {e['upstream_sender']}"
+                   if e.get("upstream_sender") else "") if e.get("upstream") else "")
+                if e.get("kind") == "pathway" else f"{', '.join(e['signal'])} from {e['sender']}")
+        out.append(f"{e['id']} [{', '.join(e['proposers'])}] {e['title']}: {what} "
+                   f"{'represses' if e.get('effect') == 'represses' else 'induces'}"
                    f" via {', '.join(e['receptor']) or '?'} ({e['route'] or 'route not given'}); starter: "
                    f"{e['starter'] or '?'}; predicts: {e['predicts'] or '?'}. Code's score {score(e)}.")
         for k in CRITERIA:
@@ -734,18 +895,33 @@ def judge(llm, tag: str, case: str, es: list[dict], lead: dict | None, rival: di
 
 
 # ---- one puzzle, the run ----------------------------------------------------------------------------------------
+def _pathway_names(tb) -> list[str]:
+    """The pathways and TF regulons code can score, for a pathway explanation to name (empty without the knowledge
+    base)."""
+    if getattr(tb, "kb", None) is None:
+        return []
+    from mechanist import findings as fnd
+    try:
+        return list(fnd.gene_sets(tb.kb))
+    except Exception:  # noqa: BLE001 - without the sets a pathway explanation is simply not offered
+        return []
+
+
 def explain_puzzle(llm, tag: str, tb, puzzle: dict, obs: dict, puzzles: list[dict], search, disease: str,
                    phenotype: str, rounds: int = 2, workers: int = 4) -> dict:
     lineages = sorted(map(str, tb.cells.obs.lineage.unique()))
     case = gather(tb, puzzle, obs, search, disease)
-    case["premise"] = premise(tb, obs) if obs.get("direction", "up") == "up" else None
+    case["premise"] = premise(tb, obs)
     if case["premise"] and case["premise"]["reading"] == "fails":  # nothing to explain: said, and no one proposes
         return {"id": puzzle["id"], "why": puzzle["why"], "status": "premise fails", "observation": obs,
                 "case": {k: v for k, v in case.items() if k != "screen_data"}, "explanations": [],
                 "provisional": {"lead": None, "rival": None}, "debate": [], "dropped": [], "cards": [],
                 "judgment": {}}
-    text = case_text(puzzle, obs, case, puzzles, lineages, phenotype)
-    es = propose(llm, tag, text, lineages, workers)
+    sets = _pathway_names(tb)
+    pathways = [short_pathway(n) for n in sets if n.startswith("PROGENy ")]  # TF regulons are named by symbol
+    text = case_text(puzzle, obs, case, puzzles, lineages, phenotype, pathways)
+    resolve = (lambda n: tb._resolve_set(n, sets)) if sets else None
+    es = propose(llm, tag, text, lineages, workers, cell=obs["cell"], resolve=resolve)
     es += screen_candidates(case.get("screen_data"), es)
     for e in es:
         e["criteria"] = {}

@@ -63,12 +63,29 @@ def players(explained: list[dict]) -> tuple[dict[str, dict], list[dict]]:
             pid = f"{p['id']}:{e['id']}"
             out[pid] = {"id": pid, "puzzle": p["id"], "role": role, "tie": bool(j.get("tie")), "title": e["title"],
                         "signal": list(e["signal"]), "sender": e["sender"], "receptor": list(e["receptor"]),
+                        "kind": e.get("kind", "signal"), "effect": e.get("effect", "induces"),
+                        "upstream": list(e.get("upstream") or []), "upstream_sender": e.get("upstream_sender", ""),
+                        "direction": p["observation"].get("direction", "up"),
                         "route": e.get("route", ""), "starter": e.get("starter", ""),
                         "responder": p["observation"]["cell"], "output": p["observation"]["gene"],
                         "observation": p["observation"], "score": int(e.get("score") or 0),
                         "rank": rank.index(e["id"]) + 1 if e["id"] in rank else None,
                         "readings": {k: v.get("reading") for k, v in (e.get("criteria") or {}).items()}}
     return out, notes
+
+
+def player_text(x: dict) -> str:
+    """One line on what a player claims: who sends what (or which pathway runs in the responding cells), whether it
+    induces or represses, and whether the responding cells gain or lose the gene."""
+    verb = "represses" if x.get("effect") == "represses" else "induces"
+    change = "a loss of" if x.get("direction") == "down" else "a gain of"
+    if x.get("kind") == "pathway":
+        up = (f", set off by {'/'.join(x['upstream'])}" + (f" from {x['upstream_sender']}" if x.get("upstream_sender")
+                                                          else "") if x.get("upstream") else "")
+        return (f"{x['signal'][0]} activity in {x['responder']} itself{up}, {verb} {x['output']} ({change} "
+                f"{x['output']} in {x['responder']})")
+    return (f"{'/'.join(x['signal'])} from {x['sender']} via {'/'.join(x['receptor']) or '?'} {verb} {x['output']} "
+            f"in {x['responder']} ({change} {x['output']})")
 
 
 def composition(tb) -> dict[str, dict]:
@@ -96,9 +113,7 @@ def case_text(puzzles: list[dict], explained: list[dict], ps: dict, notes: list[
                 continue
             r = ", ".join(f"{k} {v}" for k, v in x["readings"].items())
             lines.append(f"  {x['id']} ({x['role']}{', tied' if x['tie'] else ''}): {x['title']}. "
-                         f"{'/'.join(x['signal'])} from {x['sender']} via {'/'.join(x['receptor']) or '?'} to "
-                         f"{x['output']} in {x['responder']}. Starter: {x['starter'][:300] or '?'}. Code's score "
-                         f"{x['score']}; {r}.")
+                         f"{player_text(x)}. Starter: {x['starter'][:300] or '?'}. Code's score {x['score']}; {r}.")
         if j.get("why"):
             lines.append(f"  The judge: {_s(j['why'], 700)}")
         if j.get("split_by"):
@@ -127,7 +142,9 @@ def _norm(c: dict, member: str, ps: dict) -> dict | None:
         if of_puzzle.setdefault(ps[pid]["puzzle"], pid) != pid:
             notes.append(f"{pid} dropped: one explanation per puzzle ({of_puzzle[ps[pid]['puzzle']]} is in)")
             continue
-        sig = [g for g in _genes(x.get("signal")) if g in ps[pid]["signal"]]
+        own = {g.upper(): g for g in ps[pid]["signal"]}  # a pathway part is named as written ("NFkB", "JAK-STAT")
+        raw = _s(x.get("signal"), 60)
+        sig = list(dict.fromkeys(own[g.upper()] for g in _genes(raw) + [raw] if g.upper() in own))
         if not sig:
             notes.append(f"part {pid}: {x.get('signal')!r} is not one of its signals ({', '.join(ps[pid]['signal'])})")
         for g in sig:
@@ -220,7 +237,9 @@ def check_feeds(tb, j: dict, ps: dict) -> dict:
     rule of phase 3 (strong, specific, within a group, not following the sender's abundance)."""
     a, b = ps[j["from"]], ps[j["to"]]
     via = j["via"] or a["output"]
-    r = check_link(tb, {"signal": [via], "sender": a["responder"], "sender_in_data": True}, b["observation"])
+    effect = b.get("effect", "induces") if via in b["signal"] else "induces"  # a join names what the receiver says
+    r = check_link(tb, {"signal": [via], "sender": a["responder"], "sender_in_data": True, "effect": effect},
+                   b["observation"])
     if via not in b["signal"] or a["responder"].lower() != b["sender"].lower():
         r = {**r, "basis": f"{b['id']} names {'/'.join(b['signal'])} from {b['sender']}; this join sends {via} from "
                            f"{a['responder']}. " + r["basis"]}

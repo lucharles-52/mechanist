@@ -58,12 +58,12 @@ def _e(i, signal, sender, receptor=("REC",), footprint=("FP1", "FP2"), pmid="", 
             "explains": list(explains), "predicts": "", "criteria": {}}
 
 
-def test_only_a_gene_raised_in_a_cell_type_is_explained_in_this_build():
+def test_a_gene_raised_or_lost_in_a_cell_type_is_explained_but_not_a_change_in_makeup():
     diffs = {"X01": {"id": "X01", "gene": "OBS", "lineage": "Fibroblast", "direction": "up", "by": "fold", "text": "t"},
              "X02": {"id": "X02", "gene": "HSP", "lineage": "Neutrophil", "direction": "down", "by": "gap", "text": "t"},
              "X03": {"id": "X03", "gene": "B cell", "lineage": "", "direction": "up", "by": "composition", "text": "t"}}
     assert explain.observation({"from": ["X01"]}, diffs)["gene"] == "OBS"
-    assert explain.observation({"from": ["X02"]}, diffs) is None
+    assert explain.observation({"from": ["X02"]}, diffs)["direction"] == "down"
     assert explain.observation({"from": ["X03"]}, diffs) is None
     assert explain.observation({"from": []}, diffs) is None  # the submitter's question
 
@@ -414,3 +414,116 @@ def test_signal_fields_keep_hyphenated_symbols_and_drop_prose():
         ["WIF1", "WNT", "WNT2", "WNT5A"]
     assert explain._genes("TNF/IL1B") == ["TNF", "IL1B"] and explain._genes("LTBR (and TNFRSF1A)") == ["LTBR", "TNFRSF1A"]
     assert explain._genes(["tgfb1"]) == ["TGFB1"]
+
+
+# ---- losses and pathways -----------------------------------------------------------------------------------------
+def _loss_toolbox():
+    """Three groups of three samples. Fibroblasts (100 per sample) carry LOSS in 4-8 cells in the disease and 35-45
+    elsewhere, FPL1 and FPL2 in the same cells; half carry RREC everywhere; FM1 and FM2 mark every fibroblast.
+    Neutrophils (50) make REP only in the disease; macrophages (50) make IND in 20 cells outside the disease and 2 in
+    it. BG0-BG29 are on at random."""
+    import numpy as np
+    import pandas as pd
+    from scipy import sparse
+
+    from mechanist.tools import CellData, Toolbox
+    rng = np.random.default_rng(2)
+    genes = ["LOSS", "RREC", "FPL1", "FPL2", "REP", "IND"] + [f"BG{i}" for i in range(30)] + ["FM1", "FM2"]
+    groups = {"Dis": ["D1", "D2", "D3"], "Other": ["O1", "O2", "O3"], "Norm": ["N1", "N2", "N3"]}
+    keep = {"D1": 4, "D2": 6, "D3": 8, "O1": 35, "O2": 40, "O3": 45, "N1": 36, "N2": 41, "N3": 44}
+    obs, rows = [], []
+    for g, ss in groups.items():
+        dis = g == "Dis"
+        for s in ss:
+            for lin, n in (("Fibroblast", 100), ("Neutrophil", 50), ("Macrophage", 50)):
+                for i in range(n):
+                    obs.append({"sample": s, "group": g, "lineage": lin, "state": lin.lower()})
+                    fib = lin == "Fibroblast"
+                    on = fib and i < keep[s]
+                    r = [int(on), int(fib and i % 2 == 0), int(on), int(on), int(lin == "Neutrophil" and dis and i < 20),
+                         int(lin == "Macrophage" and i < (2 if dis else 20))]
+                    rows.append(r + list((rng.random(30) < 0.3).astype(int)) + [int(fib)] * 2)
+    cells = CellData.from_frame(pd.DataFrame(obs), sparse.csr_matrix(np.array(rows, dtype=float)), genes)
+    ds = SimpleNamespace(study="pX", groups=groups, reference_group="Norm")
+    return Toolbox(SimpleNamespace(dataset=ds, standard_contrast=None), [], cells, primary="Dis")
+
+
+LOSS = {"id": "X02", "gene": "LOSS", "cell": "Fibroblast", "text": "Fibroblast LOSS down in Dis", "direction": "down"}
+
+
+def _le(i, signal, sender, effect, receptor=("RREC",), footprint=("FPL1", "FPL2")):
+    return {**_e(i, signal, sender, receptor, footprint), "kind": "signal", "effect": effect}
+
+
+def test_a_cause_moves_with_a_gene_it_induces_and_against_one_it_represses():
+    assert explain.route_direction({"effect": "induces"}, OBS) == ("up", 1)
+    assert explain.route_direction({"effect": "represses"}, OBS) == ("down", -1)
+    assert explain.route_direction({"effect": "induces"}, LOSS) == ("down", 1)
+    assert explain.route_direction({"effect": "represses"}, LOSS) == ("up", -1)
+
+
+def test_a_loss_is_beyond_when_every_disease_sample_is_below_every_other():
+    groups = {"Dis": ["a", "b"], "Ref": ["c", "d"]}
+    vals = {"a": 2.0, "b": 3.0, "c": 30.0, "d": 40.0}
+    assert explain.separation(vals, groups, "Dis", "down") == "beyond"
+    assert explain.separation(vals, groups, "Dis", "up") == "not raised"
+    assert explain.separation({**vals, "b": 35.0}, groups, "Dis", "down") == "raised"  # lower on average only
+    assert explain.separation({**vals, "b": 80.0}, groups, "Dis", "down") == "not raised"
+
+
+def test_a_loss_is_explained_by_a_raised_repressor_or_a_withdrawn_inducer():
+    tb = _loss_toolbox()
+    es = [_le(1, "REP", "Neutrophil", "represses"), _le(2, "IND", "Macrophage", "induces"),
+          _le(3, "REP", "Neutrophil", "induces")]
+    explain.standard_checks(tb, es, LOSS, set())
+    rep, ind, wrong = es
+    assert rep["criteria"]["sender"]["reading"] == "met"  # raised in the disease
+    assert ind["criteria"]["sender"]["reading"] == "met" and "lowered" in ind["criteria"]["sender"]["basis"]
+    assert wrong["criteria"]["sender"]["reading"] == "not met"  # an inducer of a loss raised: the wrong way
+    assert rep["checks"]["link"]["rho"] < -0.5 and rep["criteria"]["link"]["reading"] != "not met"
+    assert ind["checks"]["link"]["rho"] > 0.5 and ind["criteria"]["link"]["reading"] != "not met"
+    assert wrong["criteria"]["link"]["reading"] == "not met"
+
+
+def test_for_a_loss_receptor_and_footprint_are_read_per_disease_sample():
+    tb = _loss_toolbox()
+    e = _le(1, "REP", "Neutrophil", "represses")
+    groups = tb._groups()
+    r = explain.check_receptor(tb, e, LOSS, groups, "Dis")
+    assert r["reading"] == "met" and "% of Fibroblast cells in Dis" in r["basis"]
+    f = explain.check_footprint(tb, e, LOSS, groups, "Dis")
+    assert f["reading"] == "met" and "lowered" in f["basis"]
+    assert explain.check_footprint(tb, {**e, "footprint": ["BG0", "BG1"]}, LOSS, groups, "Dis")["reading"] != "met"
+
+
+def test_a_loss_premise_holds_when_the_comparators_true_cells_carry_the_gene_more():
+    assert explain.premise(_loss_toolbox(), LOSS)["reading"] == "holds"
+
+
+def test_a_pathway_explanation_names_a_scorable_pathway_in_the_responding_cells():
+    resolve = lambda n: "PROGENy JAK-STAT targets" if "jak" in n.lower() else None  # noqa: E731
+    e = explain._norm({"kind": "pathway", "pathway": "JAK-STAT", "effect": "represses", "upstream": ["IFNG"],
+                       "upstream_sender": "T cell", "receptor": ["IFNGR1"], "title": "t", "footprint": ["FPL1"]},
+                      "tissue", ["Fibroblast", "T cell"], cell="Fibroblast", resolve=resolve)
+    assert e["kind"] == "pathway" and e["effect"] == "represses" and e["pathway"] == "PROGENy JAK-STAT targets"
+    assert e["signal"] == ["JAK-STAT"] and e["sender"] == "Fibroblast" and e["upstream"] == ["IFNG"]
+    unknown = explain._norm({"kind": "pathway", "pathway": "Made-up", "title": "t"}, "tissue", ["Fibroblast"],
+                            cell="Fibroblast", resolve=resolve)
+    assert unknown["pathway"] == "" and unknown["signal"] == ["Made-up"]
+    assert explain._norm({"kind": "pathway", "title": "t"}, "tissue", ["Fibroblast"], cell="Fibroblast") is None
+
+
+def test_a_pathways_activity_is_its_sender_criterion_and_its_own_target_caps_the_link():
+    tb = _loss_toolbox()
+    act = {"D1": 3.0, "D2": 2.5, "D3": 2.0, "O1": 0.0, "O2": -0.5, "O3": -1.0, "N1": -0.2, "N2": -0.8, "N3": -1.2}
+    tb._score_feature = lambda name, lin: dict(act)
+    tb._target_genes = lambda name: ["LOSS"]
+    e = {**_le(1, "JAK-STAT", "Fibroblast", "represses", receptor=()), "kind": "pathway",
+         "pathway": "PROGENy JAK-STAT targets", "upstream": [], "upstream_sender": ""}
+    explain.standard_checks(tb, [e], LOSS, set())
+    assert e["criteria"]["sender"]["reading"] == "met" and "JAK-STAT activity in Fibroblast" in e["checks"]["sender"]["basis"]
+    assert e["checks"]["link"]["rho"] < -0.5
+    assert e["criteria"]["link"]["reading"] == "partly" and "circular" in e["criteria"]["link"]["basis"]
+    assert "JAK-STAT activity in the responding cells represses" in explain.table_text([e])
+    unscored = explain.check_activity(tb, {**e, "pathway": "", "pathway_asked": "Made-up"}, LOSS, tb._groups(), "Dis")
+    assert unscored["reading"] == "not checked"

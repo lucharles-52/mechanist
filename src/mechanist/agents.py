@@ -18,7 +18,7 @@ from mechanist.investigate import normalize_id
 from mechanist.llm import LoggedLLM, parse_json
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v42"
+PROMPT_VERSION = "v43"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -2540,28 +2540,47 @@ raised in a sending cell type of this disease, beyond the comparator and normal 
 before the response (a loop that keeps itself going still needs a first signal from cells that were there first)?
 Does the order of events work?
 
+The DIRECTION line says whether the cells gain or lose the gene. A loss is explained like a gain: by a signal or
+pathway that represses the gene and is raised here, or by one that induces it and is withdrawn here (lowered in the
+disease). Say which with "effect": "represses" or "induces"; the checks read the signal raised for a repressor and
+lowered for a withdrawn inducer of a loss.
+
+An explanation is one of two kinds. "signal" (the default): a signal from a sending cell type. "pathway": an
+intracellular pathway or transcription factor active (or silenced) in the responding cells themselves, such as
+JAK-STAT or a regulon, named from the PATHWAYS line or as a transcription factor symbol; say what sets it off
+("upstream": the signal genes, "upstream_sender": the cell type sending them, or null when you do not know). Use the
+pathway kind when the pathway, not one ligand, is the explanation (several ligands converge on it, or it runs in the
+cells without an outside signal). Code reads the pathway's activity in the responding cells from its target genes.
+
 Propose up to 2 explanations, the best first. If you propose 2, give the second a different starter (a different
-sending cell or signal), so they compete. Each says:
-- signal: the gene(s) of the signal that induces the observation (ligand genes, or the cause if it is not a ligand)
-- sender: the cell type that sends it, named exactly as in the list of cell types in these data
-- receptor: the receptor gene(s) on the responding cells
+sending cell, signal or pathway), so they compete. Each says:
+- kind: "signal" or "pathway"
+- effect: "induces" or "represses"
+- signal: the gene(s) of the signal (ligand genes, or the cause if it is not a ligand); for a pathway, leave empty
+- sender: the cell type that sends it, named exactly as in the list of cell types in these data; for a pathway, the
+  responding cell type
+- pathway, upstream, upstream_sender: for a pathway only (above)
+- receptor: the receptor gene(s) on the responding cells (for a pathway, the upstream signal's receptor, if known)
 - route: receptor -> pathway/transcription factor -> the gene, in a few words
-- known: {{"pmid": a PMID from the papers shown that shows this signal or route induces the gene, or null;
+- known: {{"pmid": a PMID from the papers shown that shows this signal or route induces (or represses) the gene, or null;
   "bridge": [{{"from": A, "to": B, "pmid": PMID or null}}] when no paper shows the whole step but a chain of known
   steps composes it; name each step}}
-- footprint: 2-6 other genes this route would switch on in the responding cells, which a check can look for
+- footprint: 2-6 other genes this route would move the same way in the responding cells, which a check can look for
 - starter: why the senders are there before the response, in this disease; early_pmid if you know a paper for it
 - explains: the ids of other puzzles of this run it would also explain
 - predicts: the one result that would show it wrong
 Cite only PMIDs shown to you; do not invent one (a missing citation is allowed, an invented one is not). Use gene
 symbols. Put no claim about these data that the case does not show.
 
-Reply with JSON only: {{"explanations": [{{"title", "signal": [genes], "sender", "receptor": [genes], "route",
-"known": {{"pmid", "bridge"}}, "footprint": [genes], "starter", "early_pmid", "explains": [P ids], "predicts"}}]}}"""
+Reply with JSON only: {{"explanations": [{{"title", "kind", "effect", "signal": [genes], "sender", "pathway",
+"upstream": [genes], "upstream_sender", "receptor": [genes], "route", "known": {{"pmid", "bridge"}},
+"footprint": [genes], "starter", "early_pmid", "explains": [P ids], "predicts"}}]}}"""
 
-EXPLAIN_LITERATURE_SYSTEM = """For each explanation below you see its claimed step (a signal from a sender inducing a
-gene in a cell type), the PMIDs its proposer cited, any bridge of steps, and the papers a literature search returned
-for the step and for each bridge step (titles and verbatim abstract sentences), then papers on what induces the gene.
+EXPLAIN_LITERATURE_SYSTEM = """For each explanation below you see its claimed step (a signal from a sender, or a
+pathway in the cells, inducing or repressing a gene in a cell type), the PMIDs its proposer cited, any bridge of steps,
+and the papers a literature search returned for the step and for each bridge step (titles and verbatim abstract
+sentences), then papers on what induces (or, for a loss, lowers) the gene. Read "induces" below as the explanation's
+own effect: for one that represses, the paper must show repression.
 Papers retrieved for one explanation's receptor route are shown under it; another explanation acting through the same
 receptor may cite them too. Say which retrieved paper shows one of the explanation's signal genes inducing the gene
 ("direct": that PMID, else null); which shows the explanation's receptor, activated by any of its ligands or an
@@ -2576,10 +2595,12 @@ Reply with JSON only: {"explanations": [{"id": the E id, "direct": PMID or null,
 [{"step", "pmid"}]}], "routes": [{"receptor": symbol, "pmid": PMID or null}]}"""
 
 EXPLAIN_DEBATE_SYSTEM = """You are the {role} in a head-to-head debate between two explanations of one puzzle, the
-lead and the rival, judged on explicit criteria: known (a paper shows the signal or route induces the gene), receptor
-(on the responding cells), footprint (the route's other genes in the responding cells), sender (the signal raised in
-the sending cells beyond the comparator and normal tissue), link (per sample, the signal against the observation),
-early (the senders are there before the response), explains (other puzzles). {persona}
+lead and the rival, judged on explicit criteria: known (a paper shows the signal or route induces, or represses, the
+gene), receptor (on the responding cells), footprint (the route's other genes moving the same way in the responding
+cells), sender (the signal raised in the sending cells beyond the comparator and normal tissue, or lowered for a
+withdrawn inducer; for a pathway explanation, the pathway's activity in the responding cells), link (per sample, the
+signal or pathway activity against the observation, negative for a repressor), early (the senders, or what sets the
+pathway off, are there before the response), explains (other puzzles). {persona}
 
 Your message is posted only if it does one of three things:
 - "reading": changes one criterion's reading for the lead or the rival (to met, partly, not met or not checked), with
@@ -2623,6 +2644,9 @@ better, and say why. A configuration is one way of
 arranging players into the disease's mechanism:
 - parts: the players it uses, each with ONE signal (one signal per edge; a player whose signal is two genes becomes
   two parts if both matter). At most one explanation per puzzle; a puzzle left out is listed under "left_out" with why.
+  Some players explain a loss (the cells lose a gene) or name a pathway running in the responding cells (its signal
+  is the pathway's name, e.g. JAK-STAT, written as shown); what sets a pathway off, when named, can be another part's
+  output.
 - joins: where one part's output is another part's input. "feeds": the cell that responds in one puzzle sends the
   signal of another (via: the gene it sends). "recruits": a responding cell's chemokine draws in another part's
   sending cell or responding cells (via: the chemokine; cell: the cell type drawn in; receptor: its receptor on

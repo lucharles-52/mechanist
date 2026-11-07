@@ -208,3 +208,17 @@ def test_a_close_lead_and_rival_with_different_starters_are_a_tie_whatever_the_j
     assert not configure.code_tie({"lead": "K1", "rival": "K3", "tie": False}, cs, ps)["tie"]  # same starter
     cs[1]["score"] = 26
     assert not configure.code_tie({"lead": "K1", "rival": "K2", "tie": False}, cs, ps)["tie"]  # 4 points apart
+
+
+def test_a_pathway_player_explaining_a_loss_is_matched_as_written_and_said_as_a_pathway():
+    p = _puzzle("P3", "GZMK", "T cell", [("E1", ["NFkB"], "T cell", [], 5)], "E1", None)
+    p["observation"]["direction"] = "down"
+    p["explanations"][0].update({"kind": "pathway", "effect": "represses", "upstream": ["TNF"],
+                                 "upstream_sender": "Macrophage"})
+    ps, _ = configure.players([p])
+    x = ps["P3:E1"]
+    assert x["kind"] == "pathway" and x["direction"] == "down" and x["effect"] == "represses"
+    assert configure.player_text(x) == ("NFkB activity in T cell itself, set off by TNF from Macrophage, represses GZMK "
+                                        "(a loss of GZMK in T cell)")
+    c = configure._norm({"parts": [{"player": "P3:E1", "signal": "nfkb"}], "starter": {"part": "P3:E1"}}, "tissue", ps)
+    assert c["parts"] == [{"player": "P3:E1", "signal": "NFkB"}]

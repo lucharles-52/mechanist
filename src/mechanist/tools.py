@@ -1089,6 +1089,15 @@ class Toolbox:
                                                                        sorted(case.items(), key=lambda kv: -kv[1])))
         return "\n".join(lines), data, ["per-sample values; samples with too few cells of the lineage are left out"]
 
+    def _target_genes(self, name: str) -> list[str]:
+        """The target genes of a TF regulon or PROGENy pathway (empty when it is not known)."""
+        from mechanist import findings as fnd
+        if self.kb is None:
+            return []
+        sets = fnd.gene_sets(self.kb)
+        n = self._resolve_set(name, list(sets))
+        return list(sets[n][0]) if n else []
+
     def _score_feature(self, name: str, lineage: str) -> dict[str, float | None]:
         from mechanist import findings as fnd
         if self.kb is None:
@@ -1188,8 +1197,11 @@ class Toolbox:
                             f"{', '.join(e.lineages)}")
         return hit[0]
 
-    def _covary_null(self, fa: dict, b: str, rho: float, n_max: int = 400) -> dict | None:
-        """Spearman of A against genes that separate case from reference in B's lineage: is rho special?"""
+    def _covary_null(self, fa: dict, b: str, rho: float, n_max: int = 400, against: str = "up",
+                     sign: int = 1) -> dict | None:
+        """Spearman of A against genes that separate case from reference in B's lineage: is rho special? against
+        "down" uses genes lowered in the case instead (for a loss); sign -1 asks how many correlate at least as
+        negatively (a repressor)."""
         if "@" not in b or not np.isfinite(rho):
             return None
         try:
@@ -1202,7 +1214,8 @@ class Toolbox:
         m = e.pct[li] if e.pct is not None else e.cpm[li]  # (sample, gene)
         if len(ci) < _inv.MIN_N or len(ri) < _inv.MIN_N:
             return None
-        up = np.where(np.nanmin(m[ci], axis=0) > np.nanmax(m[ri], axis=0))[0]
+        up = np.where((np.nanmin(m[ci], axis=0) > np.nanmax(m[ri], axis=0)) if against == "up" else
+                      (np.nanmax(m[ci], axis=0) < np.nanmin(m[ri], axis=0)))[0]
         if len(up) < 20:
             return None
         rng = np.random.default_rng(0)
@@ -1214,7 +1227,7 @@ class Toolbox:
         bm = pd.DataFrame(m[keep][:, up]).rank().to_numpy()
         av, bm = av - av.mean(), bm - bm.mean(axis=0)
         r = (av @ bm) / np.sqrt((av ** 2).sum() * (bm ** 2).sum(axis=0))
-        return {"n": len(up), "frac": float(np.mean(r >= rho - 1e-9)), "lineage": e.lineages[li]}
+        return {"n": len(up), "frac": float(np.mean(r * sign >= rho * sign - 1e-9)), "lineage": e.lineages[li]}
 
     def _state_shift(self, lineage: str, min_points: float = 25.0) -> str:
         """Warn when one state's share of the lineage differs strongly between the disease and the other groups:
