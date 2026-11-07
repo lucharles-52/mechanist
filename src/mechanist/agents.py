@@ -18,7 +18,7 @@ from mechanist.investigate import normalize_id
 from mechanist.llm import LoggedLLM, parse_json
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v43"
+PROMPT_VERSION = "v44"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -2546,8 +2546,8 @@ disease). Say which with "effect": "represses" or "induces"; the checks read the
 lowered for a withdrawn inducer of a loss.
 
 An explanation is one of two kinds. "signal" (the default): a signal from a sending cell type. "pathway": an
-intracellular pathway or transcription factor active (or silenced) in the responding cells themselves, such as
-JAK-STAT or a regulon, named from the PATHWAYS line or as a transcription factor symbol; say what sets it off
+intracellular pathway or transcription factor active (or silenced) in the responding cells themselves, named
+from the PATHWAYS line or as a transcription factor symbol; say what sets it off
 ("upstream": the signal genes, "upstream_sender": the cell type sending them, or null when you do not know). Use the
 pathway kind when the pathway, not one ligand, is the explanation (several ligands converge on it, or it runs in the
 cells without an outside signal). Code reads the pathway's activity in the responding cells from its target genes.
@@ -2645,7 +2645,7 @@ arranging players into the disease's mechanism:
 - parts: the players it uses, each with ONE signal (one signal per edge; a player whose signal is two genes becomes
   two parts if both matter). At most one explanation per puzzle; a puzzle left out is listed under "left_out" with why.
   Some players explain a loss (the cells lose a gene) or name a pathway running in the responding cells (its signal
-  is the pathway's name, e.g. JAK-STAT, written as shown); what sets a pathway off, when named, can be another part's
+  is the pathway's name, written as shown); what sets a pathway off, when named, can be another part's
   output.
 - joins: where one part's output is another part's input. "feeds": the cell that responds in one puzzle sends the
   signal of another (via: the gene it sends). "recruits": a responding cell's chemokine draws in another part's

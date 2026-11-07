@@ -142,7 +142,7 @@ def _norm(c: dict, member: str, ps: dict) -> dict | None:
         if of_puzzle.setdefault(ps[pid]["puzzle"], pid) != pid:
             notes.append(f"{pid} dropped: one explanation per puzzle ({of_puzzle[ps[pid]['puzzle']]} is in)")
             continue
-        own = {g.upper(): g for g in ps[pid]["signal"]}  # a pathway part is named as written ("NFkB", "JAK-STAT")
+        own = {g.upper(): g for g in ps[pid]["signal"]}  # a pathway part is named as written ("NFkB", "TGFb")
         raw = _s(x.get("signal"), 60)
         sig = list(dict.fromkeys(own[g.upper()] for g in _genes(raw) + [raw] if g.upper() in own))
         if not sig:
