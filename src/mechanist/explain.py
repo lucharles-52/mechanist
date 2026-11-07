@@ -213,7 +213,9 @@ def _norm(e: dict, member: str, lineages: list[str], cell: str = "", resolve=Non
         raw = _s(e.get("pathway"), 60)
         if not raw:
             return None
-        name = resolve(raw) if resolve else None
+        # a name that is both a PROGENy pathway and a TF symbol ("NFkB") means the pathway; "TF X" asks for the regulon
+        name = (None if raw.upper().startswith("TF ") else resolve(f"PROGENy {raw}")) or resolve(raw) if resolve \
+            else None
         n = _norm({**e, "kind": "signal", "signal": raw, "sender": cell}, member, lineages, cell)
         return {**n, "title": _s(e.get("title"), 160), "kind": "pathway", "effect": effect,
                 "pathway": name or "", "pathway_asked": raw, "signal": [short_pathway(name) if name else raw],
@@ -361,10 +363,16 @@ def check_activity(tb, e: dict, obs: dict, groups: dict, case: str, direction: s
         return {"reading": "not checked", "basis": str(exc)}
     sep = separation(vals, groups, case, direction, floor=None)
     reading = {"beyond": "met", "raised": "partly"}.get(sep, "not met" if sep != "not measured" else "not checked")
+    other = "down" if direction == "up" else "up"
+    reversed_ = (f" The opposite of the claim: {short_pathway(e['pathway'])} is "
+                 f"{'raised' if other == 'up' else 'lowered'} beyond every other sample, so the data point to the "
+                 f"pathway acting the other way." if separation(vals, groups, case, other, floor=None) == "beyond"
+                 else "")
     per = "; ".join(f"{g} " + ", ".join(f"{vals[s]:+.2f}" for s in ss if vals.get(s) is not None)
                     for g, ss in groups.items())
     return {"reading": reading, "values": vals, "basis": f"{short_pathway(e['pathway'])} activity in {obs['cell']} "
-            f"(target-gene score per sample), expected {'raised' if direction == 'up' else 'lowered'}: {sep}. {per}"}
+            f"(target-gene score per sample), expected {'raised' if direction == 'up' else 'lowered'}: {sep}. {per}."
+            f"{reversed_}", "reversed": bool(reversed_)}
 
 
 def _pos_neg(tb, cell: str, gene: str, samples: list[str]):

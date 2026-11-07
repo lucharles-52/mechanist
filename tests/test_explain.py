@@ -527,3 +527,23 @@ def test_a_pathways_activity_is_its_sender_criterion_and_its_own_target_caps_the
     assert "JAK-STAT activity in the responding cells represses" in explain.table_text([e])
     unscored = explain.check_activity(tb, {**e, "pathway": "", "pathway_asked": "Made-up"}, LOSS, tb._groups(), "Dis")
     assert unscored["reading"] == "not checked"
+
+
+def test_a_name_that_is_both_a_pathway_and_a_tf_means_the_pathway():
+    from mechanist.tools import Toolbox
+    names = ["TF NFKB targets", "PROGENy NFkB targets", "TF TOX targets"]
+    resolve = lambda n: Toolbox._resolve_set(None, n, names)  # noqa: E731
+    one = lambda raw: explain._norm({"kind": "pathway", "pathway": raw, "title": "t"}, "m", ["T cell"],  # noqa: E731
+                                    cell="T cell", resolve=resolve)["pathway"]
+    assert one("NFkB") == "PROGENy NFkB targets" and one("TF NFKB") == "TF NFKB targets"
+    assert one("TOX") == "TF TOX targets"
+
+
+def test_a_pathway_moving_against_its_claim_is_said():
+    tb = _loss_toolbox()
+    tb._score_feature = lambda name, lin: {"D1": 3.0, "D2": 2.5, "D3": 2.0, "O1": 0.0, "O2": -0.5, "O3": -1.0,
+                                           "N1": -0.2, "N2": -0.8, "N3": -1.2}
+    e = {"pathway": "PROGENy JAK-STAT targets", "pathway_asked": "JAK-STAT"}
+    r = explain.check_activity(tb, e, LOSS, tb._groups(), "Dis", "down")  # claimed withdrawn; it is raised
+    assert r["reading"] == "not met" and r["reversed"] and "opposite of the claim" in r["basis"]
+    assert not explain.check_activity(tb, e, LOSS, tb._groups(), "Dis", "up")["reversed"]

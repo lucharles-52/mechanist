@@ -65,6 +65,7 @@ def players(explained: list[dict]) -> tuple[dict[str, dict], list[dict]]:
                         "signal": list(e["signal"]), "sender": e["sender"], "receptor": list(e["receptor"]),
                         "kind": e.get("kind", "signal"), "effect": e.get("effect", "induces"),
                         "upstream": list(e.get("upstream") or []), "upstream_sender": e.get("upstream_sender", ""),
+                        "pathway_asked": e.get("pathway_asked", ""),
                         "direction": p["observation"].get("direction", "up"),
                         "route": e.get("route", ""), "starter": e.get("starter", ""),
                         "responder": p["observation"]["cell"], "output": p["observation"]["gene"],
@@ -143,6 +144,9 @@ def _norm(c: dict, member: str, ps: dict) -> dict | None:
             notes.append(f"{pid} dropped: one explanation per puzzle ({of_puzzle[ps[pid]['puzzle']]} is in)")
             continue
         own = {g.upper(): g for g in ps[pid]["signal"]}  # a pathway part is named as written ("NFkB", "TGFb")
+        if ps[pid].get("kind") == "pathway":  # or by its TF symbol, the name its proposer used, or what sets it off
+            alias = [ps[pid]["signal"][0].removesuffix(" regulon"), ps[pid].get("pathway_asked", "")]
+            own.update({a.upper(): ps[pid]["signal"][0] for a in alias + ps[pid].get("upstream", []) if a})
         raw = _s(x.get("signal"), 60)
         sig = list(dict.fromkeys(own[g.upper()] for g in _genes(raw) + [raw] if g.upper() in own))
         if not sig:

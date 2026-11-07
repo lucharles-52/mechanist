@@ -222,3 +222,12 @@ def test_a_pathway_player_explaining_a_loss_is_matched_as_written_and_said_as_a_
                                         "(a loss of GZMK in T cell)")
     c = configure._norm({"parts": [{"player": "P3:E1", "signal": "nfkb"}], "starter": {"part": "P3:E1"}}, "tissue", ps)
     assert c["parts"] == [{"player": "P3:E1", "signal": "NFkB"}]
+
+
+def test_a_regulon_part_may_be_named_by_its_tf_or_by_what_sets_it_off():
+    p = _puzzle("P2", "CXCL13", "T cell", [("E1", ["TOX regulon"], "T cell", [], 5)], "E1", None)
+    p["explanations"][0].update({"kind": "pathway", "upstream": ["HLA-DRA"], "pathway_asked": "TOX"})
+    ps, _ = configure.players([p])
+    for name in ("TOX", "HLA-DRA", "tox regulon"):
+        c = configure._norm({"parts": [{"player": "P2:E1", "signal": name}], "starter": {"part": "P2:E1"}}, "t", ps)
+        assert c["parts"] == [{"player": "P2:E1", "signal": "TOX regulon"}]
