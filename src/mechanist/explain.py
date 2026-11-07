@@ -190,7 +190,7 @@ def _norm(e: dict, member: str, lineages: list[str]) -> dict | None:
 
 def propose(llm, tag: str, text: str, lineages: list[str], workers: int = 4) -> list[dict]:
     """EX2: each specialist proposes from the case alone, none seeing another's; EX3: same signal from the same sender
-    merged, proposers kept."""
+    merged, proposers kept, and each signal of a bundle also checked alone."""
     def one(m):
         name, persona = agents.CONFERENCE_MEMBERS[m]
         ans = _ask(llm, f"{tag}:propose:{m}", agents.EXPLAIN_SYSTEM.format(role=name, persona=persona), text) or {}
@@ -211,6 +211,18 @@ def propose(llm, tag: str, text: str, lineages: list[str], workers: int = 4) -> 
                     out[key][k] = list(dict.fromkeys(out[key][k] + n[k]))
             else:
                 out[key] = n
+    # a bundle's score depends on what the proposer packed together, so each of its signals is also checked alone,
+    # from the same sender: a signal is then judged on its own evidence, whatever bundle a run happens to propose
+    for e in [e for e in out.values() if len(e["signal"]) > 1]:
+        for g in e["signal"]:
+            key = (frozenset([g]), e["sender"].lower())
+            if key in out:
+                out[key]["proposers"] = list(dict.fromkeys(out[key]["proposers"] + e["proposers"]))
+                continue
+            out[key] = {**e, "title": f"{g} from {e['sender']} (alone, from: {e['title']})"[:160], "signal": [g],
+                        "proposers": list(e["proposers"]), "known": {"pmid": e["known"]["pmid"], "bridge": []},
+                        "receptor": list(e["receptor"]), "footprint": list(e["footprint"]),
+                        "explains": list(e["explains"]), "alone_from": sorted(e["signal"])}
     es = list(out.values())
     for i, e in enumerate(es, 1):
         e["id"] = f"E{i}"

@@ -394,3 +394,15 @@ def test_a_route_paper_found_under_a_sibling_receptors_query_still_counts():
     reply = {"explanations": [{"id": "E1"}, {"id": "E2"}], "routes": [{"receptor": "REC", "pmid": 777777}]}
     explain.literature(TagLLM(("literature", reply)), "t", es, OBS, [], search)
     assert [e["criteria"]["known"]["reading"] for e in es] == ["partly", "partly"]
+
+
+def test_each_signal_of_a_bundle_is_also_checked_alone_from_the_same_sender():
+    one = {"explanations": [{"title": "pair", "signal": ["LIG", "LIG2"], "sender": "Neutrophil", "receptor": "REC",
+                             "known": {"pmid": "123456", "bridge": [{"from": "LIG", "to": "TF", "pmid": ""}]}},
+                            {"title": "single", "signal": ["LIG2"], "sender": "Neutrophil", "receptor": "REC"}]}
+    es = explain.propose(TagLLM(("propose", one)), "t", "case", ["Neutrophil"], workers=1)
+    assert sorted(("+".join(e["signal"]), len(e["proposers"])) for e in es) == [
+        ("LIG", 4), ("LIG+LIG2", 4), ("LIG2", 4)]  # LIG2 alone was proposed already: merged, not duplicated
+    alone = next(e for e in es if e["signal"] == ["LIG"])
+    assert alone["alone_from"] == ["LIG", "LIG2"] and alone["known"] == {"pmid": "123456", "bridge": []}
+    assert [e["id"] for e in es] == ["E1", "E2", "E3"]
