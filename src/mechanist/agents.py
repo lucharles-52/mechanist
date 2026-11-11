@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from mechanist.findings import digest_line
 from mechanist.investigate import normalize_id
-from mechanist.llm import LoggedLLM, parse_json
+from mechanist.llm import LoggedLLM, RefusalError, parse_json
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
 PROMPT_VERSION = "v38"
@@ -492,7 +492,11 @@ def run_thread(llm: LoggedLLM, tag: str, system: str, user: str, execute, max_st
     calls = 0
     retried = False
     for turn in range(max_steps + 5):
-        reply = llm.chat(f"{tag}:s{turn}", messages)
+        reply = _thread_step(llm, f"{tag}:s{turn}", messages)
+        if reply is None:  # SPEC L2: the safety filter refused this step; only this thread ends
+            steps.append({"thought": "(the model's safety filter refused this step; the thread ends here)",
+                          "tool": None, "args": None, "result_id": None, "refused": True})
+            break
         try:
             d = _invoke_call(reply)
             if d is not None:  # kept in the history as the JSON form the protocol asks for
@@ -547,6 +551,28 @@ def run_thread(llm: LoggedLLM, tag: str, system: str, user: str, execute, max_st
     steps.append({"thought": "(the thread gave no usable answer)", "tool": None, "args": None, "result_id": None,
                   "no_answer": True})
     return None, steps
+
+
+MARKUP_TAKEN_OUT = "(a reply in tool-call markup instead of the JSON format; not shown)"
+
+
+def _thread_step(llm: LoggedLLM, tag: str, messages: list[dict]) -> str | None:
+    """One thread step (SPEC L2). A step the safety filter refuses is sent once more with every earlier reply that
+    still holds tool-call markup replaced by MARKUP_TAKEN_OUT; the thread goes on from that cleaned history (messages
+    is changed in place). None when the step is refused again, or when there was no markup to take out. Every other
+    error is raised."""
+    try:
+        return llm.chat(tag, messages)
+    except RefusalError:
+        clean = [dict(m, content=MARKUP_TAKEN_OUT) if m["role"] == "assistant" and "<invoke" in str(m["content"])
+                 else m for m in messages]
+        if clean == messages:
+            return None
+        messages[:] = clean
+    try:
+        return llm.chat(tag, messages)
+    except RefusalError:
+        return None
 
 
 PLAN_SYSTEM = f"""You direct a small mechanistic investigation of a disease tissue from single-cell RNA-seq. Each round
