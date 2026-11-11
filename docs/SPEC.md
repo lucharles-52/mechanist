@@ -150,16 +150,21 @@ The `pi-ready` skill is the checklist for these rules.
 ## L. Model calls
 
 - **L1. Nothing written in tool-call markup goes back as written.** A thread reply in the model's own `<invoke>`
-  markup is read as the call it names and kept in the history as JSON. A reply that cannot be used goes back as its
-  opening words, without markup. Sent back whole, such replies were refused by the safety filter on every try and
-  stopped 3 of 6 round f runs (4 Nov) and p064 twice (11 Nov). [code: `agents._invoke_call`, `_unusable`;
-  `test_threads.py`]
-- **L2. A refused thread step ends its thread, not the run.** When the safety filter refuses a thread step, the step
-  is sent once more with any tool-call markup left in the model's earlier turns replaced by a placeholder. Refused
-  again, that thread ends with no answer and a `refused` step in its trail, the run's transcript notes it, and the
-  stage goes on with its other threads. Every other failure (usage limits, credit, network) still stops the run, and
-  a refused call outside a thread still stops it too. [code: `agents.run_thread`, `llm.RefusalError`,
-  `LoggedLLM.chat`; `test_thread_refusal.py`]
+  markup, every parameter in it closed, is read as the call it names and kept in the history as JSON. A reply that
+  cannot be used (an unclosed parameter included) runs no tool and goes back as its opening words, without markup.
+  Sent back whole, such replies were refused by the safety filter on every try and stopped 3 of 6 round f runs
+  (4 Nov) and p064 twice (11 Nov). [code: `agents._invoke_call`, `_unusable`; `test_threads.py`]
+- **L2. A refused thread step ends its thread, not the run, where the stage has other threads.** When the safety
+  filter refuses a thread step and earlier turns of the model's still hold tool-call markup, the step is sent once
+  more with each such turn replaced by a placeholder. With no markup to take out it is not resent, since the
+  backend has already resent the same request. Refused again, in a stage that runs several threads (the
+  investigation, check, chase, critic and analyst questions; linkage) that thread ends with no answer, not even one
+  given before its review, and a `refused` step in its trail; its question says the filter refused it, the run's
+  transcript notes it, and the stage goes on with its other threads. In a stage whose output is one thread (dossier,
+  circuits, experiment, refine, therapy, novelty) the refusal stops the run, so the stage is never saved empty. Every
+  other failure (usage limits, credit, network) still stops the run, and a refused call outside a thread still stops
+  it too. [code: `agents.run_thread` (`refusal_ends_thread`), `_thread_step`, `llm.RefusalError`, `LoggedLLM.chat`,
+  `runner._thread_loop` and linkage; `test_thread_refusal.py`]
 
 ## V. Selection: what decides which mechanisms survive
 

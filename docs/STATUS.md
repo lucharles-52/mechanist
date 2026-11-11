@@ -19,9 +19,12 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
 - The main checkout `mechanist/` is on `fix-group-order`, not `main`.
 - Branch `thread-refusal` (from `main`) holds SPEC L1 (e3fb07a, cherry-picked) and L2, so a run on main survives a
   safety-filter refusal in a thread. p064 (11 Nov) stopped twice on one, on code without L1. Merging it needs the
-  user's go-ahead (S5). The rule text is on branch `spec-refusal` (this file and SPEC.md, one commit on
-  `no-weak-demotions`). When `no-weak-demotions` merges with it, the CLI's in-loop refusal raise (6d1ec22) must raise
-  `RefusalError`; `test_thread_refusal.py` fails until it does.
+  user's go-ahead (S5). The rule text is on branch `spec-refusal` (on `no-weak-demotions`), with the L1 fix that
+  `thread-refusal` also carries, so the two merge cleanly. When `no-weak-demotions` merges with it, the CLI's in-loop
+  refusal raise (6d1ec22) must raise `RefusalError`; `test_thread_refusal.py` fails until it does. Neither L1 nor L2
+  bumps a stage. L1 runs a reply in markup as its call where the old code asked again, and L2 acts only on a refusal,
+  which no published run met (it would have stopped), so no published output is wrong for want of them. Confirm, or
+  bump the thread stages (a rerun of every published study).
 - Decide whether to keep `refusal_model` (6d1ec22, default opus): it resends a refused CLI call to Opus, and Opus
   refused the same requests in round f and on p064. `thread-refusal` leaves it out of main.
 - One `~/.config/claude/oauth_token_*` seat is revoked. Log it in again or remove it.
