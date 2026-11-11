@@ -480,11 +480,12 @@ def _unusable(reply: str) -> str:
     return f"(reply not in the JSON form: {text[:300]})"
 
 
-def run_thread(llm: LoggedLLM, tag: str, system: str, user: str, execute, max_steps: int,
-               result_cap: int = 3500, review=None) -> tuple[dict | None, list[dict]]:
+def run_thread(llm: LoggedLLM, tag: str, system: str, user: str, execute, max_steps: int, result_cap: int = 3500,
+               review=None, refusal_ends_thread: bool = False) -> tuple[dict | None, list[dict]]:
     """The tool loop for one question. execute(tool, args) runs a tool and returns its ToolResult. review(answer) may
     return a system message (checks on the verdicts, literature) that the thread sees once before its final answer.
-    Returns the answer (or None if the model never gave one) and the trail of steps."""
+    Returns the answer (or None if the model never gave one) and the trail of steps. A step the safety filter refuses
+    (SPEC L2) raises RefusalError, unless refusal_ends_thread: a stage that runs several threads ends only this one."""
     reviewed, last = False, None
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     steps: list[dict] = []
@@ -492,10 +493,14 @@ def run_thread(llm: LoggedLLM, tag: str, system: str, user: str, execute, max_st
     calls = 0
     retried = False
     for turn in range(max_steps + 5):
-        reply = _thread_step(llm, f"{tag}:s{turn}", messages)
-        if reply is None:  # SPEC L2: the safety filter refused this step; only this thread ends
+        try:
+            reply = _thread_step(llm, f"{tag}:s{turn}", messages)
+        except RefusalError:
+            if not refusal_ends_thread:
+                raise
             steps.append({"thought": "(the model's safety filter refused this step; the thread ends here)",
                           "tool": None, "args": None, "result_id": None, "refused": True})
+            last = None  # an answer the review questioned, never revised: not used
             break
         try:
             d = _invoke_call(reply)
@@ -556,23 +561,20 @@ def run_thread(llm: LoggedLLM, tag: str, system: str, user: str, execute, max_st
 MARKUP_TAKEN_OUT = "(a reply in tool-call markup instead of the JSON format; not shown)"
 
 
-def _thread_step(llm: LoggedLLM, tag: str, messages: list[dict]) -> str | None:
+def _thread_step(llm: LoggedLLM, tag: str, messages: list[dict]) -> str:
     """One thread step (SPEC L2). A step the safety filter refuses is sent once more with every earlier reply that
     still holds tool-call markup replaced by MARKUP_TAKEN_OUT; the thread goes on from that cleaned history (messages
-    is changed in place). None when the step is refused again, or when there was no markup to take out. Every other
-    error is raised."""
+    is changed in place). RefusalError when the step is refused again, or when there was no markup to take out (the
+    backend has already resent the same request). Every other error is raised as it comes."""
     try:
         return llm.chat(tag, messages)
     except RefusalError:
         clean = [dict(m, content=MARKUP_TAKEN_OUT) if m["role"] == "assistant" and "<invoke" in str(m["content"])
                  else m for m in messages]
         if clean == messages:
-            return None
+            raise
         messages[:] = clean
-    try:
-        return llm.chat(tag, messages)
-    except RefusalError:
-        return None
+    return llm.chat(tag, messages)
 
 
 PLAN_SYSTEM = f"""You direct a small mechanistic investigation of a disease tissue from single-cell RNA-seq. Each round
