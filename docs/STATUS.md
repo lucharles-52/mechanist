@@ -20,8 +20,10 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
 - Branch `thread-refusal` (from `main`) holds SPEC L1 (e3fb07a, cherry-picked) and L2, so a run on main survives a
   safety-filter refusal in a thread. p064 (11 Nov) stopped twice on one, on code without L1. Merging it needs the
   user's go-ahead (S5). The rule text is on branch `spec-refusal` (on `no-weak-demotions`), with the L1 fix that
-  `thread-refusal` also carries, so the two merge cleanly. When `no-weak-demotions` merges with it, the CLI's in-loop
-  refusal raise (6d1ec22) must raise `RefusalError`; `test_thread_refusal.py` fails until it does. Neither L1 nor L2
+  `thread-refusal` also carries. Merging the two (tried 11 Nov): `run_thread` in agents.py conflicts in two hunks
+  (its signature, the step call); keep `thread-refusal`'s side in both. The CLI's in-loop refusal raise (6d1ec22)
+  must then raise `RefusalError`; `test_thread_refusal.py` fails until it does. With both, the merged suite passes
+  except `test_leap_probe` (an extra "backward" framing), which fails on `no-weak-demotions` alone. Neither L1 nor L2
   bumps a stage. L1 runs a reply in markup as its call where the old code asked again, and L2 acts only on a refusal,
   which no published run met (it would have stopped), so no published output is wrong for want of them. Confirm, or
   bump the thread stages (a rerun of every published study).
