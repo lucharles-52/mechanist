@@ -111,30 +111,46 @@ def test_every_other_error_still_stops_the_run(tmp_path, error):
     assert not isinstance(first.value, RefusalError) and not isinstance(retry.value, RefusalError)
 
 
-def test_the_cli_reports_a_refusal_as_refusal_error_and_no_account_rests(tmp_path, monkeypatch):
-    from mechanist import pool
-    fake = tmp_path / "claude"  # the CLI as it answered on p064: an error result, exit 1
+MSGS = [{"role": "system", "content": "S"}, {"role": "user", "content": "U"}]
+
+
+def _fake_cli(tmp_path, monkeypatch, result: str) -> llm.LLMConfig:
+    """A `claude` that answers every call as the CLI did on p064: an error result with these words, exit 1."""
+    fake = tmp_path / "claude"
     fake.write_text("#!/usr/bin/env python3\nimport json, os, sys\nsys.stdin.read()\n"
                     "print(json.dumps({'type': 'result', 'is_error': True, 'result': os.environ['FAKE_RESULT']}))\n"
                     "sys.exit(1)\n")
     fake.chmod(0o755)
-    monkeypatch.setenv("FAKE_RESULT", CLI_REFUSAL)
+    monkeypatch.setenv("FAKE_RESULT", result)
     monkeypatch.setattr("shutil.which", lambda name: str(fake))
     monkeypatch.setattr(llm.time, "sleep", lambda s: None)
     monkeypatch.setattr(llm.Path, "home", lambda: tmp_path)
     monkeypatch.setenv("MECHANIST_POOL_DIR", str(tmp_path / "pool"))
     (tmp_path / ".config" / "claude").mkdir(parents=True)
     (tmp_path / ".config" / "claude" / "oauth_token").write_text("x")
-    msgs = [{"role": "system", "content": "S"}, {"role": "user", "content": "U"}]
-    cfg = llm.LLMConfig(backend="claude", model="opus", thread_model="sonnet", external_ok=True,
-                        accounts=["subscription"])
-    with pytest.raises(RefusalError, match="safeguards flagged"):  # the CLI's own words stay in the error
-        llm.ClaudeCLI(cfg).chat(f"{TAG}:s1", msgs)
+    return llm.LLMConfig(backend="claude", model="opus", thread_model="sonnet", external_ok=True,
+                         accounts=["subscription"])
+
+
+@pytest.mark.parametrize("result", ["You've hit your limit · resets 7:45pm", "Credit balance is too low",
+                                    "API Error: 500 Internal server error", "Not logged in · Please run /login"])
+def test_the_cli_reports_every_other_failure_as_a_plain_error(tmp_path, monkeypatch, result):
+    cfg = _fake_cli(tmp_path, monkeypatch, result)
+    with pytest.raises(RuntimeError) as err:
+        llm.ClaudeCLI(cfg).chat(f"{TAG}:s1", MSGS)
+    assert not isinstance(err.value, RefusalError)
+
+
+def test_the_cli_reports_a_refusal_as_refusal_error_and_no_account_rests(tmp_path, monkeypatch):
+    from mechanist import pool
+    cfg = _fake_cli(tmp_path, monkeypatch, CLI_REFUSAL)
+    with pytest.raises(RefusalError, match="safeguards"):  # the error, and so the transcript note, names the cause
+        llm.ClaudeCLI(cfg).chat(f"{TAG}:s1", MSGS)
     accounts = llm.ClaudeAccounts(cfg)
     switches = []
     accounts.on_switch = switches.append
     with pytest.raises(RefusalError):  # a refusal is not an account running out
-        accounts.chat(f"{TAG}:s1", msgs)
+        accounts.chat(f"{TAG}:s1", MSGS)
     assert switches == [] and not pool.resting("subscription")
 
 
