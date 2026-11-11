@@ -17,6 +17,13 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
   with SPEC R1/E3. If it is wanted, reapply it by hand against SPEC; do not merge it.
 - `ruled-out` (504c26d) is a stale merge whose content is already in HEAD. The branch can be deleted.
 - The main checkout `mechanist/` is on `fix-group-order`, not `main`.
+- Branch `thread-refusal` (from `main`) holds SPEC L1 (e3fb07a, cherry-picked) and L2, so a run on main survives a
+  safety-filter refusal in a thread. p064 (11 Nov) stopped twice on one, on code without L1. Merging it needs the
+  user's go-ahead (S5). The rule text is on branch `spec-refusal` (this file and SPEC.md, one commit on
+  `no-weak-demotions`). When `no-weak-demotions` merges with it, the CLI's in-loop refusal raise (6d1ec22) must raise
+  `RefusalError`; `test_thread_refusal.py` fails until it does.
+- Decide whether to keep `refusal_model` (6d1ec22, default opus): it resends a refused CLI call to Opus, and Opus
+  refused the same requests in round f and on p064. `thread-refusal` leaves it out of main.
 - One `~/.config/claude/oauth_token_*` seat is revoked. Log it in again or remove it.
 - The portal conference page is live on sati from the `portal-conference` worktree (Projects repo). Check that it is
   committed.

@@ -147,6 +147,20 @@ The `pi-ready` skill is the checklist for these rules.
 - **I3. Local model by default.** An external backend needs `external_ok: true` and receives findings only: no
   cell-level data and no identifiers. [code: `llm.py`]
 
+## L. Model calls
+
+- **L1. Nothing written in tool-call markup goes back as written.** A thread reply in the model's own `<invoke>`
+  markup is read as the call it names and kept in the history as JSON. A reply that cannot be used goes back as its
+  opening words, without markup. Sent back whole, such replies were refused by the safety filter on every try and
+  stopped 3 of 6 round f runs (4 Nov) and p064 twice (11 Nov). [code: `agents._invoke_call`, `_unusable`;
+  `test_threads.py`]
+- **L2. A refused thread step ends its thread, not the run.** When the safety filter refuses a thread step, the step
+  is sent once more with any tool-call markup left in the model's earlier turns replaced by a placeholder. Refused
+  again, that thread ends with no answer and a `refused` step in its trail, the run's transcript notes it, and the
+  stage goes on with its other threads. Every other failure (usage limits, credit, network) still stops the run, and
+  a refused call outside a thread still stops it too. [code: `agents.run_thread`, `llm.RefusalError`,
+  `LoggedLLM.chat`; `test_thread_refusal.py`]
+
 ## V. Selection: what decides which mechanisms survive
 
 Found by the cold review of 2026-11-03 and checked by hand where marked. Each item either becomes a rule or gets
