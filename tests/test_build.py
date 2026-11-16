@@ -73,3 +73,14 @@ def test_the_site_builder_refuses_a_mixed_build(tmp_path):
     child = _run(tmp_path / "runs" / "child", tree="A", source=parent)
     with pytest.raises(SystemExit, match="more than one code tree"):
         bs.build(child, portal=False, human=False)
+
+
+def test_a_resumed_old_run_with_some_unstamped_stages_is_not_clean(tmp_path, monkeypatch):
+    # a run from before the rule, resumed on new code and stopped midway: new code.json, two stages re-stamped, the
+    # later stage files still the old code's (cold review, 16 Nov 2026)
+    run = _run(tmp_path / "r", tree="A", stages={"load": "A", "findings": "A", "circuits": None, "report": ""})
+    assert build.trees(run) == {"": ["r"], "A": ["r"]}
+    assert "no code tree" in build.problem(run)
+    monkeypatch.setattr(build, "_TREE", "A")
+    with pytest.raises(build.MixedBuild):
+        build.require_same(run)

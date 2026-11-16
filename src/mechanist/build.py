@@ -62,10 +62,14 @@ def _read(p: Path) -> dict:
 
 def trees(run: Path) -> dict[str, list[str]]:
     """Each tree named by the run's chain (its code.json and every stage in state.json), with the runs naming it.
-    A run that records no tree at all is listed under ""."""
+    A run that records no tree at all is listed under "", and so is one with a finished stage that names none: an
+    old run resumed on new code keeps the old code's later stages beside the re-stamped ones."""
     out: dict[str, list[str]] = {}
     for d in sources(run):
-        named = {str(v.get("tree")) for v in _read(d / "state.json").values() if isinstance(v, dict) and v.get("tree")}
+        stages = [v for v in _read(d / "state.json").values() if isinstance(v, dict)]
+        named = {str(v["tree"]) for v in stages if v.get("tree")}
+        if any(not v.get("tree") for v in stages if v.get("status") == "complete"):
+            named.add("")
         t = _read(d / "code.json").get("tree")
         if t:
             named.add(str(t))

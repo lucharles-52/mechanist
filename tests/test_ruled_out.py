@@ -115,7 +115,9 @@ def test_only_bench_results_or_a_retrieved_paper_rule_out():
     data = [{"what": "TNF in neutrophils", "result": "lower than in Sweet", "ids": ["R51"]}]
     paper = [{"what": "TNF blockade in patients", "result": "did not reduce the lesion", "ids": ["R60"]}]
     mk = lambda i, kind, tests: {"id": i, "verdict": "ruled_out", "test_kind": kind, "standing": "set_aside",
-                                 "tests": tests, "because": "Argued against."}
+                                 "tests": tests, "because": "Argued against.",
+                                 "quote": {"literature": "TNF blockade did not reduce the lesion",
+                                           "bench": "TNF alone does not induce it in our fibroblasts"}[kind]}
     entries = [mk("N01", "bench", data), mk("N02", "literature", paper), mk("N03", "literature", data)]
     out, objs = inv.check_ruled_out(entries, items, {}, res, lab="")
     assert [(o["verdict"], o["standing"]) for o in out] == [

@@ -588,7 +588,7 @@ class Conference:
                 [inv.cited_id(ctl.get("known_by"), self.results)] if ctl else [])
             v, b, control, note = inv.evidence_verdict("rejected" if basis in ("bench", "literature") else "weakened",
                                                        basis, ctl, [i for i in pool if i], self.results,
-                                                       self.r.cfg.lab_results)
+                                                       self.r.cfg.lab_results, _s(lw.get("quote"), 800))
             if v in ("weakened", "rejected"):
                 e["lowered"] = {"reason": _s(lw.get("reason"), 600), "basis": b, "control": control, "turn": tid,
                                 "scope": "the disease" if v == "rejected" else "these patients"}
@@ -757,7 +757,8 @@ class Conference:
             for c in ans.get("candidates") or []:
                 if isinstance(c, dict) and _s(c.get("ligand")):
                     v, _basis, _control, note = inv.evidence_verdict(c.get("verdict"), c.get("basis"), c.get("control"),
-                                                                     pool, self.results, self.r.cfg.lab_results)
+                                                                     pool, self.results, self.r.cfg.lab_results,
+                                                                     _s(c.get("quote"), 800))
                     cands.append({"ligand": _s(c.get("ligand"), 60), "sender": _s(c.get("sender"), 60),
                                   "receptor": _s(c.get("receptor"), 60), "verdict": v, "note": note,
                                   "reason": _s(c.get("reason"), 400)})

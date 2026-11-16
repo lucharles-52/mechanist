@@ -1,10 +1,52 @@
-# Mechanist status, 2026-11-03
+# Mechanist status, 2026-11-16 (first written 2026-11-03)
 
 This file holds the open threads collected from every Mechanist session before they were archived. Rules live in
 SPEC.md; this file lists only work and decisions still pending. Delete an item when it is done.
 
 ## Code
 
+- **Branch `ship` (16 Nov 2026, worktree `mechanist-ship`) is the one line to merge.** It is `redesign` (which holds
+  `no-weak-demotions`) plus `spec-refusal` and `thread-refusal` (L1, L2), and on top of them:
+  - E3's quote rule (`investigate.basis_quote`): a rejection on bench results or on a paper copies the passage, and
+    code finds it in the bench note or in a paper the claim's thread retrieved;
+  - S7: a finished stage with no tree makes a run mixed (`build.trees`);
+  - six prompt lines that still ordered a demotion on this data (the cold review's list), `PROMPT_VERSION` v45;
+  - the dry-lab read-out's control now sees the bench note.
+
+  The branches listed below are all inside it. Nothing is merged to `main` or pushed.
+- **Why the same errors kept coming back** (found 16 Nov):
+  1. Every study ran on the checkout `mechanist/`, which is `fix-group-order` at d4f7ffb (30 Oct). Its prompts say
+     "a claim the data argue against, however weakly, sits below 0.3" and "the reasons it fails are the result". The
+     evidence policy never ran on a study.
+  2. `claude-bench/bench/run_mechanist_study_frozen.sh` hardcodes that checkout, so a merge to `main` alone changes
+     nothing: the checkout (or the script) has to move to the merged code. The script also publishes on its own.
+  3. A rerun pools circuit attempts from earlier runs of the same study (`pool_runs`), so attempts made by old code
+     vote in a rerun. A rerun after the merge needs a `pool_root` of its own.
+  4. E5 protects a claim only through `lab_results`. The portal's request form (`Projects/scripts/
+     mechanist_requests.py`) fills `guidance` and nothing else, so p064's bench result reached the model as part of
+     the question and no check knew it.
+  5. E3 was enforced loosely: any bench note, or any literature result in the thread, licensed a rejection. That is
+     how p043's "literature shows no efficacy" for rituximab passed. The quote rule closes it.
+- **Evidence that `ship` fixes the p064 error** (frozen copy of 1e6eab5, the commit before the quote rule):
+  - Read-out replayed on p064's own run (`runs/_probes/p064_readout_ship_{nolab,lab}/`): 0 ruled out, 0 weakened, 21
+    not shown, 3 reinstated. The grant circuit (N19) is "not shown", standing "candidate". Published p064 says "the
+    chain breaks at both ends" and "no transcript support as driver". With `lab_results` set, the entry starts from
+    the bench result ("the step is taken as true and only its presence in this tissue is in question") and names the
+    LIGHT sources that were never read (myeloid, neutrophil, B cell).
+  - The replay inherits the old run's threads, which tested LIGHT in fibroblasts and not in immune cells. Only the
+    full rerun tests the whole pipeline: `runs/p064_PG_multi_S20261116/` (job 10667156, started 16 Nov 10:14, not
+    published, own pool). Compare its grant-circuit verdict and answer 2 with the published run when it ends.
+- Open from the cold review of `main..ship` (none changes a verdict):
+  - `llm.py:211-217`: `except RuntimeError` on a resumed CLI call swallows a `RefusalError` (one wasted call);
+  - `llm.py:300-314`: the fallback model is not tried after a refusal on the third attempt;
+  - `runner.py:2315-2316`: a refused answer test is stored as an ok result;
+  - `runner.py:2209`: the read-out stage does not depend on novelty;
+  - `conference.py:748`: `run_thread` without `refusal_ends_thread`;
+  - `build.py:29`: an identity file without `tree_sha256` gives tree "".
+- Round g (the first benchmark round with the thread fix) finished 3 of 6 runs and was never scored. Score it or
+  rerun it on `ship`.
+- A worktree has no `kb/*.csv` (untracked): copy them from `mechanist/kb/` into a frozen copy before a run, or the
+  tree identity records `kb: 0`.
 - Branch `no-weak-demotions` (71fed9a) is 19 commits ahead of `main` (0ca6cab), and its tests pass. It holds:
   - the evidence policy (SPEC E1-E5);
   - the login fix for revoked seats;
@@ -73,6 +115,10 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
 
 ## Decisions waiting on the user
 
+0. (16 Nov) Merge `ship` to `main` and move the study checkout and runner to it. This back-updates every published
+   study (S5) and, under S7, means a rerun from load for each. Then: publish the p064 rerun as a new version or not;
+   add a bench-results field to the portal request form (it fills `lab_results`; needs a Box deploy); rerun p033 and
+   p043.
 1. Merge `no-weak-demotions` to main, once the discover reruns are scored.
 2. Rerun p061 from the findings stage: superseded by SPEC S7, whose clean reruns run every case from load.
 3. Run the GPU recluster of the p033 T-cell and myeloid compartments. Revision 2 collapsed T cells to 4 clusters,

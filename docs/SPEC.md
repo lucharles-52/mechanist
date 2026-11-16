@@ -55,9 +55,18 @@ apart everywhere, on the page as well.
   - a retrieved paper that tested this step: the same signal, receptor and cell type, or a stated reason it
     transfers.
 
-  A test in this data never does this, however clean it is. [code, weak: `evidence_verdict`, `check_ruled_out` and
-  `check_accounting` accept any literature result in the thread, without checking that it tested this step (V2);
-  `check_regrade` never lowers an edge]
+  A test in this data never does this, however clean it is.
+
+  The verdict copies the passage it rests on into `quote`, word for word: the sentence of the bench note, or the
+  sentence of the abstract. Code looks for that passage (case, spacing and punctuation ignored; at least four words)
+  in the bench note, or in a paper the claim's own thread retrieved. A passage that is not there leaves a test in
+  this data, which lowers nothing. This holds for "rejected", for "weakened" without a positive control, for a
+  ledger link called "contradicted" and for "ruled out" in the read-out. Added 16 Nov 2026 after p043 ("literature
+  shows no efficacy" for rituximab, which no retrieved abstract said; any literature result in the thread used to
+  license the rejection). [code: `investigate.basis_quote`, called by `evidence_verdict`, `check_ruled_out` and
+  `check_accounting`; tests in `test_basis_quote.py`. Still weak: code checks that the passage exists, not that it
+  tested this step (same signal, receptor and cell type); that reading stays with the model (V2). `check_regrade`
+  never lowers an edge]
 - **E4. Known mechanisms come first.** Before arguing against a step, name its best-established inducer from the
   literature and the lab results. A known mechanism with weak in-data support stays a hypothesis: "if something is
   known and we see weak evidence for it, it's still worth looking at." [prompt]
@@ -254,7 +263,8 @@ Open questions the review raised:
   output from another tree is never reused, whatever its stage number says: the stage reruns. A run that starts from
   another run's outputs (`inputs`, `.vN` versions, back-update, a conference `--source`) is accepted only when that
   source carries the same tree; otherwise the run starts from `load`. The site builder and `cmd_score` refuse a run
-  whose stages name more than one tree. The LLM request cache may be shared, since an identical request is the same
+  whose stages name more than one tree. A finished stage that names no tree counts as a tree of its own, so an old
+  run resumed on new code is mixed, not clean (16 Nov 2026). The LLM request cache may be shared, since an identical request is the same
   call. [code: `build.py` (tree in every stage fingerprint and code stamp; `require_same` in `run_stage.py`,
   `versions.make`/`make_update`, the conference's source); `rediscovery.py` fails a mixed, unrecorded or dirty chain,
   refuses to plan from a dirty checkout, and runs discover cases from load; `build_site.py` refuses two trees and

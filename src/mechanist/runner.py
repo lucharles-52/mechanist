@@ -646,7 +646,8 @@ class Runner:
             def judged(x: dict, what: str, thread=thread, qid=q.id) -> dict:
                 """The verdict under the evidence policy; a changed one is noted and objected to."""
                 v, basis, control, note = inv.evidence_verdict(x.get("verdict"), x.get("basis"), x.get("control"),
-                                                              thread, res, self.cfg.lab_results)
+                                                              thread, res, self.cfg.lab_results,
+                                                              str(x.get("quote") or ""))
                 if note:
                     rejected.append(Objection(target=qid, kind="overreach_level", source="verifier",
                                               text=f"{what}: {note} (agents.EVIDENCE_POLICY)."))
@@ -797,8 +798,8 @@ class Runner:
                     (ok if v else why).append(r.id if v else f"{r.id}: {reason}")
             if not ok:
                 notes.append(f"- Your 'supported' verdict for {c['ligand']} rests on no test that can tell it from its "
-                             f"rivals in this thread ({'; '.join(why[:3]) or 'no test was run'}). Downgrade it to "
-                             f"'untested' or 'weakened', or say what discriminating evidence supports it.")
+                             f"rivals in this thread ({'; '.join(why[:3]) or 'no test was run'}). Call it "
+                             f"'untested', or say what discriminating evidence supports it.")
         if "literature_search" in tb.tools and not any(r.tool == "literature_search" for r in own):
             word = re.sub(r"[^A-Za-z ]", " ", cell or "").strip()
             for c in sup[:2]:
@@ -1724,7 +1725,8 @@ class Runner:
                     st["accounting"] = [x for x in ans.get("accounting") or [] if isinstance(x, dict)]
                     papers = {r.id for r in prior + results if r.ok and r.tool in inv.LITERATURE_TOOLS}
                     st["objections"] += inv.check_accounting(st["accounting"], link_ids, known, papers,
-                                                             self.cfg.lab_results)
+                                                             self.cfg.lab_results,
+                                                             {r.id: r for r in prior + results})
 
                 draft("", f"{base}:r1")
                 targeted_search()
@@ -2110,7 +2112,7 @@ class Runner:
                            f"{', '.join(qmap[t['question_id']].result_ids)})" if t["question_id"] in qmap else "did not run")
                         for t in tests))
                 items = agents.summarize_drylab(self.llm, f"{tag}:readout", user)
-                ro, robjs = inv.check_drylab_summary(items, tests, qmap, every, ranks)
+                ro, robjs = inv.check_drylab_summary(items, tests, qmap, every, ranks, self.cfg.lab_results)
                 st["readout"] += ro
                 st["objections"] += robjs
 

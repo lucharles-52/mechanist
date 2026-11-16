@@ -47,9 +47,11 @@ def test_a_control_must_be_this_claims_own_and_not_vouch_for_itself():
 
 
 def test_only_bench_results_or_a_retrieved_paper_reject():
-    assert inv.evidence_verdict("rejected", "literature", {}, ["R0001", "R0003"], RESULTS)[:2] == ("rejected", "literature")
+    assert inv.evidence_verdict("rejected", "literature", {}, ["R0001", "R0003"], RESULTS,
+                                quote="blocking X did not change Y")[:2] == ("rejected", "literature")
     assert inv.evidence_verdict("rejected", "literature", {}, ["R0001"], RESULTS)[0] == "not_distinguished"
-    assert inv.evidence_verdict("rejected", "bench", {}, ["R0001"], RESULTS, lab="X alone does nothing")[0] == "rejected"
+    assert inv.evidence_verdict("rejected", "bench", {}, ["R0001"], RESULTS, lab="X alone does nothing",
+                                quote="X alone does nothing")[0] == "rejected"
     v, *_, note = inv.evidence_verdict("rejected", "bench", {}, ["R0001"], RESULTS, lab="")
     assert v == "not_distinguished" and "gave none" in note
     assert inv.evidence_verdict("supported", "", {}, [], RESULTS) == ("supported", "", {}, "")
@@ -204,3 +206,16 @@ def test_best_guess_bars_are_longer_for_stronger_evidence():
                                                               {"explanation": "plausible", "evidence_rung": 5}]}])
     widths = [int(w) for w in __import__("re").findall(r"width:(\d+)%", html)]
     assert widths[0] > widths[1]
+
+
+def test_a_dry_lab_control_known_at_the_bench_counts_when_the_bench_note_exists():
+    # the cold review of ship (16 Nov 2026): the dry-lab read-out checked its control without the bench note, so a
+    # control "known_by": "bench" never counted, whatever the researcher had given
+    tests = [{"id": "T01", "text": "footprint", "m_ids": [], "question_id": "Q9"}]
+    q = Question(id="Q9", text="footprint", answer="flat", result_ids=THREAD)
+    item = {"test": "T01", "verdict": "settled", "finding": "flat", "control": {**CTL, "known_by": "bench"},
+            "bears_on": [{"circuit": 1, "outcome": "against"}]}
+    out, objs = inv.check_drylab_summary([item], tests, {"Q9": q}, RESULTS, {1})
+    assert out[0]["bears_on"][0]["outcome"] == "neutral" and any("gave none" in o for o in objs)
+    out, _ = inv.check_drylab_summary([item], tests, {"Q9": q}, RESULTS, {1}, lab="TNF raises the footprint in macrophages")
+    assert out[0]["bears_on"][0]["outcome"] == "against" and out[0]["control"]["known_by"] == "bench"

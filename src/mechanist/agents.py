@@ -18,7 +18,7 @@ from mechanist.investigate import normalize_id
 from mechanist.llm import LoggedLLM, RefusalError, parse_json
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v44"
+PROMPT_VERSION = "v45"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -212,7 +212,10 @@ and whether it STANDS (stays a candidate worth testing).
   job). Signals that share a pathway cannot be told apart by that pathway's footprint.
 - Rejecting a claim, setting it aside or ruling it out needs the researcher's bench results (LAB RESULTS) or a
   retrieved paper (the R id of the search) that argues against it: one that tested this step (the same signal,
-  receptor and kind of cell, or a stated reason it transfers), not one that merely mentions it. A test in this data alone never does, however
+  receptor and kind of cell, or a stated reason it transfers), not one that merely mentions it. Copy the passage that
+  argues against it into "quote", word for word: the sentence of the LAB RESULTS, or the paper's sentence as the
+  search returned it. Code looks for the passage there; when it is not found, the verdict is read as a test in this
+  data. A test in this data alone never does, however
   clean: with one or two disease samples it speaks for these patients, not for the mechanism.
 - Known mechanisms come first: before arguing against a step, name its best-established inducer from the literature
   and the lab results. A step the lab results show is taken as true; test only whether it applies in this tissue (are
@@ -232,8 +235,8 @@ LINKAGE_WEIGHT = """Weigh the disease linkage when you rank: a mediator, recepto
 in the diseases this disease occurs with (its comorbidities and shared genetics), in related diseases, in the same
 cell state in other tissues, or genetically (association evidence for this or related diseases), is MORE likely to be
 a real driver here and more important to test, and one that already has a drug in use for a related disease is more
-actionable. Raise its rank and its priority accordingly and say which linkage evidence raised it. Absence of reports in
-a rare disease is weak evidence against a link; absence across all related diseases is stronger."""
+actionable. Raise its rank and its priority accordingly and say which linkage evidence raised it. Absence of reports is
+not evidence against a link: nobody may have looked, least of all in a rare disease. It lowers nothing."""
 
 METHOD = """- Chase every answer: a good answer raises the next question (e.g. "a cytokine-response signature is up in cell X"
   -> "who makes that cytokine?" -> "is that cell also part of another arm?" -> "is this a feed-forward loop?"). Set
@@ -253,8 +256,9 @@ METHOD = """- Chase every answer: a good answer raises the next question (e.g. "
   2. Judge the screen; do not adopt its ranking. The ranking only reflects expression differences. For the leading
      candidates ask: is this ligand known to induce G (or G's program) in this cell type? Check with
      literature_search when unsure (general mechanism first, any tissue), and note when the literature does NOT
-     support it. Is the sender abundant where X is? Does the candidate separate the disease from BOTH comparison
-     groups? Would it also explain other observations? Which candidates are implausible (structural,
+     support it. Is the sender abundant where X is? Does the candidate separate the disease from healthy
+     tissue (it is involved) and from the related disease (it is specific)? These are two verdicts; one that is
+     involved but shared with the related disease stays. Would it also explain other observations? Which candidates are implausible (structural,
      antigen-presentation, a co-product of the same program, a marker of an expanded cell rather than a signal)?
   3. Look beyond the screen. Curated routes are incomplete, and G may not be induced by a ligand at all: consider
      a cell-intrinsic state or differentiation program, hypoxia or damage signals, microbial products, a
@@ -267,9 +271,10 @@ METHOD = """- Chase every answer: a good answer raises the next question (e.g. "
      the ligand (gene_profile, gene_by_state) describes; it tests nothing.
      Red flags you must act on: one ligand that "explains" every disease-up gene explains none of them; a
      correlation that most disease-up genes share; a receptor checked in the sending cell; a pathway whose
-     footprint is absent in X while the same footprint shows where that pathway is known to be active (that is the
-     positive control: it lowers every candidate that signals through it; without the control, absence decides
-     nothing). When findings conflict, say so and say which explanation each finding favours.
+     footprint is absent in X while the same footprint shows where that pathway is known to be active (that is a
+     positive control for that pathway: with it, the absence can weaken a candidate that signals through the
+     pathway, each candidate named with the control; without it, absence decides nothing). When findings
+     conflict, say so and say which explanation each finding favours.
   5. Record a verdict for each candidate you tested in "candidates": supported; weakened (a negative result with
      its positive control in "control": it ranks lower and stays a candidate); not_distinguished (the data could
      not tell); rejected (only when bench results or a retrieved paper argue against it: say which in "basis"),
@@ -307,9 +312,9 @@ Return JSON only: {{"answers": [{{"question_id": str, "status": "answered"|"part
 "needs_literature", "answer": str (2-5 sentences, with ids), "answer_ids": [ids], "conclusion": "observed"|
 "literature"|"inferred"|"none", "prior_knowledge": [str], "candidates": [{{"ligand": str, "sender": cell type,
 "receptor": str, "verdict": "supported"|"weakened"|"not_distinguished"|"rejected"|"untested", "basis":
-"data"|"bench"|"literature", "control": {{"id": R id, "shows": str, "known_by": R id or "bench"}} (for weakened), "reason": str (what the data showed)}}]
+"data"|"bench"|"literature", "quote": str (bench or literature: the passage, word for word), "control": {{"id": R id, "shows": str, "known_by": R id or "bench"}} (for weakened), "reason": str (what the data showed)}}]
 (upstream questions: every candidate inducer you weighed), "roles": [{{"cell": str, "role": str, "state": str,
-"verdict": "supported"|"weakened"|"not_distinguished"|"rejected"|"untested", "basis": str, "control": {{"id": R id, "shows": str, "known_by": R id or "bench"}},
+"verdict": "supported"|"weakened"|"not_distinguished"|"rejected"|"untested", "basis": str, "quote": str, "control": {{"id": R id, "shows": str, "known_by": R id or "bench"}},
 "reason": str}}] (function questions: every role you weighed)}}], "questions": [{{"kind": "presence"|"function"|"output"|"upstream"|"relation"|
 "disease_link"|"specificity"|"artifact" (the question type, NOT a tool name), "text": str, "cells": [cell types],
 "genes": [genes], "hypothesis_ids": [ids or "*"], "parent_id": str|null, "calls": [{{"tool": str,
@@ -467,9 +472,10 @@ or your answer:
  ids of your results and F ids of findings), "answer_ids": [ids], "conclusion": "observed"|"literature"|"inferred"|
  "none", "prior_knowledge": [str], "candidates": [{{"ligand": str, "sender": cell type, "receptor": str,
  "verdict": "supported"|"weakened"|"not_distinguished"|"rejected"|"untested", "basis": "data"|"bench"|"literature",
+ "quote": str (bench or literature: the passage, word for word),
  "control": {{"id": R id, "shows": str, "known_by": R id or "bench"}} (for weakened), "reason": str}}] (upstream questions; else []),
  "roles": [{{"cell": str, "role": str (one of the roles above), "state": str, "verdict": "supported"|"weakened"|
- "not_distinguished"|"rejected"|"untested", "basis": str, "control": {{"id": R id, "shows": str, "known_by": R id or "bench"}}, "reason": str}}] (function questions:
+ "not_distinguished"|"rejected"|"untested", "basis": str, "quote": str, "control": {{"id": R id, "shows": str, "known_by": R id or "bench"}}, "reason": str}}] (function questions:
  every role you weighed; else []),
  "follow_ups": [str: the questions your answer raises, most important first],
  "decisive_observation": str (when the explanations stay unseparated: the observation that would separate them;
@@ -1199,7 +1205,8 @@ Your earlier reviews of this stage:
 
 CANDIDATES_SYSTEM = f"""You are the PI revising the team's candidate mechanisms (stage 3). {WORKFLOW}
 Address every demand: add candidates drawn from the unexpected list where demanded, sharpen what each explains and
-what would refute it, drop only candidates the demands show to be untenable. Keep the hypothesis JSON schema.
+what would refute it. Drop a candidate only when bench results or a retrieved paper argue against it; a demand that
+rests on this data alone lowers no candidate. Keep the hypothesis JSON schema.
 {SCHEMA}"""
 
 EXPERIMENT_SYSTEM = f"""You are the team's experimentalist (stage 8). {WORKFLOW}
@@ -1507,10 +1514,13 @@ item write the entry a sceptical reader needs:
   enough donors and cells, no control that removes the effect) or the reason it is weak: "correlational",
   "underpowered", "over_controlled", "specificity_only", "absent_transcript", "indirect". Code reads "ruled out" on a
   test in this data as "not shown".
+- "quote": for "bench" or "literature", the passage the verdict rests on, word for word (a sentence of the LAB
+  RESULTS, or the paper's sentence as the search returned it). Code looks for it; a passage that is not there makes
+  the verdict a test in this data.
 - "standing": "candidate" (still worth testing at the bench) or "set_aside" (bench results or the literature argue
   against it and nothing known speaks for it).
 {NEGATIVE_EVIDENCE}
-Reply with JSON only: {{"entries": [{{"id": N id, "verdict": str, "test_kind": str, "control": {{"id": str, "shows":
+Reply with JSON only: {{"entries": [{{"id": N id, "verdict": str, "test_kind": str, "quote": str, "control": {{"id": str, "shows":
 str, "known_by": str}}, "standing": str,
 "because": str,
 "tests": [{{"what": str, "result": str, "ids": [R ids]}}], "power": str, "instead": str, "would_revive": str}}]}}"""
@@ -1582,7 +1592,8 @@ same JSON with every field.
   below a runner-up only when the check shows a positive control (the measurement detects the response where it is
   expected), and never makes it a "no": report what it found in "against" and what it could not decide.
 - Add a contrast row for each check that adds a comparison, with "plain".
-- Keep "kind": a finding a check turned against becomes "exploratory" or is dropped.
+- Keep "kind". A finding a check turned against stays: report the check in "against" with its positive control,
+  or say it had none. Without a control the finding keeps its place; nothing is dropped on a check in this data.
 Numbers must come from the material or the results (code drops any that do not). {{"answers": [...], "whats_new": [...]}}
 with the fields of the first pass plus "checked": [{{"what": str, "result": str, "ids": [ids]}}]. JSON only."""
 
@@ -2180,7 +2191,7 @@ from root to disease), "root": str, "edges": [{{{{"source": str, "target": str, 
 "loops": [str], "phenotype": [{{{{"item":
 str, "how": str}}}}], "predictions": [{{{{"test": str, "expects": str, "in_this_data": bool}}}}], "analogue": str,
 "unused": [str], "confidence": str}}}}], "ranking": str (what would change it), "accounting": [{{{{"link": str (L1, ...),
-"verdict": "used"|"set_aside"|"contradicted", "basis": "editorial"|"data"|"bench"|"literature", "control":
+"verdict": "used"|"set_aside"|"contradicted", "basis": "editorial"|"data"|"bench"|"literature", "quote": str, "control":
 {{{{"id": str, "shows": str, "known_by": str}}}}, "circuit": int, "reason": str, "ids": [ids]}}}}]}}}}}}}}"""
 
 CONSENSUS_SYSTEM = f"""You merge several independent sets of circuits that the team's hypothesizer built, one attempt at a
@@ -2483,7 +2494,8 @@ CONFERENCE_FORM = """TURN FORM. Reply with ONE JSON object; leave out every fiel
  "revise": [{"id": E id, "claim" | "starts" | "maintains" | "bridge" | "awkward": the new text, "prediction": a
    prediction to add}],
  "rank": {"order": [E ids, best first], "reason": why, citing ids or puzzles},
- "lower": [{"id": E id, "reason": str, "basis": "data" | "bench" | "literature", "result_ids": [ids], "control":
+ "lower": [{"id": E id, "reason": str, "basis": "data" | "bench" | "literature", "quote": the passage of the bench
+   note or the retrieved paper, word for word (bench or literature), "result_ids": [ids], "control":
    {"id": R id, "shows": what the same measurement detects and where, "known_by": an independent R id, or "bench"}}],
  "starters": [{"id": E id, "signal": the molecule(s) that made the first of it, "from": the cells present early that
    make it, "receptor": its receptor on the responding cells, "known": how it is known to induce the response (cite

@@ -262,27 +262,64 @@ def valid_control(control, pool, lab: str = "") -> tuple[dict, str]:
     return {"id": cid, "shows": shows[:300], "known_by": known}, ""
 
 
-def evidence_verdict(verdict, basis, control, result_ids, results: dict, lab: str = "") -> tuple[str, str, dict, str]:
+QUOTE_WORDS = 4  # fewer words than this are a term, not a passage
+
+
+def _words(text) -> str:
+    """Text as compared for a quoted passage: lower case, letters and digits only, single spaces."""
+    return " ".join(re.findall(r"[a-z0-9]+", str(text or "").lower()))
+
+
+def basis_quote(basis: str, quote, result_ids, results: dict, lab: str = "") -> tuple[bool, str]:
+    """Does a verdict on bench results or a paper rest on a passage that exists (SPEC E3)? The quote must be found,
+    word for word (case, spacing and punctuation aside), in the researcher's bench note (basis bench) or in a
+    literature result of the claim's own thread (basis literature). A leading "PMID n:" and parts joined by "..."
+    are allowed; every part must be found and one must be a passage (QUOTE_WORDS words). Returns (ok, why not)."""
+    if basis == "bench":
+        if not (lab or "").strip():
+            return False, "its basis is bench results, but the researcher gave none"
+        where, miss = [_words(lab)], "the quoted passage is not in the bench note"
+    elif basis == "literature":
+        where = [_words(results[i].summary) for i in result_ids
+                 if i in results and results[i].ok and results[i].tool in LITERATURE_TOOLS]
+        if not where:
+            return False, "it cites literature, but none of its results is a retrieved paper"
+        miss = "the quoted passage is not in a paper its thread retrieved"
+    else:
+        return False, "it rests on this data alone"
+    text = re.sub(r"^\s*\(?PMID:?\s*\d+\)?\s*(\(\d{4}\))?\s*[:,.]?\s*", "", str(quote or ""), flags=re.IGNORECASE)
+    parts = [x for x in (_words(x) for x in re.split(r"\.\.\.|\u2026|\[\.\.\.\]", text)) if x]
+    if not parts:
+        return False, f"it quotes no passage from {'the bench note' if basis == 'bench' else 'a retrieved paper'}"
+    if max(len(x.split()) for x in parts) < QUOTE_WORDS:
+        return False, f"its quote is a few words, not a passage ({miss})"
+    for body in where:
+        if all(f" {x} " in f" {body} " for x in parts):
+            return True, ""
+    return False, miss
+
+
+def evidence_verdict(verdict, basis, control, result_ids, results: dict, lab: str = "", quote: str = ""
+                     ) -> tuple[str, str, dict, str]:
     """An investigator's verdict under the evidence policy (agents.EVIDENCE_POLICY). "rejected" stands only on bench
-    results (the researcher gave some) or a retrieved paper (a literature result among the thread's results); "weakened"
-    only with a valid positive control for this claim (valid_control). A data-only rejection with a control is read as
-    weakened, without one as not_distinguished. Returns (verdict, basis, control, note: "" or why it changed)."""
+    results or a retrieved paper, and only when the passage it quotes is found there (basis_quote); "weakened" only
+    with a valid positive control for this claim (valid_control), or on such a passage. A rejection that does not
+    stand is read as a test in this data: weakened with a control, without one not_distinguished. Returns (verdict,
+    basis, control, note: "" or why it changed)."""
     v = str(verdict or "untested").strip().lower().replace(" ", "_")
     v = v if v in VERDICTS | {"untested"} else "untested"
     basis = str(basis or "").strip().lower()
     mine = [i for i in result_ids if i in results and results[i].ok]
     ctl, why = valid_control(control, mine, lab) if v in ("weakened", "rejected") else ({}, "")
-    lit = any(results[i].tool in LITERATURE_TOOLS for i in mine)
-    stands = (basis == "bench" and bool((lab or "").strip())) or (basis == "literature" and lit)
+    stands, on = basis_quote(basis, quote, mine, results, lab) if v in ("weakened", "rejected") else (False, "")
     if v == "rejected" and not stands:
-        on = ("its basis is bench results, but the researcher gave none" if basis == "bench" else
-              "it cites literature, but the thread retrieved no paper" if basis == "literature" else
-              "it rests on this data alone")
         new = "weakened" if ctl else "not_distinguished"
-        return new, basis or "data", ctl, f"rejected on {on}: read as {new.replace('_', ' ')}" + (
+        return new, basis or "data", ctl, f"rejected, but {on}: read as {new.replace('_', ' ')}" + (
             f" ({why})" if not ctl else "")
     if v == "weakened" and not ctl and not stands:
-        return "not_distinguished", basis or "data", {}, f"weakened, but {why}: read as not distinguished"
+        return "not_distinguished", basis or "data", {}, (
+            f"weakened, but {why}" + (f" and {on}" if basis in ("bench", "literature") else "")
+            + ": read as not distinguished")
     return v, basis if v in ("weakened", "rejected") else "", ctl, ""
 
 
@@ -1067,11 +1104,12 @@ def check_items(accounting: list[dict], items: list[dict]) -> list[Objection]:
 
 
 def check_accounting(accounting: list[dict], link_ids: list[str], known: set[str], lit_ids: set[str] | None = None,
-                     lab: str = "") -> list[Objection]:
+                     lab: str = "", results: dict | None = None) -> list[Objection]:
     """Every ledger link must be accounted for by the circuits: used (in a circuit), set aside (with a reason) or
     contradicted (with a data id that exists). A link left out, or a verdict without what it needs, is an objection.
     Under the evidence policy (agents.EVIDENCE_POLICY), given lit_ids (the run's literature results):
-    - "contradicted" stands only on a cited paper or on bench results the researcher gave (basis "bench"); otherwise
+    - "contradicted" stands only on a cited paper or on bench results the researcher gave (basis "bench") and, given
+      results (the run's results by id), only when the passage it quotes is found there (basis_quote); otherwise
       it is read as set aside on data, and the entry is changed in place so later stages see the same verdict;
     - a link set aside on data (basis "data", or citing data results) needs a valid positive control (valid_control):
       an uncontrolled negative is no reason to leave a link out, and the objection asks the circuits to use it or give
@@ -1084,15 +1122,22 @@ def check_accounting(accounting: list[dict], link_ids: list[str], known: set[str
             basis = str(a.get("basis", "")).strip().lower()
             ids = [str(x) for x in a.get("ids") or []]
             if v == "contradicted":
-                paper = any(cited_id(x, lit_ids) for x in ids)
+                papers = [i for i in (cited_id(x, lit_ids) for x in ids) if i]
                 bench = basis == "bench" and bool((lab or "").strip())
-                if paper or bench:
+                why_not = "on this data alone"
+                if results is not None and (papers or bench or basis in ("bench", "literature")):
+                    ok, why_not = basis_quote("bench" if basis == "bench" else "literature", a.get("quote"), papers,
+                                              results, lab)
+                    why_not = f"but {why_not}"
+                else:
+                    ok = bool(papers) or bench
+                if ok:
                     continue
                 a["verdict"], a["given"], a["basis"] = "set_aside", "contradicted", "data"
                 a["reason"] = f"Argued against in this data only (not contradicted: that needs a paper or bench " \
                               f"results): {a.get('reason', '')}"
                 out.append(Objection(target="circuits", kind="overreach_level", source="verifier",
-                                     text=f"Ledger link {a.get('link')} is called contradicted on this data alone; "
+                                     text=f"Ledger link {a.get('link')} is called contradicted {why_not}; "
                                           f"read as set aside (agents.EVIDENCE_POLICY)."))
                 v, basis = "set_aside", "data"
             data_ids = [x for x in ids if cited_id(x, known) and not cited_id(x, lit_ids)]
@@ -2192,8 +2237,8 @@ def check_triage(ans: dict, cands: list[dict], known: set[str], mids: set[str], 
     return {"tests": tests, "answered": answered, "not_in_data": not_here, "unaccounted": left}, objs
 
 
-def check_drylab_summary(items: list, tests: list[dict], questions: dict, results: dict, ranks: set[int]
-                         ) -> tuple[list[dict], list[str]]:
+def check_drylab_summary(items: list, tests: list[dict], questions: dict, results: dict, ranks: set[int],
+                         lab: str = "") -> tuple[list[dict], list[str]]:
     """The read-out of the tests that ran, in the experiment stage's answered-in-data shape. A finding keeps only the
     sentences whose numbers appear in the results its question ran; a verdict on a circuit needs a known rank; "against"
     needs a positive control (an R id among the question's results), else it reads "neutral"."""
@@ -2212,7 +2257,7 @@ def check_drylab_summary(items: list, tests: list[dict], questions: dict, result
             (dropped if bad else kept).append(s)
         if dropped:
             objs.append(f"{t['id']}: {len(dropped)} sentence(s) dropped from the finding, numbers not in its results.")
-        control, why = valid_control(x.get("control"), rids)
+        control, why = valid_control(x.get("control"), rids, lab)
         bears = []
         for b in x.get("bears_on") or []:
             try:
@@ -2590,14 +2635,12 @@ def check_ruled_out(entries: list, items: list[dict], questions: dict, results: 
             v = "not_shown"
         tk = str(x.get("test_kind") or "").strip().lower().replace(" ", "_")
         tk = tk if tk in IN_DATA_TESTS + STANDING_BASES else "indirect"
-        lit = any(results[i].tool in LITERATURE_TOOLS for t in tests for i in t["ids"])
-        if tk == "bench" and not (lab or "").strip():
-            objs.append(f"{it['id']}: rests on bench results, but the researcher gave none; read as a test in the data.")
-            tk = "indirect"
-        elif tk == "literature" and not lit:
-            objs.append(f"{it['id']}: rests on the literature, but no test row cites a retrieved paper; read as a test "
-                        f"in the data.")
-            tk = "indirect"
+        if tk in STANDING_BASES:  # bench or literature: the passage it quotes must be there (basis_quote)
+            ok, why_not = basis_quote(tk, x.get("quote"), [i for t in tests for i in t["ids"]], results, lab)
+            if not ok:
+                objs.append(f"{it['id']}: rests on {'bench results' if tk == 'bench' else 'the literature'}, but "
+                            f"{why_not}; read as a test in the data.")
+                tk = "indirect"
         control, why = valid_control(x.get("control"), set(valid) | {i for t in tests for i in t["ids"]}, lab)
         if v == "ruled_out" and tk not in STANDING_BASES:
             v = "weakened" if control else "not_shown"
