@@ -17,6 +17,18 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
   with SPEC R1/E3. If it is wanted, reapply it by hand against SPEC; do not merge it.
 - `ruled-out` (504c26d) is a stale merge whose content is already in HEAD. The branch can be deleted.
 - The main checkout `mechanist/` is on `fix-group-order`, not `main`.
+- Branch `thread-refusal` (from `main`) holds SPEC L1 (e3fb07a, cherry-picked) and L2, so a run on main survives a
+  safety-filter refusal in a thread. p064 (11 Nov) stopped twice on one, on code without L1. Merging it needs the
+  user's go-ahead (S5). The rule text is on branch `spec-refusal` (on `no-weak-demotions`), with the L1 fix that
+  `thread-refusal` also carries. Merging the two (tried 11 Nov): `run_thread` in agents.py conflicts in two hunks
+  (its signature, the step call); keep `thread-refusal`'s side in both. The CLI's in-loop refusal raise (6d1ec22)
+  must then raise `RefusalError`; `test_thread_refusal.py` fails until it does. With both, the merged suite passes
+  except `test_leap_probe` (an extra "backward" framing), which fails on `no-weak-demotions` alone. Neither L1 nor L2
+  bumps a stage. L1 runs a reply in markup as its call where the old code asked again, and L2 acts only on a refusal,
+  which no published run met (it would have stopped), so no published output is wrong for want of them. Confirm, or
+  bump the thread stages (a rerun of every published study).
+- Decide whether to keep `refusal_model` (6d1ec22, default opus): it resends a refused CLI call to Opus, and Opus
+  refused the same requests in round f and on p064. `thread-refusal` leaves it out of main.
 - One `~/.config/claude/oauth_token_*` seat is revoked. Log it in again or remove it.
 - The portal conference page is live on sati from the `portal-conference` worktree (Projects repo). Check that it is
   committed.

@@ -40,7 +40,10 @@ def test_an_unusable_reply_goes_back_without_its_runaway_tail():
     # round f p033 replicate 2: an unclosed <invoke> then thousands of blank lines and stray </invoke>; sent back
     # as the model's turn, Sonnet and Opus refused the request ([reasoning_extraction]) every time
     runaway = '<invoke name="compute">\n<parameter name="code">\nx = 1' + "\n" * 3000 + "</invoke>\n\n" * 40
-    llm = FakeLLM([runaway, ANSWER])
-    agents.run_thread(llm, "t:Q1", "sys", "user", _execute([]), max_steps=4)
-    said = llm.seen[1][2]["content"]
+    llm, calls = FakeLLM([runaway, ANSWER]), []
+    agents.run_thread(llm, "t:Q1", "sys", "user", _execute(calls), max_steps=4)
+    assert calls == []  # its parameter never closes: not a complete call, so no tool runs
+    said, asked = llm.seen[1][2]["content"], llm.seen[1][3]["content"]
+    assert said.startswith("(reply not in the JSON form") and "x = 1" in said  # its opening words, no markup
     assert len(said) < 600 and "\n\n\n" not in said and "<invoke" not in said
+    assert asked.startswith("Your last reply could not be used")

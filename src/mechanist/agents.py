@@ -500,8 +500,8 @@ def _invoke_call(reply: str) -> dict | None:
     """A tool call the model wrote in its own markup (<invoke name=..><parameter name=..>..</parameter></invoke>)
     instead of JSON, read as {"purpose", "tool", "args"}; None when the reply is not one complete call."""
     m = re.search(r'<invoke name="([\w.-]+)">(.*?)</invoke>', reply, re.DOTALL)
-    if not m:
-        return None
+    if not m or m.group(2).count("<parameter name=") != m.group(2).count("</parameter>"):
+        return None  # a parameter left open (a runaway reply that a stray </invoke> closes) is not a call
     params = {}
     for k, v in re.findall(r'<parameter name="([\w.-]+)">(.*?)</parameter>', m.group(2), re.DOTALL):
         v = v.strip("\n")
