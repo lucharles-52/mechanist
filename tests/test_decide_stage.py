@@ -1,0 +1,134 @@
+"""The decision before the answer, end to end on the synthetic study with a scripted model (docs/SPEC.md, section A):
+the roles run as threads, their write-ups are checked, every pair is decided in both orders, the challenger aims at
+the leader, and the answer's prompt carries the order."""
+
+import json
+
+from conftest import make_cells
+from test_runner import _cfg
+
+from mechanist import agents
+from mechanist.llm import Replay
+from mechanist.present import load_run
+from mechanist.runner import Runner
+
+LAB = ("Recombinant ligand alpha added to cultured stromal cells induced the chemokine within six hours in three "
+       "donors. Blocking the receptor abolished the response.")
+QUESTION = "Does the alpha to stroma to chemokine loop drive the lesion?"
+CIRCS = [{"rank": 1, "title": "Myeloid loop", "summary": "myeloid cells feed themselves"},
+         {"rank": 2, "title": "T cell loop", "summary": "T cells drive it"}]
+ENTRIES = [{"id": "N01", "kind": "role", "claim": "B cells organize", "standing": "candidate", "verdict": "not_shown",
+            "because": "", "tests": []},
+           {"id": "N02", "kind": "alternative", "claim": "The alpha to stroma to chemokine loop", "standing": "candidate",
+            "verdict": "not_shown", "because": "never tested directly", "tests": []}]
+
+
+def _call(tool, **args):
+    return json.dumps({"thought": "look", "tool": tool, "args": args})
+
+
+def _answer(text, ids):
+    return json.dumps({"thought": "enough", "answer": {"status": "answered", "answer": text, "answer_ids": ids,
+                                                       "conclusion": "observed"}})
+
+
+def _thread(rid):
+    return [_call("lineage_share", lineage="B cell"), _answer(f"B cells are present in the disease ({rid}).", [rid])]
+
+
+def _pair(winner, basis):
+    return json.dumps({"winner": winner, "basis": basis, "why": "it is known to work", "flip": "blockade does nothing"})
+
+
+def _replay(**over):
+    rep = {
+        "decide:seat": json.dumps({"seats": [{"id": "N02", "same_as": 0, "rests_on": "bench", "passage":
+                                              "Recombinant ligand alpha added to cultured stromal cells induced the chemokine"}]}),
+        # threads: three advocates (Q01-Q03), comparator, timeline, clinician (Q04-Q06), then the challenger (Q07)
+        "decide:Q01": _thread("R0001"), "decide:Q02": _thread("R0006"), "decide:Q03": _thread("R0011"),
+        "decide:Q04": _thread("R0016"), "decide:Q05": _thread("R0021"), "decide:Q06": _thread("R0026"),
+        "decide:Q07": _thread("R0027"),
+        "decide:brief:K1": json.dumps({"version": "myeloid loop", "steps": [], "data_for": [{"what": "B cells present", "ids": ["R0001"]}],
+                                       "bridge": "", "prediction": "p1", "test": "t1"}),
+        "decide:brief:K2": json.dumps({"version": "T loop", "steps": [
+            {"step": "T cells act", "known_by": "literature", "passage": "A sentence no retrieved paper holds at all", "ids": []}],
+            "data_for": [], "bridge": "", "prediction": "p2", "test": "t2"}),
+        "decide:brief:K3": json.dumps({"version": "alpha loop", "steps": [
+            {"step": "alpha acts on stroma", "known_by": "bench", "passage": "Blocking the receptor abolished the response", "ids": []}],
+            "data_for": [], "bridge": "b3", "prediction": "p3", "test": "t3"}),
+        "decide:reading:comparator": json.dumps({"readings": [
+            {"key": "K3", "aspect": "specific", "reading": "against", "text": "not above the comparator", "by": "data", "ids": ["R0016"]},
+            {"key": "K1", "aspect": "involved", "reading": "for", "text": "present", "by": "data", "ids": ["R0016"]}]}),
+        "decide:reading:timeline": json.dumps({"readings": []}),
+        "decide:reading:clinician": "not json", "decide:reading:clinician#retry": "still not json",
+        "decide:pair:K1:K2": _pair(1, ["data_for"]), "decide:pair:K2:K1": _pair(2, ["data_for", "literature"]),
+        "decide:pair:K1:K3": _pair(2, ["bench"]), "decide:pair:K3:K1": _pair(1, ["bench", "story"]),
+        "decide:pair:K2:K3": _pair(2, ["bench"]), "decide:pair:K3:K2": _pair(1, ["bench"]),
+        "decide:challenge": json.dumps({"rival": "K1", "observation": "o", "test": "t", "result": "against_leader",
+                                        "text": "flat", "ids": ["R0027"]}),
+    }
+    rep.update(over)
+    return rep
+
+
+def _runner(projects, tmp_path, rep, **cfg):
+    c = _cfg(projects).model_copy(update={"thread_steps": 3, "thread_workers": 2, "lab_results": LAB,
+                                          "guidance": QUESTION, **cfg})
+    r = Runner(c, tmp_path / "runs" / "d", llm_backend=Replay(rep), cells=make_cells())
+    r.run(stop_after="findings")
+    ctx, _res = load_run(tmp_path / "runs" / "d")
+    return r, ctx
+
+
+def test_roles_run_pairs_are_decided_and_the_bench_backed_mechanism_leads(projects, findings, tmp_path):
+    r, ctx = _runner(projects, tmp_path, _replay())
+    decision, new_res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert [(c["key"], c["source"]) for c in decision["contenders"]] == [("K1", "circuit"), ("K2", "circuit"), ("K3", "readout")]
+    assert decision["order"] == ["K3", "K1", "K2"] and decision["leader"] == "K3"
+    assert decision["wins"] == {"K1": 1, "K2": 0, "K3": 2}
+    # K2 was asked second and named itself on data it does not have and a passage nobody found: K1 wins that pair
+    k21 = next(d for d in decision["decisions"] if (d["a"], d["b"]) == ("K2", "K1"))
+    assert k21["winner"] == "K1" and k21["basis"] == ["data_for"] and {x["basis"] for x in k21["dropped"]} == {"literature"}
+    assert decision["briefs"]["K3"]["grounds"] == ["bench"] and decision["briefs"]["K2"]["steps"][0]["known_by"] == "argued"
+    # the comparator's reading against K3 had no positive control: kept, and it does not count
+    against = next(x for x in decision["readings"] if x["key"] == "K3")
+    assert against["reading"] == "against" and against["counts"] is False
+    # the challenger aimed at the leader; its result against it had no control, so no pair was asked again
+    assert decision["challenge"]["leader"] == "K3" and decision["challenge"]["counts"] is False
+    assert len(decision["decisions"]) == 6
+    assert [q["id"] for q in decision["questions"]] == [f"Q{n:02d}" for n in range(1, 8)]
+    assert {x.id for x in new_res} >= {"R0001", "R0027"}
+    assert any("clinician" in o for o in objs)  # a role whose write-up could not be read is said, not hidden
+
+
+def test_a_challenge_that_counts_reopens_only_the_leaders_pair(projects, findings, tmp_path):
+    rep = _replay(**{
+        "decide:challenge": json.dumps({"rival": "K1", "observation": "o", "test": "t", "result": "for_rival",
+                                        "text": "the rival's signal is there", "ids": ["R0027"]}),
+        "decide:pair2:K3:K1": _pair(2, ["data_for"]), "decide:pair2:K1:K3": _pair(1, ["data_for"])})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["challenge"]["counts"] is True and len(decision["decisions"]) == 8
+    assert decision["order"] == ["K1", "K3", "K2"] and decision["wins"] == {"K1": 2, "K2": 0, "K3": 1}
+
+
+def test_no_decision_without_two_contenders_or_when_switched_off(projects, findings, tmp_path):
+    r, ctx = _runner(projects, tmp_path, {})
+    assert r._decide(ctx, CIRCS[:1], ENTRIES[:1], {}, []) == ({}, [], [])
+    r2, ctx2 = _runner(projects, tmp_path / "off", _replay(), decide=False)
+    assert r2._decide(ctx2, CIRCS, ENTRIES, {}, []) == ({}, [], [])
+
+
+def test_the_answer_is_written_from_the_decided_order(projects, findings, tmp_path, monkeypatch):
+    r, ctx = _runner(projects, tmp_path, _replay())
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    seen = {}
+
+    def fake(llm, tag, user, system=agents.ANSWER_SYSTEM):
+        seen["user"] = user
+        return {"answers": [], "whats_new": []}
+    monkeypatch.setattr(agents, "answer_question", fake)
+    r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
+    assert "THE DECISION" in seen["user"] and "1. K3 (read-out N02): The alpha to stroma to chemokine loop" in seen["user"]
+    r._answer_question(ctx, CIRCS, ENTRIES, {})
+    assert "THE DECISION" not in seen["user"]

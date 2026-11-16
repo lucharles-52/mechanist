@@ -1,7 +1,7 @@
-"""Read a finished ruled-out stage again: the read-out (each entry with its probability) and the answer to the
-submitter's question, from the stress tests the stage already ran. No data queries and no cell object, so it runs on
-a login node in minutes: two model calls. The answer's own in-data checks need the cell data, so run it on a compute
-node to have them run (without the cells they are reported as not run).
+"""Read a finished ruled-out stage again: the read-out, the decision before the answer (docs/SPEC.md, section A) and
+the answer to the submitter's question, from the stress tests the stage already ran. The decision's role threads and
+the answer's own in-data checks query the cell data, so run it on a compute node (a login node kills it). With
+--no-decide and no cells it is two model calls: the read-out and the answer, its checks reported as not run.
 
     uv run python scripts/ruled_out_readout.py --from runs/<run with ruled_out.json> --out runs/<new>
 
@@ -29,6 +29,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, required=True, help="the new run folder")
     ap.add_argument("--answer-only", action="store_true",
                     help="keep the source's read-out when it already has a probability per entry; redo only the answer")
+    ap.add_argument("--no-decide", action="store_true", help="skip the decision before the answer (SPEC A)")
     a = ap.parse_args()
     src, out = a.src.resolve(), a.out.resolve()
     if out == src:
@@ -47,10 +48,12 @@ def main() -> None:
         entries, robjs = ro["entries"], []  # the read-out already carries a call per entry: keep it
     else:
         entries, robjs = r.readout_ruled_out(circs, ro["items"], qs, every)
-    answers, whats_new, aobjs, checked = r._answer_question(ctx, circs, entries, every)
-    new = {**ro, "entries": entries, "answers": answers, "whats_new": whats_new,
-           "results": list(ro.get("results") or []) + [c.model_dump() for c in checked],
-           "objections": [o for o in ro.get("objections") or [] if o.startswith(THREAD_CHECKS)] + robjs + aobjs}
+    decision, dres, dobjs = ({}, [], []) if a.no_decide else r._decide(ctx, circs, entries, every, qs)
+    every.update({x.id: x for x in dres})
+    answers, whats_new, aobjs, checked = r._answer_question(ctx, circs, entries, every, decision)
+    new = {**ro, "entries": entries, "decision": decision, "answers": answers, "whats_new": whats_new,
+           "results": list(ro.get("results") or []) + [c.model_dump() for c in dres + checked],
+           "objections": [o for o in ro.get("objections") or [] if o.startswith(THREAD_CHECKS)] + robjs + dobjs + aobjs}
     (out / "ruled_out.json").write_text(json.dumps(new, indent=1, default=str))
     ctx["ruled_out"] = new
     md, _ = report.build(cfg, ctx, out)
@@ -58,7 +61,8 @@ def main() -> None:
     (out / "report.md").write_text(f"{head}\n\n> **Read-out only.** The ruled-out stage's read-out and answer were "
                                    f"redone on the stress tests of `{src.name}`; nothing else was rerun.\n\n{rest}")
     print(f"wrote {out / 'ruled_out.json'}: {len(entries)} entries, {len(answers)} answers, "
-          f"{len(whats_new)} new findings, {len(new['objections'])} objections")
+          f"{len(whats_new)} new findings, {len(new['objections'])} objections; decided order: "
+          f"{', '.join(decision.get('order') or []) or 'no decision'}")
 
 
 if __name__ == "__main__":

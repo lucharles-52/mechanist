@@ -18,7 +18,7 @@ from mechanist.investigate import normalize_id
 from mechanist.llm import LoggedLLM, RefusalError, parse_json
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v46"
+PROMPT_VERSION = "v47"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -1624,7 +1624,7 @@ WHAT EACH CELL POPULATION IS DOING (the evidence ledger's ranked best guesses):
 {roles}
 
 WHAT WAS ARGUED AGAINST, STRESS-TESTED (id, claim, verdict, standing, because, tests):
-{ruled_out}{lab}"""
+{ruled_out}{decision}{lab}"""
 
 
 def answer_question(llm: LoggedLLM, tag: str, user: str, system: str = ANSWER_SYSTEM) -> dict:
@@ -1634,6 +1634,182 @@ def answer_question(llm: LoggedLLM, tag: str, user: str, system: str = ANSWER_SY
         return {"answers": [x for x in d["answers"] if isinstance(x, dict)],
                 "whats_new": [x for x in d.get("whats_new") or [] if isinstance(x, dict)]}
     return _ask(llm, tag, system, user, parse) or {"answers": [], "whats_new": []}
+
+# ---- the decision before the answer (docs/SPEC.md, section A): one job per role, checked by decide.py -------------
+SEAT_SYSTEM = """You seat mechanisms for a decision. You get the circuits (rank: title, summary) and the mechanisms the
+run argued against that still stand. For each of those mechanisms say:
+- "same_as": the rank of the circuit that is the same mechanism (the same cells and signals in the same direction), or
+  0 when it is a different explanation.
+- "rests_on": "bench" (the researcher's lab results show a step of it), "question" (the submitter's question proposes
+  it), "literature" (an established mechanism for this disease or this step), "other", or "artifact" (not biology: an
+  explanation by site, batch, depth or capture; it is not seated).
+- "passage": for "bench" or "question", one sentence copied word for word from the lab results or from the question.
+  Code looks for it; without it the mechanism is seated as "other".
+Reply with JSON only: {"seats": [{"id": "N01", "same_as": 0, "rests_on": "other", "passage": ""}]}"""
+
+SEAT_USER = """THE SUBMITTER'S QUESTION:
+{question}
+
+THE CIRCUITS:
+{circuits}
+
+THE MECHANISMS THAT STILL STAND (id, claim, why it stands):
+{entries}{lab}"""
+
+ADVOCATE_MARK = "Advocate for {key}."
+ADVOCATE_ASK = ADVOCATE_MARK + """ Your one job: build the strongest honest version of this mechanism. Other roles weigh
+the evidence against it; you do not.
+Mechanism {key}: {title}
+{summary}
+In order. (1) Write it as a chain of steps (sender, signal, receptor, receiver, effect) that ends at the phenotype.
+(2) For each step find what is already established: the researcher's lab results, a paper (literature_search, a few
+plain words), or a clinical response to a drug that hits the step (trial_search, literature_search). Copy the sentence
+word for word; a step with no copied sentence is counted as argued, not as known. (3) Show what these data hold for
+it: the signal, its receptor, the cells and the response, in the disease against the comparator and normal tissue. A
+raised signal with a receptor that is merely present is support. (4) Where the data miss a step, give the bridge that
+would connect it and why it is plausible. (5) One distinctive prediction: true if this mechanism is right, false under
+its rivals. (6) The cheapest test of that prediction.
+Answer with the chain; per step what is known (the copied sentence and its result id) or argued; the data for it
+(result ids); the bridge; the prediction; the test."""
+
+READER_MARKS = {"comparator": "Comparator reader.", "timeline": "Timeline keeper.", "clinician": "Clinician."}
+READER_ASKS = {
+    "comparator": READER_MARKS["comparator"] + """ Your one job: two separate readings of these data for each mechanism
+below. INVOLVED: are its cells, signal and response present and raised in the disease against normal tissue?
+SPECIFIC: is it higher in the disease than in the comparator disease? These are different questions: a mechanism can
+be involved and shared with the comparator. Use like-for-like contrasts (the same cell type, the same tissue, per
+donor) across the three groups. A reading against needs a positive control: the same measurement detecting a response
+where it is known to be. Without one the data are silent, and you say so.
+{table}
+Answer per mechanism: involved (for, against or silent) and specific (for, against or silent), each with its numbers
+and result ids, and the positive control of any reading against.""",
+    "timeline": READER_MARKS["timeline"] + """ Your one job: for each mechanism below, what would START the process and
+what would MAINTAIN it, and which timing is established: by the researcher's lab results, by a paper (copy the
+sentence), or by these data (early against late lesions, acute against chronic samples, the order in which cells
+arrive). A cell that arrives late can maintain a process it did not start. A mechanism is out of order only when an
+established timing says so; a guess about timing is not one.
+{table}
+Answer per mechanism: starts (for, against or silent: does the established timing let it start the process?) and
+maintains (for, against or silent), each with the copied sentence or the result ids it rests on.""",
+    "clinician": READER_MARKS["clinician"] + """ Your one job: read the clinical facts for each mechanism below. Which
+drugs that hit a step of it help or fail in this disease (trial_search, literature_search; copy the sentence, and keep
+"never tried", "tried and failed" and "helps some patients" apart)? What were these donors exposed to (medication,
+treatment) that could change its signal? How certain is each donor's diagnosis? Is its signal carried by a subgroup of
+the patients?
+{table}
+Answer per mechanism: the clinical reading (for, against or silent) with the copied sentence or the result ids it
+rests on, and the subgroup if there is one."""}
+
+CHALLENGER_MARK = "Challenger."
+CHALLENGER_ASK = CHALLENGER_MARK + """ The leader is {leader}: {ltitle}. Its nearest rival is {rival}: {rtitle} (you may
+name another rival from the list). Your one job: name the single observation that would put the rival ahead of the
+leader, and test it in these data now: in the cell the claim is about, against the comparator and normal tissue, with
+its positive control (the same measurement where the response is known to be).
+{table}
+Answer with the observation, the test you ran and what it showed: it favours the leader, it favours the rival, it
+argues against the leader (only with the positive control), or it could not be run here."""
+
+ROLE_READOUT = """You write up one role's thread as JSON for the decision: from its answer and its results, nothing
+added. Copy numbers as the results give them. A passage is a sentence copied word for word from the researcher's lab
+results or from a paper among the results; code looks for it.
+"""
+BRIEF_SYSTEM = ROLE_READOUT + """The role is the advocate of one mechanism. Reply with JSON only:
+{"version": "the mechanism in its strongest form, one or two sentences",
+ "steps": [{"step": "sender, signal, receptor, receiver, effect",
+            "known_by": "bench" | "literature" | "clinical" | "argued",
+            "passage": "for bench, literature or clinical: the copied sentence (a step without a found passage is
+                        counted as argued)", "ids": ["R0001"]}],
+ "data_for": [{"what": "what these data show for it", "ids": ["R0002"]}],
+ "bridge": "the inferred step that connects what the data miss, and why it is plausible",
+ "prediction": "one distinctive prediction", "test": "the cheapest test of it"}"""
+READING_SYSTEM = ROLE_READOUT + """The role is the {reader}. Reply with JSON only, one reading per mechanism and aspect
+(aspects: {aspects}):
+{{"readings": [{{"key": "K1", "aspect": "{first}", "reading": "for" | "against" | "silent",
+               "text": "what was found, one or two sentences", "by": "data" | "bench" | "literature" | "clinical",
+               "passage": "for bench, literature or clinical: the copied sentence", "ids": ["R0001"],
+               "control": {{"id": "the result in which the same measurement detects the response where it is known",
+                           "shows": "what it detects and where", "known_by": "another result id, or bench"}}}}]}}
+"silent" is a reading: the data or the sources say nothing either way. A reading "against" from these data needs its
+"control"; without one, code counts it as silent. Leave "control" out when there is none."""
+CHALLENGE_SYSTEM = ROLE_READOUT + """The role is the challenger of the leading mechanism. Reply with JSON only:
+{"rival": "K2", "observation": "the observation that would put the rival ahead",
+ "test": "the test that was run", "result": "for_leader" | "for_rival" | "against_leader" | "not_run",
+ "text": "what it showed, one or two sentences", "ids": ["R0001"],
+ "control": {"id": "...", "shows": "...", "known_by": "..."}}
+"against_leader" needs its "control"; without one, code counts it as moving nothing."""
+
+ROLE_USER = """{head}
+
+THE THREAD'S ANSWER [{status}]:
+{answer}
+
+ITS RESULTS:
+{results}{lab}"""
+
+PAIR_SYSTEM = """You are the PI, and here you only decide. Two mechanisms are in front of you, each with its
+advocate's brief and what the comparator reader, the timeline keeper and the clinician found. Only one can go to the
+bench first: which? You must choose one. "The data cannot say" is not a choice: the data rarely settle a question,
+and a decision under uncertainty is still a decision.
+Decide the way a PI does: what is known to work (the researcher's lab results first, then the literature and clinical
+responses) together with what these data show. Suggestive data for a known mechanism beat a weak pattern against it.
+A test in these data against a mechanism weighs only where a reading is marked COUNTS (it had a positive control).
+Being raised in the comparator disease too does not make a mechanism less involved. A cell that arrives late can
+maintain what it did not start.
+Reply with JSON only:
+{"winner": 1 or 2,
+ "basis": [one or more of "bench", "literature", "clinical", "data_for", "data_against", "timing", "story"],
+ "why": "two sentences", "flip": "the one observation that would make you choose the other"}
+basis: "bench", "literature", "clinical" = a FOUND passage for the winner; "data_for" = results of this run for the
+winner; "data_against" = a test against the loser that COUNTS; "timing" = a timeline reading that COUNTS; "story" = it
+explains the phenotype more completely. Code drops a basis the material does not carry, and a decision left with
+none decides nothing."""
+
+PAIR_USER = """THE SUBMITTER'S QUESTION:
+{question}
+
+Disease phenotype: {phenotype}
+
+MECHANISM 1
+{one}
+
+MECHANISM 2
+{two}{challenge}{lab}"""
+
+DECISION_BLOCK = """
+
+THE DECISION (made before this answer: every pair of mechanisms was put to the PI in both seat orders with "only one
+can go to the bench first: which?", and code kept only the bases the roles' material carries). Write the answer from
+this order: the first mechanism that bears on a part of the question is the committed call for that part, and the
+others stay live as runners-up, each with what would flip its pair. Do not reorder it. Where you disagree with a
+pair, say so and name the observation that would settle it. A circuit keeps its circuit rank; when the decision
+places it differently, give both.
+{decision}"""
+
+
+def seat(llm: LoggedLLM, tag: str, user: str) -> dict:
+    def parse(d):
+        if not isinstance(d, dict) or not isinstance(d.get("seats"), list):
+            raise TypeError("expected {seats: [...]}")
+        return {str(x.get("id")): x for x in d["seats"] if isinstance(x, dict)}
+    return _ask(llm, tag, SEAT_SYSTEM, user, parse) or {}
+
+
+def role_readout(llm: LoggedLLM, tag: str, system: str, user: str, key: str | None = None):
+    """One role's thread as JSON (a dict, or the list under `key`); None when the reply cannot be used."""
+    def parse(d):
+        if not isinstance(d, dict) or (key and not isinstance(d.get(key), list)):
+            raise TypeError(f"expected a JSON object{' with ' + key if key else ''}")
+        return d[key] if key else d
+    return _ask(llm, tag, system, user, parse)
+
+
+def decide_pair(llm: LoggedLLM, tag: str, user: str) -> dict | None:
+    def parse(d):
+        if not isinstance(d, dict) or str(d.get("winner")).strip() not in ("1", "2"):
+            raise ValueError('"winner" must be 1 or 2: one of the two goes to the bench first')
+        return d
+    return _ask(llm, tag, PAIR_SYSTEM, user, parse)
+
 
 RULED_OUT_USER = """The model as it stands (circuits, rank: title):
 {circuits}{lab}

@@ -488,6 +488,7 @@ def build(cfg, ctx: dict, run_dir: Path) -> tuple[str, dict]:
           f"{len(qs)} questions · {len(results)} data queries"), ""]
 
     L += answer_section(ctx, cfg.disease)
+    L += decision_section(ctx)
     circ = circuits_section(ctx)
     L += circ
     dry = drylab_section(ctx)
@@ -819,6 +820,56 @@ def _groups(ctx: dict, case: str | None = None) -> tuple[str, str, str]:
     disease = case if case in names else names[0] if names else "Disease"
     others = [g for g in names if g not in (disease, ref)]
     return disease, " / ".join(others) or "Comparator", ref or "Normal"
+
+
+BASIS_WORDS = {"bench": "the lab's bench results", "literature": "a published finding", "clinical": "a clinical response",
+               "data_for": "these data, in its favour", "data_against": "a controlled test against the other",
+               "timing": "established timing", "story": "it explains the phenotype more completely"}
+
+
+def decision_section(ctx: dict) -> list[str]:
+    """How the order behind the answer was decided (docs/SPEC.md, section A): the mechanisms in the decided order,
+    each pair with its winner, what the choice rests on and what would flip it, and the challenger's test."""
+    d = (ctx.get("ruled_out") or {}).get("decision") or {}
+    if not d.get("order"):
+        return []
+    by_key = {c["key"]: c for c in d.get("contenders") or []}
+
+    def name(k):
+        return by_key[k]["title"] if k in by_key else k
+    L = ["## How the order was decided", "",
+         ("Every pair of mechanisms was put to the PI with one question: only one can go to the bench first, which? "
+          "Each pair was asked twice, with the seats swapped. A choice counts only on a basis that the roles' material "
+          "carries: a quoted bench result or paper, results of this run, or a test against the other mechanism that had "
+          "a positive control. Last place is still a candidate."), "",
+         "| # | Mechanism | From | Pairs won | Rests on |", "|---|---|---|---|---|"]
+    for n, k in enumerate(d["order"], 1):
+        c, b = by_key.get(k) or {}, (d.get("briefs") or {}).get(k) or {}
+        src = f"circuit {c.get('rank')}" if c.get("source") == "circuit" else f"argued against earlier ({c.get('entry')})"
+        L.append(f"| {n} | {name(k)} | {src} | {(d.get('wins') or {}).get(k, 0)} | "
+                 f"{', '.join(BASIS_WORDS.get(g, g) for g in b.get('grounds') or []) or 'argument only'} |")
+    L.append("")
+    latest = {(x["a"], x["b"]): x for x in d.get("decisions") or []}
+    for p in d.get("pairs") or []:
+        x = latest.get((p["a"], p["b"])) or {}
+        if p["result"] in by_key:
+            other = p["b"] if p["result"] == p["a"] else p["a"]
+            L.append(f"- **{name(p['result'])}** before {name(other)}: "
+                     f"{', '.join(BASIS_WORDS.get(g, g) for g in x.get('basis') or [])}. {x.get('why', '')} "
+                     f"*Would flip it:* {x.get('flip') or 'not given'}")
+        else:
+            L.append(f"- {name(p['a'])} and {name(p['b'])}: " + (
+                "the two askings named different winners; no order from this pair." if p["result"] == "split"
+                else "no choice on a basis that counts; they keep their earlier order."))
+    ch = d.get("challenge") or {}
+    if ch.get("rival"):
+        L += ["", f"**Challenge to the leader.** What would put {name(ch['rival'])} ahead of {name(ch['leader'])}: "
+                  f"{ch.get('observation', '')} Tested in these data: {ch.get('text') or ch.get('result')}"
+                  + ("" if ch.get("counts") else f" This moved nothing: {ch.get('note') or 'the test was not run'}.")]
+    if d.get("unseated"):
+        still = [u["claim"] for u in d["unseated"] if u.get("rests_on") != "artifact"]
+        L += ["", "Not at the table, still candidates: " + "; ".join(still) + "."] if still else []
+    return L + [""]
 
 
 def answer_section(ctx: dict, case: str | None = None) -> list[str]:
