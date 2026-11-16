@@ -2437,6 +2437,10 @@ class Runner:
                 system=agents.ANSWER_REVISE_SYSTEM)
             if revised.get("answers") or revised.get("whats_new"):
                 reply = revised
+            else:  # said, not silent: the answer shown was written before these results existed
+                cobjs = cobjs + ["The answer was not revised: the revision after its checks could not be read. The "
+                                 "answer shown was written before the checks ran, and their results are not in it ("
+                                 + ", ".join(r.id for r in checked) + ")."]
             src += " " + rtext
             known |= {r.id for r in checked if r.ok}
         answers, new, objs = inv.check_question_answers(reply, src, known)

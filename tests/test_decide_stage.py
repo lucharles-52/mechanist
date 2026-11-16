@@ -157,6 +157,24 @@ def test_the_revision_keeps_the_decided_order_and_the_decisions_prose_is_no_numb
     assert answers[0]["why_first"] == ""  # 87.5 stands only in the decision's prose: not a source of numbers
 
 
+def test_an_answer_that_could_not_be_revised_says_so(projects, findings, tmp_path, monkeypatch):
+    """The checks ran but the revision could not be read: the first answer stands, and the reader is told it was
+    written before the checks' results."""
+    from mechanist.records import ToolResult
+    r, ctx = _runner(projects, tmp_path, _replay())
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    first = {"answers": [{"question": "q", "answer": "The alpha loop drives it.", "why_first": "It is known to work.",
+                          "runners_up": [{"answer": "the myeloid loop", "why_lower": "less known", "splits": "blockade"}]}],
+             "whats_new": []}
+    monkeypatch.setattr(agents, "answer_question", lambda llm, tag, user, system=agents.ANSWER_SYSTEM: (
+        first if tag == "ruled_out:answer" else {"answers": [], "whats_new": []}))
+    monkeypatch.setattr(r, "_run_answer_checks", lambda ctx, first, every: (
+        [ToolResult(id="R0900", tool="robustness", args={"feature": "x"}, ok=True, summary="holds in 3 of 4 donors")], []))
+    answers, _new, objs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
+    assert answers and answers[0]["answer"] == "The alpha loop drives it."
+    assert any("not revised" in o and "R0900" in o for o in objs)
+
+
 def test_a_reading_on_a_finding_of_this_run_counts_as_data(projects, findings, tmp_path):
     """The comparator's natural evidence is the run's own per-donor contrasts (findings): they are data of this run."""
     r, ctx = _runner(projects, tmp_path, _replay())

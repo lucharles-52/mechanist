@@ -330,18 +330,22 @@ _STOP_WHO = r"(?:safety\s+(?:check|classifier|filter|system)|classifier)"
 _STOP_DID = r"(?:stopped|cut\s+off|cut\s+short|interrupted|blocked|halted|terminated|flagged|ended)"
 _STOP_WHAT = (r"(?:(?:my|the|that|this)\s+(?:(?:last|previous|earlier|prior)\s+)?"
               r"(?:reply|response|answer|message|output|write-up|turn)|it)")
+# "my previous response was stopped partway through": said of its own earlier reply, it needs no safety check named
+_STOP_OWN = (r"\bmy\s+(?:last|previous|earlier|prior)\s+(?:reply|response|answer|message|output|write-up|turn)\s+"
+             rf"(?:was|got|has\s+been)\s+{_STOP_DID}\b")
 STOPPED = re.compile(rf"\b{_STOP_WHO}\s+{_STOP_DID}\s+{_STOP_WHAT}\b"
-                     rf"|\b{_STOP_WHAT}\s+(?:was|got|is|has\s+been)\s+{_STOP_DID}\s+by\s+(?:a|the)\s+{_STOP_WHO}\b",
-                     re.IGNORECASE)
+                     rf"|\b{_STOP_WHAT}\s+(?:was|got|is|has\s+been)\s+{_STOP_DID}\s+by\s+(?:a|the)\s+{_STOP_WHO}\b"
+                     rf"|{_STOP_OWN}", re.IGNORECASE)
 STOPPED_SENDS = 3
+STOPPED_HEAD = 400  # the model says it at the start of the reply; what follows can run long (p043's answer revision)
 
 
 def stopped_reply(text: str) -> bool:
-    """SPEC L3. A short reply in which the model says a safety check stopped its own last reply. A reply that
+    """SPEC L3. A reply that opens with the model saying a safety check stopped its own last reply. A reply that
     holds usable JSON is an answer, whatever it says around it. Read from the wording, so a wording never seen can
     be missed: the caller's own check of the reply (JSON that does not parse) is what catches that."""
     t = str(text or "").strip()
-    if not t or len(t) >= 800 or not STOPPED.search(t):
+    if not t or not STOPPED.search(t[:STOPPED_HEAD]):
         return False
     try:
         parse_json(t)

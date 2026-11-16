@@ -214,7 +214,8 @@ committed answer (through who has which job and the form a reply must take; pers
 - **A7. The order.** Contenders are ordered by pairs won; ties keep the earlier order (circuits by rank, then the
   seated mechanisms). Last place is still a candidate (E3): the decision re-ranks, it removes nothing. The answer
   is written from this order, in its first pass and in its revision after the named checks ran: a check's result
-  is reported, and it does not reorder the decided mechanisms. The decision's text is no source of numbers for the
+  is reported, and it does not reorder the decided mechanisms. When the checks ran and the revision could not be
+  read, the first answer stands and an objection says it was written before the checks' results, naming them. The decision's text is no source of numbers for the
   answer; the results its roles cite are. The circuits' own ranks are not changed by it. A contender whose
   advocate's brief could not be read, or says nothing (no version, no step, no data), was not heard: its pairs
   are not put to the PI, it holds no place in the order, and the decision, the answer's material and the report
@@ -276,9 +277,11 @@ The `pi-ready` skill is the checklist for these rules.
   all three were stopped, the JSON helper gives the call up without its usual retry. Every stopped send is written
   to the call log (marked `stopped`), so its cost is counted. The stop is random, not about the content: the same
   request, unchanged, was stopped once and answered twice (p043's K4 brief, 16 Nov), and it had cost one advocate
-  its brief in p064 and one in p043. The reply is recognised by its wording (a safety check, filter, system or
-  classifier that stopped, cut off, flagged or ended the model's own reply), and a reply that holds usable JSON
-  is always an answer. This is best effort: a wording not seen before is missed, and then the caller's own check
+  its brief in p064 and one in p043. The reply is recognised by its wording at the start of the reply (a safety
+  check, filter, system or classifier that stopped, cut off, flagged or ended the model's own reply, or "my
+  previous response was stopped" with no check named; what follows may run long), and a reply that holds usable
+  JSON is always an answer. p043's answer revision came back in both of the last two forms, was not recognised,
+  and the answer stayed unrevised without a word (replay v4, 16 Nov). This is best effort: a wording not seen before is missed, and then the caller's own check
   (JSON that does not parse, one retry) is what is left. [code: `llm.stopped_reply`, `LoggedLLM.complete`,
   `agents._ask`; `test_llm_stopped.py`]
 
