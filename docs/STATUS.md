@@ -19,12 +19,12 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
   - the dry-lab read-out's control now sees the bench note.
 
   The branches listed below are all inside it. Nothing is merged to `main` or pushed.
-- **Branch `roles` (16 Nov 2026, worktree `mechanist-roles`, cut from `ship` 9527f0f, code at 045c27f) is a trial, not
+- **Branch `roles` (16 Nov 2026, worktree `mechanist-roles`, cut from `ship` 9527f0f, code at 73b3d59) is a trial, not
   a line to merge yet.** It adds the decision before the answer (SPEC A): contenders seated, an advocate per
   contender, comparator, timeline and clinician readers, every pair decided by the PI in both seat orders, a
   challenger's test of the leader; and SPEC L3 (a reply the safety filter stopped is sent again) and A7 (an advocate
-  that could not be heard is not ranked; an answer that could not be revised says so). `ruled_out` stage 12,
-  `PROMPT_VERSION` v49.
+  that could not be heard is not ranked; an answer that could not be revised says so). `ruled_out` stage 13,
+  `PROMPT_VERSION` v50.
   - What the reader is shown (045c27f; SPEC Q7, Q8, A8), three defects a blind read of the p064 replay named: answers
     were cut at 600 characters in the middle of a sentence (a limit now keeps whole sentences, and an objection says
     how many were lost); the answer carried the decision's seat labels ("K4") and the PI's "mechanism 1/2" (its
@@ -33,6 +33,17 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
     the verdict, and the first-placed entry shows nothing in its place). Checked on the saved p064 and p043
     decisions, not on a new run: the held-out replays below are the first runs of this code. The page does not show
     the place yet.
+  - Third cold review (16 Nov; a fresh reader given SPEC, the diff 5d12376..045c27f and the repo) and its fixes
+    (73b3d59; the commit message lists each finding and the ones pushed back with the reason). What it found: a
+    revision after the checks that held no usable answer replaced the first answers with nothing (A7: the first
+    answers now stay, a question the revision left out keeps its first answer, and each case is said in the
+    objections); a sentence was ended at "e.g.", an initial or a list number, and only some shortened parts said what
+    they lost (Q7); the seat labels K1..K5 are keratins, so an answer about keratin 5 could be rewritten as a
+    mechanism's name (Q8: labels are now SEAT1.., only this decision's labels are put in words, in one pass); a
+    replayed entry could keep a stale place, and the first-placed entry's "supported instead" was blanked in the
+    stored entry (A8: the entry keeps its text, the report leaves the line out); stop wording late in a short reply
+    was missed (L3). The stage and the replay script now share `Runner.decide_and_answer`. 496 tests pass. The fix
+    itself has had no cold review.
   - Replays of the read-out on the two development studies, frozen copy `runs/slurm/code_claude_roles_54a6504`,
     bench sentence hand-copied into `lab_results` (`runs/_probes/p064_roles_v6`, `p043_roles_v6`; print with
     `runs/_probes/show_decision.py <folder> --answers`):
@@ -51,7 +62,7 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
     First place in both studies is the mechanism with the submitter's bench note. The decision costs about 70 model
     calls and 27 analyses per study.
   - Control with the decision switched off (`--no-decide`, same frozen copy and source, `runs/_probes/p043_nodecide`;
-    p064's, `p064_nodecide`, was still queued when this was written): p043's first-pass answer 1 bets that "the TLS
+    p064's is the next item): p043's first-pass answer 1 bets that "the TLS
     B cells do not themselves recruit macrophages in human skin ... co-located in the same T-cell aggregate rather
     than causal", with the submitter's mechanism as the second runner-up, on a partial correlation (+0.04, p=0.85).
     The answer revised after its checks (read 16 Nov) keeps that bet: "The most likely answer is that TLS B cells
@@ -61,8 +72,18 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
     that depletion "loosens aggregation but does not abolish it". 0 ruled out, 2 weakened, 2 reinstated (the
     submitter's entry among them, on the bench note). So `ship` stops the rule-out and not the re-ranking on weak
     data; the decision is what moves the bet.
+  - The same control on p064 (`runs/_probes/p064_nodecide`, job 10681073, read 16 Nov): 0 ruled out, 3 reinstated;
+    the grant circuit's entry stays a candidate ("That step is taken as true. Here it is not shown in this tissue").
+    Answer 2: "The middle links hold ... The first link is not shown", and the bet is "an NF-kB stimulus on the
+    fibroblast state (TNF, with LIGHT acting with it as at the bench)" with neutrophils by the CXCR2 route. "The full
+    grant chain runs in human PG" is the first runner-up, lowered on B-cell TNFSF14 of 0.3% and 0.5% and a myeloid
+    correlation (rho 0.29), while the same answer says these reads have no positive control. It repeats the earlier
+    fixes-only replay (`p064_readout_ship_lab`): no rule-out, and the bench-backed chain placed second on weak
+    in-tissue reads. With the decision (`p064_roles_v6`) the grant circuit is first.
   - Blind sheets of the three versions (published, ship only, ship + roles) under neutral labels:
     `runs/_probes/blind/<study>_sheet.md`, key in `runs/_probes/blind_keys/` (`make_sheets.py` there builds both).
+    A fresh reader of the p043 sheet (16 Nov) ranked fixes + decision first, fixes only second and the published
+    version third, and judged none of the three ready to show. p043 is a development study: not evidence.
   - **Held-out test (SPEC B5, B6), written down on 16 Nov before any output of these studies on `ship` or `roles`
     existed.** The user approved it the same day.
     - Studies, each replayed from the run its page shows (`runs/published/<study>/plan.json`): p042
@@ -97,9 +118,20 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
       (`runs/_probes/held_replay.sbatch`, jobs 10681955, 10681958, 10681959, 10681960, 10681962), fixes only into
       `runs/_probes/<study>_held_nodecide`, fixes and the decision into `<study>_held_roles`. The published runs'
       top-level files were fingerprinted before the jobs (`runs/_probes/blind_keys/held_sources.sha256`). Sheets:
-      `make_sheets.py <study>`; counts: `held_counts.py` (both in `runs/_probes/blind_keys/`). Results: not in yet.
+      `make_sheets.py <study>`; counts: `held_counts.py` (both in `runs/_probes/blind_keys/`).
+    - Second run, the one that is judged (16 Nov, 18:00). The five jobs of the first run ended (all COMPLETED)
+      while the third cold review of 045c27f was being acted on. Its fix (73b3d59) is a code reason, not a response
+      to these outputs: it was committed before any output of the first run was opened (only job states and file
+      names had been looked at). As written above, all five studies run again on the fixed commit: frozen copy
+      `runs/slurm/code_claude_roles_73b3d59`, `runs/_probes/held_replay2.sbatch`, jobs 10684523 to 10684527, into
+      `<study>_held2_nodecide` and `<study>_held2_roles`. The fixes-only arm starts from the first run's saved model
+      calls of the same arm, so a request the fix did not change gets the reply it got before; every request of the
+      decision is new, because the seat labels changed. The published runs' fingerprints were checked unchanged
+      before these jobs. The sheets and counts read the second run; the first run (`<study>_held_*`) is kept as a
+      replicate of the decision (`held_counts.py --first`), and its sheets are not built. `make_sheets.py` now
+      leaves a first-placed entry's "what it puts in its place" out, as the report does (A8). Results: not in yet.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
-    runs' threads; one run each; the page does not show the decision; 5d12376..045c27f has had no cold review.
+    runs' threads; one run each; the page does not show the decision; the fix 73b3d59 has had no cold review of its own.
 - **Why the same errors kept coming back** (found 16 Nov):
   1. Every study ran on the checkout `mechanist/`, which is `fix-group-order` at d4f7ffb (30 Oct). Its prompts say
      "a claim the data argue against, however weakly, sits below 0.3" and "the reasons it fails are the result". The
