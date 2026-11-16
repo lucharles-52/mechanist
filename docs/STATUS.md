@@ -19,11 +19,20 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
   - the dry-lab read-out's control now sees the bench note.
 
   The branches listed below are all inside it. Nothing is merged to `main` or pushed.
-- **Branch `roles` (16 Nov 2026, worktree `mechanist-roles`, cut from `ship` 9527f0f, head 54a6504) is a trial, not
+- **Branch `roles` (16 Nov 2026, worktree `mechanist-roles`, cut from `ship` 9527f0f, code at 045c27f) is a trial, not
   a line to merge yet.** It adds the decision before the answer (SPEC A): contenders seated, an advocate per
   contender, comparator, timeline and clinician readers, every pair decided by the PI in both seat orders, a
   challenger's test of the leader; and SPEC L3 (a reply the safety filter stopped is sent again) and A7 (an advocate
-  that could not be heard is not ranked; an answer that could not be revised says so). `ruled_out` stage 11.
+  that could not be heard is not ranked; an answer that could not be revised says so). `ruled_out` stage 12,
+  `PROMPT_VERSION` v49.
+  - What the reader is shown (045c27f; SPEC Q7, Q8, A8), three defects a blind read of the p064 replay named: answers
+    were cut at 600 characters in the middle of a sentence (a limit now keeps whole sentences, and an objection says
+    how many were lost); the answer carried the decision's seat labels ("K4") and the PI's "mechanism 1/2" (its
+    material now names a contender as its circuit or by its title); the first-placed mechanism's entry read "not
+    shown" with a "supported instead" (a seated entry now records its place in the order, the report gives it beside
+    the verdict, and the first-placed entry shows nothing in its place). Checked on the saved p064 and p043
+    decisions, not on a new run: the held-out replays below are the first runs of this code. The page does not show
+    the place yet.
   - Replays of the read-out on the two development studies, frozen copy `runs/slurm/code_claude_roles_54a6504`,
     bench sentence hand-copied into `lab_results` (`runs/_probes/p064_roles_v6`, `p043_roles_v6`; print with
     `runs/_probes/show_decision.py <folder> --answers`):
@@ -45,8 +54,13 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
     p064's, `p064_nodecide`, was still queued when this was written): p043's first-pass answer 1 bets that "the TLS
     B cells do not themselves recruit macrophages in human skin ... co-located in the same T-cell aggregate rather
     than causal", with the submitter's mechanism as the second runner-up, on a partial correlation (+0.04, p=0.85).
-    So `ship` stops the rule-out and not the re-ranking on weak data; the decision is what moves the bet. Read the
-    revised answer in that folder before quoting this further.
+    The answer revised after its checks (read 16 Nov) keeps that bet: "The most likely answer is that TLS B cells
+    are not the sarcoid-specific recruiter of macrophages in human skin. The sarcoid-specific signals sit in a
+    T-cell-driven stroma"; the submitter's mechanism is the second runner-up, lowered because "No B-cell ligand is
+    above comparator", while the same answer says that test had no positive control and little power; answer 3 bets
+    that depletion "loosens aggregation but does not abolish it". 0 ruled out, 2 weakened, 2 reinstated (the
+    submitter's entry among them, on the bench note). So `ship` stops the rule-out and not the re-ranking on weak
+    data; the decision is what moves the bet.
   - Blind sheets of the three versions (published, ship only, ship + roles) under neutral labels:
     `runs/_probes/blind/<study>_sheet.md`, key in `runs/_probes/blind_keys/` (`make_sheets.py` there builds both).
   - **Held-out test (SPEC B5, B6), written down on 16 Nov before any output of these studies on `ship` or `roles`
@@ -79,8 +93,13 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
       data cannot show it and names the read-level test is right. Recorded per version.
     - Limits known beforehand: the replays reuse the stress tests the old runs made, so the threads are not
       retested; one run per version; five studies; the model reader is not the user.
+    - Run (16 Nov, 17:05): frozen copy `runs/slurm/code_claude_roles_045c27f`, one job per study
+      (`runs/_probes/held_replay.sbatch`, jobs 10681955, 10681958, 10681959, 10681960, 10681962), fixes only into
+      `runs/_probes/<study>_held_nodecide`, fixes and the decision into `<study>_held_roles`. The published runs'
+      top-level files were fingerprinted before the jobs (`runs/_probes/blind_keys/held_sources.sha256`). Sheets:
+      `make_sheets.py <study>`; counts: `held_counts.py` (both in `runs/_probes/blind_keys/`). Results: not in yet.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
-    runs' threads; one run each; the page does not show the decision; 5d12376..54a6504 has had no cold review.
+    runs' threads; one run each; the page does not show the decision; 5d12376..045c27f has had no cold review.
 - **Why the same errors kept coming back** (found 16 Nov):
   1. Every study ran on the checkout `mechanist/`, which is `fix-group-order` at d4f7ffb (30 Oct). Its prompts say
      "a claim the data argue against, however weakly, sits below 0.3" and "the reasons it fails are the result". The
