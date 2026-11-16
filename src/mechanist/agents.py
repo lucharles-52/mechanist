@@ -18,7 +18,7 @@ from mechanist.investigate import normalize_id
 from mechanist.llm import LoggedLLM, RefusalError, parse_json, stopped_reply
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v48"
+PROMPT_VERSION = "v49"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -1789,7 +1789,9 @@ this order: the first mechanism that bears on a part of the question is the comm
 others stay live as runners-up, each with what would flip its pair. The order replaces your own ranking of these
 mechanisms: do not reorder it. Where you disagree with a pair, say so and name the observation that would settle
 it. A circuit keeps its circuit rank; when the decision places it differently, give both. Take numbers from the
-results the decision cites (their R ids), not from its sentences.
+results the decision cites (their R ids), not from its sentences. The submitter has not seen this table: name a
+mechanism as its circuit or in a few words of what it proposes, and say where it came in plain words ("first of the
+five mechanisms compared, because ..."), never as a rank or a label of the decision.
 {decision}"""
 
 REVISE_DECISION = """

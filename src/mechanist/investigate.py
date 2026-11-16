@@ -2226,6 +2226,27 @@ def _sentences_of(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.;])\s+(?=[A-Z(])", str(text or "")) if s.strip()]
 
 
+_SENTENCE_END = re.compile(r"(?<=[.!?])(?<!\be\.g\.)(?<!\bi\.e\.)(?<!\bvs\.)(?<!\bcf\.)(?<!\bFig\.)(?<!et al\.)"
+                           r"\s+(?=[A-Z(\"\[])")
+
+
+def whole(text, limit: int) -> str:
+    """Q7. Text within a length limit, never cut inside a sentence: whole sentences while they fit, and always the
+    first. One sentence longer than twice the limit is cut at a word and ends in an ellipsis."""
+    t = " ".join(str(text or "").split())
+    if len(t) <= limit:
+        return t
+    parts = _SENTENCE_END.split(t)
+    out = parts[0]
+    for s in parts[1:]:
+        if len(out) + 1 + len(s) > limit:
+            break
+        out += " " + s
+    if len(out) > 2 * limit:
+        out = out[: 2 * limit + 1].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+    return out
+
+
 def unrun_candidates(circuits: list[dict], ms: list[dict], questions: list[Question], gate_reviews: dict[str, list],
                      cards: list[dict], limit: int = 120) -> list[dict]:
     """Every place the run named an analysis it did not do, as candidates C01, ... for the triage. Sources, in order:
@@ -2715,7 +2736,7 @@ def check_ruled_out(entries: list, items: list[dict], questions: dict, results: 
             ids = [i for i in t.get("ids") or [] if i in results and results[i].ok]
             res = keep(t.get("result"), src, f"{it['id']} test")
             if ids and res:
-                tests.append({"what": str(t.get("what") or "")[:300], "result": res, "ids": ids})
+                tests.append({"what": whole(t.get("what"), 300), "result": res, "ids": ids})
         v = str(x.get("verdict") or "").strip().lower().replace(" ", "_")
         v = v if v in NEGATIVE_VERDICTS else "not_shown"
         if v == "ruled_out" and not tests:
@@ -2748,7 +2769,7 @@ def check_ruled_out(entries: list, items: list[dict], questions: dict, results: 
                     "quote": quote if v in ("ruled_out", "weakened") else "",
                     "because": keep(x.get("because"), src, it["id"]), "tests": tests,
                     "power": keep(x.get("power"), src, f"{it['id']} power"),
-                    "instead": str(x.get("instead") or "")[:600], "would_revive": str(x.get("would_revive") or "")[:600]})
+                    "instead": whole(x.get("instead"), 600), "would_revive": whole(x.get("would_revive"), 600)})
     missing = [it["id"] for it in items if it["id"] not in {o["id"] for o in out}]
     if missing:
         objs.append(f"No read-out for {', '.join(missing)}; they stand as the run recorded them.")
@@ -2806,7 +2827,7 @@ def _checked(rows, src: str, known: set[str]) -> list[dict]:
         ids = [x for x in (normalize_id(y) for y in r.get("ids") or []) if x in known]
         res = _plain(r.get("result"), src)
         if ids and res:
-            out.append({"what": str(r.get("what") or "")[:300], "result": res, "ids": ids})
+            out.append({"what": whole(r.get("what"), 300), "result": res, "ids": ids})
     return out
 
 
@@ -2835,19 +2856,25 @@ def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict]
                 why.append({"text": text, "ids": ids})
             elif w.get("text"):
                 objs.append(f"A{i}: a reason dropped, its numbers are not in the material.")
-        ans = re.sub(r"\s+", " ", str(a["answer"])).strip()
+        full = re.sub(r"\s+", " ", str(a["answer"])).strip()
+        ans = whole(full, 1000)  # Q7: whole sentences only (a cut at 600 characters ended answers mid-sentence)
+        lost = len(_SENTENCE_END.split(full)) - len(_SENTENCE_END.split(ans))
+        if lost:
+            objs.append(f"A{i}: the answer ran long; its last {lost} sentence{'s are' if lost > 1 else ' is'} not shown.")
+        elif ans != full:
+            objs.append(f"A{i}: the answer ran long as one sentence; it is cut at a word.")
         if HEDGE.search(ans):
             objs.append(f"A{i} hedges instead of betting on the top-ranked answer.")
-        runners = [{"answer": str(r.get("answer") or "")[:400], "why_lower": _plain(r.get("why_lower"), src)[:500],
-                    "splits": str(r.get("splits") or "")[:400]}
+        runners = [{"answer": whole(r.get("answer"), 500), "why_lower": whole(_plain(r.get("why_lower"), src), 500),
+                    "splits": whole(r.get("splits"), 500)}
                    for r in a.get("runners_up") or [] if isinstance(r, dict) and str(r.get("answer") or "").strip()]
         if not runners:
             objs.append(f"A{i} names no runner-up: rank the alternatives and the test that splits them.")
-        out.append({"id": f"A{i}", "question": str(a.get("question") or "")[:300], "answer": ans[:600],
-                    "why_first": _plain(a.get("why_first"), src)[:500], "runners_up": runners[:2],
-                    "why": why[:3], "against": _plain(a.get("against"), src)[:700],
-                    "kill": str(a.get("kill") or "")[:500],
-                    "cheapest_test": str(a.get("cheapest_test") or "")[:500],
+        out.append({"id": f"A{i}", "question": whole(a.get("question"), 300), "answer": ans,
+                    "why_first": whole(_plain(a.get("why_first"), src), 700), "runners_up": runners[:2],
+                    "why": why[:3], "against": whole(_plain(a.get("against"), src), 1200),
+                    "kill": whole(a.get("kill"), 500),
+                    "cheapest_test": whole(a.get("cheapest_test"), 500),
                     "contrast": _contrast(a.get("contrast"), src, known, f"A{i}", objs),
                     "checked": _checked(a.get("checked"), src, known)})
     if not out:
@@ -2864,12 +2891,12 @@ def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict]
         kind = str(w.get("kind") or "").strip().lower()
         if kind not in KINDS:
             objs.append(f"W{i}: no kind (positive, negative or exploratory); shown as exploratory.")
-        new.append({"id": f"W{i}", "claim": claim[:500], "novelty": nov if nov in ("new", "new_in_disease", "new_combination")
+        new.append({"id": f"W{i}", "claim": whole(claim, 500), "novelty": nov if nov in ("new", "new_in_disease", "new_combination")
                     else "new_combination", "kind": kind if kind in KINDS else "exploratory",
-                    "why_new": str(w.get("why_new") or "")[:600],
+                    "why_new": whole(w.get("why_new"), 600),
                     "expected": _plain(w.get("expected"), src), "observed": _plain(w.get("observed"), src),
                     "so": _plain(w.get("so"), src), "checked": _checked(w.get("checked"), src, known),
-                    "kill": str(w.get("kill") or "")[:500], "cheapest_test": str(w.get("cheapest_test") or "")[:500],
+                    "kill": whole(w.get("kill"), 500), "cheapest_test": whole(w.get("cheapest_test"), 500),
                     "contrast": _contrast(w.get("contrast"), src, known, f"W{i}", objs),
                     "ids": [x for x in (normalize_id(y) for y in w.get("ids") or []) if x in known]})
     if not new:

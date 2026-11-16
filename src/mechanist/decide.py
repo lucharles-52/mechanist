@@ -23,7 +23,12 @@ MECHANISM_KINDS = ("hypothesis", "alternative")
 
 
 def _s(x, cap: int = 600) -> str:
-    return " ".join(str(x).split())[:cap] if isinstance(x, str | int | float) and not isinstance(x, bool) else ""
+    """A role's text, cleaned and kept within a length: a word or a label is cut at the cap, prose keeps whole
+    sentences (Q7)."""
+    if not isinstance(x, str | int | float) or isinstance(x, bool):
+        return ""
+    t = " ".join(str(x).split())
+    return t[:cap] if cap < 200 else inv.whole(t, cap)
 
 
 def _word(x) -> str:
@@ -362,39 +367,111 @@ def mechanism_text(c: dict, brief: dict, readings: list[dict]) -> str:
     return "\n".join(x for x in L if x)
 
 
+def names(decision: dict) -> dict[str, str]:
+    """Q8. What each contender is called in text a reader sees: its circuit ("circuit 2"), or its title in quotes
+    (shortened at a word; with its entry id when two would read the same). Never the seat label."""
+    seats = {c["key"]: c for c in (decision or {}).get("contenders") or []}
+    out = {}
+    for k, c in seats.items():
+        if c.get("source") == "circuit":
+            out[k] = f"circuit {c.get('rank')}"
+            continue
+        t = re.sub(r"^Rank \d+[.:]\s*", "", _s(c.get("title"), 300)).rstrip(" .")  # an earlier stage's rank is no name
+        out[k] = '"' + (t if len(t) <= 70 else t[:71].rsplit(" ", 1)[0].rstrip(" ,;:") + "…") + '"'
+    same = [n for n in out.values() if list(out.values()).count(n) > 1]
+    return {k: f"{n} ({seats[k].get('entry')})" if n in same else n for k, n in out.items()}
+
+
+_SEAT = re.compile(r"(?<![A-Za-z0-9-])K\d+(?![A-Za-z0-9+-])")
+
+
+def in_words(text, named: dict[str, str]) -> str:
+    """Q8. A role's sentence with every seat label replaced by the contender's name. A label followed by "+" or "-"
+    is left as written: that is a keratin (K5+, K14-Cre), not a seat."""
+    return _SEAT.sub(lambda m: named.get(m.group(), m.group()), str(text or ""))
+
+
+_PAIR_SEAT = re.compile(r"\bmechanism ([12])\b", re.IGNORECASE)
+
+
+def pair_in_words(text, reply: dict, named: dict[str, str]) -> str:
+    """Q8. A pair's reason as a reader can follow it: the PI saw the two as "mechanism 1" and "mechanism 2" (the
+    seats of that asking); here each is named, and seat labels are replaced as in in_words."""
+    seats = {"1": reply.get("a"), "2": reply.get("b")}
+    t = _PAIR_SEAT.sub(lambda m: named.get(seats[m.group(1)], m.group()), str(text or ""))
+    return in_words(t, named)
+
+
+def place_entries(entries: list[dict], decision: dict) -> list[dict]:
+    """A8. Each entry whose mechanism was seated gets its place in the order ({"place": n, "of": how many heard};
+    place None when it was seated and not heard). The first-placed mechanism's entries lose their "instead":
+    nothing was put in its place. Returns new entries; the read-out's own are not changed."""
+    order, unheard = list((decision or {}).get("order") or []), list((decision or {}).get("unheard") or [])
+    if not order and not unheard:
+        return entries
+    seat: dict[str, str] = {}
+    for c in decision.get("contenders") or []:
+        for e in list(c.get("entries") or []) + ([c["entry"]] if c.get("entry") else []):
+            seat.setdefault(e, c["key"])
+    out = []
+    for e in entries:
+        k = seat.get(e["id"])
+        if k in order:
+            p = {"place": order.index(k) + 1, "of": len(order)}
+        elif k in unheard:
+            p = {"place": None, "of": len(order)}
+        else:
+            out.append(e)
+            continue
+        out.append({**e, "place": p, "instead": "" if p["place"] == 1 else e.get("instead", "")})
+    return out
+
+
 def decision_text(decision: dict) -> str:
     """The decision as the answer's writer reads it: the order, and for each pair who won, on what, and what would
-    flip it."""
+    flip it. Contenders are named in words (Q8): the writer sees no seat label, also not inside the roles' sentences."""
     if not decision or not (decision.get("order") or decision.get("unheard")):
         return ""
     by_key = {c["key"]: c for c in decision.get("contenders") or []}
+    named = names(decision)
+
+    def nm(k):
+        return named.get(k, k)
+
+    def say(t):
+        return in_words(t, named)
+
+    def full(k):  # the name, and the title where the name does not already carry it
+        c = by_key.get(k) or {}
+        if c.get("source") == "circuit":
+            return f"{nm(k)}: {c.get('title', '')}"
+        title = _s(c.get("title"), 300)
+        return f"{nm(k)} (argued against earlier, entry {c.get('entry')})" + ("" if "…" not in nm(k) else f": {title}")
     wins = decision.get("wins") or {}
     lines = [] if decision.get("order") else [("No order was decided: fewer than two advocates could be heard. Rank "
                                                "these mechanisms yourself, from the material above.")]
     for n, k in enumerate(decision.get("order") or [], 1):
-        c, b = by_key.get(k) or {}, (decision.get("briefs") or {}).get(k) or {}
-        src = f"circuit {c.get('rank')}" if c.get("source") == "circuit" else f"read-out {c.get('entry')}"
-        lines.append(f"{n}. {k} ({src}): {c.get('title', '')} | pairs won: {wins.get(k, 0)}"
+        b = (decision.get("briefs") or {}).get(k) or {}
+        lines.append(f"{n}. {full(k)} | pairs won: {wins.get(k, 0)}"
                      + (f" | rests on: {', '.join(b['grounds'])}" if b.get("grounds") else "")
-                     + (f" | prediction: {b['prediction']}" if b.get("prediction") else ""))
+                     + (f" | prediction: {say(b['prediction'])}" if b.get("prediction") else ""))
     latest = latest_replies(decision.get("decisions"))
     for p in decision.get("pairs") or []:
         d = latest.get((p["a"], p["b"])) or {}
         if p["result"] in by_key:
             on = "argument alone (no evidence basis was carried)" if d.get("story_alone") else ", ".join(d.get("basis") or []) or "-"
-            lines.append(f"- {p['a']} against {p['b']}: {p['result']} first, on {on}. "
-                         f"{d.get('why', '')} Would flip it: {d.get('flip') or '-'}")
+            lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {nm(p['result'])} first, on {on}. "
+                         f"{pair_in_words(d.get('why'), d, named)} Would flip it: {pair_in_words(d.get('flip'), d, named) or '-'}")
         else:
-            lines.append(f"- {p['a']} against {p['b']}: {p['result']}")
+            lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {p['result']}")
     ch = decision.get("challenge") or {}
     if ch.get("rival"):
-        lines.append(f"Challenge to {ch['leader']} from {ch['rival']}: {ch.get('observation', '')} Result: "
-                     f"{ch.get('result')}" + ("" if ch.get("counts") else f" (does not count: {ch.get('note') or '-'})")
-                     + (f" {ch['text']}" if ch.get("text") else ""))
+        lines.append(f"Challenge to {nm(ch['leader'])} from {nm(ch['rival'])}: {say(ch.get('observation', ''))} Result: "
+                     f"{ch.get('result')}" + ("" if ch.get("counts") else f" (does not count: {say(ch.get('note')) or '-'})")
+                     + (f" {say(ch['text'])}" if ch.get("text") else ""))
     for k in decision.get("unheard") or []:
-        c = by_key.get(k) or {}
         lines.append(f"Not heard (its advocate's write-up could not be read; not ranked, still a candidate, and its "
-                     f"absence from the order says nothing against it): {k} {c.get('title', '')}")
+                     f"absence from the order says nothing against it): {full(k)}")
     for u in decision.get("unseated") or []:
         lines.append(f"Not seated ({'an artefact explanation, for the checks' if u.get('rests_on') == ARTIFACT else 'still a candidate'}): "
                      f"{u.get('entry')} {u.get('claim')}")

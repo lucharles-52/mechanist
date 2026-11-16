@@ -15,7 +15,7 @@ import argparse
 import json
 from pathlib import Path
 
-from mechanist import report
+from mechanist import decide, report
 from mechanist.present import load_run
 from mechanist.records import Question
 from mechanist.runner import RunConfig, Runner
@@ -49,6 +49,8 @@ def main() -> None:
     else:
         entries, robjs = r.readout_ruled_out(circs, ro["items"], qs, every)
     decision, dres, dobjs = ({}, [], []) if a.no_decide else r._decide(ctx, circs, entries, every, qs)
+    entries = decide.place_entries(entries, decision)  # as the stage does: A8, and Q8 for the objections
+    dobjs = [decide.in_words(o, decide.names(decision)) for o in dobjs]
     every.update({x.id: x for x in dres})
     answers, whats_new, aobjs, checked = r._answer_question(ctx, circs, entries, every, decision)
     new = {**ro, "entries": entries, "decision": decision, "answers": answers, "whats_new": whats_new,
@@ -62,7 +64,7 @@ def main() -> None:
                                    f"redone on the stress tests of `{src.name}`; nothing else was rerun.\n\n{rest}")
     print(f"wrote {out / 'ruled_out.json'}: {len(entries)} entries, {len(answers)} answers, "
           f"{len(whats_new)} new findings, {len(new['objections'])} objections; decided order: "
-          f"{', '.join(decision.get('order') or []) or 'no decision'}")
+          f"{', '.join(decide.names(decision).get(k, k) for k in decision.get('order') or []) or 'no decision'}")
 
 
 if __name__ == "__main__":

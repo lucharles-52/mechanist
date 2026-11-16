@@ -2211,6 +2211,9 @@ class Runner:
             every = {r.id: r for r in prior + new_res}
             entries, robjs = self.readout_ruled_out(circs, items, new_qs, every)
             decision, dres, dobjs = self._decide(ctx, circs, entries, every, new_qs)
+            entries = decide.place_entries(entries, decision)  # A8: a seated entry carries its place in the order
+            named = decide.names(decision)
+            dobjs = [decide.in_words(o, named) for o in dobjs]  # Q8: no seat label in what a reader sees
             every.update({r.id: r for r in dres})
             answers, new, aobjs, checked = self._answer_question(ctx, circs, entries, every, decision)
             return {"items": items, "entries": entries, "decision": decision, "answers": answers, "whats_new": new,

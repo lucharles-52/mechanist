@@ -224,6 +224,12 @@ committed answer (through who has which job and the form a reply must take; pers
   material and the report say that no order was decided and name who was not heard.
   [code: `decide.tally`, `decide.heard`, `runner._decide` (`unheard`);
   prompt: `DECISION_BLOCK` in both answer passes; no code check that the answer's prose follows the order]
+- **A8. An entry shows its mechanism's place.** An entry of "Ruled out, and why" whose mechanism was seated records
+  where that mechanism came in the order (its place, of how many heard), or that it was seated and not heard. The
+  report gives the place beside the verdict: "not shown in this tissue" and "first of five compared" are both
+  true, and a reader who sees only the first takes the leading mechanism for a rejected one. The entry of the
+  first-placed mechanism shows no "supported instead": nothing was put in its place.
+  [code: `decide.place_entries`, `report.ruled_out_section`; the page does not show the place yet]
 
 ## Q. Pages and answers
 
@@ -242,6 +248,19 @@ The `pi-ready` skill is the checklist for these rules.
   has changed yet". Hand-computed findings are labelled as such. [process]
 - **Q6. Every step of a circuit is drawn, and the figure keeps the v1 look.** Changes to the figure are small and
   calming, never a redesign. [code: cellfig; memory]
+- **Q7. Nothing shown ends in the middle of a sentence.** A length limit on an answer, a reason, a runner-up or an
+  entry's text keeps whole sentences, and always the first one. When the answer itself loses sentences to the
+  limit, an objection says how many. One sentence longer than twice the limit is cut at a word and ends in "…".
+  (The limit was a cut at 600 characters; answers written from the decision ran longer and every one ended
+  mid-sentence.) [code: `investigate.whole`, used by `check_question_answers` and `check_ruled_out`]
+- **Q8. The answer names mechanisms in words.** The submitter has not seen the decision's table. The material the
+  answer is written from names a contender as its circuit ("circuit 2") or by its title, never by its seat label,
+  also inside the sentences the roles wrote, where the PI's "mechanism 1" and "mechanism 2" (its seats in one
+  asking) are named too; the answer says where a mechanism came in plain words ("first of the five mechanisms
+  compared"), not as a rank of the decision. The report's decision section and the stage's objections follow the
+  same naming. A seat label followed by "+" or "-" is left as written: that is a keratin, not a seat.
+  [code: `decide.names`, `decide.in_words`, `decide.pair_in_words`, `decide.decision_text`,
+  `report.decision_section`; prompt: `DECISION_BLOCK`; no code check on the answer's own wording]
 
 ## I. Inputs
 

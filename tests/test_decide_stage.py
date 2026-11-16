@@ -129,7 +129,7 @@ def test_the_answer_is_written_from_the_decided_order(projects, findings, tmp_pa
         return {"answers": [], "whats_new": []}
     monkeypatch.setattr(agents, "answer_question", fake)
     r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
-    assert "THE DECISION" in seen["user"] and "1. K3 (read-out N02): The alpha to stroma to chemokine loop" in seen["user"]
+    assert "THE DECISION" in seen["user"] and '1. "The alpha to stroma to chemokine loop" (argued against earlier, entry N02)' in seen["user"]
     r._answer_question(ctx, CIRCS, ENTRIES, {})
     assert "THE DECISION" not in seen["user"]
 
@@ -153,7 +153,7 @@ def test_the_revision_keeps_the_decided_order_and_the_decisions_prose_is_no_numb
     answers, _new, _aobjs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
     tags = [t for t, _u in seen]
     assert tags == ["ruled_out:answer", "ruled_out:answer_revise"]
-    assert "THE DECISION" in seen[1][1] and "1. K3 (read-out N02)" in seen[1][1]
+    assert "THE DECISION" in seen[1][1] and '1. "The alpha to stroma to chemokine loop" (argued against earlier, entry N02)' in seen[1][1]
     assert answers[0]["why_first"] == ""  # 87.5 stands only in the decision's prose: not a source of numbers
 
 
@@ -251,6 +251,6 @@ def test_with_one_advocate_heard_there_is_no_order(projects, findings, tmp_path)
     assert not decision.get("order") and any("not heard" in o for o in objs)
     assert decision["unheard"] == ["K1", "K2"]
     text = decide.decision_text(decision)  # the answer's writer is still told who was not heard, and that no order exists
-    assert "Not heard" in text and "K1" in text and "K2" in text and "no order" in text.lower()
+    assert "Not heard" in text and "circuit 1" in text and "circuit 2" in text and "no order" in text.lower()
     md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
     assert "Not heard" in md and "no order" in md.lower()

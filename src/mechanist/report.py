@@ -836,8 +836,13 @@ def decision_section(ctx: dict) -> list[str]:
         return []
     by_key = {c["key"]: c for c in d.get("contenders") or []}
 
+    named = decide.names(d)
+
     def name(k):
         return by_key[k]["title"] if k in by_key else k
+
+    def say(t):  # Q8: a role's sentence with seat labels replaced by the mechanisms' names
+        return decide.in_words(t, named)
     not_heard = ("Not heard, so not ranked (the advocate's write-up could not be read; still candidates, and their "
                  "absence from the order says nothing against them): " + "; ".join(name(k) for k in d.get("unheard") or []) + ".")
     if not d.get("order"):  # A7: fewer than two advocates heard
@@ -864,8 +869,9 @@ def decision_section(ctx: dict) -> list[str]:
             other = p["b"] if p["result"] == p["a"] else p["a"]
             L.append(f"- **{name(p['result'])}** before {name(other)}: "
                      + ("on argument alone: " if x.get("story_alone") else "") +
-                     f"{', '.join(BASIS_WORDS.get(g, g) for g in x.get('basis') or [])}. {x.get('why', '')} "
-                     f"*Would flip it:* {x.get('flip') or 'not given'}")
+                     f"{', '.join(BASIS_WORDS.get(g, g) for g in x.get('basis') or [])}. "
+                     f"{decide.pair_in_words(x.get('why'), x, named)} "
+                     f"*Would flip it:* {decide.pair_in_words(x.get('flip'), x, named) or 'not given'}")
         else:
             L.append(f"- {name(p['a'])} and {name(p['b'])}: " + (
                 "the two askings named different winners; no order from this pair." if p["result"] == "split"
@@ -873,8 +879,8 @@ def decision_section(ctx: dict) -> list[str]:
     ch = d.get("challenge") or {}
     if ch.get("rival"):
         L += ["", f"**Challenge to the leader.** What would put {name(ch['rival'])} ahead of {name(ch['leader'])}: "
-                  f"{ch.get('observation', '')} Tested in these data: {ch.get('text') or ch.get('result')}"
-                  + ("" if ch.get("counts") else f" This moved nothing: {ch.get('note') or 'the test was not run'}.")]
+                  f"{say(ch.get('observation', ''))} Tested in these data: {say(ch.get('text')) or ch.get('result')}"
+                  + ("" if ch.get("counts") else f" This moved nothing: {say(ch.get('note')) or 'the test was not run'}.")]
     if d.get("unheard"):
         L += ["", not_heard]
     if d.get("unseated"):
@@ -928,6 +934,15 @@ def answer_section(ctx: dict, case: str | None = None) -> list[str]:
 
 NEGATIVE_WORDS = {"ruled_out": "Ruled out", "weakened": "Argued against here, still a candidate",
                   "not_shown": "Not shown either way", "reinstated": "Reinstated"}
+ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
+
+
+def place_words(p: dict) -> str:
+    """A8. Where a seated mechanism came in the decided order, in words; "" when it holds no place."""
+    n, of = (p or {}).get("place"), (p or {}).get("of")
+    if not n:
+        return ""
+    return f"{ORDINALS[n - 1] if n <= len(ORDINALS) else f'number {n}'} of the {of} mechanisms compared"
 
 
 def ruled_out_section(ctx: dict) -> list[str]:
@@ -956,6 +971,12 @@ def ruled_out_section(ctx: dict) -> list[str]:
         for e in group:
             L += [f"**{e['id']}. {e['claim']}** — {lean(e)}; {e['kind']}, recorded as {e['recorded']} ({e['source']})"
                   + (f"; stress test {e['question_id']}" if e.get("question_id") else ""), ""]
+            if place_words(e.get("place")):  # A8: the verdict is this tissue's; the place is the comparison's
+                L += [(f"*In the comparison of mechanisms behind the answer, this one came {place_words(e['place'])}. "
+                       f"The verdict here says only what this tissue could show.*"), ""]
+            elif e.get("place"):
+                L += [("*This mechanism was seated for the comparison and not heard, so it holds no place in the order; "
+                       "that says nothing against it.*"), ""]
             if e.get("because"):
                 L += [e["because"], ""]
             if e.get("tests"):
