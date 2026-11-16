@@ -19,6 +19,40 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
   - the dry-lab read-out's control now sees the bench note.
 
   The branches listed below are all inside it. Nothing is merged to `main` or pushed.
+- **Branch `roles` (16 Nov 2026, worktree `mechanist-roles`, cut from `ship` 9527f0f, head 54a6504) is a trial, not
+  a line to merge yet.** It adds the decision before the answer (SPEC A): contenders seated, an advocate per
+  contender, comparator, timeline and clinician readers, every pair decided by the PI in both seat orders, a
+  challenger's test of the leader; and SPEC L3 (a reply the safety filter stopped is sent again) and A7 (an advocate
+  that could not be heard is not ranked; an answer that could not be revised says so). `ruled_out` stage 11.
+  - Replays of the read-out on the two development studies, frozen copy `runs/slurm/code_claude_roles_54a6504`,
+    bench sentence hand-copied into `lab_results` (`runs/_probes/p064_roles_v6`, `p043_roles_v6`; print with
+    `runs/_probes/show_decision.py <folder> --answers`):
+    - p064: order grant circuit, circuit 1, circuit 3, N02, circuit 2. 0 ruled out. Answer 2 puts the grant circuit
+      first "because it alone has bench proof" and says the checks against LIGHT and IgM had no positive control.
+      The ship-only replay with the same bench note (`p064_readout_ship_lab`) kept the entry a candidate but made
+      the parallel CXCL5 route the bet from partial correlations (n=14), with the grant circuit as runner-up: ship
+      stops the rule-out, not the re-ranking on weak data.
+    - p043: order circuit 2 (B cells anchor the granuloma), N17, circuit 1, N19, N01. 0 ruled out, 2 weakened.
+      Answer 1 commits to B cells as organizer on the mouse bench result; published p043 said "bystanders, not the
+      driver". The clinician's rituximab search "returned no sarcoidosis outcome series": no invented claim, but the
+      responder reports were not retrieved.
+  - What each part did, both studies together: all 20 pairs came out the same in both seat orders; the first ground
+    named in the 44 pair replies (40, plus 4 re-asked after the challenge) was bench 24 times, data 11, literature 9; the timeline reader was silent on 18 of 20 readings, the clinician on
+    7 of 10, the comparator on 7 of 20; the challenger's test gave the most informative new result in each study.
+    First place in both studies is the mechanism with the submitter's bench note. The decision costs about 70 model
+    calls and 27 analyses per study.
+  - Control with the decision switched off (`--no-decide`, same frozen copy and source, `runs/_probes/p043_nodecide`;
+    p064's, `p064_nodecide`, was still queued when this was written): p043's first-pass answer 1 bets that "the TLS
+    B cells do not themselves recruit macrophages in human skin ... co-located in the same T-cell aggregate rather
+    than causal", with the submitter's mechanism as the second runner-up, on a partial correlation (+0.04, p=0.85).
+    So `ship` stops the rule-out and not the re-ranking on weak data; the decision is what moves the bet. Read the
+    revised answer in that folder before quoting this further.
+  - Blind sheets of the three versions (published, ship only, ship + roles) under neutral labels:
+    `runs/_probes/blind/<study>_sheet.md`, key in `runs/_probes/blind_keys/` (`make_sheets.py` there builds both).
+  - Held-out studies (SPEC B5), never used to build: p042, p044, p047, p057, p062 each have a published run; none
+    has a bench note. No output of theirs on `ship` or `roles` exists yet.
+  - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
+    runs' threads; one run each; the page does not show the decision; 5d12376..54a6504 has had no cold review.
 - **Why the same errors kept coming back** (found 16 Nov):
   1. Every study ran on the checkout `mechanist/`, which is `fix-group-order` at d4f7ffb (30 Oct). Its prompts say
      "a claim the data argue against, however weakly, sits below 0.3" and "the reasons it fails are the result". The
