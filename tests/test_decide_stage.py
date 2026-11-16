@@ -155,3 +155,34 @@ def test_the_revision_keeps_the_decided_order_and_the_decisions_prose_is_no_numb
     assert tags == ["ruled_out:answer", "ruled_out:answer_revise"]
     assert "THE DECISION" in seen[1][1] and "1. K3 (read-out N02)" in seen[1][1]
     assert answers[0]["why_first"] == ""  # 87.5 stands only in the decision's prose: not a source of numbers
+
+
+def test_a_reading_on_a_finding_of_this_run_counts_as_data(projects, findings, tmp_path):
+    """The comparator's natural evidence is the run's own per-donor contrasts (findings): they are data of this run."""
+    r, ctx = _runner(projects, tmp_path, _replay())
+    fid = ctx["findings"]["findings"][0]["id"]
+    rep = _replay(**{"decide:reading:comparator": json.dumps({"readings": [
+        {"key": "K2", "aspect": "involved", "reading": "for", "text": "raised in the disease", "by": "data", "ids": [fid]}]})})
+    r, ctx = _runner(projects, tmp_path / "f", rep)
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    got = next(x for x in decision["readings"] if x["key"] == "K2")
+    assert got["counts"] is True and got["ids"] == [fid]
+
+
+def test_a_role_may_quote_an_earlier_result_its_thread_cited(projects, findings, tmp_path):
+    """A role thread leans on results of earlier stages; a passage from one it cited in its answer is found."""
+    from mechanist.records import ToolResult
+    sentence = "Ligand beta from T cells induced the chemokine in stromal cells in two cohorts."
+    old = ToolResult(id="R0000", tool="literature_search", args={"query": "beta"}, ok=True,
+                     summary=f'1 paper\nPMID 1 A paper\n  "{sentence}"',
+                     data={"papers": [{"pmid": "1", "title": "A paper", "quotes": [sentence]}]})
+    rep = _replay(**{
+        "decide:Q02": [_call("lineage_share", lineage="B cell"),
+                       _answer("T cells act through ligand beta (R0006, R0000).", ["R0006", "R0000"])],
+        "decide:brief:K2": json.dumps({"version": "T loop", "steps": [
+            {"step": "T cells act", "known_by": "literature", "passage": sentence, "ids": []}],
+            "data_for": [], "bridge": "", "prediction": "p2", "test": "t2"})})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {"R0000": old}, [])
+    assert decision["briefs"]["K2"]["steps"][0]["known_by"] == "literature"
+    assert decision["briefs"]["K2"]["grounds"] == ["literature"]

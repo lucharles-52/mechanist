@@ -172,14 +172,16 @@ committed answer (through who has which job and the form a reply must take; pers
   from bench or a paper needs its passage found by E3's matcher; otherwise it is kept as "argued" and cannot be
   the basis of a decision. The ground a found passage gives is the source it was found in, whatever the label
   said: the bench note gives "bench"; a retrieved paper gives "literature", or "clinical" when the role reports it
-  as a clinical response. Data for the mechanism cite a result of this run that is not a paper.
+  as a clinical response. Data for the mechanism cite a result or a finding of this run (the findings stage's
+  contrasts are data of this run; a retrieved paper is not). A role's material is its own thread's results and
+  the earlier results and findings its answer cites.
   [code: `decide.check_brief`]
 - **A4. Three readers, each over every contender.** The comparator reader gives two separate verdicts, involved
   and specific, against the comparator and normal tissue. The timeline keeper says what starts the process, what
   maintains it, and which timing is established (C1). The clinician reads drug response, medication exposure,
   diagnostic certainty and the subgroup of patients that carries the signal. One reading per mechanism and aspect
   is kept (the first); a mechanism or aspect a reader left out is said in the objections. A reading counts on a
-  found passage, or on results of this run; a reading against from these data counts only with E2's positive
+  found passage, or on results or findings of this run; a reading against from these data counts only with E2's positive
   control. "Specific: against" (not above the comparator) is shown to the PI and can be no basis of a decision
   (E2, E6). [prompt; code: `decide.check_readings`]
 - **A5. The challenger aims at the leader.** It names the observation that would put a named rival first and the

@@ -2286,8 +2286,18 @@ class Runner:
                                            seeds, hyps=None)
         objs = [o.text for o in tobjs]
 
+        # the findings stage's contrasts are data of this run too (A3): a role may cite one by its F id
+        fpool = {f["id"]: ToolResult(id=f["id"], tool="finding", args={}, ok=True,
+                                     summary=digest_line(Finding.model_validate(f)))
+                 for f in (ctx.get("findings") or {}).get("findings") or []}
+
         def pool():
-            return {**every, **{r.id: r for r in res}}
+            return {**fpool, **every, **{r.id: r for r in res}}
+
+        def had(q):
+            """What a role had in front of it: its thread's results, and the earlier ones its answer cites."""
+            got = pool()
+            return list(dict.fromkeys(list(q.result_ids) + [i for i in q.answer_ids if i in got])) if q is not None else []
 
         def thread(mark):
             return next((q for q in qs[n0:] if q.text.startswith(mark)), None)
@@ -2298,7 +2308,7 @@ class Runner:
                                            results="\n".join(
                                                f"[{i}] {got[i].tool}: " + agents.clip(
                                                    got[i].summary, 3000 if got[i].tool in inv.LITERATURE_TOOLS else 900)
-                                               for i in q.result_ids if i in got)[:60000] or "(none)")
+                                               for i in had(q) if i in got)[:60000] or "(none)")
         briefs, readings = {}, []
         for c in seated:
             q = thread(agents.ADVOCATE_MARK.format(key=c["key"]))
@@ -2306,7 +2316,7 @@ class Runner:
                 q, f"MECHANISM {c['key']}: {c['title']}\n{c['summary']}")) if q is not None else None
             if raw is None:
                 objs.append(f"The advocate's brief for {c['key']} could not be read: it has no brief.")
-            briefs[c["key"]] = decide.check_brief(raw, c["key"], q.result_ids if q is not None else [], pool(), lab)
+            briefs[c["key"]] = decide.check_brief(raw, c["key"], had(q), pool(), lab)
             objs += [f"{c['key']}: {s['step'][:80]}: {s['note']}" for s in briefs[c["key"]]["steps"] if s["note"]]
         for rd, aspects in decide.ASPECTS.items():
             q = thread(agents.READER_MARKS[rd])
@@ -2315,7 +2325,7 @@ class Runner:
                 material(q, "THE MECHANISMS:\n" + table), key="readings") if q is not None else None
             if raw is None:
                 objs.append(f"The {rd}'s readings could not be read: it gave none.")
-            got = decide.check_readings(raw, rd, keys, q.result_ids if q is not None else [], pool(), lab)
+            got = decide.check_readings(raw, rd, keys, had(q), pool(), lab)
             objs += [f"{x['key']} {rd} {x['aspect']} ({x['reading']}) does not count: {x['note']}" for x in got if x["note"]]
             miss = decide.missing_readings(got, rd, keys)
             if raw is not None and miss:
@@ -2399,8 +2409,10 @@ class Runner:
                                          decision=agents.DECISION_BLOCK.format(decision=dtext[:20000]) if dtext else "")
         cited = {i for e in entries for t in e["tests"] for i in t["ids"]}
         cited |= decide.cited_ids(decision or {})  # the results the decision's roles cite; its sentences are no source
-        src = " ".join([circ, roles, neg, novelty] + [every[i].summary for i in cited if i in every])
         _ds, fs, _c = self._findings(ctx, self.cfg.investigate_digest)
+        fby = {f.id: f for f in fs}
+        src = " ".join([circ, roles, neg, novelty] + [every[i].summary for i in cited if i in every]
+                       + [digest_line(fby[i]) for i in cited if i in fby])
         known = inv.known_ids({f.id for f in fs}, list(every.values()))
         first = agents.answer_question(self.llm, "ruled_out:answer", user)
         checked, cobjs = self._run_answer_checks(ctx, first, every)
