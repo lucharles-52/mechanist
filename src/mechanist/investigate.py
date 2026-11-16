@@ -2236,11 +2236,19 @@ _NOT_AN_END = re.compile(r"(?:(?:^|[\s(\[\"'/-])(?:[A-Za-z]|Dr|Prof|Mr|Mrs|Ms|St
                          r"Ext|vs|cf|ca|approx|spp?|e\.g|i\.e|et al)|(?:^|[:;(\[]\s?)\d{1,2})\.$")
 
 
+def as_text(x) -> str:
+    """Q7. A text as the model meant it. A model sometimes writes a text as a list of its sentences
+    ("why_first": ["...", "..."]): that reads as the sentences joined in order, never as a printed list."""
+    if isinstance(x, list | tuple) and all(isinstance(i, str) for i in x):
+        return " ".join(i.strip() for i in x if i.strip())
+    return str(x or "")
+
+
 def sentences(text) -> list[str]:
     """Q7. A text as whole sentences. A piece that ends in an abbreviation, an initial or a list number stays with
     what follows it: two sentences kept as one is the safe mistake, nothing is ever cut inside one."""
     out: list[str] = []
-    for piece in _SENTENCE_BREAK.split(" ".join(str(text or "").split())):
+    for piece in _SENTENCE_BREAK.split(" ".join(as_text(text).split())):
         if out and _NOT_AN_END.search(out[-1]):
             out[-1] += " " + piece
         elif piece:
@@ -2252,7 +2260,7 @@ def whole(text, limit: int) -> str:
     """Q7. Text within a length limit, never cut inside a sentence: whole sentences while they fit, and always the
     first, so the text kept can be longer than the limit by that one sentence. One sentence longer than twice the
     limit is cut at a word and ends in an ellipsis."""
-    t = " ".join(str(text or "").split())
+    t = " ".join(as_text(text).split())
     if len(t) <= limit:
         return t
     parts = sentences(t)
@@ -2269,7 +2277,7 @@ def whole(text, limit: int) -> str:
 def fit(text, limit: int) -> tuple[str, int, bool]:
     """Q7. A text within its limit, and what the limit cost: (the text kept, how many sentences were left out,
     whether the one sentence kept was cut at a word)."""
-    full = " ".join(str(text or "").split())
+    full = " ".join(as_text(text).split())
     kept = whole(full, limit)
     return kept, len(sentences(full)) - len(sentences(kept)), kept.endswith("…") and not full.startswith(kept)
 
@@ -2754,7 +2762,7 @@ def check_ruled_out(entries: list, items: list[dict], questions: dict, results: 
 
     def keep(text, src, where):
         kept, dropped = [], []
-        for s in _sentences_of(text):
+        for s in _sentences_of(as_text(text)):
             (dropped if [n for n in _numbers(s) if n not in src] or unknown_ids(s, results) else kept).append(s)
         if dropped:
             objs.append(f"{where}: {len(dropped)} sentence(s) dropped, numbers or ids not in its results.")
@@ -2836,9 +2844,9 @@ def _contrast(rows, src: str, known: set[str], where: str, objs: list[str]) -> l
     not carry is dropped; a row without the comparator is objected to (normal skin may read "not measured")."""
     out = []
     for r in rows or []:
-        if not isinstance(r, dict) or not str(r.get("measure") or "").strip():
+        if not isinstance(r, dict) or not as_text(r.get("measure")).strip():
             continue
-        cells = {k: re.sub(r"\s+", " ", str(r.get(k) or "")).strip()
+        cells = {k: re.sub(r"\s+", " ", as_text(r.get(k))).strip()
                  for k in ("measure", "disease", "comparator", "normal", "plain")}
         bad = [n for k in ("disease", "comparator", "normal") for n in _numbers(cells[k]) if n not in src]
         if bad:
@@ -2858,7 +2866,7 @@ def _contrast(rows, src: str, known: set[str], where: str, objs: list[str]) -> l
 
 def _plain(text, src: str) -> str:
     """Prose kept sentence by sentence: a sentence with a number the material lacks is dropped."""
-    return " ".join(t for t in _sentences_of(text) if not [n for n in _numbers(t) if n not in src])
+    return " ".join(t for t in _sentences_of(as_text(text)) if not [n for n in _numbers(t) if n not in src])
 
 
 def _checked(rows, src: str, known: set[str]) -> list[dict]:
@@ -2880,12 +2888,12 @@ KINDS = ("positive", "negative", "exploratory")
 def usable_answers(reply) -> list[dict]:
     """The answers of a reply that can be shown: each a record with an answer that is not blank."""
     reply = reply if isinstance(reply, dict) else {"answers": reply or []}
-    return [a for a in reply.get("answers") or [] if isinstance(a, dict) and str(a.get("answer") or "").strip()]
+    return [a for a in reply.get("answers") or [] if isinstance(a, dict) and as_text(a.get("answer")).strip()]
 
 
 def _new_claims(reply) -> list[dict]:
     return [w for w in (reply.get("whats_new") if isinstance(reply, dict) else None) or []
-            if isinstance(w, dict) and str(w.get("claim") or "").strip()]
+            if isinstance(w, dict) and as_text(w.get("claim")).strip()]
 
 
 def revised_reply(first, revised, checked: list[str]) -> tuple[dict, list[str]]:
@@ -2901,7 +2909,7 @@ def revised_reply(first, revised, checked: list[str]) -> tuple[dict, list[str]]:
                         f"The answer shown was written before the checks ran, and their results are not in it ({ids}).")]
 
     def said(x, field):
-        return " ".join(str(x.get(field) or "").lower().split())
+        return " ".join(as_text(x.get(field)).lower().split())
     asked = {said(a, "question") for a in now}
     left = [a for a in was if said(a, "question") not in asked][: max(0, len(was) - len(now))]
     objs = [f'The revision after the checks did not answer "{whole(a.get("question"), 300)}": the answer shown for '
@@ -2927,14 +2935,14 @@ def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict]
         why = []
         for w in a.get("why") or []:
             w = w if isinstance(w, dict) else {"text": str(w), "ids": []}
-            text = " ".join(t for t in _sentences_of(w.get("text"))
+            text = " ".join(t for t in _sentences_of(as_text(w.get("text")))
                             if not [n for n in _numbers(t) if n not in src] and not unknown_ids(t, known))
             ids = [x for x in (normalize_id(y) for y in w.get("ids") or []) if x in known]
             if text:
                 why.append({"text": text, "ids": ids})
             elif w.get("text"):
                 objs.append(f"A{i}: a reason dropped, its numbers are not in the material.")
-        full = re.sub(r"\s+", " ", str(a["answer"])).strip()
+        full = re.sub(r"\s+", " ", as_text(a["answer"])).strip()
         ans, lost, cut = fit(full, 1000)  # Q7: whole sentences only (a cut at 600 characters ended answers mid-sentence)
         if lost or cut:
             objs.append(f"A{i}: the answer ran long; " + " and ".join(
@@ -2949,7 +2957,7 @@ def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict]
                     "why_lower": keep(f"why runner-up {n} ranks lower", _plain(r.get("why_lower"), src), 500),
                     "splits": keep(f"what splits runner-up {n}", r.get("splits"), 500)}
                    for n, r in enumerate((r for r in a.get("runners_up") or []
-                                          if isinstance(r, dict) and str(r.get("answer") or "").strip()), 1) if n <= 2]
+                                          if isinstance(r, dict) and as_text(r.get("answer")).strip()), 1) if n <= 2]
         if not runners:
             objs.append(f"A{i} names no runner-up: rank the alternatives and the test that splits them.")
         out.append({"id": f"A{i}", "question": question, "answer": ans, "why_first": why_first, "runners_up": runners,
@@ -2964,9 +2972,9 @@ def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict]
         objs.append("The submitter's question was not answered.")
     new = []
     for i, w in enumerate(reply.get("whats_new") or [], 1):
-        if not isinstance(w, dict) or not str(w.get("claim") or "").strip():
+        if not isinstance(w, dict) or not as_text(w.get("claim")).strip():
             continue
-        claim = re.sub(r"\s+", " ", str(w["claim"])).strip()
+        claim = re.sub(r"\s+", " ", as_text(w["claim"])).strip()
         if [n for n in _numbers(claim) if n not in src]:
             objs.append(f"W{i}: claim dropped, its numbers are not in the material.")
             continue

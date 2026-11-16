@@ -85,6 +85,18 @@ def test_the_advocates_known_steps_need_a_passage_that_code_finds():
     assert empty["key"] == "SEAT1" and empty["grounds"] == [] and empty["steps"] == []
 
 
+def test_a_roles_text_written_as_a_list_of_sentences_is_heard():
+    """Q7. A text a role wrote as a list of its sentences was dropped for its shape, so the advocate read as unheard."""
+    said = ["Alpha makes stroma secrete the chemokine.", "Lymphocytes follow it into the tissue."]
+    raw = {"version": said, "steps": [{"step": ["Alpha acts on stroma."], "known_by": "argued", "ids": []}],
+           "bridge": said, "prediction": said, "test": said}
+    b = decide.check_brief(raw, "SEAT1", [], {}, "")
+    prose = "Alpha makes stroma secrete the chemokine. Lymphocytes follow it into the tissue."
+    assert [b[k] for k in ("version", "bridge", "prediction", "test")] == [prose] * 4
+    assert [s["step"] for s in b["steps"]] == ["Alpha acts on stroma."] and decide.heard(b)
+    assert decide.check_brief({"version": [{"text": "x"}]}, "SEAT1", [], {}, "")["version"] == ""  # not a list of sentences
+
+
 def test_a_reading_against_needs_a_positive_control_and_a_paper_claim_needs_its_passage():
     results = {"R1": _lit("R1"), "R2": _data("R2"), "R3": _data("R3", "interferon response: detected in the positive tissue")}
     raw = [

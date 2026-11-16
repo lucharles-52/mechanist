@@ -271,9 +271,13 @@ The `pi-ready` skill is the checklist for these rules.
   kept. The limits, in characters: a question 300; an answer 1000; why first 700; against 1200; a runner-up's
   parts, what would overturn it and the cheapest test 500; a new claim 500 and why it is new 600; an entry's
   test 300, its "instead" and "what would bring it back" 600. (The limit was a cut at 600 characters; answers
-  written from the decision ran longer and every one ended mid-sentence.)
-  [code: `investigate.sentences`, `investigate.whole`, `investigate.fit`, used by `check_question_answers`,
-  `check_ruled_out` and `decide._s`]
+  written from the decision ran longer and every one ended mid-sentence.) A text the model wrote as a list of its
+  sentences (`"why_first": ["...", "..."]`) is read as those sentences joined in order: in an answer, a new
+  finding, an entry and a role's reply in the decision. It is never printed as a list and never dropped for its
+  shape. (One revised answer came back that way, and 24 of its texts were shown as bracketed lists, one cut inside
+  the list.)
+  [code: `investigate.as_text`, `investigate.sentences`, `investigate.whole`, `investigate.fit`, used by
+  `check_question_answers`, `check_ruled_out` and `decide._s`]
 - **Q8. The answer names mechanisms in words.** The submitter has not seen the decision's table. The material the
   answer is written from names a contender as its circuit ("circuit 2") or by its title, never by its seat label,
   also inside the sentences the roles wrote, where the PI's "mechanism 1" and "mechanism 2" (its seats in one

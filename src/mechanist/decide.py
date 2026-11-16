@@ -24,9 +24,15 @@ SEAT = "SEAT"  # Q8: a seat label is SEAT1, SEAT2, ...; no gene, protein or cell
 PROSE = 200  # Q7: a limit from here up is prose and keeps whole sentences; below it a word or a label is cut at the limit
 
 
+def _prose(x):
+    """Q7. A text a role wrote as a list of its sentences, joined in order; anything else as it came."""
+    return inv.as_text(x) if isinstance(x, list | tuple) and x and all(isinstance(i, str) for i in x) else x
+
+
 def _s(x, cap: int = 600) -> str:
     """A role's text, cleaned and kept within a length: a word or a label is cut at the cap, prose keeps whole
     sentences (Q7)."""
+    x = _prose(x)
     if not isinstance(x, str | int | float) or isinstance(x, bool):
         return ""
     t = " ".join(str(x).split())
@@ -79,6 +85,7 @@ def _hay(ids, results: dict, lab: str = "") -> str:
 def _said(text, hay: str, known, cap: int = 600) -> str:
     """Free text kept sentence by sentence (E10): a sentence with a number the role's material does not hold, or with
     a result id the run lacks, is dropped."""
+    text = _prose(text)
     return _s(" ".join(s for s in inv._sentences_of(text if isinstance(text, str) else "")
                        if not [n for n in inv._numbers(s) if n not in hay] and not inv.unknown_ids(s, known)), cap)
 

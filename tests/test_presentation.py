@@ -1,6 +1,7 @@
 """What the reader is shown (docs/SPEC.md Q7, Q8, A8): no text cut inside a sentence, mechanisms named in words and
 never by a seat label, and a seated mechanism's place beside its verdict. Synthetic text only."""
 
+import json
 import re
 
 import pytest
@@ -255,6 +256,43 @@ def test_an_entry_that_lost_sentences_says_so():
     assert "N01: sentences left out to fit: 5 of what is supported instead." in objs
     _out, objs = inv.check_ruled_out([{**raw, "instead": BET}], [item], {}, {})
     assert not any("left out" in o for o in objs)
+
+
+SAID = ["The stromal loop comes first.", "Blockade stopped it in culture. The myeloid loop is second."]
+PROSE = "The stromal loop comes first. Blockade stopped it in culture. The myeloid loop is second."
+
+
+def test_a_text_written_as_a_list_of_sentences_is_read_as_prose():
+    """Q7. One revised answer came back with its texts as lists of sentences; 24 were shown as bracketed lists."""
+    a = _answer(answer=SAID, why_first=SAID, against=SAID, kill=SAID, cheapest_test=SAID, why=[{"text": SAID, "ids": []}],
+                runners_up=[{"answer": SAID, "why_lower": SAID, "splits": SAID}],
+                contrast=[{"measure": "Ligand alpha", "disease": "raised", "comparator": "low", "normal": "low", "plain": SAID}],
+                checked=[{"what": SAID, "result": SAID, "ids": ["R0001"]}])
+    w = {"claim": SAID, "kind": "positive", "novelty": "new", "why_new": SAID, "expected": SAID, "observed": SAID,
+         "so": SAID, "kill": SAID, "cheapest_test": SAID}
+    out, new, objs = inv.check_question_answers({"answers": [a], "whats_new": [w]}, "", {"R0001"})
+    got = out[0]
+    assert [got[k] for k in ("answer", "why_first", "against", "kill", "cheapest_test")] == [PROSE] * 5
+    assert got["why"][0]["text"] == PROSE and got["runners_up"] == [{"answer": PROSE, "why_lower": PROSE, "splits": PROSE}]
+    assert got["contrast"][0]["plain"] == PROSE and got["checked"] == [{"what": PROSE, "result": PROSE, "ids": ["R0001"]}]
+    assert [new[0][k] for k in ("claim", "why_new", "expected", "observed", "so", "kill", "cheapest_test")] == [PROSE] * 7
+    assert not re.search(r'": "\[', json.dumps([got, new[0]]))  # no text is a printed list
+    assert not any("left out" in o for o in objs)
+    # a list of blanks is no answer and no claim; a question written as a list still matches its first answer
+    assert inv.usable_answers({"answers": [{"answer": ["", " "]}]}) == []
+    first = {"answers": [_answer()], "whats_new": []}
+    kept, said = inv.revised_reply(first, {"answers": [_answer(question=["Does the loop drive", "the lesion?"], answer=SAID)],
+                                           "whats_new": [{"claim": [" "]}]}, ["R1"])
+    assert len(kept["answers"]) == 1 and said == []
+
+
+def test_an_entry_written_as_lists_of_sentences_is_read_as_prose():
+    item = {"id": "N01", "kind": "alternative", "claim": "The myeloid loop", "recorded": "set aside", "source": "circuits",
+            "ids": [], "reason": "", "question_id": ""}
+    raw = {"id": "N01", "verdict": "not_shown", "because": SAID, "power": SAID, "instead": SAID, "would_revive": SAID}
+    out, objs = inv.check_ruled_out([raw], [item], {}, {})
+    assert [out[0][k] for k in ("because", "power", "instead", "would_revive")] == [PROSE] * 4
+    assert not any("dropped" in o or "left out" in o for o in objs)
 
 
 def test_the_roles_are_shown_a_seat_label_no_gene_is_written_like():
