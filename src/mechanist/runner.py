@@ -866,7 +866,8 @@ class Runner:
                                                     signals if inv.asks_upstream(q) else "")
                 ans, steps = agents.run_thread(self.llm, f"{tag}:{q.id}", system, user, execute,
                                                self.cfg.thread_steps, self.cfg.thread_result_cap,
-                                               review=lambda a: self._review(a, q, own, execute, tb))
+                                               review=lambda a: self._review(a, q, own, execute, tb),
+                                               refusal_ends_thread=True)  # SPEC L2
                 return q, ans, steps, own
             with ThreadPoolExecutor(max_workers=max(1, self.cfg.thread_workers)) as ex:
                 done = list(ex.map(work, enumerate(new)))
@@ -876,7 +877,9 @@ class Runner:
                 q.calls = [ToolCall(tool=r.tool, args=r.args) for r in own]
                 q.steps = steps
                 if ans is None:
-                    q.status, q.answer, q.conclusion = "partial", "The thread ended without an answer.", "none"
+                    q.status, q.answer, q.conclusion = "partial", (
+                        "The model's safety filter refused a step of this thread; it ended without an answer."
+                        if any(s.get("refused") for s in steps) else "The thread ended without an answer."), "none"
                     continue
                 q.follow_ups = [str(x) for x in ans.get("follow_ups") or []][:5]
                 rejected += self._apply_answers(qs, [{**ans, "question_id": q.id}], results, fs)
@@ -1569,7 +1572,8 @@ class Runner:
                     user = agents.LINKAGE_USER.format(context=context, phenotype=phen, title=syn.title, summary=syn.summary,
                                                       link=desc, catalog=catalog, previous=prev)
                     ans, steps = agents.run_thread(self.llm, f"linkage{round_no}:L{i + 1}", system, user, execute,
-                                                   self.cfg.linkage_steps, self.cfg.thread_result_cap)
+                                                   self.cfg.linkage_steps, self.cfg.thread_result_cap,
+                                                   refusal_ends_thread=True)  # SPEC L2
                     return i, lk, ans, steps, own
                 with ThreadPoolExecutor(max_workers=max(1, self.cfg.thread_workers)) as ex:
                     done = list(ex.map(one, enumerate(links)))

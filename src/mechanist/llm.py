@@ -77,6 +77,10 @@ class DataGuardError(RuntimeError):
     pass
 
 
+class RefusalError(RuntimeError):
+    """The model's safety filter refused the request (SPEC L2). A thread step that raises it ends only its thread."""
+
+
 class OpenAICompat:
     def __init__(self, cfg: LLMConfig):
         host = urlparse(cfg.base_url).hostname or ""
@@ -296,7 +300,7 @@ class ClaudeCLI:
                 if REFUSAL.search(str(out.get("result", ""))):  # the same request on the same model is refused again
                     fb = self.cfg.refusal_model
                     if first or not fb or fb == served:
-                        raise RuntimeError(f"claude CLI: the model's safeguards refused this request "
+                        raise RefusalError(f"claude CLI: the model's safeguards refused this request "
                                            + (f"on {first} and on the fallback {served}" if first else
                                               f"on {served}, with no other fallback model set"))
                     first, served = served, fb
@@ -307,7 +311,8 @@ class ClaudeCLI:
                     break  # a resume failure falls back to a fresh call; billing and usage limits do not retry
                 if attempt < 2:
                     time.sleep(10 * (attempt + 1))
-            raise RuntimeError(f"claude CLI failed ({p.returncode}): {str(out.get('result'))[-600:]}")
+            error = RefusalError if REFUSAL.search(str(out.get("result", ""))) else RuntimeError
+            raise error(f"claude CLI failed ({p.returncode}): {str(out.get('result'))[-600:]}")
         finally:
             if tmpdir is not None:
                 tmpdir.cleanup()
@@ -502,7 +507,7 @@ class AnthropicAPI:
             usage["served_by"] = served  # a refusal was answered by the fallback model: recorded for the report
             usage["refusal_category"] = (data.get("stop_details") or {}).get("category") or "see iterations"
         if data.get("stop_reason") == "refusal":  # never pass a refusal on as an empty answer
-            raise RuntimeError(f"Anthropic API: the model refused this request twice, fallback included ({tag}); "
+            raise RefusalError(f"Anthropic API: the model refused this request twice, fallback included ({tag}); "
                                f"{len(json.dumps(body)) // 1000}k characters sent")
         return text, usage
 
@@ -714,7 +719,11 @@ class LoggedLLM:
             self.transcript.turn(tag, text, cached=True, key=key)
             return text
         t0 = time.time()
-        text, usage = self.backend.chat(tag, messages, temperature)
+        try:
+            text, usage = self.backend.chat(tag, messages, temperature)
+        except RefusalError as exc:  # nothing to cache, but a reader of the transcript sees it (SPEC L2)
+            self.transcript.note(f"{tag}: the model's safety filter refused this request ({str(exc)[-200:]})")
+            raise
         self.transcript.turn(tag, text, model=str(usage.get("model", "")), key=key)
         rec = {"tag": tag, "model": self.backend.name, "temperature": temperature, "request_sha256": key,
                "seconds": round(time.time() - t0, 1), "usage": usage,
