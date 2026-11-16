@@ -153,37 +153,65 @@ committed answer (through who has which job and the form a reply must take; pers
 - **A1. One job per role, and no slot for "cannot tell" in the decision.** A role's prompt says its job, what it
   sees and the form of its reply. The PI's form has no field in which to abstain. A reader may report that the
   data or the sources are silent: that is a reading, and it moves nothing. The roles of the decision are the
-  advocate, the comparator reader, the timeline keeper, the clinician, the challenger and the PI. [prompt:
-  `ADVOCATE_ASK`, `READER_ASKS`, `CHALLENGER_ASK`, `PAIR_SYSTEM`; code: `decide.py`, `Runner._decide`]
-- **A2. Contenders.** Before the answer is written, these are seated: every circuit, and every mechanism the
-  read-out left standing (kinds "hypothesis" and "alternative", standing "candidate") that is not one of the
+  advocate, the comparator reader, the timeline keeper, the clinician, the challenger and the PI. A role that
+  queries the data (all but the PI) runs the investigator's thread with its job as the thread's question; its
+  write-up has the role's own prompt and form. [prompt: `ADVOCATE_ASK`, `READER_ASKS`, `CHALLENGER_ASK`,
+  `BRIEF_SYSTEM`, `READING_SYSTEM`, `CHALLENGE_SYSTEM`, `PAIR_SYSTEM`; code: `decide.py`, `Runner._decide`]
+- **A2. Contenders.** Before the answer is written, these are seated: every circuit, and the mechanisms the
+  read-out left standing (kinds "hypothesis" and "alternative", standing "candidate") that are not one of the
   circuits. Order among the second group: resting on the bench results, proposed in the question, established in
-  the literature, the rest. At most `decide_contenders` (default 5) sit; the others are listed as not seated. An
-  explanation that is not biology (site, batch, depth, capture) does not sit: the checks own it.
+  the literature, the rest. The circuits always sit. The second group fills the seats left up to
+  `decide_contenders` (default 5), except that a mechanism resting on the bench results (its passage found in the
+  bench note) sits even past that number. The others are listed as not seated. An explanation that is not biology
+  (site, batch, depth, capture) does not sit: the checks own it, and the report lists it as such.
   [code: `decide.contenders`; the seating call says which mechanism is the same as a circuit and what it rests on]
 - **A3. The advocate (C3 in the pipeline).** Each contender gets its strongest version from one thread with the
   full toolset: per step, what the bench results, the literature or a clinical response establish (with the
   passage); what these data show for it; the inferred bridge for a missing step; one distinctive prediction; the
   cheapest test. The advocate does not weigh evidence against: that is another role's job. A step said to be known
   from bench or a paper needs its passage found by E3's matcher; otherwise it is kept as "argued" and cannot be
-  the basis of a decision. [code: `decide.check_brief`]
+  the basis of a decision. The ground a found passage gives is the source it was found in, whatever the label
+  said: the bench note gives "bench"; a retrieved paper gives "literature", or "clinical" when the role reports it
+  as a clinical response. Data for the mechanism cite a result of this run that is not a paper.
+  [code: `decide.check_brief`]
 - **A4. Three readers, each over every contender.** The comparator reader gives two separate verdicts, involved
   and specific, against the comparator and normal tissue. The timeline keeper says what starts the process, what
   maintains it, and which timing is established (C1). The clinician reads drug response, medication exposure,
-  diagnostic certainty and the subgroup of patients that carries the signal. [prompt]
+  diagnostic certainty and the subgroup of patients that carries the signal. One reading per mechanism and aspect
+  is kept (the first); a mechanism or aspect a reader left out is said in the objections. A reading counts on a
+  found passage, or on results of this run; a reading against from these data counts only with E2's positive
+  control. "Specific: against" (not above the comparator) is shown to the PI and can be no basis of a decision
+  (E2, E6). [prompt; code: `decide.check_readings`]
 - **A5. The challenger aims at the leader.** It names the observation that would put a named rival first and the
-  test of it in these data, and runs that test in the same thread (D1). Its result is read by E2: without a
-  positive control it moves nothing. [prompt; code: `decide.check_challenge`]
+  test of it in these data, and runs that test in the same thread (D1). Its result counts only when it cites a
+  result of its own thread. A result against the leader is read by E2: without a positive control it moves
+  nothing. A result in favour of the leader or the rival is a positive finding and needs no control.
+  [prompt; code: `decide.check_challenge`]
 - **A6. The PI decides, and only decides.** Every pair of contenders is put to the PI in both orders with the
   question "only one can go to the bench first: which?". The reply names a winner (1 or 2), its basis from a fixed
   list (bench, literature, clinical, data_for, data_against, timing, story) and what would flip it. Code checks
-  the basis: "bench" and "literature" count only when the winner's brief holds a found passage of that kind;
-  "data_against" counts only with a valid positive control (E2). A reply with no winner, or left with no basis
-  that counts, decides nothing, and the pair keeps its earlier order. A pair whose two orders disagree is split.
-  [code: `decide.check_pair`, `decide.tally`]
+  each basis against the roles' material:
+  - "bench", "literature", "clinical": a found passage of that kind, in the winner's brief, in a reading for the
+    winner, or in a reading against the loser (E3 lets a quoted bench result or paper lower a claim);
+  - "data_for": results of this run in the winner's brief, a reading for the winner from these data, or the
+    challenger's result in the winner's favour;
+  - "data_against": a reading against the loser's involvement, or the challenger's result against it, each with a
+    valid positive control (E2); never a reading on "specific";
+  - "timing": a timeline reading that counts, for the winner or against the loser;
+  - "story" (it explains the phenotype more completely) may always be named; a decision resting on it alone is
+    marked as such wherever the decision is shown.
+
+  A reply with no winner, or left with no basis that counts, decides nothing: the pair keeps its earlier order, and
+  when the pair was asked again (A5) its earlier reply stands. A pair whose two orders disagree is split. The
+  roles' and the PI's free text is kept sentence by sentence: a sentence with a number that the material in front
+  of that role does not hold, or with a result id the run lacks, is dropped (E10). [code: `decide.check_pair`,
+  `decide.tally`]
 - **A7. The order.** Contenders are ordered by pairs won; ties keep the earlier order (circuits by rank, then the
   seated mechanisms). Last place is still a candidate (E3): the decision re-ranks, it removes nothing. The answer
-  is written from this order. The circuits' own ranks are not changed by it. [code: `decide.tally`]
+  is written from this order, in its first pass and in its revision after the named checks ran: a check's result
+  is reported, and it does not reorder the decided mechanisms. The decision's text is no source of numbers for the
+  answer; the results its roles cite are. The circuits' own ranks are not changed by it. [code: `decide.tally`;
+  prompt: `DECISION_BLOCK` in both answer passes; no code check that the answer's prose follows the order]
 
 ## Q. Pages and answers
 

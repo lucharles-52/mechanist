@@ -64,8 +64,11 @@ STAGE_VERSIONS: dict[str, int] = {
     "refine": 4, "experiment": 4,
     # 6: the decision before the answer (SPEC A): contenders seated, an advocate per contender, three readers, every
     # pair decided by the PI in both orders, the challenger's test of the leader; the answer is written from that
-    # order (2026-11-16)
-    "ruled_out": 6,
+    # order (2026-11-16). 7: after the cold review: a passage's ground is the source it was found in; "shared with the
+    # comparator" is never a test against; the challenger's result needs a result of its own thread; a re-ask that
+    # decides nothing leaves the earlier reply; the roles' sentences keep only numbers their material holds; the
+    # revision of the answer keeps the decided order (2026-11-16)
+    "ruled_out": 7,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

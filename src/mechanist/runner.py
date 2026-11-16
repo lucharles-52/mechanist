@@ -2317,6 +2317,9 @@ class Runner:
                 objs.append(f"The {rd}'s readings could not be read: it gave none.")
             got = decide.check_readings(raw, rd, keys, q.result_ids if q is not None else [], pool(), lab)
             objs += [f"{x['key']} {rd} {x['aspect']} ({x['reading']}) does not count: {x['note']}" for x in got if x["note"]]
+            miss = decide.missing_readings(got, rd, keys)
+            if raw is not None and miss:
+                objs.append(f"The {rd} gave no reading for: {', '.join(miss)}.")
             readings += got
         phen = self.cfg.disease_phenotype or "(not given)"
 
@@ -2330,7 +2333,7 @@ class Runner:
                     challenge=("\n\nTHE CHALLENGER'S TEST (it counts): " + json.dumps(challenge, ensure_ascii=False))
                     if challenge else "")
                 return decide.check_pair(agents.decide_pair(self.llm, f"{tag}:{a}:{b}", user), a, b, briefs, readings,
-                                         challenge)
+                                         challenge, src=user, known=pool())
             with ThreadPoolExecutor(max_workers=max(1, self.cfg.thread_workers)) as ex:
                 return list(ex.map(one, pairs))
         decisions = ask(decide.pair_list(keys), "decide:pair")
@@ -2395,8 +2398,8 @@ class Runner:
                                          ruled_out=neg[:40000] or "(none)", lab=agents.lab_text(self.cfg.lab_results),
                                          decision=agents.DECISION_BLOCK.format(decision=dtext[:20000]) if dtext else "")
         cited = {i for e in entries for t in e["tests"] for i in t["ids"]}
-        cited |= {i for b in ((decision or {}).get("briefs") or {}).values() for d in b["data_for"] for i in d["ids"]}
-        src = " ".join([circ, roles, neg, novelty, dtext] + [every[i].summary for i in cited if i in every])
+        cited |= decide.cited_ids(decision or {})  # the results the decision's roles cite; its sentences are no source
+        src = " ".join([circ, roles, neg, novelty] + [every[i].summary for i in cited if i in every])
         _ds, fs, _c = self._findings(ctx, self.cfg.investigate_digest)
         known = inv.known_ids({f.id for f in fs}, list(every.values()))
         first = agents.answer_question(self.llm, "ruled_out:answer", user)
@@ -2405,8 +2408,10 @@ class Runner:
         if checked:  # the checks and tests the answer named, run on this data: the PI revises with their results
             rtext = "\n\n".join(f"[{r.id}] {r.tool}({json.dumps(r.args, ensure_ascii=False)}): {r.summary[:2500]}"
                                  for r in checked)
+            dblock = agents.REVISE_DECISION + agents.DECISION_BLOCK.format(decision=dtext[:20000]) if dtext else ""
             revised = agents.answer_question(self.llm, "ruled_out:answer_revise", agents.ANSWER_REVISE_USER.format(
-                first=json.dumps(first, ensure_ascii=False)[:40000], results=rtext[:60000]), system=agents.ANSWER_REVISE_SYSTEM)
+                first=json.dumps(first, ensure_ascii=False)[:40000], results=rtext[:60000], decision=dblock),
+                system=agents.ANSWER_REVISE_SYSTEM)
             if revised.get("answers") or revised.get("whats_new"):
                 reply = revised
             src += " " + rtext

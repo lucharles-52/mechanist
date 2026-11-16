@@ -6,12 +6,15 @@ reading against a mechanism needs E2's positive control (both in investigate.py)
 
 from __future__ import annotations
 
+import re
+
 from mechanist import investigate as inv
 
 BASES = ("bench", "literature", "clinical", "data_for", "data_against", "timing", "story")
 KNOWN = ("bench", "literature", "clinical")  # a step known this way needs its passage found
 RESTS = ("bench", "question", "literature", "other")  # seating order among the read-out's mechanisms
 ARTIFACT = "artifact"  # an explanation that is not biology (site, batch, capture): the checks own it, it does not sit
+ARTIFACT_WORDS = ("artifact", "artefact")
 READINGS = ("for", "against", "silent")
 ASPECTS = {"comparator": ("involved", "specific"), "timeline": ("starts", "maintains"), "clinician": ("clinical",)}
 CHALLENGE = ("for_leader", "for_rival", "against_leader", "not_run")
@@ -19,11 +22,15 @@ MECHANISM_KINDS = ("hypothesis", "alternative")
 
 
 def _s(x, cap: int = 600) -> str:
-    return " ".join(str(x or "").split())[:cap]
+    return " ".join(str(x).split())[:cap] if isinstance(x, str | int | float) and not isinstance(x, bool) else ""
 
 
 def _word(x) -> str:
-    return str(x or "").strip().lower().replace(" ", "_").replace("-", "_")
+    return _s(x, 60).lower().strip(" .,;:!\"'").replace(" ", "_").replace("-", "_")
+
+
+def _list(x) -> list:
+    return x if isinstance(x, list) else []
 
 
 def _in_text(passage, text: str) -> bool:
@@ -40,34 +47,56 @@ def _known_ids(ids, results: dict) -> list[str]:
     return out
 
 
-def _passage(by: str, passage, ids: list[str], pool, results: dict, lab: str) -> tuple[bool, str, str]:
-    """A passage said to come from the bench note, a paper or a clinical report: (found, why not, as stored)."""
+def _data_ids(ids, results: dict) -> list[str]:
+    """Result ids that are data of this run: a retrieved paper is a source, not a test in these data."""
+    return [i for i in _known_ids(ids, results) if results[i].tool not in inv.LITERATURE_TOOLS]
+
+
+def _passage(by: str, passage, ids: list[str], pool, results: dict, lab: str) -> tuple[bool, str, str, str]:
+    """A passage said to come from the bench note, a paper or a clinical report: (found, why not, as stored, the
+    ground it gives). The ground is the source it was found in, whatever the label said: the bench note gives
+    "bench"; a paper gives "literature", or "clinical" when the role reports it as a clinical response."""
     where = list(dict.fromkeys(list(ids) + [i for i in pool if i in results]))
-    ok, why, _on = inv.standing_quote("bench" if by == "bench" else "literature", passage, where, results, lab)
-    return ok, why, inv.quoted_passage(passage) if ok else ""
+    ok, why, on = inv.standing_quote("bench" if by == "bench" else "literature", passage, where, results, lab)
+    if not ok:
+        return False, why, "", ""
+    return True, "", inv.quoted_passage(passage), "bench" if on == "bench" else "clinical" if by == "clinical" else "literature"
+
+
+def _hay(ids, results: dict, lab: str = "") -> str:
+    """What a role had in front of it: the results it could read and the bench note."""
+    return " ".join(str(results[i].summary) for i in dict.fromkeys(ids) if i in results) + " " + (lab or "")
+
+
+def _said(text, hay: str, known, cap: int = 600) -> str:
+    """Free text kept sentence by sentence (E10): a sentence with a number the role's material does not hold, or with
+    a result id the run lacks, is dropped."""
+    return _s(" ".join(s for s in inv._sentences_of(text if isinstance(text, str) else "")
+                       if not [n for n in inv._numbers(s) if n not in hay] and not inv.unknown_ids(s, known)), cap)
 
 
 def eligible(entries: list[dict]) -> list[dict]:
     """The read-out's mechanisms that still stand: whole explanations (not a cell's role, not a single test)."""
-    return [e for e in entries or [] if e.get("kind") in MECHANISM_KINDS and e.get("standing") == "candidate"
-            and e.get("verdict") != "ruled_out"]
+    return [e for e in entries or [] if e.get("kind") in MECHANISM_KINDS and e.get("standing") == "candidate"]
 
 
 def contenders(circs: list[dict], entries: list[dict], seating: dict, cap: int, lab: str = "", question: str = ""
                ) -> tuple[list[dict], list[dict]]:
     """A2. Every circuit sits, in rank order; then the standing mechanisms that are not one of the circuits, those
-    resting on the bench results first, then those the question proposed, then the literature's, then the rest. The
-    seating reply says which circuit a mechanism repeats and what it rests on; "bench" and "question" count only
-    with a passage found in that text. An explanation that is not biology ("artifact") does not sit. Returns
-    (seated, not seated)."""
+    resting on the bench results first, then those the question proposed, then the literature's, then the rest, in
+    the seats left up to `cap`; a mechanism resting on the bench results sits even past it. The seating reply says
+    which circuit a mechanism repeats and what it rests on; "bench" and "question" count only with a passage found
+    in that text. An explanation that is not biology ("artifact") does not sit. Returns (seated, not seated)."""
     seated = [{"key": "", "source": "circuit", "rank": c.get("rank"), "entry": "", "title": _s(c.get("title"), 300),
                "summary": _s(c.get("summary"), 1500), "rests_on": "", "entries": []} for c in circs or []]
-    by_rank = {str(c["rank"]): c for c in seated}
+    by_rank = {_s(c["rank"], 40): c for c in seated}
     extra, out = [], []
     for e in eligible(entries):
         s = (seating or {}).get(e["id"]) or {}
-        same = by_rank.get(str(s.get("same_as") or "").strip())
+        m = re.search(r"\d+", _s(s.get("same_as"), 40))  # "2", 2.0 and "circuit 2" all name circuit 2
+        same = by_rank.get(str(int(m.group()))) if m else None
         rests = _word(s.get("rests_on"))
+        rests = ARTIFACT if rests in ARTIFACT_WORDS else rests
         if rests == "bench" and not _in_text(s.get("passage"), lab):
             rests = "other"
         if rests == "question" and not _in_text(s.get("passage"), question):
@@ -83,90 +112,110 @@ def contenders(circs: list[dict], entries: list[dict], seating: dict, cap: int, 
                       "summary": _s(e.get("because"), 1500), "rests_on": rests, "entries": [e["id"]]})
     extra.sort(key=lambda c: RESTS.index(c["rests_on"]))
     room = max(0, cap - len(seated))
-    seated += extra[:room]
+    sit = [c for n, c in enumerate(extra) if n < room or c["rests_on"] == "bench"]
+    seated += sit
     for k, c in enumerate(seated, 1):
         c["key"] = f"K{k}"
-    return seated, out + [{"entry": c["entry"], "claim": c["title"], "rests_on": c["rests_on"]} for c in extra[room:]]
+    return seated, out + [{"entry": c["entry"], "claim": c["title"], "rests_on": c["rests_on"]}
+                          for c in extra if c not in sit]
 
 
 def check_brief(raw, key: str, pool, results: dict, lab: str = "") -> dict:
     """A3. The advocate's brief as it may be used: a step known from the bench, a paper or a clinical report keeps
-    that standing only when its passage is found; otherwise it is "argued". Data for the mechanism must cite a
-    result of this run. "grounds" lists what the brief can carry in a decision."""
+    that standing only when its passage is found, and takes the ground of the source it was found in; otherwise it
+    is "argued". Data for the mechanism must cite a result of this run that is not a paper. "grounds" lists what the
+    brief can carry in a decision."""
     raw = raw if isinstance(raw, dict) else {}
+    rows = [s for s in _list(raw.get("steps")) if isinstance(s, dict) and _s(s.get("step"))]
+    drows = [d for d in _list(raw.get("data_for")) if isinstance(d, dict)]
+    hay = _hay(list(pool) + [i for x in rows + drows for i in _known_ids(x.get("ids"), results)], results, lab)
     steps, grounds = [], set()
-    for s in raw.get("steps") or []:
-        if not isinstance(s, dict) or not _s(s.get("step")):
-            continue
+    for s in rows:
         by, ids, note, passage = _word(s.get("known_by")), _known_ids(s.get("ids"), results), "", ""
         if by in KNOWN:
-            ok, why, passage = _passage(by, s.get("passage"), ids, pool, results, lab)
+            ok, why, passage, ground = _passage(by, s.get("passage"), ids, pool, results, lab)
             if ok:
+                by = ground
                 grounds.add(by)
             else:
                 by, note = "argued", f"said to be known ({_word(s.get('known_by'))}), but {why or 'no passage was found'}"
         else:
             by = "argued"
-        steps.append({"step": _s(s.get("step"), 400), "known_by": by, "passage": passage, "ids": ids, "note": note})
-    data = [{"what": _s(d.get("what"), 400), "ids": _known_ids(d.get("ids"), results)}
-            for d in raw.get("data_for") or [] if isinstance(d, dict)]
+        steps.append({"step": _said(s.get("step"), hay, results, 400) or "(a step worded with a number its sources lack)",
+                      "known_by": by, "passage": passage, "ids": ids, "note": note})
+    data = [{"what": _said(d.get("what"), hay, results, 400), "ids": _data_ids(d.get("ids"), results)} for d in drows]
     data = [d for d in data if d["what"] and d["ids"]]
     if data:
         grounds.add("data_for")
-    return {"key": key, "version": _s(raw.get("version"), 1500), "steps": steps, "data_for": data,
-            "bridge": _s(raw.get("bridge"), 800), "prediction": _s(raw.get("prediction"), 800),
-            "test": _s(raw.get("test"), 800), "grounds": sorted(grounds)}
+    return {"key": key, "version": _said(raw.get("version"), hay, results, 1500), "steps": steps, "data_for": data,
+            "bridge": _said(raw.get("bridge"), hay, results, 800),
+            "prediction": _said(raw.get("prediction"), hay, results, 800),
+            "test": _said(raw.get("test"), hay, results, 800), "grounds": sorted(grounds)}
 
 
 def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: str = "") -> list[dict]:
-    """A4. A reader's readings, one per mechanism and aspect. A reading counts in a decision when it rests on a
-    found passage (bench, literature, clinical) or on results of this run; a reading AGAINST from these data counts
-    only with a valid positive control (E2). A reading that does not count is kept, with why."""
-    out = []
-    for r in raw if isinstance(raw, list) else []:
+    """A4. A reader's readings, one per mechanism and aspect (the first is kept). A reading counts in a decision
+    when it rests on a found passage (bench, literature, clinical) or on results of this run; a reading AGAINST from
+    these data counts only with a valid positive control (E2). A reading that does not count is kept, with why."""
+    out, seen = [], set()
+    for r in _list(raw):
         if not isinstance(r, dict) or r.get("key") not in keys or _word(r.get("aspect")) not in ASPECTS[reader]:
             continue
+        if (r["key"], _word(r.get("aspect"))) in seen:
+            continue
+        seen.add((r["key"], _word(r.get("aspect"))))
         reading = _word(r.get("reading"))
         reading = reading if reading in READINGS else "silent"
-        by, ids, note, passage, control = _word(r.get("by")), _known_ids(r.get("ids"), results), "", "", {}
+        by, note, passage, control = _word(r.get("by")), "", "", {}
+        ids = _known_ids(r.get("ids"), results)
         counts = reading != "silent"
-        if counts and by in KNOWN:
-            counts, why, passage = _passage(by, r.get("passage"), ids, pool, results, lab)
-            note = "" if counts else f"no passage found: {why}"
-        elif counts:
-            by = "data"
-            if not ids:
+        if by in KNOWN:
+            if counts:
+                counts, why, passage, ground = _passage(by, r.get("passage"), ids, pool, results, lab)
+                by, note = (ground, "") if counts else (by, f"no passage found: {why}")
+        else:
+            by, ids = "data", _data_ids(ids, results)
+            if counts and not ids:
                 counts, note = False, "it cites no result of this run"
-            elif reading == "against":
+            elif counts and reading == "against":
                 control, why = inv.valid_control(r.get("control"), [i for i in pool if i in results], lab)
                 counts = bool(control)
                 note = "" if counts else f"a reading against from these data needs a positive control: {why}"
         out.append({"reader": reader, "key": r["key"], "aspect": _word(r.get("aspect")), "reading": reading,
-                    "text": _s(r.get("text"), 800), "by": by if by in KNOWN else "data", "passage": passage, "ids": ids,
-                    "control": control, "counts": counts, "note": note})
+                    "text": _said(r.get("text"), _hay(list(pool) + ids, results, lab), results, 800), "by": by,
+                    "passage": passage, "ids": ids, "control": control, "counts": counts, "note": note})
     return out
 
 
+def missing_readings(readings: list[dict], reader: str, keys: list[str]) -> list[str]:
+    """The mechanisms and aspects this reader was to read and did not ("K2 specific")."""
+    got = {(r["key"], r["aspect"]) for r in readings or [] if r.get("reader") == reader}
+    return [f"{k} {a}" for k in keys for a in ASPECTS[reader] if (k, a) not in got]
+
+
 def check_challenge(raw, leader: str, keys: list[str], pool, results: dict, lab: str = "") -> dict:
-    """A5. The challenger's test of the leader. A result for either side needs a result of this run; a result
-    against the leader also needs a positive control (E2), or it moves nothing."""
+    """A5. The challenger's test of the leader. A result for either side needs a result of its own thread (a test
+    run now, in these data; a paper is not one); a result against the leader also needs a positive control (E2), or
+    it moves nothing."""
     raw = raw if isinstance(raw, dict) else {}
     rival = raw.get("rival") if raw.get("rival") in keys and raw.get("rival") != leader else ""
     result = _word(raw.get("result"))
     result = result if result in CHALLENGE else "not_run"
-    ids, control, note = _known_ids(raw.get("ids"), results), {}, ""
+    ids, control, note = [i for i in _data_ids(raw.get("ids"), results) if i in pool], {}, ""
     counts = bool(rival) and result != "not_run"
     if counts and not ids:
-        counts, note = False, "it cites no result of this run"
+        counts, note = False, "it cites no result of its own thread"
     elif counts and result == "against_leader":
         control, why = inv.valid_control(raw.get("control"), [i for i in pool if i in results], lab)
         counts = bool(control)
         note = "" if counts else f"a result against the leader needs a positive control: {why}"
     elif not rival:
         note = "it names no rival that sits"
-    return {"leader": leader, "rival": rival, "observation": _s(raw.get("observation"), 600),
-            "test": _s(raw.get("test"), 600), "result": result, "text": _s(raw.get("text"), 1000), "ids": ids,
-            "control": control, "counts": counts, "note": note}
+    hay = _hay(list(pool), results, lab)
+    return {"leader": leader, "rival": rival, "observation": _said(raw.get("observation"), hay, results, 600),
+            "test": _said(raw.get("test"), hay, results, 600), "result": result,
+            "text": _said(raw.get("text"), hay, results, 1000), "ids": ids, "control": control, "counts": counts,
+            "note": note}
 
 
 def _has(basis: str, winner: str, loser: str, briefs: dict, readings: list[dict], challenge: dict | None) -> str:
@@ -176,10 +225,12 @@ def _has(basis: str, winner: str, loser: str, briefs: dict, readings: list[dict]
     ch = challenge if challenge and challenge.get("counts") else {}
     if basis == "story":
         return ""
-    if basis in KNOWN:
-        if basis in won or any(r["key"] == winner and r["reading"] == "for" and r.get("by") == basis for r in live):
+    if basis in KNOWN:  # a found passage of that kind: for the winner, or against the loser (E3)
+        if basis in won or any(r.get("by") == basis and ((r["key"] == winner and r["reading"] == "for")
+                                                         or (r["key"] == loser and r["reading"] == "against"))
+                               for r in live):
             return ""
-        return f"no found passage of that kind for {winner}"
+        return f"no found passage of that kind for {winner} or against {loser}"
     if basis == "data_for":
         fav = {"for_leader": ch.get("leader"), "for_rival": ch.get("rival")}.get(ch.get("result"))
         if "data_for" in won or fav == winner or any(
@@ -187,10 +238,13 @@ def _has(basis: str, winner: str, loser: str, briefs: dict, readings: list[dict]
             return ""
         return f"no result of this run cited for {winner}"
     if basis == "data_against":
-        if any(r["key"] == loser and r["reading"] == "against" and r.get("by") == "data" for r in live) or (
+        # against the loser's involvement: "not above the comparator" (specific) is never a negative (E2, E6), and
+        # timing has its own basis
+        if any(r["key"] == loser and r["reading"] == "against" and r.get("by") == "data"
+               and r.get("aspect") != "specific" and r.get("reader") != "timeline" for r in live) or (
                 ch.get("result") == "against_leader" and ch.get("leader") == loser):
             return ""
-        return f"no test against {loser} with a positive control"
+        return f"no test against {loser}'s involvement with a positive control"
     if basis == "timing":
         if any(r.get("reader") == "timeline" and ((r["key"] == winner and r["reading"] == "for")
                                                   or (r["key"] == loser and r["reading"] == "against")) for r in live):
@@ -199,11 +253,16 @@ def _has(basis: str, winner: str, loser: str, briefs: dict, readings: list[dict]
     return "not a basis"
 
 
-def check_pair(raw, a: str, b: str, briefs: dict, readings: list[dict], challenge: dict | None = None) -> dict:
+def check_pair(raw, a: str, b: str, briefs: dict, readings: list[dict], challenge: dict | None = None,
+               src: str | None = None, known=()) -> dict:
     """A6. One pair as the PI decided it, a in the first seat: the winner, and the bases that hold. A reply with no
-    winner, or with no basis left, decides nothing."""
+    winner, or with no basis left, decides nothing. With `src` (what the PI was shown), the PI's own sentences keep
+    only numbers found there and result ids the run has (E10)."""
     raw = raw if isinstance(raw, dict) else {}
-    winner = {"1": a, "2": b}.get(str(raw.get("winner")).strip(), "")
+
+    def said(x, cap):
+        return _s(x, cap) if src is None else _said(x, src, known, cap)
+    winner = {"1": a, "2": b}.get(_s(raw.get("winner"), 10), "")
     loser = b if winner == a else a
     kept, dropped = [], []
     named = raw.get("basis") if isinstance(raw.get("basis"), list) else [raw.get("basis")]
@@ -215,8 +274,18 @@ def check_pair(raw, a: str, b: str, briefs: dict, readings: list[dict], challeng
             dropped.append({"basis": x, "why": why})
         else:
             kept.append(x)
-    return {"a": a, "b": b, "winner": winner, "basis": kept, "dropped": dropped, "why": _s(raw.get("why"), 800),
-            "flip": _s(raw.get("flip"), 600), "counts": bool(winner and kept), "story_alone": kept == ["story"]}
+    return {"a": a, "b": b, "winner": winner, "basis": kept, "dropped": dropped, "why": said(raw.get("why"), 800),
+            "flip": said(raw.get("flip"), 600), "counts": bool(winner and kept), "story_alone": kept == ["story"]}
+
+
+def latest_replies(decisions: list[dict]) -> dict:
+    """(first seat, second seat) -> the reply that stands for that asking: the latest one that decides, else the
+    first one given."""
+    out = {}
+    for d in decisions or []:
+        if d.get("counts") or (d["a"], d["b"]) not in out:
+            out[(d["a"], d["b"])] = d
+    return out
 
 
 def pair_list(keys: list[str]) -> list[tuple[str, str]]:
@@ -227,8 +296,9 @@ def pair_list(keys: list[str]) -> list[tuple[str, str]]:
 def tally(keys: list[str], decisions: list[dict]) -> dict:
     """A7. The order: pairs won, ties keeping the earlier order. A pair is won when both of its orders name the
     same winner on a basis that counts; two different winners split it; anything less leaves it undecided. A pair
-    asked again is read from its latest replies. Nobody leaves the list."""
-    latest = {(d["a"], d["b"]): d for d in decisions or []}
+    asked again is read from its latest reply that decides; a later reply that decides nothing leaves the earlier
+    one standing. Nobody leaves the list."""
+    latest = latest_replies(decisions)
     wins, pairs = dict.fromkeys(keys, 0), []
     for i, x in enumerate(keys):
         for y in keys[i + 1:]:
@@ -242,6 +312,16 @@ def tally(keys: list[str], decisions: list[dict]) -> dict:
                 result = "split"
             pairs.append({"a": x, "b": y, "result": result})
     return {"order": sorted(keys, key=lambda k: (-wins[k], keys.index(k))), "wins": wins, "pairs": pairs}
+
+
+def cited_ids(decision: dict) -> set[str]:
+    """Every result id the decision's roles cite: the briefs' steps and data, the readings and their controls, the
+    challenge."""
+    ch = decision.get("challenge") or {}
+    rows = [x for b in (decision.get("briefs") or {}).values() for x in b["steps"] + b["data_for"]]
+    rows += list(decision.get("readings") or []) + [ch]
+    return ({i for x in rows for i in x.get("ids") or []}
+            | {str(x["control"]["id"]) for x in rows if (x.get("control") or {}).get("id")})
 
 
 def mechanism_text(c: dict, brief: dict, readings: list[dict]) -> str:
@@ -259,7 +339,10 @@ def mechanism_text(c: dict, brief: dict, readings: list[dict]) -> str:
     for r in readings or []:
         if r.get("key") != c.get("key"):
             continue
-        mark = "COUNTS" if r.get("counts") else "does not count" + (f": {r['note']}" if r.get("note") else "")
+        mark = "does not count" + (f": {r['note']}" if r.get("note") else "")
+        if r.get("counts"):
+            mark = ("COUNTS as shared with the comparator, not against its involvement"
+                    if r.get("aspect") == "specific" and r.get("reading") == "against" else "COUNTS")
         L.append(f"- {r['reader']}, {r['aspect']}: {r['reading']} [{mark}; by {r.get('by')}] {r.get('text', '')}"
                  + (f" \"{r['passage']}\"" if r.get("passage") else "")
                  + (f" ({', '.join(r['ids'])})" if r.get("ids") else ""))
@@ -280,11 +363,12 @@ def decision_text(decision: dict) -> str:
         lines.append(f"{n}. {k} ({src}): {c.get('title', '')} | pairs won: {wins.get(k, 0)}"
                      + (f" | rests on: {', '.join(b['grounds'])}" if b.get("grounds") else "")
                      + (f" | prediction: {b['prediction']}" if b.get("prediction") else ""))
-    latest = {(d["a"], d["b"]): d for d in decision.get("decisions") or []}
+    latest = latest_replies(decision.get("decisions"))
     for p in decision.get("pairs") or []:
         d = latest.get((p["a"], p["b"])) or {}
         if p["result"] in by_key:
-            lines.append(f"- {p['a']} against {p['b']}: {p['result']} first, on {', '.join(d.get('basis') or []) or '-'}. "
+            on = "argument alone (no evidence basis was carried)" if d.get("story_alone") else ", ".join(d.get("basis") or []) or "-"
+            lines.append(f"- {p['a']} against {p['b']}: {p['result']} first, on {on}. "
                          f"{d.get('why', '')} Would flip it: {d.get('flip') or '-'}")
         else:
             lines.append(f"- {p['a']} against {p['b']}: {p['result']}")

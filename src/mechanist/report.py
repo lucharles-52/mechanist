@@ -12,6 +12,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from mechanist import decide
 from mechanist import investigate as inv
 from mechanist.agents import run_items
 from mechanist.findings import digest_line
@@ -839,9 +840,9 @@ def decision_section(ctx: dict) -> list[str]:
         return by_key[k]["title"] if k in by_key else k
     L = ["## How the order was decided", "",
          ("Every pair of mechanisms was put to the PI with one question: only one can go to the bench first, which? "
-          "Each pair was asked twice, with the seats swapped. A choice counts only on a basis that the roles' material "
-          "carries: a quoted bench result or paper, results of this run, or a test against the other mechanism that had "
-          "a positive control. Last place is still a candidate."), "",
+          "Each pair was asked twice, with the seats swapped. An evidence basis counts only when the roles' material "
+          "carries it: a quoted bench result or paper, results of this run, or a test against the other mechanism that "
+          "had a positive control. A choice made on argument alone is marked. Last place is still a candidate."), "",
          "| # | Mechanism | From | Pairs won | Rests on |", "|---|---|---|---|---|"]
     for n, k in enumerate(d["order"], 1):
         c, b = by_key.get(k) or {}, (d.get("briefs") or {}).get(k) or {}
@@ -849,12 +850,13 @@ def decision_section(ctx: dict) -> list[str]:
         L.append(f"| {n} | {name(k)} | {src} | {(d.get('wins') or {}).get(k, 0)} | "
                  f"{', '.join(BASIS_WORDS.get(g, g) for g in b.get('grounds') or []) or 'argument only'} |")
     L.append("")
-    latest = {(x["a"], x["b"]): x for x in d.get("decisions") or []}
+    latest = decide.latest_replies(d.get("decisions"))
     for p in d.get("pairs") or []:
         x = latest.get((p["a"], p["b"])) or {}
         if p["result"] in by_key:
             other = p["b"] if p["result"] == p["a"] else p["a"]
             L.append(f"- **{name(p['result'])}** before {name(other)}: "
+                     + ("on argument alone: " if x.get("story_alone") else "") +
                      f"{', '.join(BASIS_WORDS.get(g, g) for g in x.get('basis') or [])}. {x.get('why', '')} "
                      f"*Would flip it:* {x.get('flip') or 'not given'}")
         else:
@@ -867,8 +869,11 @@ def decision_section(ctx: dict) -> list[str]:
                   f"{ch.get('observation', '')} Tested in these data: {ch.get('text') or ch.get('result')}"
                   + ("" if ch.get("counts") else f" This moved nothing: {ch.get('note') or 'the test was not run'}.")]
     if d.get("unseated"):
-        still = [u["claim"] for u in d["unseated"] if u.get("rests_on") != "artifact"]
+        still = [u["claim"] for u in d["unseated"] if u.get("rests_on") != decide.ARTIFACT]
         L += ["", "Not at the table, still candidates: " + "; ".join(still) + "."] if still else []
+        art = [u["claim"] for u in d["unseated"] if u.get("rests_on") == decide.ARTIFACT]
+        L += ["", "Explanations that are not biology (site, batch, capture), left to the checks and not at the table: "
+              + "; ".join(art) + "."] if art else []
     return L + [""]
 
 

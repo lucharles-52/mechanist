@@ -28,7 +28,7 @@ def main() -> None:
     ap.add_argument("--from", dest="src", type=Path, required=True, help="a run folder with ruled_out.json")
     ap.add_argument("--out", type=Path, required=True, help="the new run folder")
     ap.add_argument("--answer-only", action="store_true",
-                    help="keep the source's read-out when it already has a probability per entry; redo only the answer")
+                    help="keep the source's read-out when every entry already has a standing; redo only the decision and the answer")
     ap.add_argument("--no-decide", action="store_true", help="skip the decision before the answer (SPEC A)")
     a = ap.parse_args()
     src, out = a.src.resolve(), a.out.resolve()

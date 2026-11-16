@@ -18,7 +18,7 @@ from mechanist.investigate import normalize_id
 from mechanist.llm import LoggedLLM, RefusalError, parse_json
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v47"
+PROMPT_VERSION = "v48"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -1604,7 +1604,7 @@ ANSWER_REVISE_USER = """YOUR FIRST PASS (JSON):
 {first}
 
 THE CHECKS AND TESTS, RUN ON THIS DATA:
-{results}"""
+{results}{decision}"""
 
 ANSWER_USER = """THE SUBMITTER'S QUESTION:
 {question}
@@ -1663,8 +1663,9 @@ Mechanism {key}: {title}
 {summary}
 In order. (1) Write it as a chain of steps (sender, signal, receptor, receiver, effect) that ends at the phenotype.
 (2) For each step find what is already established: the researcher's lab results, a paper (literature_search, a few
-plain words), or a clinical response to a drug that hits the step (trial_search, literature_search). Copy the sentence
-word for word; a step with no copied sentence is counted as argued, not as known. (3) Show what these data hold for
+plain words), or a clinical response to a drug that hits the step (a paper from literature_search; trial_search
+lists trials and holds no sentence to copy). Copy the sentence word for word from the lab results or from a paper's
+abstract; a step with no copied sentence is counted as argued, not as known. (3) Show what these data hold for
 it: the signal, its receptor, the cells and the response, in the disease against the comparator and normal tissue. A
 raised signal with a receptor that is merely present is support. (4) Where the data miss a step, give the bridge that
 would connect it and why it is plausible. (5) One distinctive prediction: true if this mechanism is right, false under
@@ -1692,8 +1693,9 @@ established timing says so; a guess about timing is not one.
 Answer per mechanism: starts (for, against or silent: does the established timing let it start the process?) and
 maintains (for, against or silent), each with the copied sentence or the result ids it rests on.""",
     "clinician": READER_MARKS["clinician"] + """ Your one job: read the clinical facts for each mechanism below. Which
-drugs that hit a step of it help or fail in this disease (trial_search, literature_search; copy the sentence, and keep
-"never tried", "tried and failed" and "helps some patients" apart)? What were these donors exposed to (medication,
+drugs that hit a step of it help or fail in this disease (copy the sentence from a paper found with literature_search;
+trial_search lists trials and holds no sentence to copy; keep "never tried", "tried and failed" and "helps some
+patients" apart)? What were these donors exposed to (medication,
 treatment) that could change its signal? How certain is each donor's diagnosis? Is its signal carried by a subgroup of
 the patients?
 {table}
@@ -1759,10 +1761,12 @@ Reply with JSON only:
 {"winner": 1 or 2,
  "basis": [one or more of "bench", "literature", "clinical", "data_for", "data_against", "timing", "story"],
  "why": "two sentences", "flip": "the one observation that would make you choose the other"}
-basis: "bench", "literature", "clinical" = a FOUND passage for the winner; "data_for" = results of this run for the
-winner; "data_against" = a test against the loser that COUNTS; "timing" = a timeline reading that COUNTS; "story" = it
-explains the phenotype more completely. Code drops a basis the material does not carry, and a decision left with
-none decides nothing."""
+basis: "bench", "literature", "clinical" = a FOUND passage of that kind for the winner, or one against the loser in
+a reading that COUNTS; "data_for" = results of this run for the winner; "data_against" = a test against the loser's
+involvement that COUNTS (a reading that it is shared with the comparator is not one); "timing" = a timeline reading
+that COUNTS, for the winner or against the loser; "story" = it explains the phenotype more completely. Code drops a
+basis the material does not carry; a choice left with "story" alone is reported as made on argument alone, and one
+left with none decides nothing. In "why" and "flip" use only numbers that stand in the material above."""
 
 PAIR_USER = """THE SUBMITTER'S QUESTION:
 {question}
@@ -1780,10 +1784,17 @@ DECISION_BLOCK = """
 THE DECISION (made before this answer: every pair of mechanisms was put to the PI in both seat orders with "only one
 can go to the bench first: which?", and code kept only the bases the roles' material carries). Write the answer from
 this order: the first mechanism that bears on a part of the question is the committed call for that part, and the
-others stay live as runners-up, each with what would flip its pair. Do not reorder it. Where you disagree with a
-pair, say so and name the observation that would settle it. A circuit keeps its circuit rank; when the decision
-places it differently, give both.
+others stay live as runners-up, each with what would flip its pair. The order replaces your own ranking of these
+mechanisms: do not reorder it. Where you disagree with a pair, say so and name the observation that would settle
+it. A circuit keeps its circuit rank; when the decision places it differently, give both. Take numbers from the
+results the decision cites (their R ids), not from its sentences.
 {decision}"""
+
+REVISE_DECISION = """
+
+The order of the mechanisms was decided before your first pass (THE DECISION, below) and it stands here too: report
+what each check found, in "checked" and "against", and do not reorder the decided mechanisms on it. The rule above
+about re-ranking applies only to answers the decision does not place."""
 
 
 def seat(llm: LoggedLLM, tag: str, user: str) -> dict:

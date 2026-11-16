@@ -132,3 +132,26 @@ def test_the_answer_is_written_from_the_decided_order(projects, findings, tmp_pa
     assert "THE DECISION" in seen["user"] and "1. K3 (read-out N02): The alpha to stroma to chemokine loop" in seen["user"]
     r._answer_question(ctx, CIRCS, ENTRIES, {})
     assert "THE DECISION" not in seen["user"]
+
+
+def test_the_revision_keeps_the_decided_order_and_the_decisions_prose_is_no_number_source(projects, findings, tmp_path,
+                                                                                         monkeypatch):
+    from mechanist.records import ToolResult
+    r, ctx = _runner(projects, tmp_path, _replay())
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    decision["decisions"][0]["why"] = "It is 87.5 fold higher."  # as if unchecked prose had slipped through
+    seen = []
+
+    def fake(llm, tag, user, system=agents.ANSWER_SYSTEM):
+        seen.append((tag, user))
+        return {"answers": [{"question": "q", "answer": "The alpha loop drives it.", "why_first": "It is 87.5 fold higher.",
+                             "runners_up": [{"answer": "the myeloid loop", "why_lower": "less known", "splits": "blockade"}]}],
+                "whats_new": []}
+    monkeypatch.setattr(agents, "answer_question", fake)
+    monkeypatch.setattr(r, "_run_answer_checks", lambda ctx, first, every: (
+        [ToolResult(id="R0900", tool="robustness", args={"feature": "x"}, ok=True, summary="holds in 3 of 4 donors")], []))
+    answers, _new, _aobjs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
+    tags = [t for t, _u in seen]
+    assert tags == ["ruled_out:answer", "ruled_out:answer_revise"]
+    assert "THE DECISION" in seen[1][1] and "1. K3 (read-out N02)" in seen[1][1]
+    assert answers[0]["why_first"] == ""  # 87.5 stands only in the decision's prose: not a source of numbers
