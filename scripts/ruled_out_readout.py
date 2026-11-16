@@ -48,14 +48,12 @@ def main() -> None:
         entries, robjs = ro["entries"], []  # the read-out already carries a call per entry: keep it
     else:
         entries, robjs = r.readout_ruled_out(circs, ro["items"], qs, every)
-    decision, dres, dobjs = ({}, [], []) if a.no_decide else r._decide(ctx, circs, entries, every, qs)
-    entries = decide.place_entries(entries, decision)  # as the stage does: A8, and Q8 for the objections
-    dobjs = [decide.in_words(o, decide.names(decision)) for o in dobjs]
-    every.update({x.id: x for x in dres})
-    answers, whats_new, aobjs, checked = r._answer_question(ctx, circs, entries, every, decision)
+    done = r.decide_and_answer(ctx, circs, entries, every, qs, decide_on=not a.no_decide)  # exactly as the stage does
+    entries, decision, answers, whats_new = (done[k] for k in ("entries", "decision", "answers", "whats_new"))
     new = {**ro, "entries": entries, "decision": decision, "answers": answers, "whats_new": whats_new,
-           "results": list(ro.get("results") or []) + [c.model_dump() for c in dres + checked],
-           "objections": [o for o in ro.get("objections") or [] if o.startswith(THREAD_CHECKS)] + robjs + dobjs + aobjs}
+           "results": list(ro.get("results") or []) + [c.model_dump() for c in done["results"]],
+           "objections": ([o for o in ro.get("objections") or [] if o.startswith(THREAD_CHECKS)] + robjs
+                          + done["objections"])}
     (out / "ruled_out.json").write_text(json.dumps(new, indent=1, default=str))
     ctx["ruled_out"] = new
     md, _ = report.build(cfg, ctx, out)

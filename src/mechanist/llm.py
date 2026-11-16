@@ -338,14 +338,16 @@ STOPPED = re.compile(rf"\b{_STOP_WHO}\s+{_STOP_DID}\s+{_STOP_WHAT}\b"
                      rf"|{_STOP_OWN}", re.IGNORECASE)
 STOPPED_SENDS = 3
 STOPPED_HEAD = 400  # the model says it at the start of the reply; what follows can run long (p043's answer revision)
+STOPPED_SHORT = 800  # a reply shorter than this is read whole: it can say it after a few sentences of what it found
 
 
 def stopped_reply(text: str) -> bool:
-    """SPEC L3. A reply that opens with the model saying a safety check stopped its own last reply. A reply that
+    """SPEC L3. A reply in which the model says a safety check stopped its own last reply: anywhere in a short
+    reply, at the start of a long one (a long reply that only mentions it at the end is a write-up). A reply that
     holds usable JSON is an answer, whatever it says around it. Read from the wording, so a wording never seen can
     be missed: the caller's own check of the reply (JSON that does not parse) is what catches that."""
     t = str(text or "").strip()
-    if not t or not STOPPED.search(t[:STOPPED_HEAD]):
+    if not t or not STOPPED.search(t if len(t) < STOPPED_SHORT else t[:STOPPED_HEAD]):
         return False
     try:
         parse_json(t)

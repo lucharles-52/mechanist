@@ -858,7 +858,8 @@ def decision_section(ctx: dict) -> list[str]:
          "| # | Mechanism | From | Pairs won | Rests on |", "|---|---|---|---|---|"]
     for n, k in enumerate(d["order"], 1):
         c, b = by_key.get(k) or {}, (d.get("briefs") or {}).get(k) or {}
-        src = f"circuit {c.get('rank')}" if c.get("source") == "circuit" else f"argued against earlier ({c.get('entry')})"
+        src = (f"circuit {c.get('rank')}" if c.get("source") == "circuit" and c.get("rank") is not None
+               else f"entry {c['entry']}" if c.get("entry") else "-")
         L.append(f"| {n} | {name(k)} | {src} | {(d.get('wins') or {}).get(k, 0)} | "
                  f"{', '.join(BASIS_WORDS.get(g, g) for g in b.get('grounds') or []) or 'argument only'} |")
     L.append("")
@@ -974,6 +975,9 @@ def ruled_out_section(ctx: dict) -> list[str]:
             if place_words(e.get("place")):  # A8: the verdict is this tissue's; the place is the comparison's
                 L += [(f"*In the comparison of mechanisms behind the answer, this one came {place_words(e['place'])}. "
                        f"The verdict here says only what this tissue could show.*"), ""]
+            elif (e.get("place") or {}).get("heard"):  # fewer than two advocates were heard
+                L += [("*This mechanism was seated for the comparison and was heard, but no order was decided: fewer "
+                       "than two mechanisms could be heard. That says nothing for or against it.*"), ""]
             elif e.get("place"):
                 L += [("*This mechanism was seated for the comparison and not heard, so it holds no place in the order; "
                        "that says nothing against it.*"), ""]
@@ -982,9 +986,11 @@ def ruled_out_section(ctx: dict) -> list[str]:
             if e.get("tests"):
                 L += ["| Test | Found | Results |", "|---|---|---|"]
                 L += [f"| {t['what']} | {t['result']} | {', '.join(t['ids'])} |" for t in e["tests"]] + [""]
+            first = (e.get("place") or {}).get("place") == 1  # A8: nothing was put in the first-placed mechanism's place
             L += [f"- **{k}:** {e[f]}" for k, f in (("Could the data have shown it", "power"),
                                                      ("Supported instead", "instead"),
-                                                     ("What would bring it back", "would_revive")) if e.get(f)] + [""]
+                                                     ("What would bring it back", "would_revive"))
+                  if e.get(f) and not (first and f == "instead")] + [""]
     left = [it for it in ro["items"] if it["id"] not in {e["id"] for e in es}]
     if left:
         L += ["### Not stress-tested", ""] + [f"- {it['id']}. {it['claim']} — {it['recorded']} ({it['source']})"

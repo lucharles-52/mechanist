@@ -48,23 +48,23 @@ def _replay(**over):
         "decide:Q01": _thread("R0001"), "decide:Q02": _thread("R0006"), "decide:Q03": _thread("R0011"),
         "decide:Q04": _thread("R0016"), "decide:Q05": _thread("R0021"), "decide:Q06": _thread("R0026"),
         "decide:Q07": _thread("R0027"),
-        "decide:brief:K1": json.dumps({"version": "myeloid loop", "steps": [], "data_for": [{"what": "B cells present", "ids": ["R0001"]}],
+        "decide:brief:SEAT1": json.dumps({"version": "myeloid loop", "steps": [], "data_for": [{"what": "B cells present", "ids": ["R0001"]}],
                                        "bridge": "", "prediction": "p1", "test": "t1"}),
-        "decide:brief:K2": json.dumps({"version": "T loop", "steps": [
+        "decide:brief:SEAT2": json.dumps({"version": "T loop", "steps": [
             {"step": "T cells act", "known_by": "literature", "passage": "A sentence no retrieved paper holds at all", "ids": []}],
             "data_for": [], "bridge": "", "prediction": "p2", "test": "t2"}),
-        "decide:brief:K3": json.dumps({"version": "alpha loop", "steps": [
+        "decide:brief:SEAT3": json.dumps({"version": "alpha loop", "steps": [
             {"step": "alpha acts on stroma", "known_by": "bench", "passage": "Blocking the receptor abolished the response", "ids": []}],
             "data_for": [], "bridge": "b3", "prediction": "p3", "test": "t3"}),
         "decide:reading:comparator": json.dumps({"readings": [
-            {"key": "K3", "aspect": "specific", "reading": "against", "text": "not above the comparator", "by": "data", "ids": ["R0016"]},
-            {"key": "K1", "aspect": "involved", "reading": "for", "text": "present", "by": "data", "ids": ["R0016"]}]}),
+            {"key": "SEAT3", "aspect": "specific", "reading": "against", "text": "not above the comparator", "by": "data", "ids": ["R0016"]},
+            {"key": "SEAT1", "aspect": "involved", "reading": "for", "text": "present", "by": "data", "ids": ["R0016"]}]}),
         "decide:reading:timeline": json.dumps({"readings": []}),
         "decide:reading:clinician": "not json", "decide:reading:clinician#retry": "still not json",
-        "decide:pair:K1:K2": _pair(1, ["data_for"]), "decide:pair:K2:K1": _pair(2, ["data_for", "literature"]),
-        "decide:pair:K1:K3": _pair(2, ["bench"]), "decide:pair:K3:K1": _pair(1, ["bench", "story"]),
-        "decide:pair:K2:K3": _pair(2, ["bench"]), "decide:pair:K3:K2": _pair(1, ["bench"]),
-        "decide:challenge": json.dumps({"rival": "K1", "observation": "o", "test": "t", "result": "against_leader",
+        "decide:pair:SEAT1:SEAT2": _pair(1, ["data_for"]), "decide:pair:SEAT2:SEAT1": _pair(2, ["data_for", "literature"]),
+        "decide:pair:SEAT1:SEAT3": _pair(2, ["bench"]), "decide:pair:SEAT3:SEAT1": _pair(1, ["bench", "story"]),
+        "decide:pair:SEAT2:SEAT3": _pair(2, ["bench"]), "decide:pair:SEAT3:SEAT2": _pair(1, ["bench"]),
+        "decide:challenge": json.dumps({"rival": "SEAT1", "observation": "o", "test": "t", "result": "against_leader",
                                         "text": "flat", "ids": ["R0027"]}),
     }
     rep.update(over)
@@ -83,18 +83,18 @@ def _runner(projects, tmp_path, rep, **cfg):
 def test_roles_run_pairs_are_decided_and_the_bench_backed_mechanism_leads(projects, findings, tmp_path):
     r, ctx = _runner(projects, tmp_path, _replay())
     decision, new_res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
-    assert [(c["key"], c["source"]) for c in decision["contenders"]] == [("K1", "circuit"), ("K2", "circuit"), ("K3", "readout")]
-    assert decision["order"] == ["K3", "K1", "K2"] and decision["leader"] == "K3"
-    assert decision["wins"] == {"K1": 1, "K2": 0, "K3": 2}
-    # K2 was asked second and named itself on data it does not have and a passage nobody found: K1 wins that pair
-    k21 = next(d for d in decision["decisions"] if (d["a"], d["b"]) == ("K2", "K1"))
-    assert k21["winner"] == "K1" and k21["basis"] == ["data_for"] and {x["basis"] for x in k21["dropped"]} == {"literature"}
-    assert decision["briefs"]["K3"]["grounds"] == ["bench"] and decision["briefs"]["K2"]["steps"][0]["known_by"] == "argued"
-    # the comparator's reading against K3 had no positive control: kept, and it does not count
-    against = next(x for x in decision["readings"] if x["key"] == "K3")
+    assert [(c["key"], c["source"]) for c in decision["contenders"]] == [("SEAT1", "circuit"), ("SEAT2", "circuit"), ("SEAT3", "readout")]
+    assert decision["order"] == ["SEAT3", "SEAT1", "SEAT2"] and decision["leader"] == "SEAT3"
+    assert decision["wins"] == {"SEAT1": 1, "SEAT2": 0, "SEAT3": 2}
+    # SEAT2 was asked second and named itself on data it does not have and a passage nobody found: SEAT1 wins that pair
+    k21 = next(d for d in decision["decisions"] if (d["a"], d["b"]) == ("SEAT2", "SEAT1"))
+    assert k21["winner"] == "SEAT1" and k21["basis"] == ["data_for"] and {x["basis"] for x in k21["dropped"]} == {"literature"}
+    assert decision["briefs"]["SEAT3"]["grounds"] == ["bench"] and decision["briefs"]["SEAT2"]["steps"][0]["known_by"] == "argued"
+    # the comparator's reading against SEAT3 had no positive control: kept, and it does not count
+    against = next(x for x in decision["readings"] if x["key"] == "SEAT3")
     assert against["reading"] == "against" and against["counts"] is False
     # the challenger aimed at the leader; its result against it had no control, so no pair was asked again
-    assert decision["challenge"]["leader"] == "K3" and decision["challenge"]["counts"] is False
+    assert decision["challenge"]["leader"] == "SEAT3" and decision["challenge"]["counts"] is False
     assert len(decision["decisions"]) == 6
     assert [q["id"] for q in decision["questions"]] == [f"Q{n:02d}" for n in range(1, 8)]
     assert {x.id for x in new_res} >= {"R0001", "R0027"}
@@ -103,13 +103,13 @@ def test_roles_run_pairs_are_decided_and_the_bench_backed_mechanism_leads(projec
 
 def test_a_challenge_that_counts_reopens_only_the_leaders_pair(projects, findings, tmp_path):
     rep = _replay(**{
-        "decide:challenge": json.dumps({"rival": "K1", "observation": "o", "test": "t", "result": "for_rival",
+        "decide:challenge": json.dumps({"rival": "SEAT1", "observation": "o", "test": "t", "result": "for_rival",
                                         "text": "the rival's signal is there", "ids": ["R0027"]}),
-        "decide:pair2:K3:K1": _pair(2, ["data_for"]), "decide:pair2:K1:K3": _pair(1, ["data_for"])})
+        "decide:pair2:SEAT3:SEAT1": _pair(2, ["data_for"]), "decide:pair2:SEAT1:SEAT3": _pair(1, ["data_for"])})
     r, ctx = _runner(projects, tmp_path, rep)
     decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
     assert decision["challenge"]["counts"] is True and len(decision["decisions"]) == 8
-    assert decision["order"] == ["K1", "K3", "K2"] and decision["wins"] == {"K1": 2, "K2": 0, "K3": 1}
+    assert decision["order"] == ["SEAT1", "SEAT3", "SEAT2"] and decision["wins"] == {"SEAT1": 2, "SEAT2": 0, "SEAT3": 1}
 
 
 def test_no_decision_without_two_contenders_or_when_switched_off(projects, findings, tmp_path):
@@ -129,7 +129,7 @@ def test_the_answer_is_written_from_the_decided_order(projects, findings, tmp_pa
         return {"answers": [], "whats_new": []}
     monkeypatch.setattr(agents, "answer_question", fake)
     r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
-    assert "THE DECISION" in seen["user"] and '1. "The alpha to stroma to chemokine loop" (argued against earlier, entry N02)' in seen["user"]
+    assert "THE DECISION" in seen["user"] and '1. "The alpha to stroma to chemokine loop" (entry N02)' in seen["user"]
     r._answer_question(ctx, CIRCS, ENTRIES, {})
     assert "THE DECISION" not in seen["user"]
 
@@ -153,7 +153,7 @@ def test_the_revision_keeps_the_decided_order_and_the_decisions_prose_is_no_numb
     answers, _new, _aobjs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
     tags = [t for t, _u in seen]
     assert tags == ["ruled_out:answer", "ruled_out:answer_revise"]
-    assert "THE DECISION" in seen[1][1] and '1. "The alpha to stroma to chemokine loop" (argued against earlier, entry N02)' in seen[1][1]
+    assert "THE DECISION" in seen[1][1] and '1. "The alpha to stroma to chemokine loop" (entry N02)' in seen[1][1]
     assert answers[0]["why_first"] == ""  # 87.5 stands only in the decision's prose: not a source of numbers
 
 
@@ -175,15 +175,96 @@ def test_an_answer_that_could_not_be_revised_says_so(projects, findings, tmp_pat
     assert any("not revised" in o and "R0900" in o for o in objs)
 
 
+def _ans(question, text):
+    return {"question": question, "answer": text, "why_first": "It is known to work.",
+            "runners_up": [{"answer": "the myeloid loop", "why_lower": "less known", "splits": "blockade"}]}
+
+
+def _answering(r, monkeypatch, first, revised):
+    """The first pass and the revision as scripted replies, with one check that ran (R0900)."""
+    from mechanist.records import ToolResult
+    monkeypatch.setattr(agents, "answer_question", lambda llm, tag, user, system=agents.ANSWER_SYSTEM: (
+        first if tag == "ruled_out:answer" else revised))
+    monkeypatch.setattr(r, "_run_answer_checks", lambda ctx, first, every: (
+        [ToolResult(id="R0900", tool="robustness", args={"feature": "x"}, ok=True, summary="holds in 3 of 4 donors")], []))
+
+
+def test_a_revision_with_no_answer_that_can_be_shown_leaves_the_first_answer(projects, findings, tmp_path, monkeypatch):
+    """A revision that came back with a new finding and no answer, or with answers that are not answers, used to
+    replace the first answer: the page then said the question was not answered."""
+    r, ctx = _runner(projects, tmp_path, _replay())
+    first = {"answers": [_ans("Does the loop drive it?", "The alpha loop drives it.")], "whats_new": []}
+    for revised in ({"answers": [], "whats_new": [{"claim": "Alpha tracks the chemokine.", "kind": "positive"}]},
+                    {"answers": ["The alpha loop."], "whats_new": []}, {"answers": [{"question": "q", "answer": " "}]}):
+        _answering(r, monkeypatch, first, revised)
+        answers, _new, objs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {})
+        assert [a["answer"] for a in answers] == ["The alpha loop drives it."]
+        assert any("not revised" in o and "R0900" in o for o in objs)
+        assert "The submitter's question was not answered." not in objs
+
+
+def test_a_question_the_revision_left_out_keeps_its_first_answer(projects, findings, tmp_path, monkeypatch):
+    r, ctx = _runner(projects, tmp_path, _replay())
+    first = {"answers": [_ans("Does the loop drive it?", "The alpha loop drives it."),
+                         _ans("Which cell starts it?", "Myeloid cells start it.")], "whats_new": []}
+    _answering(r, monkeypatch, first, {"answers": [_ans("Does the loop drive it?", "The alpha loop drives it in most donors.")]})
+    answers, _new, objs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {})
+    assert [a["answer"] for a in answers] == ["The alpha loop drives it in most donors.", "Myeloid cells start it."]
+    assert any('"Which cell starts it?"' in o and "before the checks" in o and "R0900" in o for o in objs)
+    # a revision that answers as many questions in other words left nothing out
+    _answering(r, monkeypatch, first, {"answers": [_ans("Is the loop the driver?", "Yes, the alpha loop."),
+                                                   _ans("Which cell is first?", "Myeloid cells.")]})
+    answers, _new, objs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {})
+    assert [a["answer"] for a in answers] == ["Yes, the alpha loop.", "Myeloid cells."]
+    assert not any("before the checks" in o for o in objs)
+
+
+def test_a_new_finding_the_revision_dropped_is_named(projects, findings, tmp_path, monkeypatch):
+    r, ctx = _runner(projects, tmp_path, _replay())
+    found = {"claim": "Alpha tracks the chemokine across donors.", "kind": "positive", "novelty": "new", "why_new": "Not reported."}
+    first = {"answers": [_ans("Does the loop drive it?", "The alpha loop drives it.")], "whats_new": [found]}
+    _answering(r, monkeypatch, first, {"answers": first["answers"], "whats_new": []})
+    _answers, new, objs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {})
+    assert new == []  # the revision may have dropped it for what the checks showed: it is not put back
+    assert any('"Alpha tracks the chemokine across donors."' in o and "not in the revision" in o for o in objs)
+    _answering(r, monkeypatch, first, {"answers": first["answers"], "whats_new": [found]})
+    _answers, new, objs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {})
+    assert len(new) == 1 and not any("not in the revision" in o for o in objs)
+
+
+def test_the_stage_and_the_replay_script_place_entries_and_name_seats_the_same_way(projects, findings, tmp_path, monkeypatch):
+    """One method runs the decision and the answer for both (A8, Q8): the entries carry this decision's place and no
+    objection names a seat label."""
+    import re
+    label = re.compile(rf"(?i){decide.SEAT}[ -]?\d")
+    rep = _replay(**{"decide:brief:SEAT2": "not json", "decide:brief:SEAT2#retry": "still not json"})
+    raw, ctx0 = _runner(projects, tmp_path / "raw", rep)
+    _d, _res, objs = raw._decide(ctx0, CIRCS, ENTRIES, {}, [])
+    assert any(label.search(o) for o in objs)  # the decision's own objections do name seats
+    r, ctx = _runner(projects, tmp_path, rep)
+    monkeypatch.setattr(agents, "answer_question", lambda llm, tag, user, system=agents.ANSWER_SYSTEM: {
+        "answers": [_ans("Does the loop drive it?", "The alpha loop drives it.")], "whats_new": []})
+    every = {}
+    out = r.decide_and_answer(ctx, CIRCS, ENTRIES, every, [])
+    assert set(out) == {"entries", "decision", "answers", "whats_new", "results", "objections"}
+    assert out["decision"]["order"] == ["SEAT3", "SEAT1"] and out["decision"]["unheard"] == ["SEAT2"]
+    assert [e.get("place") for e in out["entries"]] == [None, {"place": 1, "of": 2}]
+    assert out["objections"] and not any(label.search(o) for o in out["objections"])
+    assert {x.id for x in out["results"]} <= set(every) and out["answers"][0]["answer"] == "The alpha loop drives it."
+    # without the decision (the fixes-only replay): a place the entries came in with is not carried over
+    off = r.decide_and_answer(ctx, CIRCS, out["entries"], {}, [], decide_on=False)
+    assert off["decision"] == {} and all("place" not in e for e in off["entries"])
+
+
 def test_a_reading_on_a_finding_of_this_run_counts_as_data(projects, findings, tmp_path):
     """The comparator's natural evidence is the run's own per-donor contrasts (findings): they are data of this run."""
     r, ctx = _runner(projects, tmp_path, _replay())
     fid = ctx["findings"]["findings"][0]["id"]
     rep = _replay(**{"decide:reading:comparator": json.dumps({"readings": [
-        {"key": "K2", "aspect": "involved", "reading": "for", "text": "raised in the disease", "by": "data", "ids": [fid]}]})})
+        {"key": "SEAT2", "aspect": "involved", "reading": "for", "text": "raised in the disease", "by": "data", "ids": [fid]}]})})
     r, ctx = _runner(projects, tmp_path / "f", rep)
     decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
-    got = next(x for x in decision["readings"] if x["key"] == "K2")
+    got = next(x for x in decision["readings"] if x["key"] == "SEAT2")
     assert got["counts"] is True and got["ids"] == [fid]
 
 
@@ -197,35 +278,35 @@ def test_a_role_may_quote_an_earlier_result_its_thread_cited(projects, findings,
     rep = _replay(**{
         "decide:Q02": [_call("lineage_share", lineage="B cell"),
                        _answer("T cells act through ligand beta (R0006, R0000).", ["R0006", "R0000"])],
-        "decide:brief:K2": json.dumps({"version": "T loop", "steps": [
+        "decide:brief:SEAT2": json.dumps({"version": "T loop", "steps": [
             {"step": "T cells act", "known_by": "literature", "passage": sentence, "ids": []}],
             "data_for": [], "bridge": "", "prediction": "p2", "test": "t2"})})
     r, ctx = _runner(projects, tmp_path, rep)
     decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {"R0000": old}, [])
-    assert decision["briefs"]["K2"]["steps"][0]["known_by"] == "literature"
-    assert decision["briefs"]["K2"]["grounds"] == ["literature"]
+    assert decision["briefs"]["SEAT2"]["steps"][0]["known_by"] == "literature"
+    assert decision["briefs"]["SEAT2"]["grounds"] == ["literature"]
 
 
 def test_a_mechanism_whose_advocate_was_not_heard_is_not_ranked(projects, findings, tmp_path):
     """A7: no mechanism loses a pair because its advocate's write-up could not be read."""
-    rep = _replay(**{"decide:brief:K2": "not json", "decide:brief:K2#retry": "still not json"})
+    rep = _replay(**{"decide:brief:SEAT2": "not json", "decide:brief:SEAT2#retry": "still not json"})
     r, ctx = _runner(projects, tmp_path, rep)
     decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
-    assert decision["unheard"] == ["K2"]
-    assert decision["order"] == ["K3", "K1"] and "K2" not in decision["wins"]
-    assert all("K2" not in (d["a"], d["b"]) for d in decision["decisions"]) and len(decision["decisions"]) == 2
-    assert [c["key"] for c in decision["contenders"]] == ["K1", "K2", "K3"]  # still a contender, nothing removed
-    assert any("K2" in o and "not heard" in o for o in objs)
+    assert decision["unheard"] == ["SEAT2"]
+    assert decision["order"] == ["SEAT3", "SEAT1"] and "SEAT2" not in decision["wins"]
+    assert all("SEAT2" not in (d["a"], d["b"]) for d in decision["decisions"]) and len(decision["decisions"]) == 2
+    assert [c["key"] for c in decision["contenders"]] == ["SEAT1", "SEAT2", "SEAT3"]  # still a contender, nothing removed
+    assert any("SEAT2" in o and "not heard" in o for o in objs)
     assert "Not heard" in decide.decision_text(decision)
     md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
-    assert "Not heard" in md and "Every pair of mechanisms was put" not in md  # K2's pairs were not put to the PI
+    assert "Not heard" in md and "Every pair of mechanisms was put" not in md  # SEAT2's pairs were not put to the PI
 
 
 def test_an_empty_brief_is_not_heard_either(projects, findings, tmp_path):
-    rep = _replay(**{"decide:brief:K2": json.dumps({})})
+    rep = _replay(**{"decide:brief:SEAT2": json.dumps({})})
     r, ctx = _runner(projects, tmp_path, rep)
     decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
-    assert decision["unheard"] == ["K2"] and decision["order"] == ["K3", "K1"]
+    assert decision["unheard"] == ["SEAT2"] and decision["order"] == ["SEAT3", "SEAT1"]
 
 
 def test_a_finding_is_data_and_never_the_positive_control(projects, findings, tmp_path):
@@ -235,21 +316,21 @@ def test_a_finding_is_data_and_never_the_positive_control(projects, findings, tm
     seen = [_call("lineage_share", lineage="B cell"),  # the comparator's answer cites both findings, so it had them
             _answer(f"B cells are present in the disease (R0016, {f1}, {f2}).", ["R0016", f1, f2])]
     rep = _replay(**{"decide:Q04": seen, "decide:reading:comparator": json.dumps({"readings": [
-        {"key": "K2", "aspect": "involved", "reading": "against", "text": "not raised", "by": "data", "ids": [f1],
+        {"key": "SEAT2", "aspect": "involved", "reading": "against", "text": "not raised", "by": "data", "ids": [f1],
          "control": {"id": f1, "shows": "the same contrast detects another gene in these cells", "known_by": f2}}]})})
     r, ctx = _runner(projects, tmp_path / "f", rep)
     decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
-    got = next(x for x in decision["readings"] if x["key"] == "K2")
+    got = next(x for x in decision["readings"] if x["key"] == "SEAT2")
     assert got["counts"] is False and "positive control" in got["note"]
 
 
 def test_with_one_advocate_heard_there_is_no_order(projects, findings, tmp_path):
-    rep = _replay(**{"decide:brief:K2": "not json", "decide:brief:K2#retry": "still not json",
-                     "decide:brief:K1": "not json", "decide:brief:K1#retry": "still not json"})
+    rep = _replay(**{"decide:brief:SEAT2": "not json", "decide:brief:SEAT2#retry": "still not json",
+                     "decide:brief:SEAT1": "not json", "decide:brief:SEAT1#retry": "still not json"})
     r, ctx = _runner(projects, tmp_path, rep)
     decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
     assert not decision.get("order") and any("not heard" in o for o in objs)
-    assert decision["unheard"] == ["K1", "K2"]
+    assert decision["unheard"] == ["SEAT1", "SEAT2"]
     text = decide.decision_text(decision)  # the answer's writer is still told who was not heard, and that no order exists
     assert "Not heard" in text and "circuit 1" in text and "circuit 2" in text and "no order" in text.lower()
     md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))

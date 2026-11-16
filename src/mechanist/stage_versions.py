@@ -77,8 +77,14 @@ STAGE_VERSIONS: dict[str, int] = {
     # wordings of a stopped reply are recognised, also when the reply runs long (2026-11-16). 12: what the reader is
     # shown: text keeps whole sentences within its limit (answers were cut at 600 characters, mid-sentence; SPEC Q7);
     # the answer's material names mechanisms in words, never by seat label (Q8); a seated entry records its place in
-    # the order and the first-placed one shows no "supported instead" (A8) (2026-11-16)
-    "ruled_out": 12,
+    # the order and the first-placed one shows no "supported instead" (A8) (2026-11-16). 13: after the third cold
+    # review: seat labels are SEAT1.. (K1 to K5 were read as seats, so keratins were renamed in the answer's
+    # material), named in one pass and in ranges; a sentence does not end at "Dr.", an initial or a list number, and
+    # every text that loses sentences says so; a revision replaces the first answer only where it holds an answer
+    # that can be shown, and a question it left out keeps its first answer; an entry keeps its "instead" (the report
+    # leaves it out for first place) and never carries the place of an earlier decision; a short reply that says
+    # late that it was stopped is sent again (2026-11-16)
+    "ruled_out": 13,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

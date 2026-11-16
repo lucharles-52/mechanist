@@ -20,6 +20,8 @@ READINGS = ("for", "against", "silent")
 ASPECTS = {"comparator": ("involved", "specific"), "timeline": ("starts", "maintains"), "clinician": ("clinical",)}
 CHALLENGE = ("for_leader", "for_rival", "against_leader", "not_run")
 MECHANISM_KINDS = ("hypothesis", "alternative")
+SEAT = "SEAT"  # Q8: a seat label is SEAT1, SEAT2, ...; no gene, protein or cell state is written that way (K1 is a keratin)
+PROSE = 200  # Q7: a limit from here up is prose and keeps whole sentences; below it a word or a label is cut at the limit
 
 
 def _s(x, cap: int = 600) -> str:
@@ -28,7 +30,7 @@ def _s(x, cap: int = 600) -> str:
     if not isinstance(x, str | int | float) or isinstance(x, bool):
         return ""
     t = " ".join(str(x).split())
-    return t[:cap] if cap < 200 else inv.whole(t, cap)
+    return t[:cap] if cap < PROSE else inv.whole(t, cap)
 
 
 def _word(x) -> str:
@@ -121,7 +123,7 @@ def contenders(circs: list[dict], entries: list[dict], seating: dict, cap: int, 
     sit = [c for n, c in enumerate(extra) if n < room or c["rests_on"] == "bench"]
     seated += sit
     for k, c in enumerate(seated, 1):
-        c["key"] = f"K{k}"
+        c["key"] = f"{SEAT}{k}"
     return seated, out + [{"entry": c["entry"], "claim": c["title"], "rests_on": c["rests_on"]}
                           for c in extra if c not in sit]
 
@@ -171,17 +173,26 @@ def check_brief(raw, key: str, pool, results: dict, lab: str = "") -> dict:
             "test": _said(raw.get("test"), hay, results, 800), "grounds": sorted(grounds)}
 
 
+def _label(text) -> str:
+    """A seat label as it is looked up: "seat-2" and "SEAT 2" are SEAT2."""
+    return re.sub(r"[\s-]", "", str(text or "")).upper()
+
+
+def _seat(x, keys: list[str]) -> str:
+    """The seat a role named, whatever case or spacing it wrote the label in; "" when it is no seat of this table."""
+    return next((k for k in keys if _label(k) == _label(x)), "") if isinstance(x, str) else ""
+
+
 def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: str = "") -> list[dict]:
     """A4. A reader's readings, one per mechanism and aspect (the first is kept). A reading counts in a decision
     when it rests on a found passage (bench, literature, clinical) or on results of this run; a reading AGAINST from
     these data counts only with a valid positive control (E2). A reading that does not count is kept, with why."""
     out, seen = [], set()
     for r in _list(raw):
-        if not isinstance(r, dict) or r.get("key") not in keys or _word(r.get("aspect")) not in ASPECTS[reader]:
+        key = _seat(r.get("key"), keys) if isinstance(r, dict) else ""
+        if not key or _word(r.get("aspect")) not in ASPECTS[reader] or (key, _word(r.get("aspect"))) in seen:
             continue
-        if (r["key"], _word(r.get("aspect"))) in seen:
-            continue
-        seen.add((r["key"], _word(r.get("aspect"))))
+        seen.add((key, _word(r.get("aspect"))))
         reading = _word(r.get("reading"))
         reading = reading if reading in READINGS else "silent"
         by, note, passage, control = _word(r.get("by")), "", "", {}
@@ -199,14 +210,14 @@ def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: 
                 control, why = inv.valid_control(r.get("control"), _tests(pool, results), lab)
                 counts = bool(control)
                 note = "" if counts else f"a reading against from these data needs a positive control: {why}"
-        out.append({"reader": reader, "key": r["key"], "aspect": _word(r.get("aspect")), "reading": reading,
+        out.append({"reader": reader, "key": key, "aspect": _word(r.get("aspect")), "reading": reading,
                     "text": _said(r.get("text"), _hay(list(pool) + ids, results, lab), results, 800), "by": by,
                     "passage": passage, "ids": ids, "control": control, "counts": counts, "note": note})
     return out
 
 
 def missing_readings(readings: list[dict], reader: str, keys: list[str]) -> list[str]:
-    """The mechanisms and aspects this reader was to read and did not ("K2 specific")."""
+    """The mechanisms and aspects this reader was to read and did not ("SEAT2 specific")."""
     got = {(r["key"], r["aspect"]) for r in readings or [] if r.get("reader") == reader}
     return [f"{k} {a}" for k in keys for a in ASPECTS[reader] if (k, a) not in got]
 
@@ -216,7 +227,7 @@ def check_challenge(raw, leader: str, keys: list[str], pool, results: dict, lab:
     run now, in these data; a paper is not one); a result against the leader also needs a positive control (E2), or
     it moves nothing."""
     raw = raw if isinstance(raw, dict) else {}
-    rival = raw.get("rival") if raw.get("rival") in keys and raw.get("rival") != leader else ""
+    rival = _seat(raw.get("rival"), [k for k in keys if k != leader])
     result = _word(raw.get("result"))
     result = result if result in CHALLENGE else "not_run"
     ids, control, note = [i for i in _data_ids(raw.get("ids"), results) if i in pool], {}, ""
@@ -369,61 +380,94 @@ def mechanism_text(c: dict, brief: dict, readings: list[dict]) -> str:
 
 def names(decision: dict) -> dict[str, str]:
     """Q8. What each contender is called in text a reader sees: its circuit ("circuit 2"), or its title in quotes
-    (shortened at a word; with its entry id when two would read the same). Never the seat label."""
+    (shortened at a word; with its entry id when two would read the same). Never the seat label, and never an
+    empty or missing value: a circuit without a rank goes by its title, a mechanism without a title by its entry."""
     seats = {c["key"]: c for c in (decision or {}).get("contenders") or []}
     out = {}
     for k, c in seats.items():
-        if c.get("source") == "circuit":
-            out[k] = f"circuit {c.get('rank')}"
-            continue
         t = re.sub(r"^Rank \d+[.:]\s*", "", _s(c.get("title"), 300)).rstrip(" .")  # an earlier stage's rank is no name
-        out[k] = '"' + (t if len(t) <= 70 else t[:71].rsplit(" ", 1)[0].rstrip(" ,;:") + "…") + '"'
+        if c.get("source") == "circuit" and c.get("rank") is not None:
+            out[k] = f"circuit {c['rank']}"
+        elif t:
+            out[k] = '"' + (t if len(t) <= 70 else t[:71].rsplit(" ", 1)[0].rstrip(" ,;:") + "…") + '"'
+        else:
+            out[k] = f"the mechanism of entry {c['entry']}" if c.get("entry") else "an unnamed mechanism"
     same = [n for n in out.values() if list(out.values()).count(n) > 1]
-    return {k: f"{n} ({seats[k].get('entry')})" if n in same else n for k, n in out.items()}
+    return {k: f"{n} ({seats[k]['entry']})" if n in same and seats[k].get("entry") else n for k, n in out.items()}
 
 
-_SEAT = re.compile(r"(?<![A-Za-z0-9-])K\d+(?![A-Za-z0-9+-])")
+def _labels(named: dict[str, str]) -> str:
+    """The seat labels of one decision as a pattern: whole labels only, in any case, with a space or a hyphen
+    allowed between the letters and the number."""
+    alts = []
+    for k in sorted(named, key=len, reverse=True):
+        m = re.fullmatch(r"([A-Za-z]+)(\d+)", k)
+        alts.append(f"{re.escape(m.group(1))}[ -]?{m.group(2)}" if m else re.escape(k))
+    return "(?<![A-Za-z0-9])(?:" + "|".join(alts) + ")(?![A-Za-z0-9])"
+
+
+# How the PI names the two seats of one asking: "mechanism 1", "mechanisms 1 and 2", "the first mechanism".
+_PAIR = (r"\bmechanisms (?P<m1>[12]) (?P<join>and|or) (?P<m2>[12])\b|\bmechanism (?P<one>[12])\b"
+         r"|\bthe (?P<nth>first|second) mechanism\b")
+
+
+def _in_words(text, named: dict[str, str], pair: dict | None = None) -> str:
+    """One pass over a role's sentence: a name that was put in is never read again, so a title that itself holds a
+    label or "mechanism 1" stays as it was written."""
+    by = {_label(k): v for k, v in named.items()}
+    seat = {"1": (pair or {}).get("a"), "2": (pair or {}).get("b"), "first": (pair or {}).get("a"),
+            "second": (pair or {}).get("b")}
+    parts = ([f"(?P<seat>{_labels(named)})"] if named else []) + ([_PAIR] if pair else [])
+    if not parts:
+        return str(text or "")
+
+    def put(m):
+        g = m.groupdict()
+        if g.get("seat"):
+            return by.get(_label(g["seat"]), m.group())
+        if g.get("m1"):
+            a, b = named.get(seat[g["m1"]]), named.get(seat[g["m2"]])
+            return f"{a} {g['join']} {b}" if a and b else m.group()
+        return named.get(seat[g.get("one") or g["nth"].lower()], m.group())
+    return re.sub("|".join(parts), put, str(text or ""), flags=re.IGNORECASE)
 
 
 def in_words(text, named: dict[str, str]) -> str:
-    """Q8. A role's sentence with every seat label replaced by the contender's name. A label followed by "+" or "-"
-    is left as written: that is a keratin (K5+, K14-Cre), not a seat."""
-    return _SEAT.sub(lambda m: named.get(m.group(), m.group()), str(text or ""))
-
-
-_PAIR_SEAT = re.compile(r"\bmechanism ([12])\b", re.IGNORECASE)
+    """Q8. A role's sentence with every seat label of this decision replaced by the contender's name, also in a
+    range ("SEAT1-SEAT3") and a compound ("SEAT2-specific"). Nothing else is touched: K5, M1 and C3 are biology."""
+    return _in_words(text, named)
 
 
 def pair_in_words(text, reply: dict, named: dict[str, str]) -> str:
     """Q8. A pair's reason as a reader can follow it: the PI saw the two as "mechanism 1" and "mechanism 2" (the
-    seats of that asking); here each is named, and seat labels are replaced as in in_words."""
-    seats = {"1": reply.get("a"), "2": reply.get("b")}
-    t = _PAIR_SEAT.sub(lambda m: named.get(seats[m.group(1)], m.group()), str(text or ""))
-    return in_words(t, named)
+    seats of that asking); here each is named, together with any seat label, in one pass."""
+    return _in_words(text, named, {"a": reply.get("a"), "b": reply.get("b")})
 
 
 def place_entries(entries: list[dict], decision: dict) -> list[dict]:
-    """A8. Each entry whose mechanism was seated gets its place in the order ({"place": n, "of": how many heard};
-    place None when it was seated and not heard). The first-placed mechanism's entries lose their "instead":
-    nothing was put in its place. Returns new entries; the read-out's own are not changed."""
-    order, unheard = list((decision or {}).get("order") or []), list((decision or {}).get("unheard") or [])
-    if not order and not unheard:
-        return entries
+    """A8. Each entry whose mechanism was seated gets its place in the order: {"place": n, "of": how many heard};
+    place None when it was seated and not heard; place None with "heard" when it was heard and no order was decided
+    (fewer than two heard). A place the entries carry from an earlier decision is removed first, so an entry never
+    shows the place of a decision it is not shown with. The entry's own text is kept as the read-out wrote it (the
+    report leaves "supported instead" out for first place). Returns new entries."""
+    entries = [{k: v for k, v in e.items() if k != "place"} for e in entries]
+    d = decision or {}
+    order, unheard = list(d.get("order") or []), list(d.get("unheard") or [])
     seat: dict[str, str] = {}
-    for c in decision.get("contenders") or []:
+    for c in d.get("contenders") or []:
         for e in list(c.get("entries") or []) + ([c["entry"]] if c.get("entry") else []):
             seat.setdefault(e, c["key"])
     out = []
     for e in entries:
         k = seat.get(e["id"])
-        if k in order:
-            p = {"place": order.index(k) + 1, "of": len(order)}
-        elif k in unheard:
-            p = {"place": None, "of": len(order)}
-        else:
+        if k is None:
             out.append(e)
-            continue
-        out.append({**e, "place": p, "instead": "" if p["place"] == 1 else e.get("instead", "")})
+        elif k in order:
+            out.append({**e, "place": {"place": order.index(k) + 1, "of": len(order)}})
+        elif k in unheard:
+            out.append({**e, "place": {"place": None, "of": len(order)}})
+        else:
+            out.append({**e, "place": {"place": None, "of": len(order), "heard": True}})
     return out
 
 
@@ -446,7 +490,8 @@ def decision_text(decision: dict) -> str:
         if c.get("source") == "circuit":
             return f"{nm(k)}: {c.get('title', '')}"
         title = _s(c.get("title"), 300)
-        return f"{nm(k)} (argued against earlier, entry {c.get('entry')})" + ("" if "…" not in nm(k) else f": {title}")
+        entry = f" (entry {c['entry']})" if c.get("entry") and c["entry"] not in nm(k) else ""  # where it is from, no more
+        return f"{nm(k)}{entry}" + ("" if "…" not in nm(k) else f": {title}")
     wins = decision.get("wins") or {}
     lines = [] if decision.get("order") else [("No order was decided: fewer than two advocates could be heard. Rank "
                                                "these mechanisms yourself, from the material above.")]

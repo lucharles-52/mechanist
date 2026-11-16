@@ -2210,16 +2210,26 @@ class Runner:
                 it["question_id"] = q.id if q is not None else ""
             every = {r.id: r for r in prior + new_res}
             entries, robjs = self.readout_ruled_out(circs, items, new_qs, every)
-            decision, dres, dobjs = self._decide(ctx, circs, entries, every, new_qs)
-            entries = decide.place_entries(entries, decision)  # A8: a seated entry carries its place in the order
-            named = decide.names(decision)
-            dobjs = [decide.in_words(o, named) for o in dobjs]  # Q8: no seat label in what a reader sees
-            every.update({r.id: r for r in dres})
-            answers, new, aobjs, checked = self._answer_question(ctx, circs, entries, every, decision)
-            return {"items": items, "entries": entries, "decision": decision, "answers": answers, "whats_new": new,
-                    "questions": new_qs, "results": new_res + dres + checked,
-                    "objections": [o.text for o in objs] + robjs + dobjs + aobjs}
+            out = self.decide_and_answer(ctx, circs, entries, every, new_qs)
+            return {"items": items, "entries": out["entries"], "decision": out["decision"], "answers": out["answers"],
+                    "whats_new": out["whats_new"], "questions": new_qs, "results": new_res + out["results"],
+                    "objections": [o.text for o in objs] + robjs + out["objections"]}
         return self.stage("ruled_out", [d for d in ("circuits", "drylab") if d in ctx], fn)
+
+    def decide_and_answer(self, ctx, circs: list[dict], entries: list[dict], every: dict, ro_qs: list[Question],
+                          decide_on: bool = True) -> dict:
+        """The decision before the answer and the answer written from it, as the ruled-out stage and a replay of
+        its read-out (scripts/ruled_out_readout.py) both run them. The entries carry the place of this decision and
+        of no earlier one (A8), and no objection names a seat label (Q8). The decision's results are added to
+        `every`. decide_on=False leaves the decision out (the control a replay compares against)."""
+        decision, dres, dobjs = self._decide(ctx, circs, entries, every, ro_qs) if decide_on else ({}, [], [])
+        entries = decide.place_entries(entries, decision)
+        named = decide.names(decision)
+        dobjs = [decide.in_words(o, named) for o in dobjs]
+        every.update({r.id: r for r in dres})
+        answers, new, aobjs, checked = self._answer_question(ctx, circs, entries, every, decision)
+        return {"entries": entries, "decision": decision, "answers": answers, "whats_new": new,
+                "results": dres + checked, "objections": dobjs + aobjs}
 
     def readout_ruled_out(self, circs: list[dict], items: list[dict], new_qs: list[Question], every: dict
                           ) -> tuple[list[dict], list[str]]:
@@ -2438,12 +2448,8 @@ class Runner:
             revised = agents.answer_question(self.llm, "ruled_out:answer_revise", agents.ANSWER_REVISE_USER.format(
                 first=json.dumps(first, ensure_ascii=False)[:40000], results=rtext[:60000], decision=dblock),
                 system=agents.ANSWER_REVISE_SYSTEM)
-            if revised.get("answers") or revised.get("whats_new"):
-                reply = revised
-            else:  # said, not silent: the answer shown was written before these results existed
-                cobjs = cobjs + ["The answer was not revised: the revision after its checks could not be read. The "
-                                 "answer shown was written before the checks ran, and their results are not in it ("
-                                 + ", ".join(r.id for r in checked) + ")."]
+            reply, robjs = inv.revised_reply(first, revised, [r.id for r in checked])  # A7: only what can be shown
+            cobjs = cobjs + robjs
             src += " " + rtext
             known |= {r.id for r in checked if r.ok}
         answers, new, objs = inv.check_question_answers(reply, src, known)

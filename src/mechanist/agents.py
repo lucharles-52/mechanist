@@ -18,7 +18,7 @@ from mechanist.investigate import normalize_id
 from mechanist.llm import LoggedLLM, RefusalError, parse_json, stopped_reply
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v49"
+PROMPT_VERSION = "v50"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -1728,7 +1728,7 @@ BRIEF_SYSTEM = ROLE_READOUT + """The role is the advocate of one mechanism. Repl
  "prediction": "one distinctive prediction", "test": "the cheapest test of it"}"""
 READING_SYSTEM = ROLE_READOUT + """The role is the {reader}. Reply with JSON only, one reading per mechanism and aspect
 (aspects: {aspects}):
-{{"readings": [{{"key": "K1", "aspect": "{first}", "reading": "for" | "against" | "silent",
+{{"readings": [{{"key": "SEAT1", "aspect": "{first}", "reading": "for" | "against" | "silent",
                "text": "what was found, one or two sentences", "by": "data" | "bench" | "literature" | "clinical",
                "passage": "for bench, literature or clinical: the copied sentence", "ids": ["R0001"],
                "control": {{"id": "the result in which the same measurement detects the response where it is known",
@@ -1736,7 +1736,7 @@ READING_SYSTEM = ROLE_READOUT + """The role is the {reader}. Reply with JSON onl
 "silent" is a reading: the data or the sources say nothing either way. A reading "against" from these data needs its
 "control"; without one, code counts it as silent. Leave "control" out when there is none."""
 CHALLENGE_SYSTEM = ROLE_READOUT + """The role is the challenger of the leading mechanism. Reply with JSON only:
-{"rival": "K2", "observation": "the observation that would put the rival ahead",
+{"rival": "SEAT2", "observation": "the observation that would put the rival ahead",
  "test": "the test that was run", "result": "for_leader" | "for_rival" | "against_leader" | "not_run",
  "text": "what it showed, one or two sentences", "ids": ["R0001"],
  "control": {"id": "...", "shows": "...", "known_by": "..."}}

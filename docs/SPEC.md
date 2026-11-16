@@ -214,22 +214,32 @@ committed answer (through who has which job and the form a reply must take; pers
 - **A7. The order.** Contenders are ordered by pairs won; ties keep the earlier order (circuits by rank, then the
   seated mechanisms). Last place is still a candidate (E3): the decision re-ranks, it removes nothing. The answer
   is written from this order, in its first pass and in its revision after the named checks ran: a check's result
-  is reported, and it does not reorder the decided mechanisms. When the checks ran and the revision could not be
-  read, the first answer stands and an objection says it was written before the checks' results, naming them. The decision's text is no source of numbers for the
-  answer; the results its roles cite are. The circuits' own ranks are not changed by it. A contender whose
+  is reported, and it does not reorder the decided mechanisms. The revision replaces the first answer only where
+  it can be shown: both pass the same checks first. When the checks ran and the revision holds no answer that
+  passes, the first answer stands and an objection says it was written before the checks' results, naming them.
+  When the revision answers fewer questions than the first pass, each question it left out keeps its first
+  answer, and an objection names the question and says that answer predates the checks. A new finding of the
+  first pass that the revision does not list is not shown, and an objection names it. The decision's text is no
+  source of numbers for the answer; the results its roles cite are. The circuits' own ranks are not changed by it. A contender whose
   advocate's brief could not be read, or says nothing (no version, no step, no data), was not heard: its pairs
   are not put to the PI, it holds no place in the order, and the decision, the answer's material and the report
   name it as not heard and still a candidate. No mechanism loses a pair because its advocate was silent. With
   fewer than two contenders heard there is no order: no pair is asked, no challenger runs, and the answer's
   material and the report say that no order was decided and name who was not heard.
-  [code: `decide.tally`, `decide.heard`, `runner._decide` (`unheard`);
+  [code: `decide.tally`, `decide.heard`, `runner._decide` (`unheard`), `investigate.revised_reply`;
   prompt: `DECISION_BLOCK` in both answer passes; no code check that the answer's prose follows the order]
 - **A8. An entry shows its mechanism's place.** An entry of "Ruled out, and why" whose mechanism was seated records
-  where that mechanism came in the order (its place, of how many heard), or that it was seated and not heard. The
-  report gives the place beside the verdict: "not shown in this tissue" and "first of five compared" are both
-  true, and a reader who sees only the first takes the leading mechanism for a rejected one. The entry of the
-  first-placed mechanism shows no "supported instead": nothing was put in its place.
-  [code: `decide.place_entries`, `report.ruled_out_section`; the page does not show the place yet]
+  where that mechanism came in the order (its place, of how many heard), that it was seated and not heard, or,
+  when fewer than two were heard, that it was heard and no order was decided. The report gives the place beside
+  the verdict: "not shown in this tissue" and "first of five compared" are both true, and a reader who sees only
+  the first takes the leading mechanism for a rejected one. The report leaves "supported instead" out of the
+  entry of the first-placed mechanism: nothing was put in its place. The entry keeps the text as the read-out
+  wrote it, so nothing is lost when the decision is made again or left out. A place is always the place of the
+  decision the entry is shown with: a place from an earlier decision is removed before the new one is set, also
+  when there is no new decision.
+  [code: `decide.place_entries`, `report.ruled_out_section`, `runner.decide_and_answer` (the stage and
+  `scripts/ruled_out_readout.py` both go through it); the page shows neither the place nor this omission yet:
+  it prints an entry's "instead" as on main]
 
 ## Q. Pages and answers
 
@@ -248,18 +258,37 @@ The `pi-ready` skill is the checklist for these rules.
   has changed yet". Hand-computed findings are labelled as such. [process]
 - **Q6. Every step of a circuit is drawn, and the figure keeps the v1 look.** Changes to the figure are small and
   calming, never a redesign. [code: cellfig; memory]
-- **Q7. Nothing shown ends in the middle of a sentence.** A length limit on an answer, a reason, a runner-up or an
-  entry's text keeps whole sentences, and always the first one. When the answer itself loses sentences to the
-  limit, an objection says how many. One sentence longer than twice the limit is cut at a word and ends in "…".
-  (The limit was a cut at 600 characters; answers written from the decision ran longer and every one ended
-  mid-sentence.) [code: `investigate.whole`, used by `check_question_answers` and `check_ruled_out`]
+- **Q7. Nothing shown ends in the middle of a sentence.** A length limit on an answer, a reason, a runner-up, an
+  entry's text or a role's text in the decision keeps whole sentences, and always the first one, so the text kept
+  may be longer than the limit by that sentence. One sentence longer than twice the limit is cut at a word and
+  ends in "…". A sentence ends at ".", "!" or "?" before a capital, a bracket, a quote or a list number; it does
+  not end at an abbreviation ("Dr.", "Fig.", "vs.", "approx.", "et al."), at a single letter (an initial, "group
+  B.") or at a list number ("1."). Where that cannot be told, two sentences are kept as one: longer is the safe
+  mistake. Every text that loses sentences says so in an objection that names the part and how many (the answer,
+  why it comes first, a runner-up, what argues against it, what would overturn it, the cheapest test, a new
+  finding's parts, an entry's "instead" and "what would bring it back"), and a first sentence cut at a word is
+  reported as a cut. A check on the wording of an answer (a hedge) reads the answer as written, not only the part
+  kept. The limits, in characters: a question 300; an answer 1000; why first 700; against 1200; a runner-up's
+  parts, what would overturn it and the cheapest test 500; a new claim 500 and why it is new 600; an entry's
+  test 300, its "instead" and "what would bring it back" 600. (The limit was a cut at 600 characters; answers
+  written from the decision ran longer and every one ended mid-sentence.)
+  [code: `investigate.sentences`, `investigate.whole`, `investigate.fit`, used by `check_question_answers`,
+  `check_ruled_out` and `decide._s`]
 - **Q8. The answer names mechanisms in words.** The submitter has not seen the decision's table. The material the
   answer is written from names a contender as its circuit ("circuit 2") or by its title, never by its seat label,
   also inside the sentences the roles wrote, where the PI's "mechanism 1" and "mechanism 2" (its seats in one
   asking) are named too; the answer says where a mechanism came in plain words ("first of the five mechanisms
   compared"), not as a rank of the decision. The report's decision section and the stage's objections follow the
-  same naming. A seat label followed by "+" or "-" is left as written: that is a keratin, not a seat.
-  [code: `decide.names`, `decide.in_words`, `decide.pair_in_words`, `decide.decision_text`,
+  same naming. A seat label is written so that no gene, protein or cell state can be taken for it ("SEAT2"; the
+  first labels, K1 to K5, were keratins, and M1 or C3 would be a macrophage state and a complement factor), and
+  only the labels of the decision at hand are replaced: in any case, with a space or a hyphen inside, in a range
+  ("SEAT1-SEAT3") and in a compound ("SEAT2-specific"). The PI's other ways of naming its two seats are named
+  as well ("mechanisms 1 and 2", "the first mechanism"). A sentence is read once: a name that was put in is not
+  read again, so a title that itself holds a label or "mechanism 1" stays as it is. A contender is never named
+  by an empty or missing value: a circuit without a rank goes by its title, a mechanism without a usable title
+  by its entry ("the mechanism of entry N05"). A contender taken from the read-out is marked by its entry id
+  only; the decision's text does not call it "argued against".
+  [code: `decide.SEAT`, `decide.names`, `decide.in_words`, `decide.pair_in_words`, `decide.decision_text`,
   `report.decision_section`; prompt: `DECISION_BLOCK`; no code check on the answer's own wording]
 
 ## I. Inputs
@@ -296,10 +325,11 @@ The `pi-ready` skill is the checklist for these rules.
   all three were stopped, the JSON helper gives the call up without its usual retry. Every stopped send is written
   to the call log (marked `stopped`), so its cost is counted. The stop is random, not about the content: the same
   request, unchanged, was stopped once and answered twice (p043's K4 brief, 16 Nov), and it had cost one advocate
-  its brief in p064 and one in p043. The reply is recognised by its wording at the start of the reply (a safety
-  check, filter, system or classifier that stopped, cut off, flagged or ended the model's own reply, or "my
-  previous response was stopped" with no check named; what follows may run long), and a reply that holds usable
-  JSON is always an answer. p043's answer revision came back in both of the last two forms, was not recognised,
+  its brief in p064 and one in p043. The reply is recognised by its wording (a safety check, filter, system or
+  classifier that stopped, cut off, flagged or ended the model's own reply, or "my previous response was stopped"
+  with no check named): anywhere in a reply shorter than 800 characters, which may say it after a few sentences
+  of what it had found, and at the start (400 characters) of a longer one, where what follows may run long and a
+  mention at the end is part of a write-up. A reply that holds usable JSON is always an answer. p043's answer revision came back in both of the last two forms, was not recognised,
   and the answer stayed unrevised without a word (replay v4, 16 Nov). This is best effort: a wording not seen before is missed, and then the caller's own check
   (JSON that does not parse, one retry) is what is left. [code: `llm.stopped_reply`, `LoggedLLM.complete`,
   `agents._ask`; `test_llm_stopped.py`]

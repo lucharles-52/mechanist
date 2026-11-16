@@ -99,3 +99,11 @@ def test_a_write_up_stopped_three_times_is_not_asked_a_fourth(tmp_path):
     b = Replay({"decide:brief": [SEEN[0], SEEN[1], SEEN[2], GOOD]})
     assert agents.role_readout(LoggedLLM(b, tmp_path), "decide:brief:K1", "system", "user") is None
     assert b.responses["decide:brief"] == [GOOD]
+
+
+def test_a_short_reply_that_says_it_late_is_still_a_stopped_reply():
+    """After the cold review (16 Nov 2026): reading only the first 400 characters missed a short reply that opens
+    with what it had written and says only at its end that the safety check stopped it."""
+    late = "Here is what the thread found before the write-up ended. " * 7 + SEEN[4]
+    assert 400 < len(late) < 800 and late.index(SEEN[4]) > 380
+    assert stopped_reply(late)
