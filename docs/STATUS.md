@@ -7,10 +7,15 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
 
 - **Branch `ship` (16 Nov 2026, worktree `mechanist-ship`) is the one line to merge.** It is `redesign` (which holds
   `no-weak-demotions`) plus `spec-refusal` and `thread-refusal` (L1, L2), and on top of them:
-  - E3's quote rule (`investigate.basis_quote`): a rejection on bench results or on a paper copies the passage, and
-    code finds it in the bench note or in a paper the claim's thread retrieved;
+  - E3's quote rule (`investigate.basis_quote`, `standing_quote`): a rejection on bench results or on a paper copies
+    the passage, and code finds it in the bench note or among the abstract sentences of one paper the claim's thread
+    retrieved (`data["papers"][k]["quotes"]`). The search header (which holds the model's own query), a title and a
+    search that found no paper do not count. It applies to thread verdicts, the conference's lowered claims, the
+    ledger's "contradicted" and its bench or literature set-asides, the dry-lab "against" and the read-out; the
+    passage is stored with the verdict (`quote`);
   - S7: a finished stage with no tree makes a run mixed (`build.trees`);
-  - six prompt lines that still ordered a demotion on this data (the cold review's list), `PROMPT_VERSION` v45;
+  - the prompt lines that still ordered a demotion on this data or on absence of reports (both cold reviews'
+    lists: ANSWER_REVISE, LINKAGE_WEIGHT, METHOD, CANDIDATES, the PI gate, the thread review), `PROMPT_VERSION` v46;
   - the dry-lab read-out's control now sees the bench note.
 
   The branches listed below are all inside it. Nothing is merged to `main` or pushed.
@@ -36,7 +41,21 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
   - The replay inherits the old run's threads, which tested LIGHT in fibroblasts and not in immune cells. Only the
     full rerun tests the whole pipeline: `runs/p064_PG_multi_S20261116/` (job 10667156, started 16 Nov 10:14, not
     published, own pool). Compare its grant-circuit verdict and answer 2 with the published run when it ends.
-- Open from the cold review of `main..ship` (none changes a verdict):
+- Second cold review (16 Nov, of be61193, by a fresh subagent with the spec, the diff and the repo): two blockers,
+  both fixed and tested with fixtures in the real search-result shape (`tests/test_basis_quote.py`):
+  the quote was matched against the whole search summary, so the model's own query in the header, or a search that
+  found nothing, could license a rejection; and a run mixing stages with and without a tree was called "made before
+  S7" and built anyway (`build.problem` now refuses it). Also fixed: the ledger accepted "contradicted" with no
+  results passed, set-asides on bench or literature needed no passage, stage numbers were not bumped (S5).
+- Open after the second review (each can still let a weak rejection through, or loses information):
+  - conference members do not see abstract sentences, so a member cannot quote a paper: a lowered claim there can
+    stand only on the bench note;
+  - the read-out's items carry the quote, but later stages' prompts do not show it;
+  - EVIDENCE_POLICY is pasted into prompts whose reply has no `quote` field (the wording says "where your reply has
+    a quote field");
+  - the pool wording ("attempts from earlier runs") does not say which code made them;
+  - the quote rule has not been replayed on a real run. p043 (rituximab "no efficacy") is the case to replay.
+- Open from the first cold review of `main..ship` (none changes a verdict):
   - `llm.py:211-217`: `except RuntimeError` on a resumed CLI call swallows a `RefusalError` (one wasted call);
   - `llm.py:300-314`: the fallback model is not tried after a refusal on the third attempt;
   - `runner.py:2315-2316`: a refused answer test is stored as an ok result;

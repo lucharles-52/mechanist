@@ -111,7 +111,9 @@ def test_only_bench_results_or_a_retrieved_paper_rule_out():
     items = inv.negatives(_ctx())
     res = {"R51": _res("R51", "TNF 3.4% vs Sweet 6.8%"),
            "R60": ToolResult(id="R60", tool="literature_search", args={}, ok=True,
-                             summary="PMID 123: TNF blockade did not reduce the lesion")}
+                             summary='PMID 123 (2021) A trial.\n  "TNF blockade did not reduce the lesion"',
+                             data={"papers": [{"pmid": "123", "year": "2021", "title": "A trial.",
+                                               "quotes": ["TNF blockade did not reduce the lesion"]}]})}
     data = [{"what": "TNF in neutrophils", "result": "lower than in Sweet", "ids": ["R51"]}]
     paper = [{"what": "TNF blockade in patients", "result": "did not reduce the lesion", "ids": ["R60"]}]
     mk = lambda i, kind, tests: {"id": i, "verdict": "ruled_out", "test_kind": kind, "standing": "set_aside",

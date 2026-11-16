@@ -18,7 +18,7 @@ from mechanist.investigate import normalize_id
 from mechanist.llm import LoggedLLM, RefusalError, parse_json
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v45"
+PROMPT_VERSION = "v46"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -212,11 +212,12 @@ and whether it STANDS (stays a candidate worth testing).
   job). Signals that share a pathway cannot be told apart by that pathway's footprint.
 - Rejecting a claim, setting it aside or ruling it out needs the researcher's bench results (LAB RESULTS) or a
   retrieved paper (the R id of the search) that argues against it: one that tested this step (the same signal,
-  receptor and kind of cell, or a stated reason it transfers), not one that merely mentions it. Copy the passage that
-  argues against it into "quote", word for word: the sentence of the LAB RESULTS, or the paper's sentence as the
-  search returned it. Code looks for the passage there; when it is not found, the verdict is read as a test in this
-  data. A test in this data alone never does, however
-  clean: with one or two disease samples it speaks for these patients, not for the mechanism.
+  receptor and kind of cell, or a stated reason it transfers), not one that merely mentions it. Where your reply
+  has a "quote" field, copy the passage that argues against it there, word for word and nothing else: one sentence
+  of the LAB RESULTS, or one quoted sentence of one paper as the search returned it (not its title, not your own
+  summary). Code looks for the passage there; when it is not found, the verdict is read as a test in this data. A
+  search that found no paper is no evidence against a claim. A test in this data alone never rejects, however clean:
+  with one or two disease samples it speaks for these patients, not for the mechanism.
 - Known mechanisms come first: before arguing against a step, name its best-established inducer from the literature
   and the lab results. A step the lab results show is taken as true; test only whether it applies in this tissue (are
   its source and receptor present?), and if not, say "not shown in this tissue", never that it is wrong."""
@@ -276,7 +277,8 @@ METHOD = """- Chase every answer: a good answer raises the next question (e.g. "
      pathway, each candidate named with the control; without it, absence decides nothing). When findings
      conflict, say so and say which explanation each finding favours.
   5. Record a verdict for each candidate you tested in "candidates": supported; weakened (a negative result with
-     its positive control in "control": it ranks lower and stays a candidate); not_distinguished (the data could
+     its positive control in "control", or a paper or bench passage in "quote" that argues against it in part: it
+     ranks lower and stays a candidate); not_distinguished (the data could
      not tell); rejected (only when bench results or a retrieved paper argue against it: say which in "basis"),
      with the reason. Separating candidates is a result, and so is failing to. "Supported" means consistent with
      the data, never proven: keep competing circuits open until the data separates them.
@@ -1170,7 +1172,7 @@ For the circuits stage, judge plausibility, coherence and ambition, not proof. D
 this disease and not in the comparators? Does it produce the disease's defining features? Are its edges tagged
 honestly (no "observed" without an id)? Does it use the striking differences in the difference account, or leave
 some out without saying why? Were genuinely different circuits considered? Was every ledger link accounted for (used, set aside with a reason, or
-contradicted with a data id)? Demands here are better reasoning; ask for
+contradicted by a paper or bench result with its passage quoted)? Demands here are better reasoning; ask for
 a quick data check only where a circuit needs a fact it lacks. The hypothesizer takes the data as real: do not ask it
 to rule out batch, protocol, depth, dissociation or sampling artefacts, and do not count their possibility against a
 circuit. They can never be excluded, and the study's caveats already say so.
@@ -1497,7 +1499,7 @@ analyst has just stress-tested the rejection in the data (its thread's answer an
 item write the entry a sceptical reader needs:
 - "verdict": "ruled_out" only when the researcher's LAB RESULTS or a retrieved paper argue against it (a test in this
   data never rules out, however direct); "weakened" when a test in this data argues against it and "control" names
-  its positive control; "not_shown" when the data are silent, or argue against it without a positive control (absence
+  its positive control, or when a quoted paper or bench passage argues against it only in part; "not_shown" when the data are silent, or argue against it without a positive control (absence
   of a transcript-level signal is not absence of the protein or the process); "reinstated" when the stress test
   supports the claim after all.
 - "control": the positive control behind "weakened", with "id" (the result in which the same measurement detects the
@@ -1592,8 +1594,9 @@ same JSON with every field.
   below a runner-up only when the check shows a positive control (the measurement detects the response where it is
   expected), and never makes it a "no": report what it found in "against" and what it could not decide.
 - Add a contrast row for each check that adds a comparison, with "plain".
-- Keep "kind". A finding a check turned against stays: report the check in "against" with its positive control,
-  or say it had none. Without a control the finding keeps its place; nothing is dropped on a check in this data.
+- Keep "kind". A finding a check turned against stays, and the check stays in its "checked" with what it found;
+  for an answer, also say in "against" whether the check had a positive control. Without a control the finding
+  keeps its place; nothing is dropped on a check in this data.
 Numbers must come from the material or the results (code drops any that do not). {{"answers": [...], "whats_new": [...]}}
 with the fields of the first pass plus "checked": [{{"what": str, "result": str, "ids": [ids]}}]. JSON only."""
 

@@ -80,7 +80,11 @@ def test_a_resumed_old_run_with_some_unstamped_stages_is_not_clean(tmp_path, mon
     # later stage files still the old code's (cold review, 16 Nov 2026)
     run = _run(tmp_path / "r", tree="A", stages={"load": "A", "findings": "A", "circuits": None, "report": ""})
     assert build.trees(run) == {"": ["r"], "A": ["r"]}
-    assert "no code tree" in build.problem(run)
+    # the site builder refuses on "more than one code tree"; "made before SPEC S7" is only for a run with no tree at all
+    why = build.problem(run)
+    assert "more than one code tree" in why and "no tree recorded" in why and "before SPEC S7" not in why
+    old = _run(tmp_path / "old", stages={"load": None, "circuits": None})
+    assert "before SPEC S7" in build.problem(old) and "more than one" not in build.problem(old)
     monkeypatch.setattr(build, "_TREE", "A")
     with pytest.raises(build.MixedBuild):
         build.require_same(run)

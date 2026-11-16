@@ -51,10 +51,17 @@ STAGE_VERSIONS: dict[str, int] = {
     # check use it too. The circuits stage also draws a wired arm's named signalling step (the drawing redesign,
     # dbace3f) (2026-10-31)
     **{s: 3 for s in ("check",)}, **{s: 4 for s in ("investigate", "drylab", "ruled_out")},
-    "chase": 5, "circuits": 5,
+    # (chase and circuits were 5 here, superseded below)
     # 3: lineage markers leave out sex-linked genes (XIST was a "B cell" marker in p033), so cell-type targets change;
     # contamination_check and upstream_screen use the same markers (2026-11-05)
     "therapy": 3,
+    # SPEC E3's quote rule: a rejection, a "weakened" without a control, a ledger link contradicted or set aside on
+    # bench or literature, and a "ruled out" stand only on a passage code finds in the bench note or in one retrieved
+    # paper's abstract sentences; prompts no longer order a demotion on a check in this data or on absence of reports
+    # (ANSWER_REVISE, LINKAGE_WEIGHT, METHOD, CANDIDATES, the thread review); the dry-lab control sees the bench note
+    # (2026-11-16)
+    "candidates": 4, "scout": 3, "investigate": 5, "chase": 6, "circuits": 6, "drylab": 5, "ruled_out": 5,
+    "refine": 4, "experiment": 4,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

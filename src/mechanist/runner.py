@@ -652,7 +652,9 @@ class Runner:
                     rejected.append(Objection(target=qid, kind="overreach_level", source="verifier",
                                               text=f"{what}: {note} (agents.EVIDENCE_POLICY)."))
                 given = str(x.get("verdict") or "").strip().lower()
-                return {"verdict": v, "basis": basis, "control": control, "given": given if note else ""}
+                quote = inv.quoted_passage(x.get("quote")) if basis in inv.STANDING_BASES else ""
+                return {"verdict": v, "basis": basis, "control": control, "given": given if note else "",
+                        "quote": quote}
             q.candidates = []
             for c in a.get("candidates") or []:
                 if not isinstance(c, dict) or not str(c.get("ligand", "")).strip():
@@ -811,8 +813,10 @@ class Runner:
         if not notes:
             return None
         return ("REVIEW from the system before your answer is final (checks, not the user):\n" + "\n".join(notes)
-                + "\n\nGive your final answer in the answer form. Keep, revise or downgrade each verdict in light of "
-                  "this; if the literature does not show the link in this cell type, say so. Cite result ids you use.")
+                + "\n\nGive your final answer in the answer form. Keep or revise each verdict in light of this. A "
+                  "paper that tested the link and found against it can reject it (quote its sentence); a search that "
+                  "found nothing on the link lowers nothing: say it is unreported in this cell type. Cite result ids "
+                  "you use.")
 
     def _thread_loop(self, ctx, qs: list[Question], results: list[ToolResult], rounds: int, per_round: int,
                      asked_by: str, tag: str, seeds: list[dict] | None = None, hyps: list[Hypothesis] | None = None
@@ -1694,7 +1698,7 @@ class Runner:
                     for q in plan:
                         r = execute("literature_search", {"query": q["query"]})
                         st["sweep"].append({**q, "result_id": r.id, "ok": r.ok})
-                        parts.append(f"[{r.id}] ({q['kind']}) {q['query']}: {q['why']}\n{r.summary[:2500]}")
+                        parts.append(f"[{r.id}] ({q['kind']}) {q['query']}: {q['why']}\n{agents.clip(r.summary, 2500)}")
                     st["sweep_text"] = ("\nTARGETED LITERATURE (searched for your first draft's unproven steps; weigh "
                                         "it, it does not replace the data):\n" + ("\n\n".join(parts) or "(no queries)")
                                         + "\n")
@@ -2223,7 +2227,8 @@ class Runner:
                 f"Reason: {it['reason'] or '-'} Rested on: {', '.join(it['ids']) or '-'}\n"
                 + (f"Stress test {it['question_id']} [{qmap[it['question_id']].status}]: "
                    f"{qmap[it['question_id']].answer[:2500]}\nIts results:\n" + "\n".join(
-                       f"[{i}] {every[i].summary[:700]}" for i in qmap[it['question_id']].result_ids if i in every)
+                       f"[{i}] " + agents.clip(every[i].summary, 2000 if every[i].tool in inv.LITERATURE_TOOLS else 700)
+                       for i in qmap[it['question_id']].result_ids if i in every)
                    if it["question_id"] in qmap else "Stress test: did not run.")
                 for it in items)[:90000])
         entries, robjs = inv.check_ruled_out(agents.summarize_ruled_out(self.llm, "ruled_out:readout", user),

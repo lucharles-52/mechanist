@@ -47,7 +47,8 @@ apart everywhere, on the page as well.
   - a control that holds the signal's source fixed;
   - "not higher than the comparator".
 
-  [code: `investigate.evidence_verdict`, `valid_control`; no direct test of `valid_control`; the conference takes
+  [code: `investigate.evidence_verdict`, `valid_control` ("weakened" also stands on a quoted bench or paper passage,
+  E3); no direct test of `valid_control`; the conference takes
   the control from every conference result, not the claim's own (V5)]
 - **E3. Only bench results or a retrieved paper change standing.** Rejecting, setting aside or ruling out a claim
   needs one of two things:
@@ -57,16 +58,28 @@ apart everywhere, on the page as well.
 
   A test in this data never does this, however clean it is.
 
-  The verdict copies the passage it rests on into `quote`, word for word: the sentence of the bench note, or the
-  sentence of the abstract. Code looks for that passage (case, spacing and punctuation ignored; at least four words)
-  in the bench note, or in a paper the claim's own thread retrieved. A passage that is not there leaves a test in
-  this data, which lowers nothing. This holds for "rejected", for "weakened" without a positive control, for a
-  ledger link called "contradicted" and for "ruled out" in the read-out. Added 16 Nov 2026 after p043 ("literature
+  The verdict copies the passage it rests on into `quote`, word for word: a sentence of the bench note, or a
+  sentence of one paper's abstract as the search returned it. Code looks for that passage:
+  - in the bench note, or in the abstract sentences of ONE paper among the literature results the verdict's thread
+    ran or cites. The search's own text does not count (its header holds the model's query and the hit count), nor
+    does a title. A search that found no paper holds no passage, so it rejects nothing;
+  - at least four words; parts joined by "..." must each be four words and follow each other in the same paper;
+  - case, spacing, punctuation, accents and Greek spelling (IFN-gamma for IFN-γ) are ignored, and so is what a
+    model puts around the quote (a result id, a PMID, a lead-in before the quote marks).
+
+  A passage that is not there leaves a test in this data, which lowers nothing, and the verdict's basis then reads
+  "data". This holds for "rejected", for "weakened" without a positive control (a quoted passage weakens too, in
+  threads and in the read-out), for a ledger link called "contradicted" or set aside on bench or literature, and for
+  "ruled out" in the read-out. The passage is stored with the verdict (`quote` on a candidate, a role, a read-out
+  entry, a ledger entry, a conference lowering), so a reader can check it. Added 16 Nov 2026 after p043 ("literature
   shows no efficacy" for rituximab, which no retrieved abstract said; any literature result in the thread used to
-  license the rejection). [code: `investigate.basis_quote`, called by `evidence_verdict`, `check_ruled_out` and
-  `check_accounting`; tests in `test_basis_quote.py`. Still weak: code checks that the passage exists, not that it
-  tested this step (same signal, receptor and cell type); that reading stays with the model (V2). `check_regrade`
-  never lowers an edge]
+  license the rejection). [code: `investigate.basis_quote`, `standing_quote`, called by `evidence_verdict`,
+  `check_ruled_out` and `check_accounting`; tests in `test_basis_quote.py`. Still weak: (1) code checks that the
+  passage exists, not that it tested this step (same signal, receptor and cell type) or that it argues against the
+  claim; any four words of a retrieved abstract pass, and that reading stays with the model (V2); (2) a search shows
+  two sentences per paper, so a paper's negative result elsewhere in its abstract cannot be quoted; (3) conference
+  members see the dossier, not the abstracts, so they can rarely quote a paper of the source run; (4) candidates
+  dropped at stage 3 and circuits dropped by the PI are not checked (V4). `check_regrade` never lowers an edge]
 - **E4. Known mechanisms come first.** Before arguing against a step, name its best-established inducer from the
   literature and the lab results. A known mechanism with weak in-data support stays a hypothesis: "if something is
   known and we see weak evidence for it, it's still worth looking at." [prompt]
@@ -125,7 +138,8 @@ apart everywhere, on the page as well.
   out; rewording does not count) or a test was run that splits two readings. Reviews without progress close the
   stage. [code: `stop_rule: rank`, `no_progress_limit`]
 - **R3. Weigh disease linkage.** Comorbidities, related diseases, genetics, the same cell state in other tissues and
-  an existing drug raise rank and priority, with the linkage named. [prompt: `LINKAGE_WEIGHT`]
+  an existing drug raise rank and priority, with the linkage named. Absence of reports lowers nothing (E3: a
+  search that found no paper is no evidence against a link). [prompt: `LINKAGE_WEIGHT`]
 - **R4. Compare starters on the same test.** Never call one starter "the only" one meeting a test that others also
   meet. [conference: prompt]
 
@@ -204,8 +218,9 @@ fixed. Until then, these are the most likely reasons a known mechanism drops out
   `basis` (against E1). One control validates "against" for every circuit the test bears on (against E2, which
   needs a control per claim).
 - **V7. Smaller paths.**
-  - `_review` asks for a downgrade to "untested" when a verdict has no discriminating test, and "untested" is not
-    checked.
+  - `_review` asks for "untested" when a "supported" verdict has no discriminating test, and "untested" is not
+    checked. It no longer asks for "weakened", and tells the thread that a search which found nothing lowers
+    nothing (16 Nov 2026).
   - `artefact_circuits` deletes circuits by title regex, against C6.
   - `reading_key` ignores `via`, so swapping the signal counts as no change under R2.
 
@@ -264,7 +279,8 @@ Open questions the review raised:
   another run's outputs (`inputs`, `.vN` versions, back-update, a conference `--source`) is accepted only when that
   source carries the same tree; otherwise the run starts from `load`. The site builder and `cmd_score` refuse a run
   whose stages name more than one tree. A finished stage that names no tree counts as a tree of its own, so an old
-  run resumed on new code is mixed, not clean (16 Nov 2026). The LLM request cache may be shared, since an identical request is the same
+  run resumed on new code is mixed, not clean, and is refused like any other mixed run; only a run with no tree at
+  all is "made before S7" (16 Nov 2026). The LLM request cache may be shared, since an identical request is the same
   call. [code: `build.py` (tree in every stage fingerprint and code stamp; `require_same` in `run_stage.py`,
   `versions.make`/`make_update`, the conference's source); `rediscovery.py` fails a mixed, unrecorded or dirty chain,
   refuses to plan from a dirty checkout, and runs discover cases from load; `build_site.py` refuses two trees and

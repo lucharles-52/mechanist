@@ -10,13 +10,15 @@ from mechanist.records import Question, ToolResult
 from mechanist.runner import RunConfig, Runner
 
 
-def _res(rid, tool="pathway_footprint", summary="footprint"):
-    return ToolResult(id=rid, tool=tool, args={}, ok=True, summary=summary)
+def _res(rid, tool="pathway_footprint", summary="footprint", papers=None):
+    return ToolResult(id=rid, tool=tool, args={}, ok=True, summary=summary, data={"papers": papers} if papers else {})
 
 
 RESULTS = {"R0001": _res("R0001", summary="NF-kB footprint flat in fibroblasts"),
            "R0002": _res("R0002", summary="NF-kB footprint high in macrophages"),
-           "R0003": _res("R0003", tool="literature_search", summary="PMID 1: blocking X did not change Y"),
+           "R0003": _res("R0003", tool="literature_search", summary='PMID 1 (2020) A study.\n  "blocking X did not change Y"',
+                         papers=[{"pmid": "1", "year": "2020", "title": "A study.",
+                                  "quotes": ["blocking X did not change Y"]}]),
            "R0004": _res("R0004", tool="gene_profile", summary="TNF detected in macrophages of both patients")}
 THREAD = ["R0001", "R0002", "R0004"]
 # the footprint detects NF-kB where TNF is known to act; that TNF acts there rests on another result (R0004)
@@ -80,13 +82,16 @@ def test_thread_verdicts_are_read_under_the_policy():
 def test_leaving_a_ledger_link_out_needs_a_reason_that_is_not_an_uncontrolled_negative():
     known = {"R0001", "R0002", "R0003", "R0004"}
     acc = [{"link": "L1", "verdict": "contradicted", "ids": ["R0001"], "reason": "footprint flat"},
-           {"link": "L2", "verdict": "contradicted", "ids": ["R0003"], "reason": "a paper says no"},
-           {"link": "L3", "verdict": "contradicted", "ids": ["R0001"], "basis": "bench", "reason": "our bench says no"},
+           {"link": "L2", "verdict": "contradicted", "ids": ["R0003"], "reason": "a paper says no",
+            "quote": "blocking X did not change Y"},
+           {"link": "L3", "verdict": "contradicted", "ids": ["R0001"], "basis": "bench", "reason": "our bench says no",
+            "quote": "X does not induce Y"},
            {"link": "L4", "verdict": "set_aside", "ids": ["R0001"], "reason": "the footprint is flat in fibroblasts"},
            {"link": "L5", "verdict": "set_aside", "basis": "editorial", "reason": "belongs to the keratinocyte arm"},
            {"link": "L6", "verdict": "set_aside", "basis": "data", "ids": ["R0001"], "control": CTL,
             "reason": "flat where the footprint is known to work"}]
-    objs = inv.check_accounting(acc, ["L1", "L2", "L3", "L4", "L5", "L6"], known, {"R0003"}, lab="X does not induce Y")
+    objs = inv.check_accounting(acc, ["L1", "L2", "L3", "L4", "L5", "L6"], known, {"R0003"}, lab="X does not induce Y",
+                                results=RESULTS)
     assert [a["verdict"] for a in acc] == ["set_aside", "contradicted", "contradicted", "set_aside", "set_aside",
                                            "set_aside"]
     assert acc[0]["given"] == "contradicted" and acc[0]["reason"].startswith("Argued against in this data only")

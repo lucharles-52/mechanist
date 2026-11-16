@@ -8,10 +8,12 @@ its steps relate, how it explains the disease, whether it is specific, and wheth
 
 from __future__ import annotations
 
+import html
 import itertools
 import json
 import math
 import re
+import unicodedata
 from collections.abc import Callable
 
 from mechanist.records import Hypothesis, Objection, Question, Requirement, Synthesis, ToolResult
@@ -263,40 +265,109 @@ def valid_control(control, pool, lab: str = "") -> tuple[dict, str]:
 
 
 QUOTE_WORDS = 4  # fewer words than this are a term, not a passage
+_GREEK = dict(zip("αβγδεζηθικλμνξοπρστυφχψω", [
+    "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu", "xi",
+    "omicron", "pi", "rho", "sigma", "tau", "upsilon", "phi", "chi", "psi", "omega"], strict=True))
+_REF = r"(?:R\d{2,}|PMID:?\s*\d+)"  # a result id or a PMID a model puts beside its quote
 
 
-def _words(text) -> str:
-    """Text as compared for a quoted passage: lower case, letters and digits only, single spaces."""
-    return " ".join(re.findall(r"[a-z0-9]+", str(text or "").lower()))
+def _fold(text) -> str:
+    """Text as compared for a quoted passage: entities decoded, accents dropped, Greek letters spelled out, lower case."""
+    t = unicodedata.normalize("NFKD", html.unescape(str(text or ""))).lower().replace("ς", "σ")
+    return "".join(_GREEK.get(c, c) for c in t if not unicodedata.combining(c))
+
+
+def _words(text) -> list[str]:
+    return re.findall(r"[a-z0-9]+", _fold(text))
+
+
+def _squash(text) -> str:
+    """Letters and digits only, so "anti-CD20" is "antiCD20" and "1,250" is "1250"."""
+    return "".join(_words(text))
+
+
+def _quote_parts(quote) -> list[str]:
+    """The passages a quote holds. What stands inside quote marks is the quote (a lead-in outside them is the model's
+    own words); else the text without the ids or PMID a model puts before or after it. Parts joined by "..." are
+    separate passages."""
+    text = " ".join(str(x) for x in quote) if isinstance(quote, list | tuple) else str(quote or "")
+    marked = [m for m in re.findall(r'["\u201c]([^"\u201c\u201d]+)["\u201d]', text) if len(_words(m)) >= QUOTE_WORDS]
+    if marked:
+        text = " ... ".join(marked)
+    else:
+        text = re.sub(rf"^(?:\s*[\[(]?{_REF}[\])]?\s*(?:\(\d{{4}}\))?\s*[:,.;]?\s*)+", "", text, flags=re.IGNORECASE)
+        text = re.sub(rf"(?:\s*[\[(]{_REF}(?:,?\s*\d{{4}})?[\])]\s*\.?\s*)+$", "", text, flags=re.IGNORECASE)
+    return [x.strip() for x in re.split(r"\.{3,}|\u2026|\[\.\.\.\]", text) if _words(x)]
+
+
+def quoted_passage(quote, cap: int = 800) -> str:
+    """The passage a verdict quoted, as it is stored with the verdict once code has found it."""
+    return " ... ".join(_quote_parts(quote))[:cap]
+
+
+def _paper_bodies(result_ids, results: dict) -> list[str]:
+    """The abstract sentences of each paper the literature results hold, one text per paper. The search's own text is
+    not used: its header carries the model's query and the hit count, and a title is not a finding."""
+    out = []
+    for i in result_ids:
+        r = results.get(i)
+        if r is None or not r.ok or r.tool not in LITERATURE_TOOLS:
+            continue
+        for paper in (getattr(r, "data", None) or {}).get("papers") or []:
+            body = " ".join(str(q) for q in paper.get("quotes") or [])
+            if _words(body):
+                out.append(body)
+    return out
 
 
 def basis_quote(basis: str, quote, result_ids, results: dict, lab: str = "") -> tuple[bool, str]:
     """Does a verdict on bench results or a paper rest on a passage that exists (SPEC E3)? The quote must be found,
-    word for word (case, spacing and punctuation aside), in the researcher's bench note (basis bench) or in a
-    literature result of the claim's own thread (basis literature). A leading "PMID n:" and parts joined by "..."
-    are allowed; every part must be found and one must be a passage (QUOTE_WORDS words). Returns (ok, why not)."""
+    word for word (case, spacing, punctuation, accents and Greek spelling aside), in the researcher's bench note
+    (basis bench) or in the abstract sentences of ONE paper among the literature results given (basis literature).
+    Parts joined by "..." must each be a passage (QUOTE_WORDS words) and follow each other in that text. A search
+    that found no paper holds no passage. Returns (ok, why not)."""
     if basis == "bench":
         if not (lab or "").strip():
             return False, "its basis is bench results, but the researcher gave none"
-        where, miss = [_words(lab)], "the quoted passage is not in the bench note"
+        where, miss, source = [lab], "the quoted passage is not in the bench note", "the bench note"
     elif basis == "literature":
-        where = [_words(results[i].summary) for i in result_ids
-                 if i in results and results[i].ok and results[i].tool in LITERATURE_TOOLS]
+        where = _paper_bodies(result_ids, results)
         if not where:
-            return False, "it cites literature, but none of its results is a retrieved paper"
-        miss = "the quoted passage is not in a paper its thread retrieved"
+            return False, "it cites literature, but its searches hold no paper (no retrieved paper to quote)"
+        miss, source = "the quoted passage is not in a paper its thread retrieved", "a retrieved paper"
     else:
         return False, "it rests on this data alone"
-    text = re.sub(r"^\s*\(?PMID:?\s*\d+\)?\s*(\(\d{4}\))?\s*[:,.]?\s*", "", str(quote or ""), flags=re.IGNORECASE)
-    parts = [x for x in (_words(x) for x in re.split(r"\.\.\.|\u2026|\[\.\.\.\]", text)) if x]
+    parts = _quote_parts(quote)
     if not parts:
-        return False, f"it quotes no passage from {'the bench note' if basis == 'bench' else 'a retrieved paper'}"
-    if max(len(x.split()) for x in parts) < QUOTE_WORDS:
-        return False, f"its quote is a few words, not a passage ({miss})"
+        return False, f"it quotes no passage from {source}"
+    if min(len(_words(x)) for x in parts) < QUOTE_WORDS:
+        return False, f"its quote is a few words, not a passage of {source} (each part needs {QUOTE_WORDS} words)"
+    want = [_squash(x) for x in parts]
     for body in where:
-        if all(f" {x} " in f" {body} " for x in parts):
+        text, at = _squash(body), 0
+        for x in want:
+            at = text.find(x, at)
+            if at < 0:
+                break
+            at += len(x)
+        else:
             return True, ""
     return False, miss
+
+
+def standing_quote(basis: str, quote, result_ids, results: dict, lab: str = "") -> tuple[bool, str, str]:
+    """basis_quote for a verdict that names bench or literature: the passage may be in either source, whatever the
+    label says (a paper called "bench" is still a paper). Returns (ok, why not, the source it stands on)."""
+    order = ("bench", "literature") if basis == "bench" else ("literature", "bench")
+    why = ""
+    for b in order:
+        if b == "bench" and not (lab or "").strip() and b != basis:
+            continue
+        ok, w = basis_quote(b, quote, result_ids, results, lab)
+        if ok:
+            return True, "", b
+        why = why or w
+    return False, why, ""
 
 
 def evidence_verdict(verdict, basis, control, result_ids, results: dict, lab: str = "", quote: str = ""
@@ -311,15 +382,20 @@ def evidence_verdict(verdict, basis, control, result_ids, results: dict, lab: st
     basis = str(basis or "").strip().lower()
     mine = [i for i in result_ids if i in results and results[i].ok]
     ctl, why = valid_control(control, mine, lab) if v in ("weakened", "rejected") else ({}, "")
-    stands, on = basis_quote(basis, quote, mine, results, lab) if v in ("weakened", "rejected") else (False, "")
+    stands, on = False, "it rests on this data alone"
+    if v in ("weakened", "rejected") and basis in ("bench", "literature"):
+        stands, on, found = standing_quote(basis, quote, mine, results, lab)
+        basis = found or basis
     if v == "rejected" and not stands:
         new = "weakened" if ctl else "not_distinguished"
-        return new, basis or "data", ctl, f"rejected, but {on}: read as {new.replace('_', ' ')}" + (
+        return new, "data", ctl, f"rejected, but {on}: read as {new.replace('_', ' ')}" + (
             f" ({why})" if not ctl else "")
     if v == "weakened" and not ctl and not stands:
-        return "not_distinguished", basis or "data", {}, (
+        return "not_distinguished", "data", {}, (
             f"weakened, but {why}" + (f" and {on}" if basis in ("bench", "literature") else "")
             + ": read as not distinguished")
+    if v == "weakened" and not stands:  # a controlled negative in this data, whatever basis was named
+        return v, "data", ctl, ""
     return v, basis if v in ("weakened", "rejected") else "", ctl, ""
 
 
@@ -1108,38 +1184,48 @@ def check_accounting(accounting: list[dict], link_ids: list[str], known: set[str
     """Every ledger link must be accounted for by the circuits: used (in a circuit), set aside (with a reason) or
     contradicted (with a data id that exists). A link left out, or a verdict without what it needs, is an objection.
     Under the evidence policy (agents.EVIDENCE_POLICY), given lit_ids (the run's literature results):
-    - "contradicted" stands only on a cited paper or on bench results the researcher gave (basis "bench") and, given
-      results (the run's results by id), only when the passage it quotes is found there (basis_quote); otherwise
-      it is read as set aside on data, and the entry is changed in place so later stages see the same verdict;
+    - "contradicted" stands only on a cited paper or on bench results the researcher gave, and only when the passage
+      it quotes is found there (standing_quote; results are the run's results by id, and without them no paper
+      counts); otherwise it is read as set aside on data, and the entry is changed in place so later stages see the
+      same verdict. A link set aside on bench results or the literature needs the passage as well;
     - a link set aside on data (basis "data", or citing data results) needs a valid positive control (valid_control):
       an uncontrolled negative is no reason to leave a link out, and the objection asks the circuits to use it or give
       the editorial reason (it belongs to another process, it has no route to these cells). Leaving a link out is
       exclusion whatever the label, so the check is on the reason, not the word."""
     out, seen = [], {}
+    results = results or {}  # without the results no passage can be found, so no paper contradicts
     if lit_ids is not None:
         for a in accounting:
             v = str(a.get("verdict", ""))
             basis = str(a.get("basis", "")).strip().lower()
             ids = [str(x) for x in a.get("ids") or []]
+            papers = [i for i in (cited_id(x, lit_ids) for x in ids) if i]
+            outside = basis in ("bench", "literature") or bool(papers)  # it names evidence from outside this data
+            ok, why_not, found = standing_quote(basis if basis == "bench" else "literature", a.get("quote"), papers,
+                                                results, lab) if outside else (False, "", "")
             if v == "contradicted":
-                papers = [i for i in (cited_id(x, lit_ids) for x in ids) if i]
-                bench = basis == "bench" and bool((lab or "").strip())
-                why_not = "on this data alone"
-                if results is not None and (papers or bench or basis in ("bench", "literature")):
-                    ok, why_not = basis_quote("bench" if basis == "bench" else "literature", a.get("quote"), papers,
-                                              results, lab)
-                    why_not = f"but {why_not}"
-                else:
-                    ok = bool(papers) or bench
                 if ok:
+                    a["basis"] = found
                     continue
                 a["verdict"], a["given"], a["basis"] = "set_aside", "contradicted", "data"
                 a["reason"] = f"Argued against in this data only (not contradicted: that needs a paper or bench " \
                               f"results): {a.get('reason', '')}"
                 out.append(Objection(target="circuits", kind="overreach_level", source="verifier",
-                                     text=f"Ledger link {a.get('link')} is called contradicted {why_not}; "
+                                     text=f"Ledger link {a.get('link')} is called contradicted "
+                                          f"{'but ' + why_not if outside else 'on this data alone'}; "
                                           f"read as set aside (agents.EVIDENCE_POLICY)."))
                 v, basis = "set_aside", "data"
+            elif v == "set_aside" and basis in ("bench", "literature"):
+                # leaving a link out on a paper or the bench is the same exclusion: the passage must be there too
+                if ok:
+                    a["basis"] = found
+                    continue
+                on = "bench results" if basis == "bench" else "the literature"
+                out.append(Objection(target="circuits", kind="overreach_level", source="verifier",
+                                     text=f"Ledger link {a.get('link')} is set aside on {on}, but {why_not}: that is "
+                                          f"no reason to leave it out. Use it in a circuit, quote the passage, or give "
+                                          f"the editorial reason (agents.EVIDENCE_POLICY)."))
+                continue
             data_ids = [x for x in ids if cited_id(x, known) and not cited_id(x, lit_ids)]
             if v == "set_aside" and (basis == "data" or (basis in ("", "data") and data_ids)):
                 ctl, why = valid_control(a.get("control"), known, lab)
@@ -1158,15 +1244,16 @@ def check_accounting(accounting: list[dict], link_ids: list[str], known: set[str
         out.append(Objection(target="circuits", kind="missing_evidence", source="verifier",
                              text=f"{len(missing)} of {len(link_ids)} ledger links are not accounted for: "
                                   f"{', '.join(missing)}. Say for each which circuit uses it, why it is set aside, "
-                                  f"or which data id contradicts it."))
+                                  f"or which paper or bench result contradicts it (with the passage)."))
     for i in link_ids:
         a = seen.get(i)
         if not a:
             continue
         v = str(a.get("verdict", ""))
-        if v == "contradicted" and not [x for x in a.get("ids") or [] if normalize_id(str(x)) in known]:
+        if (v == "contradicted" and not (lit_ids is not None and a.get("basis") == "bench")  # the bench has no R id
+                and not [x for x in a.get("ids") or [] if normalize_id(str(x)) in known]):
             out.append(Objection(target="circuits", kind="unsupported_step", source="verifier",
-                                 text=f"Ledger link {i} is called contradicted without a data id that exists."))
+                                 text=f"Ledger link {i} is called contradicted without a result id that exists."))
         elif v == "set_aside" and len(str(a.get("reason", "")).strip()) < 10:
             out.append(Objection(target="circuits", kind="missing_evidence", source="verifier",
                                  text=f"Ledger link {i} is set aside without a reason."))
@@ -2596,7 +2683,8 @@ def check_ruled_out(entries: list, items: list[dict], questions: dict, results: 
     """The read-out of the stress tests. Each entry keeps only sentences whose numbers appear in the results its thread
     ran (or the rejection's own results); a test row needs a result id that exists. A test in this data never rules a
     link out, however direct: "ruled out" needs a basis outside this data, the researcher's bench results (lab given)
-    or a retrieved paper (a test row citing a literature result), else it reads "not shown". An unknown result id in
+    or a retrieved paper (a test row citing a literature result), and the passage it quotes must be found there
+    (standing_quote), else it reads "not shown"; "weakened" stands on such a passage as well. An unknown result id in
     a sentence drops the sentence. A test in this data that argues against it with a positive control (an R id among
     its results) reads "weakened": lower rank, still a candidate; without one, "not shown". Each entry keeps its
     standing: a candidate still worth testing, or set aside (only when ruled out on bench or literature). An item with
@@ -2635,9 +2723,12 @@ def check_ruled_out(entries: list, items: list[dict], questions: dict, results: 
             v = "not_shown"
         tk = str(x.get("test_kind") or "").strip().lower().replace(" ", "_")
         tk = tk if tk in IN_DATA_TESTS + STANDING_BASES else "indirect"
-        if tk in STANDING_BASES:  # bench or literature: the passage it quotes must be there (basis_quote)
-            ok, why_not = basis_quote(tk, x.get("quote"), [i for t in tests for i in t["ids"]], results, lab)
-            if not ok:
+        quote = ""
+        if tk in STANDING_BASES:  # bench or literature: the passage it quotes must be there (standing_quote)
+            ok, why_not, found = standing_quote(tk, x.get("quote"), [i for t in tests for i in t["ids"]], results, lab)
+            if ok:
+                tk, quote = found, quoted_passage(x.get("quote"))
+            else:
                 objs.append(f"{it['id']}: rests on {'bench results' if tk == 'bench' else 'the literature'}, but "
                             f"{why_not}; read as a test in the data.")
                 tk = "indirect"
@@ -2646,7 +2737,7 @@ def check_ruled_out(entries: list, items: list[dict], questions: dict, results: 
             v = "weakened" if control else "not_shown"
             objs.append(f"{it['id']}: 'ruled out' rests on a test in this data ({tk}); with this few samples only bench "
                         f"results or the literature rule a link out, so it reads '{v.replace('_', ' ')}'.")
-        elif v == "weakened" and not control:
+        elif v == "weakened" and not control and tk not in STANDING_BASES:  # a quoted passage weakens too
             objs.append(f"{it['id']}: 'weakened', but {why}; it reads 'not shown'.")
             v = "not_shown"
         st = str(x.get("standing") or "").strip().lower().replace(" ", "_")
@@ -2654,6 +2745,7 @@ def check_ruled_out(entries: list, items: list[dict], questions: dict, results: 
         out.append({"id": it["id"], "kind": it["kind"], "claim": it["claim"], "recorded": it["recorded"],
                     "source": it["source"], "question_id": it.get("question_id", ""), "verdict": v,
                     "test_kind": tk, "control": control if v == "weakened" else {}, "standing": st,
+                    "quote": quote if v in ("ruled_out", "weakened") else "",
                     "because": keep(x.get("because"), src, it["id"]), "tests": tests,
                     "power": keep(x.get("power"), src, f"{it['id']} power"),
                     "instead": str(x.get("instead") or "")[:600], "would_revive": str(x.get("would_revive") or "")[:600]})

@@ -208,6 +208,7 @@ class Candidate(BaseModel):
     basis: str = ""  # what a rejection rests on: data | bench | literature (investigate.evidence_verdict)
     control: dict = {}  # the positive control behind a "weakened" verdict: id, shows, known_by (valid_control)
     given: str = ""  # the verdict as the investigator gave it, when code changed it
+    quote: str = ""  # the bench or paper passage a rejection rests on, as code found it (investigate.standing_quote)
 
 
 class RoleVerdict(BaseModel):
@@ -221,6 +222,7 @@ class RoleVerdict(BaseModel):
     basis: str = ""
     control: dict = {}
     given: str = ""
+    quote: str = ""
 
     @field_validator("role", mode="before")
     @classmethod

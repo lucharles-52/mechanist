@@ -83,10 +83,11 @@ def trees(run: Path) -> dict[str, list[str]]:
 def problem(run: Path) -> str:
     """Why the run is not one clean build ("" when it is)."""
     ts = trees(run)
-    if "" in ts:
+    if set(ts) == {""}:
         return f"no code tree recorded for {', '.join(ts[''])} (made before SPEC S7): it may mix code versions"
-    if len(ts) > 1:
-        return "more than one code tree: " + "; ".join(f"{t[:12]} in {', '.join(r)}" for t, r in ts.items())
+    if len(ts) > 1:  # a finished stage with no tree recorded beside stamped ones is a tree of its own
+        return "more than one code tree: " + "; ".join(
+            f"{t[:12] or 'no tree recorded'} in {', '.join(r)}" for t, r in ts.items())
     dirty = [d.name for d in sources(run) if _read(d / "code.json").get("dirty")]
     if dirty:
         return f"uncommitted edits in the code of {', '.join(dirty)}"

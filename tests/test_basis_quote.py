@@ -7,19 +7,33 @@ from mechanist import investigate as inv
 from mechanist.records import ToolResult
 
 
-def _res(rid, tool, summary):
-    return ToolResult(id=rid, tool=tool, args={}, ok=True, summary=summary)
+def _res(rid, tool, summary, data=None):
+    return ToolResult(id=rid, tool=tool, args={}, ok=True, summary=summary, data=data or {})
 
 
-# made-up abstracts in the shape literature_search returns (PMID line, then verbatim sentences)
-PAPER = ('Europe PMC, query \'rituximab sarcoidosis\' - 2 matching abstracts in all; 2 shown. Quotes are verbatim:\n'
-         'PMID 2 (2014) Rituximab in refractory sarcoidosis.\n'
-         '  "Five of ten patients improved in lung function after rituximab."\n'
-         'PMID 3 (2019) Blocking X in fibroblasts.\n'
-         '  "Blocking X in dermal fibroblasts did not change Y secretion."')
+def _lit(rid, query, papers):
+    """A literature result in the shape knowledge.Literature.search returns: the header carries the model's own query,
+    then one "PMID n (year) title" line per paper with its verbatim sentences; data["papers"] holds the same."""
+    lines = [f"PMID {pmid} ({year}) {title}" + "".join(f'\n  "{q}"' for q in quotes) for pmid, year, title, quotes in papers]
+    text = (f"Europe PMC, query '{query}' \u2014 {len(papers)} matching abstracts in all; {len(papers)} shown (other "
+            f"studies, not this one). Quotes are verbatim from abstracts:\n" + ("\n".join(lines) or "no matching papers"))
+    data = {"query": query, "hits": len(papers),
+            "papers": [{"pmid": pmid, "year": year, "title": title, "quotes": quotes} for pmid, year, title, quotes in papers]}
+    return _res(rid, "literature_search", text, data)
+
+
+# made-up abstracts
 RESULTS = {"R0001": _res("R0001", "gene_profile", "MS4A1 detected in 3 of 12 samples"),
-           "R0002": _res("R0002", "literature_search", PAPER),
-           "R0003": _res("R0003", "literature_search", 'PMID 4 (2020) Another study.\n  "Depleting B cells had no effect on Z."')}
+           "R0002": _lit("R0002", "rituximab sarcoidosis", [
+               ("2", "2014", "Rituximab in refractory sarcoidosis.",
+                ["Five of ten patients improved in lung function after rituximab.",
+                 "Rituximab was effective in patients with refractory sarcoidosis."]),
+               ("3", "2019", "Blocking X in fibroblasts.",
+                ["Blocking X in dermal fibroblasts did not change Y secretion.",
+                 "Na\u00efve anti-CD20 treated cells made 1,250 pg/ml IFN-\u03b3 and TNF-\u03b1 did not reduce granuloma burden."])]),
+           "R0003": _lit("R0003", "B cell depletion Z", [("4", "2020", "Another study.", ["Depleting B cells had no effect on Z."])]),
+           # a search that found nothing: its header still carries the model's own words
+           "R0004": _lit("R0004", "rituximab shows no efficacy in sarcoidosis", [])}
 THREAD = ["R0001", "R0002"]
 LAB = "TNF plus LIGHT induces CXCL13 in dermal fibroblasts. IL-1 alone does not induce CXCL13 in these cells."
 
@@ -60,6 +74,44 @@ def test_a_bench_rejection_stands_on_a_passage_of_the_bench_note():
     assert v == "not_distinguished" and "gave none" in note
 
 
+def test_a_search_that_found_no_paper_rejects_nothing():
+    # the cold review (16 Nov 2026): the quote was matched against the whole search text, whose header holds the
+    # model's own query and the hit count, so an empty search licensed the rejection it was meant to stop
+    empty = ["R0001", "R0004"]
+    v, note = verdict("literature", "rituximab shows no efficacy in sarcoidosis", thread=empty)
+    assert v == "not_distinguished" and "no paper" in note
+    assert verdict("literature", "0 matching abstracts in all; 0 shown", thread=empty)[0] == "not_distinguished"
+    # nor do the header or a title of a search that did find papers
+    assert verdict("literature", "other studies, not this one")[0] == "not_distinguished"
+    assert verdict("literature", "2 matching abstracts in all; 2 shown")[0] == "not_distinguished"
+    assert verdict("literature", "Rituximab in refractory sarcoidosis")[0] == "not_distinguished"  # a title
+
+
+def test_parts_joined_by_dots_are_each_a_passage_of_one_paper_in_order():
+    ok = lambda q: inv.basis_quote("literature", q, THREAD, RESULTS)[0]
+    assert ok("Five of ten patients improved ... Rituximab was effective in patients")
+    assert not ok("Rituximab was ... not ... effective in patients with refractory sarcoidosis")  # a stitched "not"
+    assert not ok("Rituximab was effective in patients ... did not reduce granuloma burden")  # two papers
+    assert not ok("Rituximab was effective in patients ... Five of ten patients improved")  # out of order
+
+
+def test_what_a_model_puts_around_or_inside_an_honest_quote_does_not_fail_it():
+    ok = lambda q: inv.basis_quote("literature", q, THREAD, RESULTS)[0]
+    s = "Blocking X in dermal fibroblasts did not change Y secretion."
+    for q in (f"{s} (PMID 3)", f"[R0002] {s}", f"R0002, PMID 3: {s}", f'The abstract states: "{s}"',
+              f"PMID 3 (2019) Blocking X in fibroblasts: \u201c{s}\u201d"):
+        assert ok(q), q
+    assert ok("Naive antiCD20 treated cells made 1250 pg/ml IFN-gamma and TNF-alpha did not reduce granuloma burden")
+    assert not ok('The abstract states that "blocking X" had no effect on Y secretion in fibroblasts')
+
+
+def test_a_verdict_whose_passage_is_missing_is_labelled_a_test_in_this_data():
+    ctl = {"id": "R0001", "shows": "MS4A1 high in tonsil B cells", "known_by": "R0002"}
+    v, basis, _c, _n = inv.evidence_verdict("rejected", "literature", ctl, THREAD, RESULTS, "", "Rituximab showed no efficacy.")
+    assert (v, basis) == ("weakened", "data")
+    assert inv.evidence_verdict("weakened", "literature", ctl, THREAD, RESULTS, "", "Rituximab showed no efficacy.")[1] == "data"
+
+
 def test_weakened_on_a_paper_needs_the_passage_too():
     # "weakened" without a positive control stood whenever any paper was in the thread: it needs the passage as well
     assert verdict("literature", "Blocking X in dermal fibroblasts did not change Y secretion.", v="weakened")[0] == "weakened"
@@ -70,10 +122,10 @@ ITEM = {"id": "N01", "kind": "candidate", "claim": "B cells drive the granuloma"
         "source": "investigate", "question_id": "", "ids": ["R0001", "R0002"], "reason": "papers argue against it"}
 
 
-def readout(test_kind, quote, lab=""):
+def readout(test_kind, quote, lab="", ids=("R0002",)):
     entry = {"id": "N01", "verdict": "ruled_out", "test_kind": test_kind, "standing": "set_aside", "quote": quote,
              "because": "A trial argues against it.",
-             "tests": [{"what": "trial of rituximab", "result": "no response reported", "ids": ["R0002"]}]}
+             "tests": [{"what": "trial of rituximab", "result": "no response reported", "ids": list(ids)}]}
     out, objs = inv.check_ruled_out([entry], [ITEM], {}, RESULTS, lab=lab)
     return out[0]["verdict"], out[0]["standing"], " ".join(objs)
 
@@ -85,14 +137,28 @@ def test_the_read_out_rules_out_only_on_a_passage_that_exists():
     v, standing, objs = readout("literature", "")
     assert (v, standing) == ("not_shown", "candidate") and "quotes no passage" in objs
     assert readout("bench", "IL-1 alone does not induce CXCL13 in these cells", lab=LAB)[:2] == ("ruled_out", "set_aside")
+    v, standing, objs = readout("literature", "rituximab shows no efficacy in sarcoidosis", ids=["R0004"])
+    assert (v, standing) == ("not_shown", "candidate") and "no paper" in objs
+
+
+def test_the_read_out_keeps_weakened_on_a_passage_and_the_passage_itself():
+    # the thread check lets "weakened" stand on a quoted passage; the read-out read the same verdict as "not shown"
+    s = "Blocking X in dermal fibroblasts did not change Y secretion."
+    entry = {"id": "N01", "verdict": "weakened", "test_kind": "literature", "quote": s, "because": "A paper argues against it.",
+             "tests": [{"what": "paper", "result": "no change reported", "ids": ["R0002"]}]}
+    out, _ = inv.check_ruled_out([entry], [ITEM], {}, RESULTS)
+    assert (out[0]["verdict"], out[0]["standing"], out[0]["quote"]) == ("weakened", "candidate", s)
+    out, _ = inv.check_ruled_out([{**entry, "quote": "Rituximab showed no efficacy."}], [ITEM], {}, RESULTS)
+    assert (out[0]["verdict"], out[0]["quote"]) == ("not_shown", "")
     v, standing, objs = readout("bench", "B cells are dispensable in our model", lab=LAB)
     assert (v, standing) == ("not_shown", "candidate") and "not in the bench note" in objs
 
 
 def test_a_ledger_link_is_contradicted_only_on_a_passage_that_exists():
     known = {"R0001", "R0002", "R0003"}
+    s = "Blocking X in dermal fibroblasts did not change Y secretion."
     acc = [{"link": "L1", "verdict": "contradicted", "basis": "literature", "ids": ["R0002"], "reason": "a paper says no",
-            "quote": "Blocking X in dermal fibroblasts did not change Y secretion."},
+            "quote": s},
            {"link": "L2", "verdict": "contradicted", "basis": "literature", "ids": ["R0002"], "reason": "no efficacy",
             "quote": "Rituximab showed no efficacy in sarcoidosis."},
            {"link": "L3", "verdict": "contradicted", "basis": "bench", "ids": [], "reason": "our bench says no",
@@ -102,3 +168,37 @@ def test_a_ledger_link_is_contradicted_only_on_a_passage_that_exists():
     assert [a["verdict"] for a in acc] == ["contradicted", "set_aside", "contradicted", "set_aside"]
     text = " ".join(o.text for o in objs)
     assert "L2" in text and "not in a paper" in text and "L4" in text and "quotes no passage" in text
+    # a bench contradiction that stands has no R id to give: nothing is objected to for L1 or L3
+    assert not [o.text for o in objs if "L1" in o.text or "L3" in o.text]
+
+
+def _ledger(entry, lab=""):
+    acc = [dict(entry, link="L1")]
+    objs = inv.check_accounting(acc, ["L1"], {"R0001", "R0002"}, {"R0002"}, lab=lab, results=RESULTS)
+    return acc[0], " ".join(o.text for o in objs)
+
+
+def test_a_link_set_aside_on_a_paper_or_the_bench_needs_the_passage_too():
+    # after "contradicted" is refused, the cheapest reply is the same exclusion under another word
+    _a, text = _ledger({"verdict": "set_aside", "basis": "literature", "ids": [], "reason": "the literature shows no efficacy for it"})
+    assert "set aside on the literature" in text and "Use it in a circuit" in text
+    _a, text = _ledger({"verdict": "set_aside", "basis": "bench", "ids": [], "reason": "our bench argues against this step"})
+    assert "set aside on bench results" in text and "gave none" in text
+    _a, text = _ledger({"verdict": "set_aside", "basis": "literature", "ids": ["R0002"], "reason": "a paper tested it and saw nothing",
+                       "quote": "Blocking X in dermal fibroblasts did not change Y secretion."})
+    assert text == ""
+    _a, text = _ledger({"verdict": "set_aside", "basis": "editorial", "reason": "belongs to the keratinocyte arm"})
+    assert text == ""
+
+
+def test_a_ledger_link_called_bench_stands_on_a_cited_paper_when_no_bench_note_was_given():
+    a, text = _ledger({"verdict": "contradicted", "basis": "bench", "ids": ["R0002"], "reason": "tested",
+                       "quote": "Blocking X in dermal fibroblasts did not change Y secretion."})
+    assert a["verdict"] == "contradicted" and text == ""
+
+
+def test_the_ledger_check_without_the_results_lets_no_paper_contradict():
+    acc = [{"link": "L1", "verdict": "contradicted", "basis": "literature", "ids": ["R0002"], "reason": "a paper says no",
+            "quote": "Blocking X in dermal fibroblasts did not change Y secretion."}]
+    inv.check_accounting(acc, ["L1"], {"R0001", "R0002"}, {"R0002"})
+    assert acc[0]["verdict"] == "set_aside"

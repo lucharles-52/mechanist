@@ -254,7 +254,7 @@ def test_every_ledger_link_must_be_accounted_for():
            {"link": "L3", "verdict": "set_aside", "reason": "no"}]
     text = " ".join(o.text for o in inv.check_accounting(acc, ["L1", "L2", "L3", "L4"], {"R0001"}))
     assert "1 of 4 ledger links are not accounted for: L4" in text
-    assert "L2 is called contradicted without a data id" in text and "L3 is set aside without a reason" in text
+    assert "L2 is called contradicted without a result id" in text and "L3 is set aside without a reason" in text
     ok = [{"link": "L1", "verdict": "used"}, {"link": "L2", "verdict": "contradicted", "ids": ["R0001"]}]
     assert inv.check_accounting(ok, ["L1", "L2"], {"R0001"}) == []
 
