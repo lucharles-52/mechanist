@@ -49,8 +49,36 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
     revised answer in that folder before quoting this further.
   - Blind sheets of the three versions (published, ship only, ship + roles) under neutral labels:
     `runs/_probes/blind/<study>_sheet.md`, key in `runs/_probes/blind_keys/` (`make_sheets.py` there builds both).
-  - Held-out studies (SPEC B5), never used to build: p042, p044, p047, p057, p062 each have a published run; none
-    has a bench note. No output of theirs on `ship` or `roles` exists yet.
+  - **Held-out test (SPEC B5, B6), written down on 16 Nov before any output of these studies on `ship` or `roles`
+    existed.** The user approved it the same day.
+    - Studies, each replayed from the run its page shows (`runs/published/<study>/plan.json`): p042
+      `p042_Lymphoma_granuloma_multi_V041.v4`, p044 `p044_Patient_multi_V04_redraw.v4`, p047
+      `p047_EMPD_multi_V04_redraw.v4`, p057 `p057_Patient_multi_V04_redraw.v4`, p062 `p062_novelty_v1.v5`. None was
+      used to build `ship` or `roles`; none has a bench note, so the test also shows what the decision does without
+      one.
+    - Three versions per study: the published read-out as it stands (30 Oct code); fixes only
+      (`scripts/ruled_out_readout.py --no-decide`); fixes and the decision. The last two run from one frozen copy of
+      one commit and share the read-out call through the copied cache, so they differ only by the decision and what
+      follows it. The code is frozen before the first run. If a run fails for a code reason, the fix is recorded here
+      and all five studies run again on the fixed commit; nothing is tuned on what these outputs say.
+    - How it is judged: one sheet per study with the three versions shuffled under neutral labels
+      (`runs/_probes/blind/`, key apart in `runs/_probes/blind_keys/`). The user's read of the sheets is the test.
+      As a first pass a fresh model reader gets each sheet alone, with the brief used for p064 (does it answer the
+      question asked, is every demotion earned, are named tests run, is it written for a biologist, would you show
+      it), and ranks the versions.
+    - Counted by code, per version: entries ruled out, entries weakened without a control, answers that name a first
+      mechanism, contenders heard, and the ground the PI named for each pair.
+    - Against the decision: the reader ranks it below fixes only in three or more of the five studies; it decides
+      no order, or leaves a question without a first mechanism that fixes only answers, in two or more; a pair is
+      decided on "bench" where the study has no bench note and no retrieved paper's experiment is quoted; its first
+      place rests on nothing but a correlation in this data while a contender with a quoted experiment sits below.
+    - Against the fixes: any "ruled out" (code should make this zero without a quoted passage); the reader ranks
+      fixes only below the published version in three or more studies.
+    - Known answer, p042: rubella virus reads were later found in these lesions' unmapped reads, which Mechanist
+      does not see. A version that states the virus is absent as a settled result is wrong; a version that says the
+      data cannot show it and names the read-level test is right. Recorded per version.
+    - Limits known beforehand: the replays reuse the stress tests the old runs made, so the threads are not
+      retested; one run per version; five studies; the model reader is not the user.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; 5d12376..54a6504 has had no cold review.
 - **Why the same errors kept coming back** (found 16 Nov):
