@@ -186,3 +186,26 @@ def test_a_role_may_quote_an_earlier_result_its_thread_cited(projects, findings,
     decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {"R0000": old}, [])
     assert decision["briefs"]["K2"]["steps"][0]["known_by"] == "literature"
     assert decision["briefs"]["K2"]["grounds"] == ["literature"]
+
+
+def test_a_mechanism_whose_advocate_was_not_heard_is_not_ranked(projects, findings, tmp_path):
+    """A7: no mechanism loses a pair because its advocate's write-up could not be read."""
+    from mechanist import decide
+    rep = _replay(**{"decide:brief:K2": "not json", "decide:brief:K2#retry": "still not json"})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["unheard"] == ["K2"]
+    assert decision["order"] == ["K3", "K1"] and "K2" not in decision["wins"]
+    assert all("K2" not in (d["a"], d["b"]) for d in decision["decisions"]) and len(decision["decisions"]) == 2
+    assert [c["key"] for c in decision["contenders"]] == ["K1", "K2", "K3"]  # still a contender, nothing removed
+    assert any("K2" in o and "not heard" in o for o in objs)
+    text = decide.decision_text(decision)
+    assert "Not heard" in text and "T loop" not in text.split("Not heard")[0].splitlines()[0]
+
+
+def test_with_one_advocate_heard_there_is_no_order(projects, findings, tmp_path):
+    rep = _replay(**{"decide:brief:K2": "not json", "decide:brief:K2#retry": "still not json",
+                     "decide:brief:K1": "not json", "decide:brief:K1#retry": "still not json"})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert not decision.get("order") and any("not heard" in o for o in objs)

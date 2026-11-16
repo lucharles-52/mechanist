@@ -377,6 +377,10 @@ def decision_text(decision: dict) -> str:
         lines.append(f"Challenge to {ch['leader']} from {ch['rival']}: {ch.get('observation', '')} Result: "
                      f"{ch.get('result')}" + ("" if ch.get("counts") else f" (does not count: {ch.get('note') or '-'})")
                      + (f" {ch['text']}" if ch.get("text") else ""))
+    for k in decision.get("unheard") or []:
+        c = by_key.get(k) or {}
+        lines.append(f"Not heard (its advocate's write-up could not be read; not ranked, still a candidate, and its "
+                     f"absence from the order says nothing against it): {k} {c.get('title', '')}")
     for u in decision.get("unseated") or []:
         lines.append(f"Not seated ({'an artefact explanation, for the checks' if u.get('rests_on') == ARTIFACT else 'still a candidate'}): "
                      f"{u.get('entry')} {u.get('claim')}")

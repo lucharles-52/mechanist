@@ -212,7 +212,10 @@ committed answer (through who has which job and the form a reply must take; pers
   seated mechanisms). Last place is still a candidate (E3): the decision re-ranks, it removes nothing. The answer
   is written from this order, in its first pass and in its revision after the named checks ran: a check's result
   is reported, and it does not reorder the decided mechanisms. The decision's text is no source of numbers for the
-  answer; the results its roles cite are. The circuits' own ranks are not changed by it. [code: `decide.tally`;
+  answer; the results its roles cite are. The circuits' own ranks are not changed by it. A contender whose
+  advocate's brief could not be read was not heard: its pairs are not put to the PI, it holds no place in the
+  order, and the decision, the answer's material and the report name it as not heard and still a candidate. No
+  mechanism loses a pair because its advocate was silent. [code: `decide.tally`, `runner._decide` (`unheard`);
   prompt: `DECISION_BLOCK` in both answer passes; no code check that the answer's prose follows the order]
 
 ## Q. Pages and answers
@@ -260,6 +263,13 @@ The `pi-ready` skill is the checklist for these rules.
   other failure (usage limits, credit, network) still stops the run, and a refused call outside a thread still stops
   it too. [code: `agents.run_thread` (`refusal_ends_thread`), `_thread_step`, `llm.RefusalError`, `LoggedLLM.chat`,
   `runner._thread_loop` and linkage; `test_thread_refusal.py`]
+- **L3. A reply the safety filter stopped part-way is not the model's answer.** The CLI hands such a reply back as
+  a normal one: a few sentences in which the model says a safety check or classifier stopped its last reply. On a
+  one-off call (not a thread step) a short reply that says so is not saved in the cache and the same request is
+  sent again, up to three sends in all; one saved by an earlier run is not reused. The stop is random, not about
+  the content: the same request, unchanged, was stopped once and answered twice (p043's K4 brief, 16 Nov), and it
+  had cost one advocate its brief in p064 and one in p043. [code: `llm.stopped_reply`, `LoggedLLM.complete`;
+  `test_llm_stopped.py`]
 
 ## V. Selection: what decides which mechanisms survive
 

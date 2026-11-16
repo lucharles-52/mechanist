@@ -2309,13 +2309,15 @@ class Runner:
                                                f"[{i}] {got[i].tool}: " + agents.clip(
                                                    got[i].summary, 3000 if got[i].tool in inv.LITERATURE_TOOLS else 900)
                                                for i in had(q) if i in got)[:60000] or "(none)")
-        briefs, readings = {}, []
+        briefs, readings, unheard = {}, [], []
         for c in seated:
             q = thread(agents.ADVOCATE_MARK.format(key=c["key"]))
             raw = agents.role_readout(self.llm, f"decide:brief:{c['key']}", agents.BRIEF_SYSTEM, material(
                 q, f"MECHANISM {c['key']}: {c['title']}\n{c['summary']}")) if q is not None else None
-            if raw is None:
-                objs.append(f"The advocate's brief for {c['key']} could not be read: it has no brief.")
+            if raw is None:  # A7: not heard, so not ranked; it never loses a pair for its advocate's silence
+                unheard.append(c["key"])
+                objs.append(f"The advocate's brief for {c['key']} could not be read: {c['key']} was not heard, so it "
+                            "is not ranked and stays a candidate.")
             briefs[c["key"]] = decide.check_brief(raw, c["key"], had(q), pool(), lab)
             objs += [f"{c['key']}: {s['step'][:80]}: {s['note']}" for s in briefs[c["key"]]["steps"] if s["note"]]
         for rd, aspects in decide.ASPECTS.items():
@@ -2346,8 +2348,13 @@ class Runner:
                                          challenge, src=user, known=pool())
             with ThreadPoolExecutor(max_workers=max(1, self.cfg.thread_workers)) as ex:
                 return list(ex.map(one, pairs))
-        decisions = ask(decide.pair_list(keys), "decide:pair")
-        t = decide.tally(keys, decisions)
+        heard = [k for k in keys if k not in unheard]
+        if len(heard) < 2:  # nothing to order: the readings and briefs are kept, the answer is written without an order
+            return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings,
+                     "decisions": [], "challenge": {}, "order": [], "wins": {}, "pairs": [], "unheard": unheard,
+                     "questions": [q.model_dump() for q in qs[n0:]]}, [r for r in res if r.id not in set(every)], objs)
+        decisions = ask(decide.pair_list(heard), "decide:pair")
+        t = decide.tally(heard, decisions)
         leader, rival = t["order"][0], t["order"][1]
         n1 = len(qs)
         qs, res, tobjs = self._thread_loop(ctx, qs, res, 1, 1, "decision role", "decide", [seed(
@@ -2358,12 +2365,12 @@ class Runner:
         cq = qs[n1] if len(qs) > n1 else None
         raw = agents.role_readout(self.llm, "decide:challenge", agents.CHALLENGE_SYSTEM, material(
             cq, f"THE LEADER: {leader}. ITS NEAREST RIVAL: {rival}.\nTHE MECHANISMS:\n{table}")) if cq is not None else None
-        challenge = decide.check_challenge(raw, leader, keys, cq.result_ids if cq is not None else [], pool(), lab)
+        challenge = decide.check_challenge(raw, leader, heard, cq.result_ids if cq is not None else [], pool(), lab)
         if challenge["note"]:
             objs.append(f"The challenge to {leader} does not count: {challenge['note']}")
         if challenge["counts"]:  # the leader's pair with that rival is asked again, the test in front of the PI
             decisions += ask([(leader, challenge["rival"]), (challenge["rival"], leader)], "decide:pair2", challenge)
-            t = decide.tally(keys, decisions)
+            t = decide.tally(heard, decisions)
         objs += [f"{p['a']} against {p['b']}: {p['result']} (no order from this pair)" for p in t["pairs"]
                  if p["result"] in ("split", "undecided")]
         old = set(every)
@@ -2371,7 +2378,7 @@ class Runner:
         self.event(stage="ruled_out", action="decision", order=t["order"], wins=t["wins"],
                    seated=[c.get("entry") or f"circuit {c.get('rank')}" for c in seated], challenge=challenge["result"])
         return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings,
-                 "decisions": decisions, "challenge": challenge, **t, "leader": t["order"][0],
+                 "decisions": decisions, "challenge": challenge, **t, "leader": t["order"][0], "unheard": unheard,
                  "questions": [q.model_dump() for q in qs[n0:]]}, new_res, objs)
 
     def _answer_question(self, ctx, circs: list[dict], entries: list[dict], every: dict, decision: dict | None = None

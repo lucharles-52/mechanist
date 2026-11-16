@@ -323,6 +323,21 @@ class ClaudeCLI:
 # The CLI's answer when the model's safeguards flag a request (a classifier false positive, often on biomedical text)
 REFUSAL = re.compile(r"safeguards flagged|can't respond to this message with", re.IGNORECASE)
 
+# SPEC L3. What the CLI hands back when the safety filter stopped the model's reply part-way: the model's own few
+# sentences saying so, returned as a normal reply.
+_STOP_WHO = r"(?:safety (?:check|classifier|filter|system)|classifier)"
+_STOP_DID = r"(?:stopped|cut off|interrupted|blocked|halted)"
+STOPPED = re.compile(rf"\b{_STOP_WHO}\b[^.\n]{{0,80}}\b{_STOP_DID}\b|\b{_STOP_DID}\b[^.\n]{{0,60}}\b{_STOP_WHO}\b",
+                     re.IGNORECASE)
+STOPPED_SENDS = 3
+
+
+def stopped_reply(text: str) -> bool:
+    """SPEC L3. A short reply, not JSON, in which the model says a safety check stopped its last reply."""
+    t = str(text or "").strip()
+    return bool(t) and len(t) < 800 and not t.startswith(("{", "[", "```")) and bool(STOPPED.search(t))
+
+
 # Calls whose reply is longer than the CLI's default output cap (32k tokens): the circuits merge restates every
 # circuit of every attempt, and a reply cut off at the cap is unparseable JSON.
 LONG_OUTPUT = {"circuits:consensus": 64000}
@@ -695,13 +710,21 @@ class LoggedLLM:
         key = hashlib.sha256(json.dumps(key_parts).encode()).hexdigest()
         hit = self.cache / f"{key}.json"
         if hit.exists():
-            self.cached += 1
             text = json.loads(hit.read_text())["response"]
-            self.transcript.turn(tag, text, cached=True, key=key)
-            return text
+            if not stopped_reply(text):  # L3: one an earlier run kept is not the model's answer
+                self.cached += 1
+                self.transcript.turn(tag, text, cached=True, key=key)
+                return text
         t0 = time.time()
-        text, usage = self.backend.complete(tag, system, user, temperature)
-        self.transcript.turn(tag, text, model=str(usage.get("model", "")), key=key)
+        for n in range(1, STOPPED_SENDS + 1):
+            text, usage = self.backend.complete(tag, system, user, temperature)
+            self.transcript.turn(tag, text, model=str(usage.get("model", "")), key=key)
+            if not stopped_reply(text):
+                break
+            self.transcript.note(f"{tag}: the safety filter stopped this reply part-way (send {n} of {STOPPED_SENDS}); "
+                                 + ("the same request is sent again" if n < STOPPED_SENDS else "the call gives up"))
+        else:
+            return text  # not saved: a later run asks again
         rec = {"tag": tag, "model": self.backend.name, "temperature": temperature, "request_sha256": key, "seconds": round(time.time() - t0, 1),
                "usage": usage, "prompt_chars": len(system) + len(user), "response": text}
         self._record(hit, rec)

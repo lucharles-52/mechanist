@@ -868,6 +868,9 @@ def decision_section(ctx: dict) -> list[str]:
         L += ["", f"**Challenge to the leader.** What would put {name(ch['rival'])} ahead of {name(ch['leader'])}: "
                   f"{ch.get('observation', '')} Tested in these data: {ch.get('text') or ch.get('result')}"
                   + ("" if ch.get("counts") else f" This moved nothing: {ch.get('note') or 'the test was not run'}.")]
+    if d.get("unheard"):
+        L += ["", "Not heard, so not ranked (the advocate's write-up could not be read; still candidates, and their "
+                  "absence from the order says nothing against them): " + "; ".join(name(k) for k in d["unheard"]) + "."]
     if d.get("unseated"):
         still = [u["claim"] for u in d["unseated"] if u.get("rests_on") != decide.ARTIFACT]
         L += ["", "Not at the table, still candidates: " + "; ".join(still) + "."] if still else []
