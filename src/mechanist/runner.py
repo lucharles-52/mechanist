@@ -2252,8 +2252,10 @@ class Runner:
         read-out's standing mechanisms); one advocate thread per contender and one thread each for the comparator
         reader, the timeline keeper and the clinician; each thread written up and checked by code (decide.py); every
         pair put to the PI in both orders; the challenger's test aimed at the leader, and its pair asked again when
-        the test counts. Returns (the decision, the role threads' new results, objections). ({}, [], []) when it is
-        switched off or fewer than two mechanisms sit."""
+        the test counts. A contender whose advocate's write-up could not be read, or says nothing, was not heard: it
+        is not ranked and is named as such (A7); with fewer than two heard the decision carries no order. Returns
+        (the decision, the role threads' new results, objections). ({}, [], []) when it is switched off or fewer
+        than two mechanisms sit."""
         if not self.cfg.decide:
             return {}, [], []
         lab, question = self.cfg.lab_results, self._question_text(ctx)
@@ -2287,7 +2289,7 @@ class Runner:
         objs = [o.text for o in tobjs]
 
         # the findings stage's contrasts are data of this run too (A3): a role may cite one by its F id
-        fpool = {f["id"]: ToolResult(id=f["id"], tool="finding", args={}, ok=True,
+        fpool = {f["id"]: ToolResult(id=f["id"], tool=decide.FINDING, args={}, ok=True,
                                      summary=digest_line(Finding.model_validate(f)))
                  for f in (ctx.get("findings") or {}).get("findings") or []}
 
@@ -2314,10 +2316,10 @@ class Runner:
             q = thread(agents.ADVOCATE_MARK.format(key=c["key"]))
             raw = agents.role_readout(self.llm, f"decide:brief:{c['key']}", agents.BRIEF_SYSTEM, material(
                 q, f"MECHANISM {c['key']}: {c['title']}\n{c['summary']}")) if q is not None else None
-            if raw is None:  # A7: not heard, so not ranked; it never loses a pair for its advocate's silence
+            if not decide.heard(raw):  # A7: not heard, so not ranked; it never loses a pair for its advocate's silence
                 unheard.append(c["key"])
-                objs.append(f"The advocate's brief for {c['key']} could not be read: {c['key']} was not heard, so it "
-                            "is not ranked and stays a candidate.")
+                objs.append(f"The advocate's brief for {c['key']} " + ("could not be read" if raw is None else "says nothing")
+                            + f": {c['key']} was not heard, so it is not ranked and stays a candidate.")
             briefs[c["key"]] = decide.check_brief(raw, c["key"], had(q), pool(), lab)
             objs += [f"{c['key']}: {s['step'][:80]}: {s['note']}" for s in briefs[c["key"]]["steps"] if s["note"]]
         for rd, aspects in decide.ASPECTS.items():
@@ -2350,12 +2352,14 @@ class Runner:
                 return list(ex.map(one, pairs))
         heard = [k for k in keys if k not in unheard]
         if len(heard) < 2:  # nothing to order: the readings and briefs are kept, the answer is written without an order
+            objs.append("Fewer than two advocates were heard: no order was decided.")
             return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings,
                      "decisions": [], "challenge": {}, "order": [], "wins": {}, "pairs": [], "unheard": unheard,
                      "questions": [q.model_dump() for q in qs[n0:]]}, [r for r in res if r.id not in set(every)], objs)
         decisions = ask(decide.pair_list(heard), "decide:pair")
         t = decide.tally(heard, decisions)
         leader, rival = t["order"][0], t["order"][1]
+        table = "\n".join(f"{c['key']}: {c['title']}. {c['summary']}" for c in seated if c["key"] in heard)  # its rivals
         n1 = len(qs)
         qs, res, tobjs = self._thread_loop(ctx, qs, res, 1, 1, "decision role", "decide", [seed(
             agents.CHALLENGER_ASK.format(leader=leader, ltitle=by_key[leader]["title"], rival=rival,

@@ -324,18 +324,30 @@ class ClaudeCLI:
 REFUSAL = re.compile(r"safeguards flagged|can't respond to this message with", re.IGNORECASE)
 
 # SPEC L3. What the CLI hands back when the safety filter stopped the model's reply part-way: the model's own few
-# sentences saying so, returned as a normal reply.
-_STOP_WHO = r"(?:safety (?:check|classifier|filter|system)|classifier)"
-_STOP_DID = r"(?:stopped|cut off|interrupted|blocked|halted)"
-STOPPED = re.compile(rf"\b{_STOP_WHO}\b[^.\n]{{0,80}}\b{_STOP_DID}\b|\b{_STOP_DID}\b[^.\n]{{0,60}}\b{_STOP_WHO}\b",
+# sentences saying so, returned as a normal reply. What was stopped must be its own reply ("stopped my last reply",
+# "that response was cut off by"), so a sentence about a cell classifier in the data is not taken for one.
+_STOP_WHO = r"(?:safety\s+(?:check|classifier|filter|system)|classifier)"
+_STOP_DID = r"(?:stopped|cut\s+off|cut\s+short|interrupted|blocked|halted|terminated|flagged|ended)"
+_STOP_WHAT = (r"(?:(?:my|the|that|this)\s+(?:(?:last|previous|earlier|prior)\s+)?"
+              r"(?:reply|response|answer|message|output|write-up|turn)|it)")
+STOPPED = re.compile(rf"\b{_STOP_WHO}\s+{_STOP_DID}\s+{_STOP_WHAT}\b"
+                     rf"|\b{_STOP_WHAT}\s+(?:was|got|is|has\s+been)\s+{_STOP_DID}\s+by\s+(?:a|the)\s+{_STOP_WHO}\b",
                      re.IGNORECASE)
 STOPPED_SENDS = 3
 
 
 def stopped_reply(text: str) -> bool:
-    """SPEC L3. A short reply, not JSON, in which the model says a safety check stopped its last reply."""
+    """SPEC L3. A short reply in which the model says a safety check stopped its own last reply. A reply that
+    holds usable JSON is an answer, whatever it says around it. Read from the wording, so a wording never seen can
+    be missed: the caller's own check of the reply (JSON that does not parse) is what catches that."""
     t = str(text or "").strip()
-    return bool(t) and len(t) < 800 and not t.startswith(("{", "[", "```")) and bool(STOPPED.search(t))
+    if not t or len(t) >= 800 or not STOPPED.search(t):
+        return False
+    try:
+        parse_json(t)
+    except ValueError:
+        return True
+    return False
 
 
 # Calls whose reply is longer than the CLI's default output cap (32k tokens): the circuits merge restates every
@@ -721,6 +733,12 @@ class LoggedLLM:
             self.transcript.turn(tag, text, model=str(usage.get("model", "")), key=key)
             if not stopped_reply(text):
                 break
+            with self._lock:  # a stopped send was a call too (cost, status); it is logged and not kept in the cache
+                with self.log.open("a") as fh:
+                    fh.write(json.dumps({"tag": tag, "model": self.backend.name, "temperature": temperature,
+                                         "request_sha256": key, "seconds": round(time.time() - t0, 1), "usage": usage,
+                                         "prompt_chars": len(system) + len(user), "stopped": True}) + "\n")
+                self.calls += 1
             self.transcript.note(f"{tag}: the safety filter stopped this reply part-way (send {n} of {STOPPED_SENDS}); "
                                  + ("the same request is sent again" if n < STOPPED_SENDS else "the call gives up"))
         else:

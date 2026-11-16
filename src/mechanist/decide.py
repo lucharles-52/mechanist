@@ -13,6 +13,7 @@ from mechanist import investigate as inv
 BASES = ("bench", "literature", "clinical", "data_for", "data_against", "timing", "story")
 KNOWN = ("bench", "literature", "clinical")  # a step known this way needs its passage found
 RESTS = ("bench", "question", "literature", "other")  # seating order among the read-out's mechanisms
+FINDING = "finding"  # the tool name a finding of the findings stage carries in a role's pool (A3)
 ARTIFACT = "artifact"  # an explanation that is not biology (site, batch, capture): the checks own it, it does not sit
 ARTIFACT_WORDS = ("artifact", "artefact")
 READINGS = ("for", "against", "silent")
@@ -120,6 +121,18 @@ def contenders(circs: list[dict], entries: list[dict], seating: dict, cap: int, 
                           for c in extra if c not in sit]
 
 
+def _tests(pool, results: dict) -> list[str]:
+    """E2. What may serve in a positive control: results a role had (tests that were run, papers). A finding of the
+    findings stage is data for a reading and never its control."""
+    return [i for i in pool if i in results and results[i].tool != FINDING]
+
+
+def heard(brief) -> bool:
+    """A7. An advocate was heard when its write-up says anything: a version, a step or data."""
+    b = brief if isinstance(brief, dict) else {}
+    return bool(str(b.get("version") or "").strip() or b.get("steps") or b.get("data_for"))
+
+
 def check_brief(raw, key: str, pool, results: dict, lab: str = "") -> dict:
     """A3. The advocate's brief as it may be used: a step known from the bench, a paper or a clinical report keeps
     that standing only when its passage is found, and takes the ground of the source it was found in; otherwise it
@@ -178,7 +191,7 @@ def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: 
             if counts and not ids:
                 counts, note = False, "it cites no result of this run"
             elif counts and reading == "against":
-                control, why = inv.valid_control(r.get("control"), [i for i in pool if i in results], lab)
+                control, why = inv.valid_control(r.get("control"), _tests(pool, results), lab)
                 counts = bool(control)
                 note = "" if counts else f"a reading against from these data needs a positive control: {why}"
         out.append({"reader": reader, "key": r["key"], "aspect": _word(r.get("aspect")), "reading": reading,
@@ -206,11 +219,11 @@ def check_challenge(raw, leader: str, keys: list[str], pool, results: dict, lab:
     if counts and not ids:
         counts, note = False, "it cites no result of its own thread"
     elif counts and result == "against_leader":
-        control, why = inv.valid_control(raw.get("control"), [i for i in pool if i in results], lab)
+        control, why = inv.valid_control(raw.get("control"), _tests(pool, results), lab)
         counts = bool(control)
         note = "" if counts else f"a result against the leader needs a positive control: {why}"
     elif not rival:
-        note = "it names no rival that sits"
+        note = "it names no rival among the mechanisms heard"
     hay = _hay(list(pool), results, lab)
     return {"leader": leader, "rival": rival, "observation": _said(raw.get("observation"), hay, results, 600),
             "test": _said(raw.get("test"), hay, results, 600), "result": result,
@@ -352,12 +365,13 @@ def mechanism_text(c: dict, brief: dict, readings: list[dict]) -> str:
 def decision_text(decision: dict) -> str:
     """The decision as the answer's writer reads it: the order, and for each pair who won, on what, and what would
     flip it."""
-    if not decision or not decision.get("order"):
+    if not decision or not (decision.get("order") or decision.get("unheard")):
         return ""
     by_key = {c["key"]: c for c in decision.get("contenders") or []}
     wins = decision.get("wins") or {}
-    lines = []
-    for n, k in enumerate(decision["order"], 1):
+    lines = [] if decision.get("order") else [("No order was decided: fewer than two advocates could be heard. Rank "
+                                               "these mechanisms yourself, from the material above.")]
+    for n, k in enumerate(decision.get("order") or [], 1):
         c, b = by_key.get(k) or {}, (decision.get("briefs") or {}).get(k) or {}
         src = f"circuit {c.get('rank')}" if c.get("source") == "circuit" else f"read-out {c.get('entry')}"
         lines.append(f"{n}. {k} ({src}): {c.get('title', '')} | pairs won: {wins.get(k, 0)}"

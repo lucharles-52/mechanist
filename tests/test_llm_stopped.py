@@ -21,7 +21,14 @@ SEEN = [
 GOOD = json.dumps({"version": "a loop", "steps": [], "data_for": [], "bridge": "", "prediction": "p", "test": "t"})
 
 
-@pytest.mark.parametrize("text", SEEN)
+OTHER_WORDINGS = [
+    "A safety filter terminated my previous answer, so I can't write it out again.",
+    "That response was cut short by a safety check, so I won't finish it here.",
+    "My reply was flagged by the safety system and ended early. I can't repeat it.",
+]
+
+
+@pytest.mark.parametrize("text", SEEN + OTHER_WORDINGS)
 def test_the_replies_seen_on_two_studies_are_recognised(text):
     assert stopped_reply(text)
 
@@ -30,7 +37,12 @@ def test_the_replies_seen_on_two_studies_are_recognised(text):
     GOOD,
     '```json\n{"version": "the classifier stopped the cells", "steps": []}\n```',  # JSON is an answer, whatever it says
     "The marker classifier stopped separating the two states. " + "The thread's answer goes on at length. " * 40,
-    "B cells are present in the disease (R0001).", ""])
+    "B cells are present in the disease (R0001).", "",
+    # an answer about the data that happens to use the same words: nobody says a reply of theirs was stopped
+    "The doublet classifier flagged these cells, which blocked the comparison.",
+    "IL-6 signalling was blocked in the classifier-defined responders (R0003).",
+    "I can't separate the two states: the marker classifier stopped resolving them below 200 cells.",
+    'The safety check stopped my last reply, here it is again: {"version": "a loop", "steps": []}'])  # usable JSON
 def test_an_answer_is_not_taken_for_a_stopped_reply(text):
     assert not stopped_reply(text)
 
@@ -40,7 +52,9 @@ def test_a_stopped_reply_is_sent_again_and_not_kept(tmp_path):
     assert llm.complete("decide:brief:K4", "system", "user") == GOOD
     kept = [json.loads(f.read_text())["response"] for f in (tmp_path / "llm_cache").glob("*.json")]
     assert kept == [GOOD]
-    assert "stopped" in (tmp_path / "transcript.jsonl").read_text()  # a reader of the run sees it happened
+    assert "the same request is sent again" in (tmp_path / "transcript.jsonl").read_text()  # a reader sees it
+    rows = [json.loads(x) for x in (tmp_path / "llm_calls.jsonl").read_text().splitlines()]
+    assert [bool(r.get("stopped")) for r in rows] == [True, False]  # the stopped send was a call too (cost, status)
 
 
 def test_one_kept_by_an_earlier_run_is_not_reused(tmp_path):
@@ -61,3 +75,11 @@ def test_three_stopped_sends_and_the_call_gives_up(tmp_path):
     b = Replay({"x": [SEEN[0], SEEN[1], SEEN[2], GOOD]})
     assert stopped_reply(LoggedLLM(b, tmp_path).complete("x", "system", "user"))
     assert b.responses["x"] == [GOOD]  # three were sent, not four
+
+
+def test_a_write_up_stopped_three_times_is_not_asked_a_fourth(tmp_path):
+    """The JSON helper's own retry would send the request three more times; three sends are the limit (L3)."""
+    from mechanist import agents
+    b = Replay({"decide:brief": [SEEN[0], SEEN[1], SEEN[2], GOOD]})
+    assert agents.role_readout(LoggedLLM(b, tmp_path), "decide:brief:K1", "system", "user") is None
+    assert b.responses["decide:brief"] == [GOOD]

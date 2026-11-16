@@ -832,14 +832,21 @@ def decision_section(ctx: dict) -> list[str]:
     """How the order behind the answer was decided (docs/SPEC.md, section A): the mechanisms in the decided order,
     each pair with its winner, what the choice rests on and what would flip it, and the challenger's test."""
     d = (ctx.get("ruled_out") or {}).get("decision") or {}
-    if not d.get("order"):
+    if not (d.get("order") or d.get("unheard")):
         return []
     by_key = {c["key"]: c for c in d.get("contenders") or []}
 
     def name(k):
         return by_key[k]["title"] if k in by_key else k
+    not_heard = ("Not heard, so not ranked (the advocate's write-up could not be read; still candidates, and their "
+                 "absence from the order says nothing against them): " + "; ".join(name(k) for k in d.get("unheard") or []) + ".")
+    if not d.get("order"):  # A7: fewer than two advocates heard
+        return ["## How the order was decided", "",
+                ("No order was decided: fewer than two of the mechanisms' advocates could be heard, so no pair was "
+                 "put to the PI. The answer above was written without a decided order."), "", not_heard, ""]
     L = ["## How the order was decided", "",
-         ("Every pair of mechanisms was put to the PI with one question: only one can go to the bench first, which? "
+         (("Every pair of the mechanisms that were heard" if d.get("unheard") else "Every pair of mechanisms")
+          + " was put to the PI with one question: only one can go to the bench first, which? "
           "Each pair was asked twice, with the seats swapped. An evidence basis counts only when the roles' material "
           "carries it: a quoted bench result or paper, results of this run, or a test against the other mechanism that "
           "had a positive control. A choice made on argument alone is marked. Last place is still a candidate."), "",
@@ -869,8 +876,7 @@ def decision_section(ctx: dict) -> list[str]:
                   f"{ch.get('observation', '')} Tested in these data: {ch.get('text') or ch.get('result')}"
                   + ("" if ch.get("counts") else f" This moved nothing: {ch.get('note') or 'the test was not run'}.")]
     if d.get("unheard"):
-        L += ["", "Not heard, so not ranked (the advocate's write-up could not be read; still candidates, and their "
-                  "absence from the order says nothing against them): " + "; ".join(name(k) for k in d["unheard"]) + "."]
+        L += ["", not_heard]
     if d.get("unseated"):
         still = [u["claim"] for u in d["unseated"] if u.get("rests_on") != decide.ARTIFACT]
         L += ["", "Not at the table, still candidates: " + "; ".join(still) + "."] if still else []

@@ -174,20 +174,23 @@ committed answer (through who has which job and the form a reply must take; pers
   said: the bench note gives "bench"; a retrieved paper gives "literature", or "clinical" when the role reports it
   as a clinical response. Data for the mechanism cite a result or a finding of this run (the findings stage's
   contrasts are data of this run; a retrieved paper is not). A role's material is its own thread's results and
-  the earlier results and findings its answer cites.
-  [code: `decide.check_brief`]
+  the earlier results and findings its answer cites. A finding is shown to the role as its digest line, which
+  carries the finding's flags (ambient, spillover and the like), so a flagged contrast is read as flagged. A
+  finding is data for a reading and never a positive control: E2's control is a test that was run (a result).
+  [code: `decide.check_brief`, `decide._tests`]
 - **A4. Three readers, each over every contender.** The comparator reader gives two separate verdicts, involved
   and specific, against the comparator and normal tissue. The timeline keeper says what starts the process, what
   maintains it, and which timing is established (C1). The clinician reads drug response, medication exposure,
   diagnostic certainty and the subgroup of patients that carries the signal. One reading per mechanism and aspect
   is kept (the first); a mechanism or aspect a reader left out is said in the objections. A reading counts on a
   found passage, or on results or findings of this run; a reading against from these data counts only with E2's positive
-  control. "Specific: against" (not above the comparator) is shown to the PI and can be no basis of a decision
+  control, and that control is a result, not a finding (A3). "Specific: against" (not above the comparator) is shown to the PI and can be no basis of a decision
   (E2, E6). [prompt; code: `decide.check_readings`]
 - **A5. The challenger aims at the leader.** It names the observation that would put a named rival first and the
   test of it in these data, and runs that test in the same thread (D1). Its result counts only when it cites a
   result of its own thread. A result against the leader is read by E2: without a positive control it moves
-  nothing. A result in favour of the leader or the rival is a positive finding and needs no control.
+  nothing. A result in favour of the leader or the rival is a positive finding and needs no control. The rival is
+  one of the contenders that were heard (A7); the challenger is shown only those.
   [prompt; code: `decide.check_challenge`]
 - **A6. The PI decides, and only decides.** Every pair of contenders is put to the PI in both orders with the
   question "only one can go to the bench first: which?". The reply names a winner (1 or 2), its basis from a fixed
@@ -213,9 +216,12 @@ committed answer (through who has which job and the form a reply must take; pers
   is written from this order, in its first pass and in its revision after the named checks ran: a check's result
   is reported, and it does not reorder the decided mechanisms. The decision's text is no source of numbers for the
   answer; the results its roles cite are. The circuits' own ranks are not changed by it. A contender whose
-  advocate's brief could not be read was not heard: its pairs are not put to the PI, it holds no place in the
-  order, and the decision, the answer's material and the report name it as not heard and still a candidate. No
-  mechanism loses a pair because its advocate was silent. [code: `decide.tally`, `runner._decide` (`unheard`);
+  advocate's brief could not be read, or says nothing (no version, no step, no data), was not heard: its pairs
+  are not put to the PI, it holds no place in the order, and the decision, the answer's material and the report
+  name it as not heard and still a candidate. No mechanism loses a pair because its advocate was silent. With
+  fewer than two contenders heard there is no order: no pair is asked, no challenger runs, and the answer's
+  material and the report say that no order was decided and name who was not heard.
+  [code: `decide.tally`, `decide.heard`, `runner._decide` (`unheard`);
   prompt: `DECISION_BLOCK` in both answer passes; no code check that the answer's prose follows the order]
 
 ## Q. Pages and answers
@@ -266,10 +272,15 @@ The `pi-ready` skill is the checklist for these rules.
 - **L3. A reply the safety filter stopped part-way is not the model's answer.** The CLI hands such a reply back as
   a normal one: a few sentences in which the model says a safety check or classifier stopped its last reply. On a
   one-off call (not a thread step) a short reply that says so is not saved in the cache and the same request is
-  sent again, up to three sends in all; one saved by an earlier run is not reused. The stop is random, not about
-  the content: the same request, unchanged, was stopped once and answered twice (p043's K4 brief, 16 Nov), and it
-  had cost one advocate its brief in p064 and one in p043. [code: `llm.stopped_reply`, `LoggedLLM.complete`;
-  `test_llm_stopped.py`]
+  sent again, up to three sends in all; one saved by an earlier run is not reused. Three sends are the limit: when
+  all three were stopped, the JSON helper gives the call up without its usual retry. Every stopped send is written
+  to the call log (marked `stopped`), so its cost is counted. The stop is random, not about the content: the same
+  request, unchanged, was stopped once and answered twice (p043's K4 brief, 16 Nov), and it had cost one advocate
+  its brief in p064 and one in p043. The reply is recognised by its wording (a safety check, filter, system or
+  classifier that stopped, cut off, flagged or ended the model's own reply), and a reply that holds usable JSON
+  is always an answer. This is best effort: a wording not seen before is missed, and then the caller's own check
+  (JSON that does not parse, one retry) is what is left. [code: `llm.stopped_reply`, `LoggedLLM.complete`,
+  `agents._ask`; `test_llm_stopped.py`]
 
 ## V. Selection: what decides which mechanisms survive
 

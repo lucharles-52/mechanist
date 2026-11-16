@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from mechanist.findings import digest_line
 from mechanist.investigate import normalize_id
-from mechanist.llm import LoggedLLM, RefusalError, parse_json
+from mechanist.llm import LoggedLLM, RefusalError, parse_json, stopped_reply
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
 PROMPT_VERSION = "v48"
@@ -94,6 +94,8 @@ accordingly and return only the revised set."""
 
 def _ask(llm: LoggedLLM, tag: str, system: str, user: str, parse, temperature: float | None = None):
     reply = llm.complete(tag, system, user, temperature)
+    if stopped_reply(reply):  # L3: the safety filter stopped all three sends; a retry would send three more
+        return None
     try:
         return parse(parse_json(reply))
     except (ValueError, ValidationError, KeyError, TypeError) as exc:

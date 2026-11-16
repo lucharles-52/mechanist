@@ -70,8 +70,11 @@ STAGE_VERSIONS: dict[str, int] = {
     # revision of the answer keeps the decided order (2026-11-16). 8: the findings of this run count as its data in a
     # role's write-up, and a role may use an earlier result its thread's answer cites (2026-11-16). 9: a contender
     # whose advocate's write-up could not be read is not heard and not ranked (it used to lose every pair); a reply
-    # the safety filter stopped part-way is sent again (SPEC L3) (2026-11-16)
-    "ruled_out": 9,
+    # the safety filter stopped part-way is sent again (SPEC L3) (2026-11-16). 10: after the second cold review: an
+    # advocate whose brief says nothing is not heard either; with fewer than two heard the answer and the report say
+    # that no order was decided; the challenger is shown only the contenders heard; a finding is never a positive
+    # control (2026-11-16)
+    "ruled_out": 10,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

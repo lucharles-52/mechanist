@@ -7,7 +7,7 @@ import json
 from conftest import make_cells
 from test_runner import _cfg
 
-from mechanist import agents
+from mechanist import agents, decide, report
 from mechanist.llm import Replay
 from mechanist.present import load_run
 from mechanist.runner import Runner
@@ -190,7 +190,6 @@ def test_a_role_may_quote_an_earlier_result_its_thread_cited(projects, findings,
 
 def test_a_mechanism_whose_advocate_was_not_heard_is_not_ranked(projects, findings, tmp_path):
     """A7: no mechanism loses a pair because its advocate's write-up could not be read."""
-    from mechanist import decide
     rep = _replay(**{"decide:brief:K2": "not json", "decide:brief:K2#retry": "still not json"})
     r, ctx = _runner(projects, tmp_path, rep)
     decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
@@ -199,8 +198,31 @@ def test_a_mechanism_whose_advocate_was_not_heard_is_not_ranked(projects, findin
     assert all("K2" not in (d["a"], d["b"]) for d in decision["decisions"]) and len(decision["decisions"]) == 2
     assert [c["key"] for c in decision["contenders"]] == ["K1", "K2", "K3"]  # still a contender, nothing removed
     assert any("K2" in o and "not heard" in o for o in objs)
-    text = decide.decision_text(decision)
-    assert "Not heard" in text and "T loop" not in text.split("Not heard")[0].splitlines()[0]
+    assert "Not heard" in decide.decision_text(decision)
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    assert "Not heard" in md and "Every pair of mechanisms was put" not in md  # K2's pairs were not put to the PI
+
+
+def test_an_empty_brief_is_not_heard_either(projects, findings, tmp_path):
+    rep = _replay(**{"decide:brief:K2": json.dumps({})})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["unheard"] == ["K2"] and decision["order"] == ["K3", "K1"]
+
+
+def test_a_finding_is_data_and_never_the_positive_control(projects, findings, tmp_path):
+    """E2's control is a test that was run (a result); the findings stage's contrasts are data, not controls."""
+    r, ctx = _runner(projects, tmp_path, _replay())
+    f1, f2 = (f["id"] for f in ctx["findings"]["findings"][:2])
+    seen = [_call("lineage_share", lineage="B cell"),  # the comparator's answer cites both findings, so it had them
+            _answer(f"B cells are present in the disease (R0016, {f1}, {f2}).", ["R0016", f1, f2])]
+    rep = _replay(**{"decide:Q04": seen, "decide:reading:comparator": json.dumps({"readings": [
+        {"key": "K2", "aspect": "involved", "reading": "against", "text": "not raised", "by": "data", "ids": [f1],
+         "control": {"id": f1, "shows": "the same contrast detects another gene in these cells", "known_by": f2}}]})})
+    r, ctx = _runner(projects, tmp_path / "f", rep)
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    got = next(x for x in decision["readings"] if x["key"] == "K2")
+    assert got["counts"] is False and "positive control" in got["note"]
 
 
 def test_with_one_advocate_heard_there_is_no_order(projects, findings, tmp_path):
@@ -209,3 +231,8 @@ def test_with_one_advocate_heard_there_is_no_order(projects, findings, tmp_path)
     r, ctx = _runner(projects, tmp_path, rep)
     decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
     assert not decision.get("order") and any("not heard" in o for o in objs)
+    assert decision["unheard"] == ["K1", "K2"]
+    text = decide.decision_text(decision)  # the answer's writer is still told who was not heard, and that no order exists
+    assert "Not heard" in text and "K1" in text and "K2" in text and "no order" in text.lower()
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    assert "Not heard" in md and "no order" in md.lower()
