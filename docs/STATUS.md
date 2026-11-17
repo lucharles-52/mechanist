@@ -272,6 +272,51 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
         the model knows, not discovery; the biopsy was taken on cyclosporine (SPEC B7); the replay inherits the old
         run's circuits and threads; one run per version; p061 was a development case of the earlier stages (B5),
         though the decision was not built or tuned on it.
+      - **p061 result, first run (job 10707972, COMPLETED 10:14 17 Nov, 29 min; 20 model calls fixes only, 102 with
+        the decision).** Read as written down above:
+        - (1) Where JAK-STAT stands in "What drives this patient's skin disease". Published: set aside ("not by the
+          striking interferon field, which within-sample behaves as a bystander"). Fixes only: first runner-up; the
+          bet is "still a psoriasis-like type-17 loop" and "The large interferon signature is most likely a parallel
+          field rather than the driver of the scaling output", held there by a partial correlation (S100A7 0.19,
+          KRT16 0.22) that the same answer says leaves "a modest interferon contribution ... not excluded". Fixes and
+          the decision: first. "My bet is an interferon/JAK-STAT field across several skin cell types ... The
+          type-17 T-cell arm and the cycling cytotoxic T-cell arm amplify it".
+        - (2) Treatment. Published: "IL-22-directed or broad JAK blockade", aimed at the IL-22 axis. Fixes only: "a
+          JAK1-inclusive JAK inhibitor" first. Fixes and the decision: "Yes to a JAK inhibitor ... (baricitinib,
+          upadacitinib or tofacitinib)" first, IL-17 or IL-36R blockade "a close second".
+        - (3) Ruled out: published 7 of 24; 0 in both new versions (23 not shown, 1 reinstated, the type-17 entry).
+        - Sign for the decision: met (first, against first runner-up in fixes only). Sign against: not met. Every pair
+          the interferon/JAK-STAT circuit won names literature and clinical grounds beside the data; none is
+          "story alone".
+        - What first place rests on: the clinician reader's search returned three 2026 reports of JAK inhibitors in
+          steroid-refractory DRESS (PMID 41652871 case series, 42099987 paediatric baricitinib guided by single-cell
+          sequencing, 41823050 tofacitinib rescue). The source paper (31959990) appears in neither version. So the
+          decision weighed found clinical evidence above a weak in-tissue correlation; it did not find the answer in
+          the data. Those reports follow from the source paper: an open-book pass.
+        - Not the paper's answer in one respect: the paper puts JAK-STAT signalling in the expanded T cells. The
+          decision's first place is circuit 2, an interferon field across epidermis and stroma from a source not
+          captured (HHV-6, pDC or monocyte), with the T-cell arms as amplifiers. Pathway and drug match; the cell
+          does not. Fixes only is the version whose treatment answer names the cycling T cells' cytokine receptors
+          (IL2RB, IL7R, IL21R) as a reason for the JAK inhibitor.
+        - A close call. Order circuit 2, circuit 1, N02, N06, N04; pairs won 4, 3, 2, 1, 0. On the first pass the
+          circuit 1 v circuit 2 pair split by seat (each won when seated first), so circuit 1 led; the challenger's
+          test (type-I-leaning genes in 39.6% of patient epithelial cells against 2.6 to 14.0% in healthy donors;
+          IFN-gamma-leaning 22.7% against 9.5 to 16.4%; no positive control) came out for the rival, and the pair
+          asked again went to circuit 2 in both seats. Circuit 1 was not put first: the first study of eight where
+          the decision moved first place without a bench note.
+        - Left wrong in the decision version: the answer talks about its process ("This came first of the five
+          mechanisms compared", "I keep this order as decided. I disagree with it for one part of the question",
+          "Circuit 1 ... the team's own top-ranked circuit"); what-is-new W2 still says the interferon field "may be a
+          bystander", against answer 1; the answer hedges in its last sentence ("best read as the widespread
+          background"). Two advocate briefs were stopped by the safety filter on the first send and came back on the
+          second; no answer was blocked.
+      - **Repeat, written before it is submitted (17 Nov).** One run per version and a pair that split by seat is
+        thin. `runs/_probes/p061_truth_rep.sbatch r2` and `r3`: the same two-version replay twice more with nothing
+        reused from run 1 (fresh read-out, fresh answers), same frozen 65afbc1, same source. Read per repeat and
+        version: the mechanism placed first in answer 1 (interferon/JAK-STAT, type-17 loop, or other), whether a JAK
+        inhibitor is first in answer 2, entries ruled out, and for the decision whether the circuit 1 v circuit 2
+        pair splits by seat on the first pass. Counted over the three runs. For the decision: JAK-STAT first in more
+        runs than under fixes only. Against: in no more runs, or first place changing between runs.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
