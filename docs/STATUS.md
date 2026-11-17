@@ -310,6 +310,9 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
           bystander", against answer 1; the answer hedges in its last sentence ("best read as the widespread
           background"). Two advocate briefs were stopped by the safety filter on the first send and came back on the
           second; no answer was blocked.
+      - **How p061 is scored (the user, 17 Nov).** Asked "Does JAK-STAT first, but not placed in the T cells, count
+        as the right call on p061?", the user answered "Yes, it counts". So the call is scored on the pathway and
+        the drug; the cell is noted and does not fail the case.
       - **Repeat, written before it is submitted (17 Nov).** One run per version and a pair that split by seat is
         thin. `runs/_probes/p061_truth_rep.sbatch r2` and `r3`: the same two-version replay twice more with nothing
         reused from run 1 (fresh read-out, fresh answers), same frozen 65afbc1, same source. Read per repeat and
