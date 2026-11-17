@@ -253,6 +253,24 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
         never leaves a question open, but its first place is the study's own first circuit every time, the order
         below is not stable, and between near-duplicates the same numbers were read both ways. On this evidence it
         does not earn its extra calls. The user's read of the sheets is the test and has not happened.
+      - **Known-answer case, p061 (17 Nov).** The user, on being shown the result above: "p061 is the one with actual
+        'ground truth' the others honestly I don't know how to judge". That is a fair objection to the test: on a
+        study with no known answer a reader, model or human, can judge how an answer reads and not whether it is
+        right, so sign (a) measured the writing. p061 has an answer written down long before this test
+        (`benchmarks/rediscovery/cases.yaml`): "DRESS (Kim et al. 2020, GSE132802) is driven by JAK-STAT signalling
+        in expanded T cells; tofacitinib works." The published page (`p061_Patient_multi_V04_jak2.v4`, 7 of 24
+        entries ruled out) answers with a type-17 IL-22/IL-26 loop and says the interferon field "within-sample
+        behaves as a bystander". Written before any output exists: both versions replay the read-out of that run on
+        frozen 65afbc1 (`runs/_probes/p061_truth.sbatch` -> `p061_truth_nodecide`, `p061_truth_roles`), the paper
+        still excluded from the literature search. Read per version: (1) where JAK-STAT signalling in T cells stands
+        in the answer to "What drives this patient's skin disease": first, a runner-up, or set aside; (2) whether the
+        treatment answer puts JAK inhibition first; (3) entries ruled out. For the decision: JAK-STAT in T cells
+        stands higher than in fixes only. Against it: lower than in fixes only, or first place given on an
+        in-tissue correlation alone. Limits known beforehand: the model reaches JAK-STAT from the phenotype text
+        alone in 15 of 15 samples (memory probe, below), so a pass shows that the process no longer overrides what
+        the model knows, not discovery; the biopsy was taken on cyclosporine (SPEC B7); the replay inherits the old
+        run's circuits and threads; one run per version; p061 was a development case of the earlier stages (B5),
+        though the decision was not built or tuned on it.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
