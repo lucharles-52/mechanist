@@ -278,7 +278,8 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
   - The replay inherits the old run's threads, which tested LIGHT in fibroblasts and not in immune cells. Only the
     full rerun tests the whole pipeline: `runs/p064_PG_multi_S20261116/` (job 10667156, started 16 Nov 10:14, not
     published, own pool, `lab_results` set).
-  - The full rerun's read-out (written 16 Nov 17:27; at 19:45 the job was still building its analyses page): 11
+  - The full rerun's read-out (written 16 Nov 17:27; the job ended 20:07, COMPLETED, after re-running its 511
+    analyses, all 511 the same, and building a local page in the run's `site/`; `runs/published/p064` is untouched): 11
     entries, 11 not shown, 0 ruled out, 0 weakened, 0 reinstated (published: 24 entries, 4 ruled out, the grant
     circuit among them). The new circuits carry LIGHT inside circuit 1, as "the bench co-factor" of T-cell TNF, "not
     shown in this tissue", so there is no entry for the grant circuit as a whole; its antibody arm is entry N02, not
