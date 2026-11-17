@@ -19,11 +19,11 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
   - the dry-lab read-out's control now sees the bench note.
 
   The branches listed below are all inside it. Nothing is merged to `main` or pushed.
-- **Branch `roles` (16 Nov 2026, worktree `mechanist-roles`, cut from `ship` 9527f0f, code at 73b3d59) is a trial, not
+- **Branch `roles` (16 Nov 2026, worktree `mechanist-roles`, cut from `ship` 9527f0f, code at 65afbc1) is a trial, not
   a line to merge yet.** It adds the decision before the answer (SPEC A): contenders seated, an advocate per
   contender, comparator, timeline and clinician readers, every pair decided by the PI in both seat orders, a
   challenger's test of the leader; and SPEC L3 (a reply the safety filter stopped is sent again) and A7 (an advocate
-  that could not be heard is not ranked; an answer that could not be revised says so). `ruled_out` stage 13,
+  that could not be heard is not ranked; an answer that could not be revised says so). `ruled_out` stage 14,
   `PROMPT_VERSION` v50.
   - What the reader is shown (045c27f; SPEC Q7, Q8, A8), three defects a blind read of the p064 replay named: answers
     were cut at 600 characters in the middle of a sentence (a limit now keeps whole sentences, and an objection says
@@ -44,6 +44,12 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
     stored entry (A8: the entry keeps its text, the report leaves the line out); stop wording late in a short reply
     was missed (L3). The stage and the replay script now share `Runner.decide_and_answer`. 496 tests pass. The fix
     itself has had no cold review.
+  - Texts written as lists (65afbc1; SPEC Q7), found in the held-out second run: a model sometimes writes a text as
+    a list of its sentences (`"why_first": ["...", "..."]`). The read-out printed such a text as a bracketed list
+    (24 texts of p062's revised answer, one cut inside the list) and the decision dropped a role's text of that
+    shape. It is now read as the sentences joined (`investigate.as_text`, `decide._prose`). The dry-lab stage's
+    callers of `_sentences_of` still take `str()` of a list (left alone: changing them changes a circuit stage).
+    499 tests pass. No cold review.
   - Replays of the read-out on the two development studies, frozen copy `runs/slurm/code_claude_roles_54a6504`,
     bench sentence hand-copied into `lab_results` (`runs/_probes/p064_roles_v6`, `p043_roles_v6`; print with
     `runs/_probes/show_decision.py <folder> --answers`):
@@ -129,9 +135,127 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
       decision is new, because the seat labels changed. The published runs' fingerprints were checked unchanged
       before these jobs. The sheets and counts read the second run; the first run (`<study>_held_*`) is kept as a
       replicate of the decision (`held_counts.py --first`), and its sheets are not built. `make_sheets.py` now
-      leaves a first-placed entry's "what it puts in its place" out, as the report does (A8). Results: not in yet.
+      leaves a first-placed entry's "what it puts in its place" out, as the report does (A8).
+    - Third run (16 Nov, 18:52), after one code defect in the second: the list-shaped texts above (65afbc1). All five
+      ran again from frozen copy `runs/slurm/code_claude_roles_65afbc1` (`runs/_probes/held_replay3.sbatch`, jobs
+      10687000 to 10687004, all COMPLETED, no traceback), each version starting from the second run's saved calls of
+      the same version, into `<study>_held3_*`. Nine of the ten versions made no new model call: the same replies,
+      shown by the fixed code. p044's decision version made three. A check's snippet failed, the error text carries a
+      random temp folder name (`/tmp/mechanist-compute-<random>/runner.py`), so the next request differed and the
+      revised answer was drawn again; the two draws put the same answer first and the same runners-up in the same
+      order in all four questions. The decisions are identical to the second run's in all five studies. The sheets
+      of p042, p047 and p057 are byte-identical to the second run's; p044 and p062 changed in the decision version
+      only. Second-run sheets: `runs/_probes/blind_second_run/`; the two changed third-run sheets:
+      `blind_third_run/`. The published runs' fingerprints were checked unchanged after the jobs.
+    - p062 and its cell labels (16 Nov, 19:06 to 19:36). A defect of the replay set-up, not of the code under test:
+      a run looks for a study's per-cell labels under its out folder's parent (`runner.py`), and the replays write
+      under `runs/_probes/`, which had no `annotations/`. p062 is the only held-out study with labels
+      (`runs/annotations/p062/cnv_numbat.tsv`, the copy-number tumour-cell calls). Its published run read them; every
+      replay of it (three runs, both versions) did not ("no per-cell annotations" 8 and 10 times in the third run's
+      transcripts). The other four are unaffected: p044 and p057 have none, p042 has only a staged file no run
+      reads, p047 has none and its published run met the same message. It was found from the blind reader's remark
+      on the third-run sheet ("Do tumour-cell calls exist in DS7? ... The data in hand can settle this; nobody
+      did"), so after p062's output had been read. The code was not changed: a link `runs/_probes/annotations ->
+      ../annotations` restores the published run's condition, and p062 alone ran again from the same frozen copy.
+      - Fourth run (`held_replay4.sbatch`, job 10687324, into `p062_held4_*`, from the third run's saved calls): no
+        label error in either version. Fixes only made 14 new calls and is complete; its checks now compare the
+        copy-number tumour cells with the non-tumour fibroblasts of the one sample that has both. In the decision
+        version the model service's safety filter stopped five replies. Circuit 3's brief, twice, in wordings the
+        detector does not know ("I won't produce that content again", "That reply was blocked partway through"):
+        both were kept as unreadable replies and circuit 3 went unheard. And the answer, on all three sends: the
+        version has a decision (circuit 4 first) and no answer.
+      - Fifth run (`held_replay5.sbatch`, job 10687662, decision version only, from the fourth run's saved calls
+        without the two stopped briefs): every contender heard, order circuit 1, 4, 2, 5, 3 as in the second and
+        third runs. The answer was stopped on all three sends.
+      - Sixth run (`held_replay6.sbatch`, job 10687946, from all of the fifth run's saved calls, so the same
+        decision reply for reply): the answer was stopped on all three sends. Nine of nine sends over two different
+        requests; no further send was made. The fixes-only answer for the same study and labels went through on its
+        first send.
+      - So p062 has two comparisons. Without labels (third run) both new versions answered: that is the sheet in
+        `runs/_probes/blind/` and the like-for-like one. With labels only fixes only answered: that sheet is in
+        `blind_fourth_run/` (`make_sheets.py p062 --labels`) and is not a blind comparison of the two.
+      - The filter is concentrated on this study: stopped replies were noted in every p062 run of the decision
+        version (first run 9, second 3, fourth 3 and 2 unrecognised, fifth 3, sixth 3), once in p062's fixes-only
+        version (first run), in p042's decision version (first run, one noted and one unrecognised), and never in
+        p044, p047 or p057. The decision version makes four to seven times as many calls (94, 114, 105, 76, 103
+        saved calls against 23, 17, 23, 18, 18), so it meets the filter more often.
+      - The same test read both ways. With labels the challenger's test was the same contrast in the fourth and
+        fifth runs (tumour against non-tumour fibroblasts in one sample: TBX15 92.0% against 74.2%, TBX18 89.5%
+        against 69.3%, TNFRSF1A 30.3% against 34.7%). In the fourth it was read for the rival and circuit 4 went
+        first; in the fifth it was read for the leader and circuit 1 stayed first. Circuits 1 and 4 share one
+        driver (the COL1A1::PDGFB fusion) and differ in one arm.
+    - Results. What was read: the five second-run sheets, each by a fresh model reader that saw only the sheet; the
+      two sheets the third run changed (p044, p062), again by fresh readers. Counts are the third run's
+      (`held_counts.py`; p062 there is its runs with labels, `--third` gives it without). Study order below: p042,
+      p044, p047, p057, p062.
+      - Against the fixes: neither sign is met. "Ruled out": published 6, 1, 4, 6, 4; fixes only 0 in all five;
+        fixes and the decision 0 in all five. No version weakened an entry without a control. No published answer
+        names a runner-up; every answer of both new versions does. The reader put the published version last in
+        all five studies.
+      - Against the decision, sign by sign.
+        (a) The reader ranks it below fixes only in three or more studies: met. Below in p042, p044 and p062 (p044
+        and p062 in two separate reads each); above in p047 and p057.
+        (b) No order, or a question left without a first mechanism that fixes only answers, in two or more: not
+        met. In the judged run it decided an order and named a first mechanism for every question in all five.
+        With p062's labels it has no answer, by the safety filter (above): one study.
+        (c) A pair decided on "bench": not met, 0 pairs in the five studies.
+        (d) First place on a correlation alone above a contender with a quoted experiment: not met
+        (`ground_check.py`). Every first-placed mechanism has a retrieved passage behind it, its own or a
+        reader's; p047's has its own grounds in the data only, and two counted readings with a found passage (the
+        timeline reader's on what starts the lesion, the clinician's on HER2 and trastuzumab).
+      - The decision in numbers: every seated contender heard (4, 5, 5, 3, 5); pairs decided 5 of 6, 9 of 10, 7 of
+        10, 3 of 3, 10 of 10; none on story alone. The study's own first circuit came first in all five (in p057
+        the challenger's test went to the rival and the second look still kept circuit 1). Between the first and
+        second runs, where every request of the decision was new, first place held in four of five (p057: circuit
+        2, then circuit 1) and the order below first place changed in p042, p044 and p047.
+      - What the decision changed in the answer (same read-out reply in both versions): p042, a firmer bet on an
+        interferon-gamma circuit without virus; p044, the patient put nearer the one Sweet sample; p047, stromal
+        fibroblasts first where fixes only put an epithelial substate first; p057, one driver (perivascular effector
+        T cells) where fixes only kept two arms; p062 (no labels), IL17RD first where fixes only kept SERPINB9. The
+        readers' reasons for ranking it lower in p044 and p062: the new first bet rests on less than the one it
+        replaced (one Sweet sample of 155 cells; a change of unit and a check that could not run), and the answer
+        talks about its own process ("winning all four of its pairings", "the first of the five mechanisms
+        compared").
+      - Known answer, p042 (rubella; `rubella_check.py`). Published: wrong in places. One answer says the data
+        "cannot be searched for virus at all", but what-is-new states "A virus-negative cutaneous granuloma" and a
+        stain that was never done is cited. Fixes only: right. "Virus cannot be checked in this data ... neither
+        supports nor excludes virus", "A virus-untested cutaneous granuloma"; it names alignment of the reads with
+        rubella-positive lesions as control, and its first runner-up is vaccine-derived rubella in macrophages.
+        Its first bet is still a circuit without virus. Fixes and the decision: right in the answer ("untested, not
+        evidence of no virus"), wrong around it: what-is-new says "A virus-negative cutaneous granuloma" and the
+        first mechanism's title carries "without virus".
+      - Every reader said no version is ready to show the PI. In both new versions: internal codes (result and
+        entry numbers, circuit numbers), clinical and literature statements with no source named, checks named and
+        not run, what-is-new contradicting the answer.
+      - p062 with its labels, read by a fresh reader (not a blind comparison of the two new versions: the decision
+        version has no answer, and the reader said so). Fixes only first; published second ("four 'ruled_out'
+        verdicts, none earned"); the decision last ("last place reflects absence, not error"). Fixes only "is one
+        revision away": most of its checks ran, with a real positive control (PDGFB 66.3% against 19.1%); three
+        are named and not run (MMP1 within sample; HLA-B/C adjusted for depth; HLA-B/C by PDGFB status in all four
+        tumours). Its worst defect: SERPINB9 as "best unpublished candidate" was never checked against the
+        literature, and the published version calls it "already published in DFSP", also with no source.
+      - Defects found and not fixed (the code stayed frozen): (1) `decide._has` takes the "clinical" ground from the
+        role's label, so a paper the clinician filed as literature does not count as clinical: 32 of 88 pair
+        replies (p042 12 of 14, p044 10 of 22, p047 10 of 22) lost that ground; no winner changed. (2) A failed
+        check's error text carries a random temp folder name, so the next request is new on every replay. (3) The
+        replay script finds per-cell labels relative to `--out`, not to the source run. (4) The stopped-reply
+        detector misses two wordings (above); the missed replies are kept in the cache and a contender goes
+        unheard. (5) A version whose answer was stopped shows a decision and nothing else, with no line saying
+        why. (6) Near-duplicate contenders are seated (p062 circuits 1 and 4) and their pair is close to a coin
+        toss. (7) What-is-new can contradict the answer; answers carry codes and process talk.
+      - Limits: the model reader is not the user, and the p042 reader had the lab's memory notes in its context
+        (it knew rubella had been found); one run per version, though p044's two draws of the revised answer agree;
+        no study has a bench note; the replays reuse the old runs' threads; p062's like-for-like comparison is the
+        one without labels; 65afbc1 and 73b3d59 have had no cold review.
+      - Reading (mine, not a result). The fixes do what they were built for on studies they were not built on, and
+        should go forward to cold review and the merge question. The decision met the sign set against it before
+        the run: on three of five studies a reader preferred the answer without it. It changes the first bet and
+        never leaves a question open, but its first place is the study's own first circuit every time, the order
+        below is not stable, and between near-duplicates the same numbers were read both ways. On this evidence it
+        does not earn its extra calls. The user's read of the sheets is the test and has not happened.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
-    runs' threads; one run each; the page does not show the decision; the fix 73b3d59 has had no cold review of its own.
+    runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
+    review of their own.
 - **Why the same errors kept coming back** (found 16 Nov):
   1. Every study ran on the checkout `mechanist/`, which is `fix-group-order` at d4f7ffb (30 Oct). Its prompts say
      "a claim the data argue against, however weakly, sits below 0.3" and "the reasons it fails are the result". The
@@ -153,7 +277,24 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
     LIGHT sources that were never read (myeloid, neutrophil, B cell).
   - The replay inherits the old run's threads, which tested LIGHT in fibroblasts and not in immune cells. Only the
     full rerun tests the whole pipeline: `runs/p064_PG_multi_S20261116/` (job 10667156, started 16 Nov 10:14, not
-    published, own pool). Compare its grant-circuit verdict and answer 2 with the published run when it ends.
+    published, own pool, `lab_results` set).
+  - The full rerun's read-out (written 16 Nov 17:27; at 19:45 the job was still building its analyses page): 11
+    entries, 11 not shown, 0 ruled out, 0 weakened, 0 reinstated (published: 24 entries, 4 ruled out, the grant
+    circuit among them). The new circuits carry LIGHT inside circuit 1, as "the bench co-factor" of T-cell TNF, "not
+    shown in this tissue", so there is no entry for the grant circuit as a whole; its antibody arm is entry N02, not
+    shown, candidate ("No bench result or retrieved paper argues against it in human PG"). LIGHT was read in immune
+    cells this time: T cells hold most TNFSF14+ cells (7.8 to 11% of PG T cells), not raised against Healthy or
+    Sweet. Answer 2, published: "Only the middle link holds ... The chain breaks at both ends." Rerun: "Three links
+    hold as associations ... The IgM step does not transfer, because IGHM is a minority isotype ... LIGHT as the
+    inducer in tissue and complement/C5a remain untested", with two runners-up (an IgG complement route; B-cell
+    lymphotoxin sustaining CXCL13). The report: "The bench steps stand as LAB RESULTS and are 'not shown in this
+    tissue', not refuted."
+  - Left wrong in the rerun (1e6eab5 is before the quote rule and the later fixes): the section is still headed
+    "Ruled out, and why" with nothing ruled out; "The IgM step does not transfer" is firmer than the report's own
+    "not shown here"; 12 robustness checks were refused by the tool ("too few samples ... PG 3"), so no
+    leave-one-donor-out check ran; 26 objections by code stand (those 12; 6 on numbers not in the cited data; 6 on
+    dropped sentences; 1 PMID not retrieved; 1 result id that does not exist); the order in which cells arrive is not
+    addressed. One run of a development study (SPEC B5: not evidence).
 - Second cold review (16 Nov, of be61193, by a fresh subagent with the spec, the diff and the repo): two blockers,
   both fixed and tested with fixtures in the real search-result shape (`tests/test_basis_quote.py`):
   the quote was matched against the whole search summary, so the model's own query in the header, or a search that
