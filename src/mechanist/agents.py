@@ -1761,7 +1761,7 @@ def role_results(rows, cap: int, room: int = ROLE_ROOM) -> str:
     shown, left, size = [], [], 0
     for rid, tool, summary in rows:
         line = f"[{rid}] {tool}: " + clip(str(summary or ""), cap)
-        if left or size + len(line) + 1 > room:
+        if size + len(line) + 1 > room:  # this one does not fit; a later, shorter one still may
             left.append(str(rid))
             continue
         shown.append(line)
@@ -1814,12 +1814,15 @@ results the decision cites (their R ids), not from its sentences. The submitter 
 mechanism as its circuit or in a few words of what it proposes, and say where it came in plain words ("first of the
 five mechanisms compared, because ..."), never as a rank or a label of the decision.
 The pair at the top of the order was put to the PI again. Where the decision says FIRST PLACE IS NOT SEPARATED, the
-first two were each named first in some of those askings, so the answer must not present the one listed first as
-the winner. For the part of the question that pair bears on: name both mechanisms, the one listed first ahead; say
-in plain words that the comparison could not separate them and how the askings went; commit to what holds under
-both (a treatment or a next step that both support); and name the one test that would separate them, from what the
-PI said would settle it. The second of the pair is the first runner-up: its "why_lower" says it is not lower, only
-not separated, and its "splits" is that separating test.
+PI did not name the one listed first in every asking of that pair (the line gives the counts: it may have been
+named in most of them, in some, or in none), so the answer must not present the one listed first as the winner.
+For the part of the question that pair bears on: name both mechanisms, the one listed first ahead; say in plain
+words that the comparison could not separate them and how the askings went, from the counts; commit to what holds
+under both (a treatment or a next step that both support); and name the one test that would separate them, from
+what the PI said would settle it and, where the challenge is about this pair, from the challenger's test. The
+second of the pair is the first runner-up: its "why_lower" says it is not lower, only not separated, and its
+"splits" is that separating test. Where the decision has no line about first place, it was not confirmed: write
+from the order, and do not call first place firm.
 {decision}"""
 
 REVISE_DECISION = """

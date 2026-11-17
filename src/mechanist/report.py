@@ -852,7 +852,7 @@ def decision_section(ctx: dict) -> list[str]:
     L = ["## How the order was decided", "",
          (("Every pair of the mechanisms that were heard" if d.get("unheard") else "Every pair of mechanisms")
           + " was put to the PI with one question: only one can go to the bench first, which? "
-          "Each pair was asked twice, with the seats swapped. An evidence basis counts only when the roles' material "
+          "Each pair was asked once in each seat. An evidence basis counts only when the roles' material "
           "carries it: a quoted bench result or paper, results of this run, or a test against the other mechanism that "
           "had a positive control. A choice made on argument alone is marked. Last place is still a candidate."), "",
          "| # | Mechanism | From | Pairs won | Rests on |", "|---|---|---|---|---|"]
@@ -867,9 +867,12 @@ def decision_section(ctx: dict) -> list[str]:
     if f.get("pair"):  # A7: the pair at the top was asked again
         a, b = f["pair"]
         n, won = f.get("askings", 0), f.get("won") or {}
+        alone, left = f.get("story_alone") or 0, decide.left_out_words(f)  # A6, and the replies that were no asking
         if f.get("firm"):
             L += [(f"**First place is firm.** The first two were put to the PI again, each a new reply: it named "
-                   f"{name(a)} ahead of {name(b)} in all {n} askings of that pair."), ""]
+                   f"{name(a)} ahead of {name(b)} in all {n} askings of that pair"
+                   + (f" ({alone} of the {n} on argument alone, with no evidence basis)" if alone else "") + "."
+                   + (f" {left}" if left else "")), ""]
         else:
             none = n - won.get(a, 0) - won.get(b, 0)
             flips = decide.first_place_flips(d)
@@ -877,8 +880,12 @@ def decision_section(ctx: dict) -> list[str]:
                                for k in (a, b) if k in flips)
             L += [(f"**First place is not separated.** The first two were put to the PI {n} times in all, each a new "
                    f"reply: it chose {name(a)} {_times(won.get(a, 0))} and {name(b)} {_times(won.get(b, 0))}"
-                   + (f" ({_times(none)} its choice rested on nothing the material carries)" if none else "") +
-                   ". The table keeps them in the order the first askings gave; the answer treats them as joint first."
+                   + (f" ({_times(none)} its choice rested on nothing the material carries)" if none else "") + "."
+                   + (f" {_times(alone).capitalize()} it chose on argument alone, with no evidence basis." if alone else "")
+                   + (f" In the pair itself the PI never named {name(a)}: it is listed first by the order of the table "
+                      f"(pairs won, ties in the earlier order)." if not won.get(a) and won.get(b) else "")
+                   + (f" {left}" if left else "") +
+                   " The table keeps them in the order the first askings gave; the answer treats them as joint first."
                    + (f" What the PI said would make it choose the other: {settle}" if settle else "")), ""]
     latest = decide.latest_replies(d.get("decisions"))
     for p in d.get("pairs") or []:

@@ -785,7 +785,10 @@ class LoggedLLM:
         return text
 
     def _record(self, hit: Path, rec: dict) -> None:
-        hit.write_text(json.dumps(rec))
+        # L4: written whole to a file of its own, then renamed, so a thread reading the cache never finds half a reply
+        tmp = hit.with_name(f"{hit.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        tmp.write_text(json.dumps(rec))
+        os.replace(tmp, hit)
         with self._lock:
             with self.log.open("a") as fh:
                 fh.write(json.dumps({k: v for k, v in rec.items() if k != "response"}) + "\n")

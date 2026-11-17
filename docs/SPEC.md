@@ -177,7 +177,8 @@ committed answer (through who has which job and the form a reply must take; pers
   contrasts are data of this run; a retrieved paper is not). A role's material is its own thread's results and
   the earlier results and findings its answer cites. The write-up is shown each of those results as far as its
   thread was shown it (`thread_result_cap`), so a figure the thread read is in front of the write-up. Results the
-  write-up's prompt has no room for are counted in a line that says so, never cut in silence. (Until 17 Nov the
+  write-up's prompt has no room for are counted in a line that says so, never cut in silence; a later result that
+  still fits is shown. (Until 17 Nov the
   write-up saw 900 characters of a result its thread had read 3,500 of; on p061 readings came back "silent"
   because the rows they needed lay past the cut.) A finding is shown to the role as its digest line, which
   carries the finding's flags (ambient, spillover and the like), so a flagged contrast is read as flagged. A
@@ -193,7 +194,8 @@ committed answer (through who has which job and the form a reply must take; pers
   write-up found and code checked: silence moves nothing (A1), and whether a passage or a result is there is a
   fact of the sources, not of the draw. A counted reading for and a counted reading against the same mechanism
   and aspect are both shown to the PI, who weighs them. A mechanism or aspect a reader left out of every write-up
-  is said in the objections. A reading counts on a
+  is said in the objections. So is every write-up that could not be read (how many of how many), and every reading
+  that does not count, from whichever write-up it came: pooling keeps the evidence, it hides no refusal. A reading counts on a
   found passage, or on results or findings of this run; a reading against from these data counts only with E2's positive
   control, and that control is a result, not a finding (A3). "Specific: against" (not above the comparator) is shown to the PI and can be no basis of a decision
   (E2, E6). [prompt; code: `decide.check_readings`, `decide.pool_readings`]
@@ -215,7 +217,8 @@ committed answer (through who has which job and the form a reply must take; pers
     valid positive control (E2); never a reading on "specific";
   - "timing": a timeline reading that counts, for the winner or against the loser;
   - "story" (it explains the phenotype more completely) may always be named; a decision resting on it alone is
-    marked as such wherever the decision is shown.
+    marked as such wherever the decision is shown, and so is how many of the askings of first place (A7) rested on
+    it alone.
 
   A reply with no winner, or left with no basis that counts, decides nothing: the pair keeps its earlier order, and
   when the pair was asked again (A5) its earlier reply stands. A pair whose two orders disagree is split. The
@@ -243,12 +246,21 @@ committed answer (through who has which job and the form a reply must take; pers
   with the challenger's test in front of the PI when it counts and is about that pair. First place is firm when
   every asking of that pair (the two replies that stand and the new ones) names the leader on a basis that
   counts. Otherwise the top two are not separated: the decision records the pair and how many askings each won;
-  the order and the pairs won are left as the first askings gave them. The answer then names both, the one ahead
+  the order and the pairs won are left as the first askings gave them. A reply that could not be read (stopped by
+  the safety filter, or not usable after its one retry) is no asking, and neither is a confirming reply that
+  repeats an earlier reply of its seat word for word (the same choice, reason and flip: a backend that gave no fresh draw, L4): both are left out
+  of the count and said in the objections. When no confirming reply is left (none was asked, or none counts),
+  nothing was confirmed and the decision makes no statement about first place. A reply that was read and chose on
+  no basis that counts is an asking nobody won, so it leaves first place not firm. The leader by pairs won may
+  have lost its own pair with the second: that is "not separated" too, and every sentence about it is written
+  from the counts. The answer then names both, the one ahead
   in the order first, says they could not be separated, commits to what holds under both (a treatment or a next
   step both support), and names the test that would separate them, from what the PI said would flip the pair and
   the challenger's test. The PI chooses in every asking (A1); code declares the close call. Only the top pair is
-  asked again: a three-way tie below it is not looked for.
-  [code: `decide.tally`, `decide.first_place`, `decide.heard`, `runner._decide` (`unheard`, the confirming
+  asked again: a three-way tie below it is not looked for, and neither is a circle at the top (A ahead of B, B
+  ahead of C, C ahead of A, all with as many pairs won), where the order is the seating order and first place can
+  read as firm. No saved decision had one (0 of 30, 17 Nov).
+  [code: `decide.tally`, `decide.top_askings`, `decide.first_place`, `decide.heard`, `runner._decide` (`unheard`, the confirming
   askings), `investigate.revised_reply`; prompt: `DECISION_BLOCK` in both answer passes; no code check that the
   answer's prose follows the order]
 - **A8. An entry shows its mechanism's place.** An entry of "Ruled out, and why" whose mechanism was seated records
@@ -364,7 +376,10 @@ The `pi-ready` skill is the checklist for these rules.
 - **L4. A fresh draw of the same request.** A caller may ask for draw n of a request: the same prompt, kept in
   the cache under its own key, so a repeat is a new reply and a resumed run reads each draw back as it was. Draw
   0 is the request as it always was, so caches written before this rule stay valid. Used where one reply of the
-  model would otherwise stand for its judgment: the readers' write-ups (A4) and first place (A7).
+  model would otherwise stand for its judgment: the readers' write-ups (A4) and first place (A7). The backend is
+  sent the same request each time, so a backend that answers a request the same way every time gives no fresh
+  draw; first place does not count such a repeat (A7). A saved reply is written whole (to a file of its own, then
+  renamed), so a reader in another thread never finds half of one.
   [code: `LoggedLLM.complete` (`draw`), `agents._ask`; `test_llm_draw.py`]
 
 ## V. Selection: what decides which mechanisms survive

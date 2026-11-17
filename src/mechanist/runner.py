@@ -2353,10 +2353,18 @@ class Runner:
                 with ThreadPoolExecutor(max_workers=max(1, self.cfg.thread_workers)) as ex:
                     raws = list(ex.map(write_up, range(max(1, self.cfg.decide_reads))))
             raw = None if all(x is None for x in raws) else True
+            lost = sum(1 for x in raws if x is None)
             if raw is None:
-                objs.append(f"The {rd}'s readings could not be read: it gave none.")
-            got = decide.pool_readings([decide.check_readings(x, rd, keys, had(q), pool(), lab) for x in raws])
-            objs += [f"{x['key']} {rd} {x['aspect']} ({x['reading']}) does not count: {x['note']}" for x in got if x["note"]]
+                objs.append(f"The {rd}'s readings could not be read: " + (
+                    f"none of its {len(raws)} write-ups could be." if raws else "it gave none."))
+            elif lost:  # A4: said also when another write-up was read
+                objs.append(f"{lost} of the {rd}'s {len(raws)} write-ups could not be read: its readings are from the "
+                            f"other {len(raws) - lost}.")
+            checked = [decide.check_readings(x, rd, keys, had(q), pool(), lab) for x in raws]
+            got = decide.pool_readings(checked)
+            # A4: every reading that does not count is said, also one that pooling replaced by a reading that counts
+            objs += list(dict.fromkeys(f"{x['key']} {rd} {x['aspect']} ({x['reading']}) does not count: {x['note']}"
+                                       for rows in checked for x in rows if x["note"]))
             miss = decide.missing_readings(got, rd, keys)
             if raw is not None and miss:
                 objs.append(f"The {rd} gave no reading for: {', '.join(miss)}.")
@@ -2412,7 +2420,16 @@ class Runner:
         confirm = [d for n in range(1, max(0, self.cfg.decide_confirm) + 1)
                    for d in ask([(x, y), (y, x)], "decide:pair2" if about else "decide:pair", challenge if about else None, n)]
         first = decide.first_place(t["order"], decisions, confirm)
-        if not first["firm"]:
+        top = decide.top_askings(t["order"], decisions, confirm)
+        out = (f"{top['unread']} could not be read, {top['repeats']} repeated an earlier reply word for word (the "
+               f"backend gave no fresh draw)")
+        if confirm and not first:  # A7: nothing was confirmed, so nothing is said about first place
+            objs.append(f"First place was not confirmed: none of the {top['asked']} confirming replies about {x} and "
+                        f"{y} counts as an asking ({out}). The decision says nothing about first place.")
+        elif first and (top["unread"] or top["repeats"]):
+            objs.append(f"{top['unread'] + top['repeats']} of the replies about {x} and {y} were left out of the count "
+                        f"of first place: {out}.")
+        if first and not first["firm"]:
             objs.append(f"First place is not separated between {x} and {y}: of {first['askings']} askings of that pair "
                         f"{x} was named in {first['won'][x]} of {first['askings']} and {y} in {first['won'][y]} of "
                         f"{first['askings']}.")

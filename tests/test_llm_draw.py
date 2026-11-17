@@ -39,8 +39,29 @@ def test_a_draw_is_a_new_reply_and_a_resumed_run_reads_each_draw_back(tmp_path):
 
 
 def test_the_json_helper_asks_for_the_same_draw_when_it_retries(tmp_path):
-    b = _Scripted(['{"a": 1}', "not json", '{"a": 2}'])
+    """Both draws come back unusable in the same way, so their retries are the same request: only the draw tells
+    them apart. A retry that forgot its draw would read draw 0's retry back from the cache."""
+    b = _Scripted(["not json", '{"a": 1}', "not json", '{"a": 2}'])
     llm = LoggedLLM(b, tmp_path)
     assert agents.role_readout(llm, "t", "s", "u") == {"a": 1}
-    assert agents.role_readout(llm, "t", "s", "u", draw=1) == {"a": 2}  # draw 1 came back unusable; its retry is new too
-    assert b.sent == 3
+    assert agents.role_readout(llm, "t", "s", "u", draw=1) == {"a": 2}  # draw 1's retry is a new reply too
+    assert b.sent == 4
+    again = LoggedLLM(b, tmp_path)  # a resumed run reads each draw's retry back
+    assert [agents.role_readout(again, "t", "s", "u", draw=n) for n in (0, 1)] == [{"a": 1}, {"a": 2}] and b.sent == 4
+
+
+def test_a_saved_reply_is_never_found_half_written(tmp_path, monkeypatch):
+    """L4. Threads write and read the same cache: the reply goes to a file of its own and is renamed into place."""
+    import pathlib
+    llm = LoggedLLM(_Scripted(["reply 1"]), tmp_path)
+    seen, real = [], pathlib.Path.write_text
+
+    def spy(self, text, *a, **kw):
+        seen.append(self)
+        return real(self, text, *a, **kw)
+    monkeypatch.setattr(pathlib.Path, "write_text", spy)
+    assert llm.complete("t", "s", "u") == "reply 1"
+    cache = tmp_path / "llm_cache"
+    kept = [f for f in cache.iterdir()]
+    assert len(kept) == 1 and kept[0].suffix == ".json" and json.loads(kept[0].read_text())["response"] == "reply 1"
+    assert not any(f.parent == cache and f.suffix == ".json" for f in seen)  # never written in place

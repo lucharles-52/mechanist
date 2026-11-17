@@ -36,8 +36,18 @@ def _thread(rid):
     return [_call("lineage_share", lineage="B cell"), _answer(f"B cells are present in the disease ({rid}).", [rid])]
 
 
-def _pair(winner, basis):
-    return json.dumps({"winner": winner, "basis": basis, "why": "it is known to work", "flip": "blockade does nothing"})
+def _pair(winner, basis, why="it is known to work"):
+    return json.dumps({"winner": winner, "basis": basis, "why": why, "flip": "blockade does nothing"})
+
+
+def _again(tag="decide:pair", first="SEAT3", second="SEAT1", basis=("bench",)):
+    """The confirming askings of a top pair, each a new reply for `first` (the replay backend would otherwise give
+    the standing reply back word for word, which is no fresh draw: A7)."""
+    return {f"{tag}:{a}:{b}:again{n}": _pair(1 if a == first else 2, list(basis), f"asked again ({a} seated first, draw {n})")
+            for n in (1, 2) for a, b in ((first, second), (second, first))}
+
+
+FIRST = {"story_alone": 0, "unread": 0, "repeats": 0}
 
 
 def _replay(**over):
@@ -380,30 +390,58 @@ def test_each_reader_is_written_up_three_times_and_found_evidence_is_kept(projec
 
 
 def test_first_place_is_asked_again_and_is_firm_when_every_asking_agrees(projects, findings, tmp_path):
-    r, ctx = _runner(projects, tmp_path, _replay())
+    r, ctx = _runner(projects, tmp_path, _replay(**_again()))
     decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
-    assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 6, "won": {"SEAT3": 6, "SEAT1": 0}, "firm": True}
+    assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 6, "won": {"SEAT3": 6, "SEAT1": 0}, "firm": True, **FIRST}
     assert sorted((d["a"], d["b"]) for d in decision["confirm"]) == [("SEAT1", "SEAT3")] * 2 + [("SEAT3", "SEAT1")] * 2
     assert len(decision["decisions"]) == 6  # the confirming replies are kept apart: the order is the first askings'
     assert sorted(t for t in _tags(tmp_path) if ":again" in t) == [
         "decide:pair:SEAT1:SEAT3:again1", "decide:pair:SEAT1:SEAT3:again2",
         "decide:pair:SEAT3:SEAT1:again1", "decide:pair:SEAT3:SEAT1:again2"]
-    assert not any("not separated" in o for o in objs)
-    # no confirming askings when the setting says none: the two standing replies are all there is
+    assert not any("not separated" in o or "not confirmed" in o or "left out" in o for o in objs)
+    # no confirming askings when the setting says none: nothing was confirmed, and nothing is said about first place
     r0, ctx0 = _runner(projects, tmp_path / "none", _replay(), decide_confirm=0)
-    d0, _res, _objs = r0._decide(ctx0, CIRCS, ENTRIES, {}, [])
-    assert d0["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 2, "won": {"SEAT3": 2, "SEAT1": 0}, "firm": True}
-    assert d0["confirm"] == []
+    d0, _res, objs0 = r0._decide(ctx0, CIRCS, ENTRIES, {}, [])
+    assert d0["first"] == {} and d0["confirm"] == []
+    assert not any("First place" in o for o in objs0)
+    assert "First place" not in decide.decision_text(d0) and "FIRST PLACE" not in decide.decision_text(d0)
+    assert "First place" not in "\n".join(report.decision_section({"ruled_out": {"decision": d0}}))
+
+
+def test_a_backend_that_gives_the_same_reply_every_time_confirms_nothing(projects, findings, tmp_path):
+    """A7, L4. The replay backend answers a confirming asking with the standing reply, word for word: four askings
+    that are one. "Firm in all 6" would be untrue, so nothing is said about first place and an objection says why."""
+    r, ctx = _runner(projects, tmp_path, _replay())
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert len(decision["confirm"]) == 4 and decision["first"] == {}
+    assert any("First place was not confirmed" in o and "4 confirming replies" in o
+               and "4 repeated an earlier reply word for word" in o for o in objs)
+    assert not any("not separated" in o for o in objs)
+    assert "First place" not in decide.decision_text(decision)
+
+
+def test_a_confirming_reply_that_could_not_be_read_is_left_out_and_said(projects, findings, tmp_path):
+    """A7. One reply in six stopped or unusable: the five that were read all named the leader, so first place is
+    firm, and the objection says one was not read. It used to turn 5 of 5 into "not separated"."""
+    rep = _replay(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": "not json",
+                     "decide:pair:SEAT1:SEAT3:again2#retry": "still not json"})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 5, "won": {"SEAT3": 5, "SEAT1": 0}, "firm": True,
+                                 **FIRST, "unread": 1}
+    assert any("left out of the count of first place" in o and "1 could not be read" in o for o in objs)
+    assert not any("not separated" in o for o in objs)
+    assert "Left out of this count: 1 reply that could not be read." in decide.decision_text(decision)
 
 
 def test_one_asking_the_other_way_leaves_the_top_two_not_separated_and_the_answer_is_told(projects, findings, tmp_path,
                                                                                          monkeypatch):
     """A7. The PI chose in every asking; code declares the close call, and the order is left as the first askings
     gave it."""
-    rep = _replay(**{"decide:pair:SEAT1:SEAT3:again2": _pair(1, ["data_for"])})
+    rep = _replay(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": _pair(1, ["data_for"])})
     r, ctx = _runner(projects, tmp_path, rep)
     decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
-    assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 6, "won": {"SEAT3": 5, "SEAT1": 1}, "firm": False}
+    assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 6, "won": {"SEAT3": 5, "SEAT1": 1}, "firm": False, **FIRST}
     assert decision["order"] == ["SEAT3", "SEAT1", "SEAT2"] and decision["wins"] == {"SEAT1": 1, "SEAT2": 0, "SEAT3": 2}
     assert any("not separated" in o and "5 of 6" in o for o in objs)
     seen = {}
@@ -417,14 +455,49 @@ def test_one_asking_the_other_way_leaves_the_top_two_not_separated_and_the_answe
     assert "FIRST PLACE IS NOT SEPARATED" in agents.DECISION_BLOCK  # the answer's writer is told what to do with it
 
 
-def test_the_confirming_askings_see_the_challengers_test_when_it_is_about_that_pair(projects, findings, tmp_path):
+def test_the_confirming_askings_see_the_challengers_test_when_it_is_about_that_pair(projects, findings, tmp_path, monkeypatch):
     rep = _replay(**{
         "decide:challenge": json.dumps({"rival": "SEAT1", "observation": "o", "test": "t", "result": "for_rival",
                                         "text": "the rival's signal is there", "ids": ["R0027"]}),
-        "decide:pair2:SEAT3:SEAT1": _pair(2, ["data_for"]), "decide:pair2:SEAT1:SEAT3": _pair(1, ["data_for"])})
+        "decide:pair2:SEAT3:SEAT1": _pair(2, ["data_for"]), "decide:pair2:SEAT1:SEAT3": _pair(1, ["data_for"]),
+        **_again("decide:pair2", "SEAT1", "SEAT3", ("data_for",))})
     r, ctx = _runner(projects, tmp_path, rep)
+    seen, real = {}, agents.decide_pair
+
+    def spy(llm, tag, user, draw=0):
+        seen[tag] = user
+        return real(llm, tag, user, draw=draw)
+    monkeypatch.setattr(agents, "decide_pair", spy)
     decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
     assert decision["order"][:2] == ["SEAT1", "SEAT3"]
-    assert decision["first"] == {"pair": ["SEAT1", "SEAT3"], "askings": 6, "won": {"SEAT1": 6, "SEAT3": 0}, "firm": True}
+    assert decision["first"] == {"pair": ["SEAT1", "SEAT3"], "askings": 6, "won": {"SEAT1": 6, "SEAT3": 0}, "firm": True, **FIRST}
     again = [t for t in _tags(tmp_path) if ":again" in t]
     assert len(again) == 4 and all(t.startswith("decide:pair2:") for t in again)  # asked as the pair last stood
+    # the test itself is in front of the PI in each confirming asking, as it was when the pair was reopened
+    assert "THE CHALLENGER'S TEST (it counts)" in seen["decide:pair2:SEAT1:SEAT3"]
+    assert all("THE CHALLENGER'S TEST (it counts)" in seen[t] and "the rival's signal is there" in seen[t] for t in again)
+    assert "THE CHALLENGER'S TEST" not in seen["decide:pair:SEAT1:SEAT3"]
+
+
+def test_a_write_up_that_could_not_be_read_is_said_even_when_another_was(projects, findings, tmp_path):
+    """A4. One of the comparator's three write-ups is unusable: its readings come from the other two, and the
+    objection says how many could not be read. It used to be said only when all of them failed."""
+    rep = _replay(**{"decide:reading:comparator:draw2": "not json", "decide:reading:comparator:draw2#retry": "still not json"})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert any(x["reader"] == "comparator" and x["counts"] for x in decision["readings"])
+    assert any("1 of the comparator's 3 write-ups could not be read" in o for o in objs)
+    assert any("The clinician's readings could not be read: none of its 3 write-ups could be" in o for o in objs)
+    assert not any("timeline's 3 write-ups" in o for o in objs)  # all three were read; they held no reading
+
+
+def test_a_reading_that_does_not_count_is_said_even_when_another_write_up_has_one_that_does(projects, findings, tmp_path):
+    """A4. Pooling keeps the reading that counts; the refusal of the other one is still an objection."""
+    rep = _replay(**{"decide:reading:comparator:draw2": json.dumps({"readings": [
+        {"key": "SEAT3", "aspect": "specific", "reading": "for", "text": "present", "by": "data", "ids": ["R0016"]}]})})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    kept = [x for x in decision["readings"] if (x["reader"], x["key"], x["aspect"]) == ("comparator", "SEAT3", "specific")]
+    assert [(x["reading"], x["counts"]) for x in kept] == [("for", True)]  # the "against" without a control is not kept
+    said = [o for o in objs if o.startswith("SEAT3 comparator specific (against) does not count")]
+    assert len(said) == 1  # said once, though two write-ups gave it
