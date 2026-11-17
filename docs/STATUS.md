@@ -391,6 +391,89 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
             the start; p061 from today, since this change was designed on its three runs). A pass shows the fault
             is repaired where it was seen, not that the repair generalises. The model knows the p061 paper from
             memory. The replays inherit the old runs' circuits. Three runs per study.
+        - **Result (17 Nov): the test fails the mark set above.** Nine runs on the frozen copy of db7426f, each
+          from an empty call cache: jobs 10714247, 10714252, 10714255 (p064 r1 to r3), 10714333, 10714334, 10714336
+          (p043), 10714249, 10714254, 10714257 (p061). Folders `runs/_probes/<study>_stable_r<n>`, read with
+          `runs/_probes/stable_read.py` and `stable_table.py`. The mark was not moved after the runs were read.
+          - Per run: first place; entries ruled out; model calls; replies the safety filter stopped.
+            - p064 r1, r2, r3: the grant circuit firmly first, named in 6 of 6 askings each; 0 of 24 each; 106,
+              105, 102 calls; 1, 4, 1 stopped.
+            - p043 r1 and r3: B cells anchoring the granuloma (the mechanism the mouse bench result backs) firmly
+              first, 6 of 6 over the antigen-driven T-cell field; 0 of 24; 104 and 98 calls; 2 and 6 stopped.
+            - p043 r2: the antigen-driven T-cell field called firmly first, 6 of 6 over entry N17. The B-cell
+              mechanism was seated and never compared (below). 0 of 24; 89 calls; 3 stopped.
+            - p061 r1: not separated, 3 and 3 of 6 askings, between circuit 1 (a cycling CD8/MAIT T-cell engine
+              that gives type-17 help to keratinocytes) and circuit 2 (a skin-wide interferon/JAK-STAT field from
+              a source not captured). First treatment a JAK inhibitor. 0 of 24; 97 calls; 0 stopped.
+            - p061 r2 and r3: circuit 1 firmly first, 6 of 6 over circuit 2. First treatment a JAK inhibitor.
+              0 of 24; 97 and 94 calls; 2 and 2 stopped.
+          - Against the mark. (i) Fails: p043 r2 puts a different mechanism firmly first than r1 and r3. It holds
+            within p064 (one firm first) and within p061 (the firm first of r2 and r3 is in r1's named pair).
+            (ii) Holds, 3 of 3. (iii) Fails, 2 of 3. (iv) Fails on the pathway: JAK-STAT is in the named pair in 1
+            of 3 and another mechanism is firmly first in 2 of 3; a JAK inhibitor is the first treatment in 3 of 3.
+            (v) Holds, 0 ruled out in 9 of 9. (vi) Holds in the one run that names a pair (p061 r1): its answer
+            names both, says what holds under both ("the lesion is a JAK-dependent cytokine disease of the
+            epidermis") and gives the test: "HHV-6 qPCR with IFNA/IFNL transcripts and MxA staining would favour
+            circuit 2 if positive. pSTAT3 staining concentrated in IL22RA1+ basal keratinocytes would favour
+            circuit 1." All three conditions written down as failing are met: the bench-backed mechanism not
+            firmly first in a p043 run, two p043 runs with different firm firsts, and on p061 another mechanism
+            firmly first.
+          - Reported, not required: the top outcome is the same in 3 of 3 for p064 only (p043 2 of 3, p061 2 of 3).
+          - Why p043 r2 missed. The safety filter stopped the write-up of the B-cell mechanism's advocate (four
+            sends: one reply saying the write-up was cut off, two stopped, one note "not_produced"). The
+            advocate's brief was the last role write-up still asked for once. With no brief the mechanism lost no
+            pair and won none; the decision compared the other four and called their leader "firmly first", and
+            the answer wrote the B-cell mechanism as "unsupported in this skin data" and its own bet as "first of
+            the five mechanisms compared" (four were). A fault in the code, not a close judgment: one stopped
+            reply took the bench-backed mechanism out of the comparison and nothing said so.
+          - What p061 shows. The reading noise that flipped it before is gone: in r2 and r3 the PI names circuit 1
+            in every asking, and in r1 it splits 3 and 3 and the decision says so. Across runs circuit 1 is first
+            or tied in 3 of 3. What is left is a judgment, and it does not go to the JAK-STAT label. The PI's
+            reason in r2 and r3: the type-17 arm accounts for the psoriasis-like, scaling lesion that was sampled,
+            and the interferon field "is real" but does not track that output. What differed in r1: the advocate
+            of circuit 2 carried a clinical precedent in its brief ("JAK1/2 blockade -> DRESS -> clinical response
+            in steroid-refractory disease", from a found paper on baricitinib) and circuit 2 won 3 of 6 askings on
+            "literature, clinical, data"; in r2 and r3 that brief carried data and literature only and won none.
+            The paper was found in all three runs (result R7165, by the clinician's thread), so the variation left
+            is in what an advocate takes into its one brief, which this change did not touch (listed above as
+            known to vary). In r1 the three askings circuit 2 won were all ones in which it was seated first.
+            The answer on file ("driven by JAK-STAT signalling in expanded T cells; tofacitinib works") lies
+            across the two circuits the old run built: the expanded T cells are circuit 1, the JAK-STAT label sits
+            on circuit 2, in the epidermis. All three answers name the cycling T cells and give a JAK inhibitor
+            first (r3: "because it is the one treatment that acts under both leading mechanisms"). By the mark as
+            ruled (pathway and drug) r2 and r3 miss on the pathway. Whether "T-cell engine first, JAK inhibitor as
+            the treatment" is a miss is the user's to rule; the mark stands as written until then.
+          - Code changed after the nine runs were started, all on branch `roles` (not merged, not pushed). Each
+            commit message lists its review finding by finding.
+            - a1bdbc2: first cold review (of db7426f). A reply that cannot be read is no asking; a confirming
+              reply that repeats an earlier one word for word is not counted; askings won on argument alone are
+              counted and said.
+            - 50558a3: the p043 r2 fault (SPEC A3, A7, L4). An advocate's write-up that cannot be used is asked
+              for again, up to `decide_reads` write-ups; while a seated mechanism was not heard, first place is
+              open and the decision, the report and the answer say how many were compared and which was not.
+              Also the second cold review (of a1bdbc2; ten findings, none high).
+            - 1d1edbf: third cold review (of 50558a3). A reply that names neither of the two gave no choice and
+              is left out (50558a3 had counted it as an asking nobody won, which let any reply off the form break
+              a firm first place); a write-up with nothing left once checked is asked for again; an unreadable
+              challenger write-up is said as that; open and not separated together name no single first.
+              `ruled_out` 18. Suite at 1d1edbf: 534 passed, 1 skipped; ruff 3 findings on unchanged lines.
+              1d1edbf has had no cold review of its own: one is owed before any merge.
+          - Do the nine runs speak for the changed code? First place recomputed with 1d1edbf from each run's own
+            saved replies is the same as recorded in 9 of 9 (`runs/_probes/stable_recheck.py`). For p043 r2 the
+            decision text now reads "FIRST PLACE IS OPEN: 4 of the 5 seated mechanisms were compared. Not
+            compared, because no write-up of its advocate could be used: circuit 2. circuit 1 is first only among
+            the 4 compared". In the nine runs the states the three reviews dealt with occurred once: 1 advocate
+            not heard (p043 r2), 0 replies that gave no choice, the challenge counted in 9 of 9.
+          - Targeted check of the p043 r2 fix (not a re-take of the test): `runs/_probes/stable_unheard.sbatch`
+            runs p043 r2 again on a frozen copy of 1d1edbf, started from a copy of that run's saved model calls,
+            into `runs/_probes/p043_stable_r2_fix`. Red is the run as it stands; green is the B-cell mechanism
+            heard on a later write-up and compared, or first place stated as open. Job 10720791, queued when this
+            was written; its result goes here.
+          - Limits, beyond those written beforehand. The nine runs ran db7426f: no run has exercised the changed
+            code from an empty cache, and the nine-run test has not been taken again on it (about 900 model
+            calls). The challenger's write-up is still one reply. An advocate's brief is still the first usable
+            write-up, not pooled over several as the readers' are. p043 r2's fault was found because the bench
+            answer is known; in a study without one the same fault would have read as a firm result.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
