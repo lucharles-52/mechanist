@@ -155,7 +155,8 @@ committed answer (through who has which job and the form a reply must take; pers
   data or the sources are silent: that is a reading, and it moves nothing. The roles of the decision are the
   advocate, the comparator reader, the timeline keeper, the clinician, the challenger and the PI. A role that
   queries the data (all but the PI) runs the investigator's thread with its job as the thread's question; its
-  write-up has the role's own prompt and form. [prompt: `ADVOCATE_ASK`, `READER_ASKS`, `CHALLENGER_ASK`,
+  write-up has the role's own prompt and form. A close call is declared by code from the PI's own repeated
+  choices (A7), never through a field in which to abstain. [prompt: `ADVOCATE_ASK`, `READER_ASKS`, `CHALLENGER_ASK`,
   `BRIEF_SYSTEM`, `READING_SYSTEM`, `CHALLENGE_SYSTEM`, `PAIR_SYSTEM`; code: `decide.py`, `Runner._decide`]
 - **A2. Contenders.** Before the answer is written, these are seated: every circuit, and the mechanisms the
   read-out left standing (kinds "hypothesis" and "alternative", standing "candidate") that are not one of the
@@ -174,18 +175,28 @@ committed answer (through who has which job and the form a reply must take; pers
   said: the bench note gives "bench"; a retrieved paper gives "literature", or "clinical" when the role reports it
   as a clinical response. Data for the mechanism cite a result or a finding of this run (the findings stage's
   contrasts are data of this run; a retrieved paper is not). A role's material is its own thread's results and
-  the earlier results and findings its answer cites. A finding is shown to the role as its digest line, which
+  the earlier results and findings its answer cites. The write-up is shown each of those results as far as its
+  thread was shown it (`thread_result_cap`), so a figure the thread read is in front of the write-up. Results the
+  write-up's prompt has no room for are counted in a line that says so, never cut in silence. (Until 17 Nov the
+  write-up saw 900 characters of a result its thread had read 3,500 of; on p061 readings came back "silent"
+  because the rows they needed lay past the cut.) A finding is shown to the role as its digest line, which
   carries the finding's flags (ambient, spillover and the like), so a flagged contrast is read as flagged. A
   finding is data for a reading and never a positive control: E2's control is a test that was run (a result).
-  [code: `decide.check_brief`, `decide._tests`]
+  [code: `decide.check_brief`, `decide._tests`, `runner._decide` (`material`)]
 - **A4. Three readers, each over every contender.** The comparator reader gives two separate verdicts, involved
   and specific, against the comparator and normal tissue. The timeline keeper says what starts the process, what
   maintains it, and which timing is established (C1). The clinician reads drug response, medication exposure,
-  diagnostic certainty and the subgroup of patients that carries the signal. One reading per mechanism and aspect
-  is kept (the first); a mechanism or aspect a reader left out is said in the objections. A reading counts on a
+  diagnostic certainty and the subgroup of patients that carries the signal. Each reader's thread is written up
+  `decide_reads` times (default 3), every time from the same material, as a fresh draw (L4). Per mechanism and
+  aspect the readings that count are kept, one for each direction (for, against), the first found; when none
+  counts, the first reading given is kept. So a "silent" in one write-up does not displace evidence that another
+  write-up found and code checked: silence moves nothing (A1), and whether a passage or a result is there is a
+  fact of the sources, not of the draw. A counted reading for and a counted reading against the same mechanism
+  and aspect are both shown to the PI, who weighs them. A mechanism or aspect a reader left out of every write-up
+  is said in the objections. A reading counts on a
   found passage, or on results or findings of this run; a reading against from these data counts only with E2's positive
   control, and that control is a result, not a finding (A3). "Specific: against" (not above the comparator) is shown to the PI and can be no basis of a decision
-  (E2, E6). [prompt; code: `decide.check_readings`]
+  (E2, E6). [prompt; code: `decide.check_readings`, `decide.pool_readings`]
 - **A5. The challenger aims at the leader.** It names the observation that would put a named rival first and the
   test of it in these data, and runs that test in the same thread (D1). Its result counts only when it cites a
   result of its own thread. A result against the leader is read by E2: without a positive control it moves
@@ -226,8 +237,20 @@ committed answer (through who has which job and the form a reply must take; pers
   name it as not heard and still a candidate. No mechanism loses a pair because its advocate was silent. With
   fewer than two contenders heard there is no order: no pair is asked, no challenger runs, and the answer's
   material and the report say that no order was decided and name who was not heard.
-  [code: `decide.tally`, `decide.heard`, `runner._decide` (`unheard`), `investigate.revised_reply`;
-  prompt: `DECISION_BLOCK` in both answer passes; no code check that the answer's prose follows the order]
+
+  First place is asked again. When the order stands (after the challenge), the pair at its top is put to the PI
+  `decide_confirm` more times (default 2) in both seats, each a fresh draw (L4) on the material as it then is,
+  with the challenger's test in front of the PI when it counts and is about that pair. First place is firm when
+  every asking of that pair (the two replies that stand and the new ones) names the leader on a basis that
+  counts. Otherwise the top two are not separated: the decision records the pair and how many askings each won;
+  the order and the pairs won are left as the first askings gave them. The answer then names both, the one ahead
+  in the order first, says they could not be separated, commits to what holds under both (a treatment or a next
+  step both support), and names the test that would separate them, from what the PI said would flip the pair and
+  the challenger's test. The PI chooses in every asking (A1); code declares the close call. Only the top pair is
+  asked again: a three-way tie below it is not looked for.
+  [code: `decide.tally`, `decide.first_place`, `decide.heard`, `runner._decide` (`unheard`, the confirming
+  askings), `investigate.revised_reply`; prompt: `DECISION_BLOCK` in both answer passes; no code check that the
+  answer's prose follows the order]
 - **A8. An entry shows its mechanism's place.** An entry of "Ruled out, and why" whose mechanism was seated records
   where that mechanism came in the order (its place, of how many heard), that it was seated and not heard, or,
   when fewer than two were heard, that it was heard and no order was decided. The report gives the place beside
@@ -236,7 +259,8 @@ committed answer (through who has which job and the form a reply must take; pers
   entry of the first-placed mechanism: nothing was put in its place. The entry keeps the text as the read-out
   wrote it, so nothing is lost when the decision is made again or left out. A place is always the place of the
   decision the entry is shown with: a place from an earlier decision is removed before the new one is set, also
-  when there is no new decision.
+  when there is no new decision. When first place is not separated (A7), the entries of both mechanisms of that
+  pair say so in place of "first" and "second", and the report leaves "supported instead" out of both.
   [code: `decide.place_entries`, `report.ruled_out_section`, `runner.decide_and_answer` (the stage and
   `scripts/ruled_out_readout.py` both go through it); the page shows neither the place nor this omission yet:
   it prints an entry's "instead" as on main]
@@ -337,6 +361,11 @@ The `pi-ready` skill is the checklist for these rules.
   and the answer stayed unrevised without a word (replay v4, 16 Nov). This is best effort: a wording not seen before is missed, and then the caller's own check
   (JSON that does not parse, one retry) is what is left. [code: `llm.stopped_reply`, `LoggedLLM.complete`,
   `agents._ask`; `test_llm_stopped.py`]
+- **L4. A fresh draw of the same request.** A caller may ask for draw n of a request: the same prompt, kept in
+  the cache under its own key, so a repeat is a new reply and a resumed run reads each draw back as it was. Draw
+  0 is the request as it always was, so caches written before this rule stay valid. Used where one reply of the
+  model would otherwise stand for its judgment: the readers' write-ups (A4) and first place (A7).
+  [code: `LoggedLLM.complete` (`draw`), `agents._ask`; `test_llm_draw.py`]
 
 ## V. Selection: what decides which mechanisms survive
 

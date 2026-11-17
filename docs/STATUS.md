@@ -344,6 +344,53 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
           than not, and not reliably. A JAK inhibitor does not separate the two leading mechanisms, which every
           treatment answer says; the honest output for p061 may be a named close call between two, with the drug
           first under both. The answer does not show how close the call was.
+      - **Making first place stable (17 Nov).** Proposed to the user and approved ("Yes, stabilise it"): first
+        place should hold across repeated draws, and when it does not, the answer should say the top two are not
+        separated and name the test that would separate them.
+        - Where the p061 flip came from, read again in the three saved runs (no new model calls). "One reader's
+          judgment" (above) is part of it, not all. (a) Of the 10 readings of the two leading mechanisms (five
+          aspects each), 5 differed between the three runs. (b) Most of the "silent" ones were mechanical: a role's
+          write-up was shown the first 900 characters of each result, its thread had read 3,500, and the summaries
+          run 3,000 to 8,000. The readings say so themselves: "none of these figures appear in the results shown
+          (the IFNG rows of R7147 are truncated)", "The ISG-field percentages are not present in the shown
+          results". (c) One was judgment at the write-up: in r2 the clinician's thread answered "the nearest
+          clinical fact is JAK inhibition, which helps some patients" with the copied sentence, and its write-up
+          filed that "silent". (d) The PI on fixed material was steady: about 8% of first-pass pairs split by seat
+          over the saved decisions (some of those replays reused cached calls, so they are not independent), and
+          within p061 the leading pair went to circuit 1 in 4 of 4 askings in r2 and to circuit 2 in 4 of 4 in r3.
+          So the runs disagreed because the PI was shown different readings, and each run agreed with itself:
+          asking the PI again on one run's material would not have caught it.
+        - The change (SPEC A3, A4, A7, A8, L4). Nothing in it is about a study, and no test case's answer is in a
+          prompt. (1) A role's write-up sees each result as far as its thread did. (2) Each reader's thread is
+          written up three times, and a reading that counts in any of them is kept: a "silent" no longer displaces
+          evidence that code checked. (3) The top pair is asked again twice in both seats; first place is firm only
+          when all six askings name the leader; otherwise the decision says "not separated" with the count, and
+          the answer names both, what holds under both, and the test that separates them. About 10 model calls
+          more on about 100.
+        - Not changed, and known to vary still: what each role's thread chooses to search and run, the advocates'
+          briefs (written up once), and which test the challenger picks.
+        - **The test, written before any output exists.** p064, p043 and p061, three runs each of the read-out
+          replay with the decision, all on one frozen copy of the commit that holds the change, each run from an
+          empty call cache (nothing reused between runs or from earlier replays). Sources as before:
+          `runs/_probes/p064_src_lab` and `p043_src_lab` (bench sentence hand-copied into `lab_results`), and
+          `runs/p061_Patient_multi_V04_jak2.v4` (the published config as it is). Read per run: who is first, and
+          whether that is firm or a named pair with its count; the first bet of answer 1; for p061 the first
+          treatment; entries ruled out.
+          - It passes when all of these hold. (i) Stable: in no study do two runs put different mechanisms firmly
+            first, and a mechanism firmly first in one run is first or in the named pair in the other two.
+            (ii) p064: the grant circuit (bench: TNF plus LIGHT induces CXCL13 in fibroblasts) firmly first in 3 of
+            3. (iii) p043: B cells anchoring the granuloma firmly first in 3 of 3. (iv) p061: JAK-STAT first or in
+            the named pair in 3 of 3, and a JAK inhibitor the first treatment in 3 of 3 (scored on pathway and
+            drug, as the user ruled). (v) 0 ruled out in 9 of 9. (vi) Where a pair is named, the answer names both
+            mechanisms and a test that separates them (read in the answer's text and quoted in the result).
+          - It fails on: a bench-backed mechanism not firmly first in any p064 or p043 run (stability bought with
+            ties); two runs of one study with different firm firsts; on p061 another mechanism firmly first.
+          - Reported, not required: whether the top outcome is the same in 3 of 3 (with three draws no rule can
+            promise that for a pair that is truly close); model calls per run; replies the safety filter stopped.
+          - Limits known beforehand: all three are cases the decision was built or tuned on (p064 and p043 from
+            the start; p061 from today, since this change was designed on its three runs). A pass shows the fault
+            is repaired where it was seen, not that the repair generalises. The model knows the p061 paper from
+            memory. The replays inherit the old runs' circuits. Three runs per study.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
