@@ -320,6 +320,30 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
         inhibitor is first in answer 2, entries ruled out, and for the decision whether the circuit 1 v circuit 2
         pair splits by seat on the first pass. Counted over the three runs. For the decision: JAK-STAT first in more
         runs than under fixes only. Against: in no more runs, or first place changing between runs.
+      - **p061, three runs counted (repeats: jobs 10709417 r2, 10709418 r3, both COMPLETED 17 Nov; read with
+        `runs/_probes/blind_keys/p061_read.py`).**
+        - Fixes only: the type-17 loop is first and the interferon/JAK-STAT field is the first runner-up in 3 of 3;
+          JAK-STAT first in 0 of 3. A JAK inhibitor is first in the treatment answer in 3 of 3. 0 ruled out in 3 of 3.
+        - Fixes and the decision: JAK-STAT first in 2 of 3 (run 1, r3); in r2 the type-17 loop is first and JAK-STAT
+          second (pairs won 4 to 3). A JAK inhibitor is first in the treatment answer in 3 of 3. 0 ruled out in 3 of 3.
+        - Sign for the decision: met (2 of 3 against 0 of 3). Sign against: also met, in its second half: first place
+          changed between runs.
+        - What changed it. All three runs' searches returned the same reports of JAK inhibitors in refractory DRESS
+          (PMID 42099987 in all three, 41823050 in all three, 41652871 or 42867756 beside them). The clinician reader
+          read them "for" circuit 2 in run 1 ("Modestly for") and r3 ("Weak published support"), and "silent" in r2
+          ("a nine-patient series calls the evidence limited ... It cannot separate interferon from other
+          JAK-dependent cytokines"). With that reading "for", circuit 2 won the pair on clinical and literature
+          grounds; with it "silent", circuit 1 won it on literature, data, timing and story in both seats. So first
+          place turned on one reader's judgment of the same thin evidence, not on what was found.
+        - Seats: the circuit 1 v circuit 2 pair split by seat on the first pass in run 1 only.
+        - Faults: in r3 one seated contender (N02) was never heard and four were compared; two advocate briefs were
+          stopped by the safety filter on the first send in each of the three decision runs and came back on a later
+          send. Model calls 20, 26, 25 (fixes only) against 102, 111, 102.
+        - Reading (mine): with a bench note the decision is firm (p064 and p043: 20 of 20 pairs the same in both
+          seats); with only case reports for outside evidence it moves the bet toward the known answer more often
+          than not, and not reliably. A JAK inhibitor does not separate the two leading mechanisms, which every
+          treatment answer says; the honest output for p061 may be a named close call between two, with the drug
+          first under both. The answer does not show how close the call was.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
