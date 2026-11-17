@@ -335,3 +335,96 @@ def test_with_one_advocate_heard_there_is_no_order(projects, findings, tmp_path)
     assert "Not heard" in text and "circuit 1" in text and "circuit 2" in text and "no order" in text.lower()
     md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
     assert "Not heard" in md and "no order" in md.lower()
+
+
+def _tags(tmp_path):
+    return [json.loads(line)["tag"] for line in (tmp_path / "runs" / "d" / "llm_calls.jsonl").read_text().splitlines()]
+
+
+def test_a_roles_write_up_is_shown_each_result_as_far_as_its_thread_was(projects, findings, tmp_path, monkeypatch):
+    """A3. A figure the thread read is in front of its write-up. It used to be cut at 900 characters, and readings
+    came back "silent" because the rows they needed lay past the cut."""
+    from mechanist import tools
+    long = "B cell as % of all cells:\n" + "\n".join(f"row {n}: donor value {n}.5" for n in range(110))
+    assert 2500 < len(long) < 3500 and long.index("row 100:") > 900
+    monkeypatch.setattr(tools.Toolbox, "lineage_share", lambda self, lineage: (long, {}, []))
+    r, ctx = _runner(projects, tmp_path, _replay())
+    seen, real = {}, agents.role_readout
+
+    def spy(llm, tag, system, user, key=None, **kw):
+        seen.setdefault(tag, user)
+        return real(llm, tag, system, user, key, **kw)
+    monkeypatch.setattr(agents, "role_readout", spy)
+    r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    for tag in ("decide:brief:SEAT1", "decide:reading:comparator", "decide:challenge"):
+        assert "row 100: donor value 100.5" in seen[tag] and "TRUNCATED" not in seen[tag]
+
+
+def test_each_reader_is_written_up_three_times_and_found_evidence_is_kept(projects, findings, tmp_path):
+    """A4. The first write-up was silent on SEAT2; the second found it in the data, and code checked it."""
+    rep = _replay(**{"decide:reading:comparator:draw2": json.dumps({"readings": [
+        {"key": "SEAT2", "aspect": "involved", "reading": "for", "text": "present", "by": "data", "ids": ["R0016"]},
+        {"key": "SEAT1", "aspect": "involved", "reading": "silent", "text": "nothing either way", "by": "data", "ids": []}]})})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    got = {(x["key"], x["aspect"]): x for x in decision["readings"] if x["reader"] == "comparator"}
+    assert (got[("SEAT2", "involved")]["reading"], got[("SEAT2", "involved")]["counts"], got[("SEAT2", "involved")]["draw"]) == ("for", True, 2)
+    assert (got[("SEAT1", "involved")]["reading"], got[("SEAT1", "involved")]["draw"]) == ("for", 1)  # not displaced by a later silence
+    assert sorted(t for t in _tags(tmp_path) if t.startswith("decide:reading:comparator")) == [
+        "decide:reading:comparator", "decide:reading:comparator:draw2", "decide:reading:comparator:draw3"]
+    assert any("The clinician's readings could not be read" in o for o in objs)  # none of its three write-ups
+    # one write-up, as before the rule, when the setting says so
+    r1, ctx1 = _runner(projects, tmp_path / "one", rep, decide_reads=1)
+    d1, _res, _objs = r1._decide(ctx1, CIRCS, ENTRIES, {}, [])
+    assert not any((x["key"], x["aspect"]) == ("SEAT2", "involved") for x in d1["readings"])
+
+
+def test_first_place_is_asked_again_and_is_firm_when_every_asking_agrees(projects, findings, tmp_path):
+    r, ctx = _runner(projects, tmp_path, _replay())
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 6, "won": {"SEAT3": 6, "SEAT1": 0}, "firm": True}
+    assert sorted((d["a"], d["b"]) for d in decision["confirm"]) == [("SEAT1", "SEAT3")] * 2 + [("SEAT3", "SEAT1")] * 2
+    assert len(decision["decisions"]) == 6  # the confirming replies are kept apart: the order is the first askings'
+    assert sorted(t for t in _tags(tmp_path) if ":again" in t) == [
+        "decide:pair:SEAT1:SEAT3:again1", "decide:pair:SEAT1:SEAT3:again2",
+        "decide:pair:SEAT3:SEAT1:again1", "decide:pair:SEAT3:SEAT1:again2"]
+    assert not any("not separated" in o for o in objs)
+    # no confirming askings when the setting says none: the two standing replies are all there is
+    r0, ctx0 = _runner(projects, tmp_path / "none", _replay(), decide_confirm=0)
+    d0, _res, _objs = r0._decide(ctx0, CIRCS, ENTRIES, {}, [])
+    assert d0["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 2, "won": {"SEAT3": 2, "SEAT1": 0}, "firm": True}
+    assert d0["confirm"] == []
+
+
+def test_one_asking_the_other_way_leaves_the_top_two_not_separated_and_the_answer_is_told(projects, findings, tmp_path,
+                                                                                         monkeypatch):
+    """A7. The PI chose in every asking; code declares the close call, and the order is left as the first askings
+    gave it."""
+    rep = _replay(**{"decide:pair:SEAT1:SEAT3:again2": _pair(1, ["data_for"])})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 6, "won": {"SEAT3": 5, "SEAT1": 1}, "firm": False}
+    assert decision["order"] == ["SEAT3", "SEAT1", "SEAT2"] and decision["wins"] == {"SEAT1": 1, "SEAT2": 0, "SEAT3": 2}
+    assert any("not separated" in o and "5 of 6" in o for o in objs)
+    seen = {}
+
+    def fake(llm, tag, user, system=agents.ANSWER_SYSTEM):
+        seen["user"] = user
+        return {"answers": [], "whats_new": []}
+    monkeypatch.setattr(agents, "answer_question", fake)
+    r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
+    assert "FIRST PLACE IS NOT SEPARATED" in seen["user"] and "in 5 of 6" in seen["user"] and "circuit 1 in 1 of 6" in seen["user"]
+    assert "FIRST PLACE IS NOT SEPARATED" in agents.DECISION_BLOCK  # the answer's writer is told what to do with it
+
+
+def test_the_confirming_askings_see_the_challengers_test_when_it_is_about_that_pair(projects, findings, tmp_path):
+    rep = _replay(**{
+        "decide:challenge": json.dumps({"rival": "SEAT1", "observation": "o", "test": "t", "result": "for_rival",
+                                        "text": "the rival's signal is there", "ids": ["R0027"]}),
+        "decide:pair2:SEAT3:SEAT1": _pair(2, ["data_for"]), "decide:pair2:SEAT1:SEAT3": _pair(1, ["data_for"])})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["order"][:2] == ["SEAT1", "SEAT3"]
+    assert decision["first"] == {"pair": ["SEAT1", "SEAT3"], "askings": 6, "won": {"SEAT1": 6, "SEAT3": 0}, "firm": True}
+    again = [t for t in _tags(tmp_path) if ":again" in t]
+    assert len(again) == 4 and all(t.startswith("decide:pair2:") for t in again)  # asked as the pair last stood

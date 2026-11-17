@@ -71,7 +71,7 @@ STAGES = {"multi": ["load", "findings", "panel", "generate", "verify_r0", "scout
 LIT_TOOLS = {"literature_search", "gene_diseases", "find_findings", "known_regulators", "known_pairs", "receptor_paths"}
 DOSSIER_TOOLS = LIT_TOOLS | {"trial_search"}  # the dossier also reads what the field is trialling
 # fields added after runs began: left out of stage fingerprints while at these defaults, so older runs keep their cache
-FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0, "drylab": True, "drylab_tests": 40, "drylab_candidates": 120, "cell_annotations": [], "ruled_out": True, "ruled_out_items": 24, "lab_results": "", "stop_rule": "rank", "decide": True, "decide_contenders": 5}
+FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0, "drylab": True, "drylab_tests": 40, "drylab_candidates": 120, "cell_annotations": [], "ruled_out": True, "ruled_out_items": 24, "lab_results": "", "stop_rule": "rank", "decide": True, "decide_contenders": 5, "decide_reads": 3, "decide_confirm": 2}
 DRUG_TOOLS = {"literature_search", "gene_diseases", "gene_drugs", "find_findings"}  # experiments and therapy
 # the experimentalist also queries the data: a question this dataset can answer is answered in the stage, not planned
 EXP_TOOLS = DRUG_TOOLS | {"gene_profile", "coexpression", "lineage_changes", "gene_by_state", "subset_contrast",
@@ -173,6 +173,8 @@ class RunConfig(BaseModel):
     ruled_out_items: int = 24  # rejections stress-tested, most direct first (hypotheses, roles, set-aside links, ...)
     decide: bool = True  # the decision before the answer (SPEC A): roles, then every pair of contenders decided
     decide_contenders: int = 5  # mechanisms seated: every circuit, then the read-out's standing mechanisms
+    decide_reads: int = 3  # times each reader's thread is written up; a reading that counts in any of them is kept (A4)
+    decide_confirm: int = 2  # times the top pair is asked again, in both seats, to say whether first place is firm (A7)
     novelty: bool = True  # stage 10: what is new and publishable (staged workflow); false leaves the stage out
     novelty_steps: int = 12  # the senior author's own searches per round, beyond the code's sweep
     novelty_pieces: int = 40  # circuit pieces (whole circuits, links, genes) code searches before the author reads
@@ -2265,7 +2267,8 @@ class Runner:
         read-out's standing mechanisms); one advocate thread per contender and one thread each for the comparator
         reader, the timeline keeper and the clinician; each thread written up and checked by code (decide.py); every
         pair put to the PI in both orders; the challenger's test aimed at the leader, and its pair asked again when
-        the test counts. A contender whose advocate's write-up could not be read, or says nothing, was not heard: it
+        the test counts; then the pair at the top asked again, to say whether first place is firm or the top two are
+        not separated (A7). A contender whose advocate's write-up could not be read, or says nothing, was not heard: it
         is not ranked and is named as such (A7); with fewer than two heard the decision carries no order. Returns
         (the decision, the role threads' new results, objections). ({}, [], []) when it is switched off or fewer
         than two mechanisms sit."""
@@ -2318,12 +2321,13 @@ class Runner:
             return next((q for q in qs[n0:] if q.text.startswith(mark)), None)
 
         def material(q, head):
+            """A3: each result as far as the thread was shown it, so a figure the thread read is in front of its
+            write-up; results there is no room for are counted in a line."""
             got = pool()
             return agents.ROLE_USER.format(head=head, status=q.status, answer=q.answer[:8000], lab=agents.lab_text(lab),
-                                           results="\n".join(
-                                               f"[{i}] {got[i].tool}: " + agents.clip(
-                                                   got[i].summary, 3000 if got[i].tool in inv.LITERATURE_TOOLS else 900)
-                                               for i in had(q) if i in got)[:60000] or "(none)")
+                                           results=agents.role_results(
+                                               [(i, got[i].tool, got[i].summary) for i in had(q) if i in got],
+                                               self.cfg.thread_result_cap))
         briefs, readings, unheard = {}, [], []
         for c in seated:
             q = thread(agents.ADVOCATE_MARK.format(key=c["key"]))
@@ -2337,12 +2341,21 @@ class Runner:
             objs += [f"{c['key']}: {s['step'][:80]}: {s['note']}" for s in briefs[c["key"]]["steps"] if s["note"]]
         for rd, aspects in decide.ASPECTS.items():
             q = thread(agents.READER_MARKS[rd])
-            raw = agents.role_readout(self.llm, f"decide:reading:{rd}", agents.READING_SYSTEM.format(
-                reader=agents.READER_MARKS[rd].rstrip(".").lower(), aspects=", ".join(aspects), first=aspects[0]),
-                material(q, "THE MECHANISMS:\n" + table), key="readings") if q is not None else None
+            raws = []
+            if q is not None:  # A4: the same material written up decide_reads times, each a fresh draw (L4)
+                system = agents.READING_SYSTEM.format(reader=agents.READER_MARKS[rd].rstrip(".").lower(),
+                                                      aspects=", ".join(aspects), first=aspects[0])
+                user = material(q, "THE MECHANISMS:\n" + table)
+
+                def write_up(n, rd=rd, system=system, user=user):
+                    return agents.role_readout(self.llm, f"decide:reading:{rd}" + (f":draw{n + 1}" if n else ""),
+                                               system, user, key="readings", draw=n)
+                with ThreadPoolExecutor(max_workers=max(1, self.cfg.thread_workers)) as ex:
+                    raws = list(ex.map(write_up, range(max(1, self.cfg.decide_reads))))
+            raw = None if all(x is None for x in raws) else True
             if raw is None:
                 objs.append(f"The {rd}'s readings could not be read: it gave none.")
-            got = decide.check_readings(raw, rd, keys, had(q), pool(), lab)
+            got = decide.pool_readings([decide.check_readings(x, rd, keys, had(q), pool(), lab) for x in raws])
             objs += [f"{x['key']} {rd} {x['aspect']} ({x['reading']}) does not count: {x['note']}" for x in got if x["note"]]
             miss = decide.missing_readings(got, rd, keys)
             if raw is not None and miss:
@@ -2350,7 +2363,9 @@ class Runner:
             readings += got
         phen = self.cfg.disease_phenotype or "(not given)"
 
-        def ask(pairs, tag, challenge=None):
+        def ask(pairs, tag, challenge=None, again=0):
+            """Each pair put to the PI once. `again` n is the n-th confirming asking of a pair that was already asked
+            (A7): the same prompt as a fresh draw (L4), tagged with the asking it repeats."""
             def one(pair):
                 a, b = pair
                 user = agents.PAIR_USER.format(
@@ -2359,8 +2374,8 @@ class Runner:
                     two=decide.mechanism_text(by_key[b], briefs[b], readings),
                     challenge=("\n\nTHE CHALLENGER'S TEST (it counts): " + json.dumps(challenge, ensure_ascii=False))
                     if challenge else "")
-                return decide.check_pair(agents.decide_pair(self.llm, f"{tag}:{a}:{b}", user), a, b, briefs, readings,
-                                         challenge, src=user, known=pool())
+                reply = agents.decide_pair(self.llm, f"{tag}:{a}:{b}" + (f":again{again}" if again else ""), user, draw=again)
+                return decide.check_pair(reply, a, b, briefs, readings, challenge, src=user, known=pool())
             with ThreadPoolExecutor(max_workers=max(1, self.cfg.thread_workers)) as ex:
                 return list(ex.map(one, pairs))
         heard = [k for k in keys if k not in unheard]
@@ -2390,12 +2405,24 @@ class Runner:
             t = decide.tally(heard, decisions)
         objs += [f"{p['a']} against {p['b']}: {p['result']} (no order from this pair)" for p in t["pairs"]
                  if p["result"] in ("split", "undecided")]
+        # A7: first place asked again. The pair at the top, in both seats, as it last stood: with the challenger's
+        # test in front of the PI when it counts and is about that pair. The replies are kept apart from the order.
+        x, y = t["order"][0], t["order"][1]
+        about = challenge["counts"] and {x, y} == {leader, challenge["rival"]}
+        confirm = [d for n in range(1, max(0, self.cfg.decide_confirm) + 1)
+                   for d in ask([(x, y), (y, x)], "decide:pair2" if about else "decide:pair", challenge if about else None, n)]
+        first = decide.first_place(t["order"], decisions, confirm)
+        if not first["firm"]:
+            objs.append(f"First place is not separated between {x} and {y}: of {first['askings']} askings of that pair "
+                        f"{x} was named in {first['won'][x]} of {first['askings']} and {y} in {first['won'][y]} of "
+                        f"{first['askings']}.")
         old = set(every)
         new_res = [r for r in res if r.id not in old]
-        self.event(stage="ruled_out", action="decision", order=t["order"], wins=t["wins"],
+        self.event(stage="ruled_out", action="decision", order=t["order"], wins=t["wins"], first=first,
                    seated=[c.get("entry") or f"circuit {c.get('rank')}" for c in seated], challenge=challenge["result"])
         return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings,
                  "decisions": decisions, "challenge": challenge, **t, "leader": t["order"][0], "unheard": unheard,
+                 "confirm": confirm, "first": first,
                  "questions": [q.model_dump() for q in qs[n0:]]}, new_res, objs)
 
     def _answer_question(self, ctx, circs: list[dict], entries: list[dict], every: dict, decision: dict | None = None

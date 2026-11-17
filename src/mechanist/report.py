@@ -863,6 +863,23 @@ def decision_section(ctx: dict) -> list[str]:
         L.append(f"| {n} | {name(k)} | {src} | {(d.get('wins') or {}).get(k, 0)} | "
                  f"{', '.join(BASIS_WORDS.get(g, g) for g in b.get('grounds') or []) or 'argument only'} |")
     L.append("")
+    f = d.get("first") or {}
+    if f.get("pair"):  # A7: the pair at the top was asked again
+        a, b = f["pair"]
+        n, won = f.get("askings", 0), f.get("won") or {}
+        if f.get("firm"):
+            L += [(f"**First place is firm.** The first two were put to the PI again, each a new reply: it named "
+                   f"{name(a)} ahead of {name(b)} in all {n} askings of that pair."), ""]
+        else:
+            none = n - won.get(a, 0) - won.get(b, 0)
+            flips = decide.first_place_flips(d)
+            settle = "; ".join(f"when it chose {name(k)}: {decide.pair_in_words(flips[k]['flip'], flips[k], named)}"
+                               for k in (a, b) if k in flips)
+            L += [(f"**First place is not separated.** The first two were put to the PI {n} times in all, each a new "
+                   f"reply: it chose {name(a)} {_times(won.get(a, 0))} and {name(b)} {_times(won.get(b, 0))}"
+                   + (f" ({_times(none)} its choice rested on nothing the material carries)" if none else "") +
+                   ". The table keeps them in the order the first askings gave; the answer treats them as joint first."
+                   + (f" What the PI said would make it choose the other: {settle}" if settle else "")), ""]
     latest = decide.latest_replies(d.get("decisions"))
     for p in d.get("pairs") or []:
         x = latest.get((p["a"], p["b"])) or {}
@@ -938,11 +955,18 @@ NEGATIVE_WORDS = {"ruled_out": "Ruled out", "weakened": "Argued against here, st
 ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
 
 
+def _times(n: int) -> str:
+    return {0: "never", 1: "once", 2: "twice"}.get(n, f"{n} times")
+
+
 def place_words(p: dict) -> str:
-    """A8. Where a seated mechanism came in the decided order, in words; "" when it holds no place."""
+    """A8. Where a seated mechanism came in the decided order, in words; "" when it holds no place. The two of a top
+    pair that is not separated (A7) are both joint first."""
     n, of = (p or {}).get("place"), (p or {}).get("of")
     if not n:
         return ""
+    if (p or {}).get("tied"):
+        return f"joint first of the {of} mechanisms compared (the first two could not be separated)"
     return f"{ORDINALS[n - 1] if n <= len(ORDINALS) else f'number {n}'} of the {of} mechanisms compared"
 
 
@@ -986,7 +1010,8 @@ def ruled_out_section(ctx: dict) -> list[str]:
             if e.get("tests"):
                 L += ["| Test | Found | Results |", "|---|---|---|"]
                 L += [f"| {t['what']} | {t['result']} | {', '.join(t['ids'])} |" for t in e["tests"]] + [""]
-            first = (e.get("place") or {}).get("place") == 1  # A8: nothing was put in the first-placed mechanism's place
+            # A8: nothing was put in the place of the first-placed mechanism, nor of either of a top pair not separated
+            first = (e.get("place") or {}).get("place") == 1 or bool((e.get("place") or {}).get("tied"))
             L += [f"- **{k}:** {e[f]}" for k, f in (("Could the data have shown it", "power"),
                                                      ("Supported instead", "instead"),
                                                      ("What would bring it back", "would_revive"))

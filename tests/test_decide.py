@@ -327,3 +327,132 @@ def test_a_seat_label_a_role_wrote_loosely_is_still_read():
                                  {"key": "K1", "aspect": "specific", "reading": "silent"}], "comparator", keys, [], {})
     assert [(r["key"], r["aspect"]) for r in got] == [(keys[0], "involved")]  # a keratin is no seat
     assert decide.check_challenge({"rival": "Seat-2", "result": "not_run"}, keys[0], keys, [], {})["rival"] == keys[1]
+
+
+def _r(key, aspect, reading, counts, text="", **kw):
+    return {"reader": "comparator", "key": key, "aspect": aspect, "reading": reading, "counts": counts, "text": text, **kw}
+
+
+def test_a_reading_that_counts_in_any_write_up_is_kept_and_silence_does_not_displace_it():
+    """A4. The same thread written up three times: what one write-up found and code checked stands."""
+    one = [_r("SEAT1", "involved", "silent", False, "the figures are not shown"),
+           _r("SEAT2", "involved", "for", False, "no ids", note="it cites no result of this run")]
+    two = [_r("SEAT1", "involved", "for", True, "raised"), _r("SEAT2", "involved", "silent", False)]
+    three = [_r("SEAT1", "involved", "for", True, "raised again"), _r("SEAT1", "specific", "silent", False)]
+    got = decide.pool_readings([one, two, three])
+    assert [(r["key"], r["aspect"], r["reading"], r["counts"], r["text"], r["draw"]) for r in got] == [
+        ("SEAT1", "involved", "for", True, "raised", 2),  # found in the second write-up: kept over the first's silence
+        ("SEAT2", "involved", "for", False, "no ids", 1),  # none counts: the first reading given, with why not
+        ("SEAT1", "specific", "silent", False, "", 3)]
+    assert decide.missing_readings(got, "comparator", ["SEAT1", "SEAT2"]) == ["SEAT2 specific"]
+    assert decide.pool_readings([one]) == [{**r, "draw": 1} for r in one] and decide.pool_readings([]) == []
+    assert decide.pool_readings([[], two]) == [{**two[0], "draw": 2}, {**two[1], "draw": 2}]
+
+
+def test_counted_readings_for_and_against_are_both_kept_for_the_pi():
+    one = [_r("SEAT1", "involved", "for", True, "raised in the lesion")]
+    two = [_r("SEAT1", "involved", "against", True, "absent where the control detects it")]
+    got = decide.pool_readings([one, two, one])
+    assert [(r["reading"], r["draw"]) for r in got] == [("for", 1), ("against", 2)]
+    shown = decide.mechanism_text({"key": "SEAT1", "title": "Myeloid loop"}, {}, got)
+    assert "raised in the lesion" in shown and "absent where the control detects it" in shown
+
+
+def _two():
+    seated = [{"key": "SEAT1", "source": "circuit", "rank": 1, "title": "Myeloid loop", "entries": ["N04"]},
+              {"key": "SEAT2", "source": "readout", "entry": "N03", "title": "The alpha loop", "rests_on": "bench"},
+              {"key": "SEAT3", "source": "readout", "entry": "N06", "title": "A third mechanism"}]
+    ds = [{**_d(a, b, w), "why": "known at the bench.", "flip": "blockade fails", "basis": ["bench"]} for a, b, w in (
+        ("SEAT1", "SEAT2", "SEAT2"), ("SEAT2", "SEAT1", "SEAT2"), ("SEAT1", "SEAT3", "SEAT1"), ("SEAT3", "SEAT1", "SEAT1"),
+        ("SEAT2", "SEAT3", "SEAT2"), ("SEAT3", "SEAT2", "SEAT2"))]
+    return seated, ds
+
+
+def test_first_place_is_firm_only_when_every_asking_names_the_leader():
+    """A7. The top pair asked again: the two replies that stand and the confirming ones."""
+    order = ["SEAT2", "SEAT1", "SEAT3"]
+    ds = [_d("SEAT1", "SEAT2", "SEAT2"), _d("SEAT2", "SEAT1", "SEAT2"), _d("SEAT2", "SEAT3", "SEAT3"), _d("SEAT3", "SEAT2", "SEAT3")]
+    again = [_d("SEAT2", "SEAT1", "SEAT2"), _d("SEAT1", "SEAT2", "SEAT2"), _d("SEAT2", "SEAT1", "SEAT2"), _d("SEAT1", "SEAT2", "SEAT2")]
+    assert decide.first_place(order, ds, again) == {"pair": ["SEAT2", "SEAT1"], "askings": 6,
+                                                    "won": {"SEAT2": 6, "SEAT1": 0}, "firm": True}
+    again[3] = _d("SEAT1", "SEAT2", "SEAT1")  # one asking in six went the other way
+    assert decide.first_place(order, ds, again) == {"pair": ["SEAT2", "SEAT1"], "askings": 6,
+                                                    "won": {"SEAT2": 5, "SEAT1": 1}, "firm": False}
+    again[3] = _d("SEAT1", "SEAT2", "SEAT2", counts=False)  # a reply that decides nothing confirms nothing
+    assert decide.first_place(order, ds, again) == {"pair": ["SEAT2", "SEAT1"], "askings": 6,
+                                                    "won": {"SEAT2": 5, "SEAT1": 0}, "firm": False}
+    # with no confirming askings the two standing replies are all there is
+    assert decide.first_place(order, ds, []) == {"pair": ["SEAT2", "SEAT1"], "askings": 2,
+                                                 "won": {"SEAT2": 2, "SEAT1": 0}, "firm": True}
+    # the leader on pairs won who loses the pair itself is not firmly first
+    lost = [_d("SEAT1", "SEAT2", "SEAT1"), _d("SEAT2", "SEAT1", "SEAT1")]
+    assert decide.first_place(order, lost, [])["firm"] is False
+    assert decide.first_place(["SEAT1"], [], []) == {} and decide.first_place([], [], []) == {}
+
+
+def test_a_top_pair_that_is_not_separated_is_put_to_the_answer_with_what_would_settle_it():
+    seated, ds = _two()
+    again = [{**_d("SEAT2", "SEAT1", "SEAT1"), "why": "the data.", "flip": "the chemokine is absent from the lesion", "basis": ["data_for"]},
+             {**_d("SEAT1", "SEAT2", "SEAT2"), "why": "bench.", "flip": "blockade fails", "basis": ["bench"]}]
+    keys = ["SEAT1", "SEAT2", "SEAT3"]
+    t = decide.tally(keys, ds)
+    decision = {"contenders": seated, "decisions": ds, **t, "briefs": _briefs(), "challenge": {}, "unseated": [],
+                "confirm": again, "first": decide.first_place(t["order"], ds, again)}
+    assert decision["order"] == ["SEAT2", "SEAT1", "SEAT3"] and decision["first"]["won"] == {"SEAT2": 3, "SEAT1": 1}
+    text = decide.decision_text(decision)
+    assert 'FIRST PLACE IS NOT SEPARATED between "The alpha loop" and circuit 1' in text
+    assert '"The alpha loop" in 3 of 4' in text and "circuit 1 in 1 of 4" in text
+    assert "blockade fails" in text and "the chemokine is absent from the lesion" in text
+    assert "SEAT" not in text
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    assert "**First place is not separated.**" in md and "The alpha loop 3 times" in md and "Myeloid loop once" in md
+    assert "the chemokine is absent from the lesion" in md
+    # the same pair, every asking for the leader
+    firm = {**decision, "confirm": again[1:], "first": decide.first_place(t["order"], ds, again[1:])}
+    text = decide.decision_text(firm)
+    assert "NOT SEPARATED" not in text and 'First place is firm: "The alpha loop" was named ahead of circuit 1 in all 3 askings' in text
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": firm}}))
+    assert "not separated" not in md and "in all 3 askings of that pair" in md
+    # a decision made before this rule carries no first place: nothing is said about it
+    old = {k: v for k, v in decision.items() if k not in ("first", "confirm")}
+    assert "First place" not in decide.decision_text(old) and "FIRST PLACE" not in decide.decision_text(old)
+    assert "First place" not in "\n".join(report.decision_section({"ruled_out": {"decision": old}}))
+
+
+def test_entries_of_a_top_pair_that_is_not_separated_say_so():
+    """A8. Neither is "first" or "second", and nothing was put in the place of either."""
+    seated, ds = _two()
+    t = decide.tally(["SEAT1", "SEAT2", "SEAT3"], ds)
+    first = {"pair": ["SEAT2", "SEAT1"], "askings": 6, "won": {"SEAT2": 4, "SEAT1": 2}, "firm": False}
+    base = {"kind": "alternative", "recorded": "set aside", "source": "circuits", "standing": "candidate",
+            "verdict": "not_shown", "because": "", "tests": [], "power": "", "would_revive": ""}
+    es = [{**base, "id": "N03", "claim": "The alpha loop", "instead": "Co-occurrence only."},
+          {**base, "id": "N04", "claim": "Myeloid cells feed themselves", "instead": "The alpha loop."},
+          {**base, "id": "N06", "claim": "A third mechanism", "instead": "The alpha loop."}]
+    placed = decide.place_entries(es, {"contenders": seated, **t, "unheard": [], "first": first})
+    assert [e["place"] for e in placed] == [{"place": 1, "of": 3, "tied": True}, {"place": 2, "of": 3, "tied": True},
+                                            {"place": 3, "of": 3}]
+    joint = "joint first of the 3 mechanisms compared (the first two could not be separated)"
+    assert report.place_words(placed[0]["place"]) == joint and report.place_words(placed[1]["place"]) == joint
+    assert report.place_words(placed[2]["place"]) == "third of the 3 mechanisms compared"
+    items = [{"id": e["id"], "claim": e["claim"], "recorded": e["recorded"], "source": e["source"]} for e in placed]
+    md = "\n".join(report.ruled_out_section({"ruled_out": {"items": items, "entries": placed}}))
+    assert "Supported instead" not in md[md.index("**N03."):md.index("**N06.")]
+    assert "**Supported instead:** The alpha loop." in md[md.index("**N06."):]
+    firm = decide.place_entries(es, {"contenders": seated, **t, "unheard": [], "first": {**first, "firm": True}})
+    assert [e["place"] for e in firm] == [{"place": 1, "of": 3}, {"place": 2, "of": 3}, {"place": 3, "of": 3}]
+
+
+def test_results_a_write_up_has_no_room_for_are_counted_not_cut_in_silence():
+    """A3. Each result as far as the thread saw it; what does not fit is named."""
+    from mechanist import agents
+    late = "header\n" + "\n".join(f"row {n}: donor value {n}.5" for n in range(110))
+    assert 2500 < len(late) < 3500 and late.index("row 100:") > 900
+    text = agents.role_results([("R1", "gene_profile", late)], cap=3500)
+    assert text.startswith("[R1] gene_profile: header") and "row 100: donor value 100.5" in text and "TRUNCATED" not in text
+    assert "TRUNCATED" in agents.role_results([("R1", "gene_profile", late)], cap=900)  # a result is still cut at the cap, and says so
+    rows = [(f"R{n}", "gene_profile", "x" * 100) for n in range(1, 6)]
+    text = agents.role_results(rows, cap=3500, room=250)
+    assert "[R1] gene_profile: " in text and "[R2] " in text and "[R3] " not in text
+    assert "3 more results are not shown here for want of room: R3, R4, R5" in text
+    assert agents.role_results([], cap=3500) == "(none)"

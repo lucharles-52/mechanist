@@ -85,8 +85,11 @@ STAGE_VERSIONS: dict[str, int] = {
     # leaves it out for first place) and never carries the place of an earlier decision; a short reply that says
     # late that it was stopped is sent again (2026-11-16). 14: a text the model wrote as a list of its sentences is
     # read as those sentences joined (one revised answer was shown as bracketed lists; a role's text of that shape
-    # was dropped) (SPEC Q7, 2026-11-16)
-    "ruled_out": 14,
+    # was dropped) (SPEC Q7, 2026-11-16). 15: a role's write-up is shown each result as far as its thread was (it
+    # saw 900 characters of 3,500); each reader's thread is written up three times and a reading that counts in any
+    # is kept; the pair at the top is asked again and the decision says whether first place is firm or the top two
+    # are not separated, which the answer, the entries and the report then say (SPEC A3, A4, A7, A8, L4, 2026-11-17)
+    "ruled_out": 15,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

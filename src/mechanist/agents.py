@@ -92,15 +92,18 @@ type, gene and direction; look for findings that point the other way; check whet
 other disease; check whether any step claims more than transcript-level evidence. Revise or drop hypotheses
 accordingly and return only the revised set."""
 
-def _ask(llm: LoggedLLM, tag: str, system: str, user: str, parse, temperature: float | None = None):
-    reply = llm.complete(tag, system, user, temperature)
+def _ask(llm: LoggedLLM, tag: str, system: str, user: str, parse, temperature: float | None = None, draw: int = 0):
+    """One JSON reply, asked once more when it cannot be used. `draw` (L4) asks for a fresh draw of the request;
+    its retry is of the same draw."""
+    more = {"draw": draw} if draw else {}
+    reply = llm.complete(tag, system, user, temperature, **more)
     if stopped_reply(reply):  # L3: the safety filter stopped all three sends; a retry would send three more
         return None
     try:
         return parse(parse_json(reply))
     except (ValueError, ValidationError, KeyError, TypeError) as exc:
         retry = f"{user}\n\nYour previous reply could not be used ({str(exc)[:300]}). Reply with valid JSON only."
-        reply = llm.complete(tag + "#retry", system, retry, temperature)
+        reply = llm.complete(tag + "#retry", system, retry, temperature, **more)
         try:
             return parse(parse_json(reply))
         except (ValueError, ValidationError, KeyError, TypeError):
@@ -1749,6 +1752,24 @@ THE THREAD'S ANSWER [{status}]:
 
 ITS RESULTS:
 {results}{lab}"""
+ROLE_ROOM = 120_000  # characters of results one role's write-up has room for
+
+
+def role_results(rows, cap: int, room: int = ROLE_ROOM) -> str:
+    """A3. A role's results as its write-up reads them, from (id, tool, summary) rows: each shown as far as the thread
+    was shown it (`cap`), and the ones there is no room for counted in a line that names them, never cut in silence."""
+    shown, left, size = [], [], 0
+    for rid, tool, summary in rows:
+        line = f"[{rid}] {tool}: " + clip(str(summary or ""), cap)
+        if left or size + len(line) + 1 > room:
+            left.append(str(rid))
+            continue
+        shown.append(line)
+        size += len(line) + 1
+    if left:
+        shown.append(f"[{len(left)} more result{' is' if len(left) == 1 else 's are'} not shown here for want of room: "
+                     f"{', '.join(left)}]")
+    return "\n".join(shown) or "(none)"
 
 PAIR_SYSTEM = """You are the PI, and here you only decide. Two mechanisms are in front of you, each with its
 advocate's brief and what the comparator reader, the timeline keeper and the clinician found. Only one can go to the
@@ -1792,6 +1813,13 @@ it. A circuit keeps its circuit rank; when the decision places it differently, g
 results the decision cites (their R ids), not from its sentences. The submitter has not seen this table: name a
 mechanism as its circuit or in a few words of what it proposes, and say where it came in plain words ("first of the
 five mechanisms compared, because ..."), never as a rank or a label of the decision.
+The pair at the top of the order was put to the PI again. Where the decision says FIRST PLACE IS NOT SEPARATED, the
+first two were each named first in some of those askings, so the answer must not present the one listed first as
+the winner. For the part of the question that pair bears on: name both mechanisms, the one listed first ahead; say
+in plain words that the comparison could not separate them and how the askings went; commit to what holds under
+both (a treatment or a next step that both support); and name the one test that would separate them, from what the
+PI said would settle it. The second of the pair is the first runner-up: its "why_lower" says it is not lower, only
+not separated, and its "splits" is that separating test.
 {decision}"""
 
 REVISE_DECISION = """
@@ -1809,21 +1837,23 @@ def seat(llm: LoggedLLM, tag: str, user: str) -> dict:
     return _ask(llm, tag, SEAT_SYSTEM, user, parse) or {}
 
 
-def role_readout(llm: LoggedLLM, tag: str, system: str, user: str, key: str | None = None):
-    """One role's thread as JSON (a dict, or the list under `key`); None when the reply cannot be used."""
+def role_readout(llm: LoggedLLM, tag: str, system: str, user: str, key: str | None = None, draw: int = 0):
+    """One role's thread as JSON (a dict, or the list under `key`); None when the reply cannot be used. `draw` asks
+    for another write-up of the same material (L4)."""
     def parse(d):
         if not isinstance(d, dict) or (key and not isinstance(d.get(key), list)):
             raise TypeError(f"expected a JSON object{' with ' + key if key else ''}")
         return d[key] if key else d
-    return _ask(llm, tag, system, user, parse)
+    return _ask(llm, tag, system, user, parse, draw=draw)
 
 
-def decide_pair(llm: LoggedLLM, tag: str, user: str) -> dict | None:
+def decide_pair(llm: LoggedLLM, tag: str, user: str, draw: int = 0) -> dict | None:
+    """The PI's choice between two mechanisms. `draw` asks the same pair again (L4)."""
     def parse(d):
         if not isinstance(d, dict) or str(d.get("winner")).strip() not in ("1", "2"):
             raise ValueError('"winner" must be 1 or 2: one of the two goes to the bench first')
         return d
-    return _ask(llm, tag, PAIR_SYSTEM, user, parse)
+    return _ask(llm, tag, PAIR_SYSTEM, user, parse, draw=draw)
 
 
 RULED_OUT_USER = """The model as it stands (circuits, rank: title):

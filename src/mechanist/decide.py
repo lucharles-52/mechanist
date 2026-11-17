@@ -223,6 +223,22 @@ def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: 
     return out
 
 
+def pool_readings(draws: list[list[dict]]) -> list[dict]:
+    """A4. One reader's thread written up several times, each write-up already checked (`check_readings`). Per
+    mechanism and aspect the readings that count are kept, one for each direction (for, against), the first found;
+    when none counts, the first reading given is kept, with why it does not count. So a "silent" in one write-up
+    does not displace evidence another write-up found and code checked. Each kept reading says which write-up it is
+    from ("draw", counted from 1). In the order the mechanism and aspect first came up."""
+    first, counted = {}, {}
+    for n, rows in enumerate(draws or [], 1):
+        for r in rows or []:
+            k = (r.get("key"), r.get("aspect"))
+            first.setdefault(k, {**r, "draw": n})
+            if r.get("counts"):
+                counted.setdefault(k, {}).setdefault(r.get("reading"), {**r, "draw": n})
+    return [r for k in first for r in (sorted(counted[k].values(), key=lambda r: r["draw"]) if k in counted else [first[k]])]
+
+
 def missing_readings(readings: list[dict], reader: str, keys: list[str]) -> list[str]:
     """The mechanisms and aspects this reader was to read and did not ("SEAT2 specific")."""
     got = {(r["key"], r["aspect"]) for r in readings or [] if r.get("reader") == reader}
@@ -350,6 +366,40 @@ def tally(keys: list[str], decisions: list[dict]) -> dict:
     return {"order": sorted(keys, key=lambda k: (-wins[k], keys.index(k))), "wins": wins, "pairs": pairs}
 
 
+def first_place(order: list[str], decisions: list[dict], confirm: list[dict]) -> dict:
+    """A7. Whether first place holds when the pair at the top of the order is asked again: the two replies that stand
+    for that pair and the confirming ones. {"pair": [first, second], "askings": how many, "won": {each: the askings
+    that named it on a basis that counts}, "firm": every asking named the first}. A reply that decides nothing is won
+    by neither, so it leaves first place not firm. {} when fewer than two are in the order."""
+    if len(order or []) < 2:
+        return {}
+    x, y = order[0], order[1]
+    rows = _top_askings(x, y, decisions, confirm)
+    won = {k: sum(1 for d in rows if d.get("counts") and d.get("winner") == k) for k in (x, y)}
+    return {"pair": [x, y], "askings": len(rows), "won": won, "firm": bool(rows) and won[x] == len(rows)}
+
+
+def _top_askings(x: str, y: str, decisions: list[dict], confirm: list[dict]) -> list[dict]:
+    """Every asking of the pair x, y that first place is read from: the two that stand, then the confirming ones."""
+    latest = latest_replies(decisions)
+    return ([latest[p] for p in ((x, y), (y, x)) if p in latest]
+            + [d for d in confirm or [] if {d.get("a"), d.get("b")} == {x, y}])
+
+
+def first_place_flips(decision: dict) -> dict[str, str]:
+    """For a top pair that is not separated: for each of the two, what the PI said would make it choose the other,
+    from the first asking that chose it (seats named in words by the caller: the reply is returned with it)."""
+    f = decision.get("first") or {}
+    if len(f.get("pair") or []) < 2:
+        return {}
+    x, y = f["pair"]
+    out = {}
+    for d in _top_askings(x, y, decision.get("decisions"), decision.get("confirm")):
+        if d.get("counts") and d.get("flip") and d.get("winner") not in out:
+            out[d["winner"]] = d
+    return out
+
+
 def cited_ids(decision: dict) -> set[str]:
     """Every result id the decision's roles cite: the briefs' steps and data, the readings and their controls, the
     challenge."""
@@ -454,12 +504,15 @@ def pair_in_words(text, reply: dict, named: dict[str, str]) -> str:
 def place_entries(entries: list[dict], decision: dict) -> list[dict]:
     """A8. Each entry whose mechanism was seated gets its place in the order: {"place": n, "of": how many heard};
     place None when it was seated and not heard; place None with "heard" when it was heard and no order was decided
-    (fewer than two heard). A place the entries carry from an earlier decision is removed first, so an entry never
+    (fewer than two heard). When first place is not separated (A7) the places of both mechanisms of that pair carry
+    "tied". A place the entries carry from an earlier decision is removed first, so an entry never
     shows the place of a decision it is not shown with. The entry's own text is kept as the read-out wrote it (the
     report leaves "supported instead" out for first place). Returns new entries."""
     entries = [{k: v for k, v in e.items() if k != "place"} for e in entries]
     d = decision or {}
     order, unheard = list(d.get("order") or []), list(d.get("unheard") or [])
+    f = d.get("first") or {}
+    tied = set(f.get("pair") or []) if f and not f.get("firm") else set()
     seat: dict[str, str] = {}
     for c in d.get("contenders") or []:
         for e in list(c.get("entries") or []) + ([c["entry"]] if c.get("entry") else []):
@@ -470,7 +523,7 @@ def place_entries(entries: list[dict], decision: dict) -> list[dict]:
         if k is None:
             out.append(e)
         elif k in order:
-            out.append({**e, "place": {"place": order.index(k) + 1, "of": len(order)}})
+            out.append({**e, "place": {"place": order.index(k) + 1, "of": len(order), **({"tied": True} if k in tied else {})}})
         elif k in unheard:
             out.append({**e, "place": {"place": None, "of": len(order)}})
         else:
@@ -507,6 +560,21 @@ def decision_text(decision: dict) -> str:
         lines.append(f"{n}. {full(k)} | pairs won: {wins.get(k, 0)}"
                      + (f" | rests on: {', '.join(b['grounds'])}" if b.get("grounds") else "")
                      + (f" | prediction: {say(b['prediction'])}" if b.get("prediction") else ""))
+    f = decision.get("first") or {}
+    if f.get("pair"):  # A7: the top pair was asked again
+        x, y = f["pair"]
+        n, won = f.get("askings", 0), f.get("won") or {}
+        if f.get("firm"):
+            lines.append(f"First place is firm: {nm(x)} was named ahead of {nm(y)} in all {n} askings of that pair.")
+        else:
+            none = n - won.get(x, 0) - won.get(y, 0)
+            flips = first_place_flips(decision)
+            settle = "; ".join(f"when it chose {nm(k)}: {pair_in_words(flips[k]['flip'], flips[k], named)}"
+                               for k in (x, y) if k in flips)
+            lines.append(f"FIRST PLACE IS NOT SEPARATED between {nm(x)} and {nm(y)}: asked {n} times which of the two goes "
+                         f"to the bench first, the PI named {nm(x)} in {won.get(x, 0)} of {n} and {nm(y)} in "
+                         f"{won.get(y, 0)} of {n}" + (f" ({none} decided nothing)" if none else "") + "."
+                         + (f" What the PI said would make it choose the other: {settle}" if settle else ""))
     latest = latest_replies(decision.get("decisions"))
     for p in decision.get("pairs") or []:
         d = latest.get((p["a"], p["b"])) or {}

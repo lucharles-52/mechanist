@@ -723,9 +723,15 @@ class LoggedLLM:
         self.cached = 0
         self._lock = threading.Lock()  # investigation threads call in parallel
 
-    def complete(self, tag: str, system: str, user: str, temperature: float | None = None) -> str:
+    def complete(self, tag: str, system: str, user: str, temperature: float | None = None, draw: int = 0) -> str:
+        """One request, read from the cache when it was asked before. `draw` (L4): draw n of the same request is kept
+        under its own key, so asking for it sends the request again and a resumed run reads each draw back as it
+        was. Draw 0 is the request as it always was (the key is unchanged, so earlier caches stay valid). The
+        backend is sent the same request every time; how far its replies differ is the model's."""
         key_parts = [self.backend.name, system, user] + ([temperature] if temperature is not None else [])
+        key_parts += [{"draw": draw}] if draw else []
         key = hashlib.sha256(json.dumps(key_parts).encode()).hexdigest()
+        more = {"draw": draw} if draw else {}
         hit = self.cache / f"{key}.json"
         if hit.exists():
             text = json.loads(hit.read_text())["response"]
@@ -743,14 +749,14 @@ class LoggedLLM:
                 with self.log.open("a") as fh:
                     fh.write(json.dumps({"tag": tag, "model": self.backend.name, "temperature": temperature,
                                          "request_sha256": key, "seconds": round(time.time() - t0, 1), "usage": usage,
-                                         "prompt_chars": len(system) + len(user), "stopped": True}) + "\n")
+                                         "prompt_chars": len(system) + len(user), "stopped": True, **more}) + "\n")
                 self.calls += 1
             self.transcript.note(f"{tag}: the safety filter stopped this reply part-way (send {n} of {STOPPED_SENDS}); "
                                  + ("the same request is sent again" if n < STOPPED_SENDS else "the call gives up"))
         else:
             return text  # not saved: a later run asks again
         rec = {"tag": tag, "model": self.backend.name, "temperature": temperature, "request_sha256": key, "seconds": round(time.time() - t0, 1),
-               "usage": usage, "prompt_chars": len(system) + len(user), "response": text}
+               "usage": usage, "prompt_chars": len(system) + len(user), "response": text, **more}
         self._record(hit, rec)
         return text
 
