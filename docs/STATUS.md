@@ -467,8 +467,17 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
           - Targeted check of the p043 r2 fix (not a re-take of the test): `runs/_probes/stable_unheard.sbatch`
             runs p043 r2 again on a frozen copy of 1d1edbf, started from a copy of that run's saved model calls,
             into `runs/_probes/p043_stable_r2_fix`. Red is the run as it stands; green is the B-cell mechanism
-            heard on a later write-up and compared, or first place stated as open. Job 10720791, queued when this
-            was written; its result goes here.
+            heard on a later write-up and compared, or first place stated as open. Job 10720791 (26 min): green.
+            The advocate's first write-up is the stopped one from the saved calls; the second, a fresh draw, could
+            be used (objection: "The advocate's brief for circuit 2 is write-up 2: the 1 before it could not be
+            used."). All five seated mechanisms were compared, and B cells anchoring the granuloma is firmly
+            first, 6 of 6 over the T-cell field, each asking resting on the bench result; the challenger's test
+            came out for the leader; 0 of 24 ruled out; 44 sends (1 brief, 20 askings of pairs, the challenger's
+            thread, the answer and its checks), 4 stopped by the safety filter. What this does not show: the
+            roles' threads, the other four briefs and the readers' write-ups are r2's own saved calls, so it is
+            one draw on the run where the fault was seen, not a run of the nine-run test; and since the second
+            write-up could be used, the "first place is open" path ran only in the unit tests and in the decision
+            text recomputed from r2's saved decision (above).
           - Limits, beyond those written beforehand. The nine runs ran db7426f: no run has exercised the changed
             code from an empty cache, and the nine-run test has not been taken again on it (about 900 model
             calls). The challenger's write-up is still one reply. An advocate's brief is still the first usable
