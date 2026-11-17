@@ -261,8 +261,9 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
         in expanded T cells; tofacitinib works." The published page (`p061_Patient_multi_V04_jak2.v4`, 7 of 24
         entries ruled out) answers with a type-17 IL-22/IL-26 loop and says the interferon field "within-sample
         behaves as a bystander". Written before any output exists: both versions replay the read-out of that run on
-        frozen 65afbc1 (`runs/_probes/p061_truth.sbatch` -> `p061_truth_nodecide`, `p061_truth_roles`), the paper
-        still excluded from the literature search. Read per version: (1) where JAK-STAT signalling in T cells stands
+        frozen 65afbc1 (`runs/_probes/p061_truth.sbatch` -> `p061_truth_nodecide`, `p061_truth_roles`), on the
+        published run's config as it is, like for like with the page: no bench note, and the source paper is not
+        excluded from the literature search (the benchmark's blind form excludes it; this is not that). Read per version: (1) where JAK-STAT signalling in T cells stands
         in the answer to "What drives this patient's skin disease": first, a runner-up, or set aside; (2) whether the
         treatment answer puts JAK inhibition first; (3) entries ruled out. For the decision: JAK-STAT in T cells
         stands higher than in fixes only. Against it: lower than in fixes only, or first place given on an
