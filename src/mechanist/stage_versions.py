@@ -94,7 +94,7 @@ STAGE_VERSIONS: dict[str, int] = {
     # place; askings won on argument alone are counted where first place is shown; a write-up that could not be read
     # and a reading that does not count are said whichever write-up they came from; a result too long for a
     # write-up's room no longer pushes out later ones that fit (SPEC A3, A4, A6, A7, L4, 2026-11-17)
-    "ruled_out": 16,
+    "ruled_out": 17,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

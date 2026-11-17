@@ -183,7 +183,12 @@ committed answer (through who has which job and the form a reply must take; pers
   because the rows they needed lay past the cut.) A finding is shown to the role as its digest line, which
   carries the finding's flags (ambient, spillover and the like), so a flagged contrast is read as flagged. A
   finding is data for a reading and never a positive control: E2's control is a test that was run (a result).
-  [code: `decide.check_brief`, `decide._tests`, `runner._decide` (`material`)]
+  An advocate's write-up that cannot be read, or says nothing (A7), is asked for again: a fresh draw (L4) of the
+  same request, one at a time, up to `decide_reads` write-ups in all. The first one that is heard is the brief,
+  and an objection says which write-up it was. (Until 17 Nov the advocate was written up once. In one p043 replay
+  the safety filter stopped that one write-up, for the mechanism the lab's bench result backs: it was never
+  compared, and the decision called another mechanism firmly first.)
+  [code: `decide.check_brief`, `decide._tests`, `runner._decide` (`material`, the advocates' write-ups)]
 - **A4. Three readers, each over every contender.** The comparator reader gives two separate verdicts, involved
   and specific, against the comparator and normal tissue. The timeline keeper says what starts the process, what
   maintains it, and which timing is established (C1). The clinician reads drug response, medication exposure,
@@ -237,7 +242,12 @@ committed answer (through who has which job and the form a reply must take; pers
   source of numbers for the answer; the results its roles cite are. The circuits' own ranks are not changed by it. A contender whose
   advocate's brief could not be read, or says nothing (no version, no step, no data), was not heard: its pairs
   are not put to the PI, it holds no place in the order, and the decision, the answer's material and the report
-  name it as not heard and still a candidate. No mechanism loses a pair because its advocate was silent. With
+  name it as not heard and still a candidate. No mechanism loses a pair because its advocate was silent. While
+  a seated contender was not heard (none of its advocate's write-ups, A3), first place is open: the first of the
+  order is first only among the mechanisms that were compared. The decision, the answer's material, the report
+  and an objection say so, give how many were compared and name each one that was not; none of them calls first
+  place firm. Nothing is said about the standing of a mechanism that was not compared: it was compared with
+  nothing, so no sentence calls it weaker, lower or less supported than another. With
   fewer than two contenders heard there is no order: no pair is asked, no challenger runs, and the answer's
   material and the report say that no order was decided and name who was not heard.
 
@@ -248,10 +258,14 @@ committed answer (through who has which job and the form a reply must take; pers
   counts. Otherwise the top two are not separated: the decision records the pair and how many askings each won;
   the order and the pairs won are left as the first askings gave them. A reply that could not be read (stopped by
   the safety filter, or not usable after its one retry) is no asking, and neither is a confirming reply that
-  repeats an earlier reply of its seat word for word (the same choice, reason and flip: a backend that gave no fresh draw, L4): both are left out
+  repeats an earlier reply of its seat word for word (the same choice, reason and flip as the PI gave them,
+  before code drops any sentence: a backend that gave no fresh draw, L4): both are left out
   of the count and said in the objections. When no confirming reply is left (none was asked, or none counts),
-  nothing was confirmed and the decision makes no statement about first place. A reply that was read and chose on
-  no basis that counts is an asking nobody won, so it leaves first place not firm. The leader by pairs won may
+  nothing was confirmed: the decision makes no statement about first place, unless the replies that stand
+  already do not all name the leader, which is "not separated" without any confirming reply. A reply that was
+  read and chose on no basis that counts is an asking nobody won, so it leaves first place not firm; so is a
+  reply that fills in the form and names neither of the two (after its one retry): the PI was read and did not
+  choose, which is not the same as a reply that could not be read. The leader by pairs won may
   have lost its own pair with the second: that is "not separated" too, and every sentence about it is written
   from the counts. The answer then names both, the one ahead
   in the order first, says they could not be separated, commits to what holds under both (a treatment or a next
@@ -376,7 +390,9 @@ The `pi-ready` skill is the checklist for these rules.
 - **L4. A fresh draw of the same request.** A caller may ask for draw n of a request: the same prompt, kept in
   the cache under its own key, so a repeat is a new reply and a resumed run reads each draw back as it was. Draw
   0 is the request as it always was, so caches written before this rule stay valid. Used where one reply of the
-  model would otherwise stand for its judgment: the readers' write-ups (A4) and first place (A7). The backend is
+  model would otherwise stand for its judgment: the readers' write-ups (A4) and first place (A7); and where one
+  unusable reply would otherwise silence a role: an advocate's write-up (A3). The challenger's write-up is still
+  one reply: when it cannot be read the challenge does not count, and an objection says so. The backend is
   sent the same request each time, so a backend that answers a request the same way every time gives no fresh
   draw; first place does not count such a repeat (A7). A saved reply is written whole (to a file of its own, then
   renamed), so a reader in another thread never finds half of one.

@@ -1812,10 +1812,12 @@ mechanisms: do not reorder it. Where you disagree with a pair, say so and name t
 it. A circuit keeps its circuit rank; when the decision places it differently, give both. Take numbers from the
 results the decision cites (their R ids), not from its sentences. The submitter has not seen this table: name a
 mechanism as its circuit or in a few words of what it proposes, and say where it came in plain words ("first of the
-five mechanisms compared, because ..."), never as a rank or a label of the decision.
-The pair at the top of the order was put to the PI again. Where the decision says FIRST PLACE IS NOT SEPARATED, the
-PI did not name the one listed first in every asking of that pair (the line gives the counts: it may have been
-named in most of them, in some, or in none), so the answer must not present the one listed first as the winner.
+mechanisms compared, because ...", with their number as the decision gives it), never as a rank or a label of the
+decision.
+A line about first place, where the decision has one, is written from every asking of the pair at the top of the
+order. Where the decision says FIRST PLACE IS NOT SEPARATED, the PI did not name the one listed first on a basis
+that counts in every asking of that pair (the line gives the counts: it may have been named in most of them, in
+some, or in none), so the answer must not present the one listed first as the winner.
 For the part of the question that pair bears on: name both mechanisms, the one listed first ahead; say in plain
 words that the comparison could not separate them and how the askings went, from the counts; commit to what holds
 under both (a treatment or a next step that both support); and name the one test that would separate them, from
@@ -1823,6 +1825,13 @@ what the PI said would settle it and, where the challenge is about this pair, fr
 second of the pair is the first runner-up: its "why_lower" says it is not lower, only not separated, and its
 "splits" is that separating test. Where the decision has no line about first place, it was not confirmed: write
 from the order, and do not call first place firm.
+Where the decision says FIRST PLACE IS OPEN, a seated mechanism was never compared: no write-up of its advocate
+could be read, so it was put against nothing. The one listed first is then first only among the mechanisms that
+were compared: say so in plain words where you give the committed call, with the count the decision gives, name
+each mechanism that was not compared, and do not call first place firm. A mechanism that was not compared holds no
+place, high or low: do not call it weaker, lower, less supported or unsupported, and do not weigh results for or
+against it to place it. As a runner-up its "why_lower" says only that it was not compared, and its "splits" is the
+comparison that was not made.
 {decision}"""
 
 REVISE_DECISION = """
@@ -1851,12 +1860,19 @@ def role_readout(llm: LoggedLLM, tag: str, system: str, user: str, key: str | No
 
 
 def decide_pair(llm: LoggedLLM, tag: str, user: str, draw: int = 0) -> dict | None:
-    """The PI's choice between two mechanisms. `draw` asks the same pair again (L4)."""
+    """The PI's choice between two mechanisms. `draw` asks the same pair again (L4). A reply that fills in the form
+    and names neither of the two, also when asked once more, is returned as given: the PI was read and did not
+    choose (A7). None is a reply that could not be read."""
+    off_form = []
+
     def parse(d):
         if not isinstance(d, dict) or str(d.get("winner")).strip() not in ("1", "2"):
+            if isinstance(d, dict) and str(d.get("winner") or "").strip():
+                off_form.append(d)
             raise ValueError('"winner" must be 1 or 2: one of the two goes to the bench first')
         return d
-    return _ask(llm, tag, PAIR_SYSTEM, user, parse, draw=draw)
+    reply = _ask(llm, tag, PAIR_SYSTEM, user, parse, draw=draw)
+    return reply if reply is not None else (off_form[-1] if off_form else None)
 
 
 RULED_OUT_USER = """The model as it stands (circuits, rank: title):

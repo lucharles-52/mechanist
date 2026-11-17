@@ -2331,12 +2331,21 @@ class Runner:
         briefs, readings, unheard = {}, [], []
         for c in seated:
             q = thread(agents.ADVOCATE_MARK.format(key=c["key"]))
-            raw = agents.role_readout(self.llm, f"decide:brief:{c['key']}", agents.BRIEF_SYSTEM, material(
-                q, f"MECHANISM {c['key']}: {c['title']}\n{c['summary']}")) if q is not None else None
+            raw, n = None, 0
+            if q is not None:  # A3: a write-up that cannot be used is asked for again, a fresh draw (L4) each time
+                user = material(q, f"MECHANISM {c['key']}: {c['title']}\n{c['summary']}")
+                for n in range(max(1, self.cfg.decide_reads)):
+                    raw = agents.role_readout(self.llm, f"decide:brief:{c['key']}" + (f":draw{n + 1}" if n else ""),
+                                              agents.BRIEF_SYSTEM, user, draw=n)
+                    if decide.heard(raw):
+                        break
             if not decide.heard(raw):  # A7: not heard, so not ranked; it never loses a pair for its advocate's silence
                 unheard.append(c["key"])
                 objs.append(f"The advocate's brief for {c['key']} " + ("could not be read" if raw is None else "says nothing")
+                            + (f" in any of its {n + 1} write-ups" if n else "")
                             + f": {c['key']} was not heard, so it is not ranked and stays a candidate.")
+            elif n:
+                objs.append(f"The advocate's brief for {c['key']} is write-up {n + 1}: the {n} before it could not be used.")
             briefs[c["key"]] = decide.check_brief(raw, c["key"], had(q), pool(), lab)
             objs += [f"{c['key']}: {s['step'][:80]}: {s['note']}" for s in briefs[c["key"]]["steps"] if s["note"]]
         for rd, aspects in decide.ASPECTS.items():
@@ -2421,18 +2430,27 @@ class Runner:
                    for d in ask([(x, y), (y, x)], "decide:pair2" if about else "decide:pair", challenge if about else None, n)]
         first = decide.first_place(t["order"], decisions, confirm)
         top = decide.top_askings(t["order"], decisions, confirm)
-        out = (f"{top['unread']} could not be read, {top['repeats']} repeated an earlier reply word for word (the "
-               f"backend gave no fresh draw)")
-        if confirm and not first:  # A7: nothing was confirmed, so nothing is said about first place
+        out = " and ".join(
+            ([f"{top['unread']} could not be read"] if top["unread"] else [])
+            + ([f"{top['repeats']} repeated an earlier reply word for word (the backend gave no fresh draw)"]
+               if top["repeats"] else []))
+        left = top["unread"] + top["repeats"]
+        if confirm and not top["fresh"]:  # A7: nothing was confirmed
             objs.append(f"First place was not confirmed: none of the {top['asked']} confirming replies about {x} and "
-                        f"{y} counts as an asking ({out}). The decision says nothing about first place.")
-        elif first and (top["unread"] or top["repeats"]):
-            objs.append(f"{top['unread'] + top['repeats']} of the replies about {x} and {y} were left out of the count "
-                        f"of first place: {out}.")
+                        f"{y} counts as an asking (of all the replies about that pair, {out})."
+                        + ("" if first else " The decision says nothing about first place."))
+        elif first and left:
+            objs.append(f"{left} repl{'y' if left == 1 else 'ies'} about {x} and {y} {'was' if left == 1 else 'were'} "
+                        f"left out of the count of first place: {out}.")
         if first and not first["firm"]:
             objs.append(f"First place is not separated between {x} and {y}: of {first['askings']} askings of that pair "
                         f"{x} was named in {first['won'][x]} of {first['askings']} and {y} in {first['won'][y]} of "
-                        f"{first['askings']}.")
+                        f"{first['askings']}." + (f" {first['story_alone']} of them rested on argument alone."
+                                                  if first["story_alone"] else ""))
+        if unheard:  # A7: a seated mechanism was compared with nothing
+            objs.append(f"First place is open: {', '.join(unheard)} {'was' if len(unheard) == 1 else 'were'} not "
+                        f"compared, so {x} is first only among the {len(heard)} of the {len(keys)} seated mechanisms "
+                        f"that were compared.")
         old = set(every)
         new_res = [r for r in res if r.id not in old]
         self.event(stage="ruled_out", action="decision", order=t["order"], wins=t["wins"], first=first,

@@ -501,3 +501,67 @@ def test_a_reading_that_does_not_count_is_said_even_when_another_write_up_has_on
     assert [(x["reading"], x["counts"]) for x in kept] == [("for", True)]  # the "against" without a control is not kept
     said = [o for o in objs if o.startswith("SEAT3 comparator specific (against) does not count")]
     assert len(said) == 1  # said once, though two write-ups gave it
+
+
+def test_an_advocate_whose_write_up_cannot_be_used_is_written_up_again(projects, findings, tmp_path):
+    """A3, L4. One unusable write-up does not silence an advocate: the next is a fresh draw, and the first one heard
+    is the brief. A reply in JSON that only says the write-up was not produced says nothing."""
+    good = _replay()["decide:brief:SEAT2"]
+    rep = _replay(**{"decide:brief:SEAT2": json.dumps({"status": "not_produced", "note": "the write-up was stopped"}),
+                     "decide:brief:SEAT2:draw2": good})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["unheard"] == [] and decision["order"] == ["SEAT3", "SEAT1", "SEAT2"]
+    assert decision["briefs"]["SEAT2"]["steps"][0]["step"] == "T cells act" and len(decision["decisions"]) == 6
+    tags = _tags(tmp_path)
+    assert sorted({t for t in tags if t.startswith("decide:brief:SEAT2")}) == ["decide:brief:SEAT2", "decide:brief:SEAT2:draw2"]
+    assert [t for t in tags if t.startswith("decide:brief:SEAT1")] == ["decide:brief:SEAT1"]  # heard at once: written up once
+    assert any("SEAT2" in o and "write-up 2" in o for o in objs)
+
+
+def test_first_place_is_open_while_an_advocate_was_never_heard(projects, findings, tmp_path):
+    """A7. Every write-up of SEAT2's advocate is unusable: SEAT2 was compared with nothing, so first place holds
+    only among the two compared, however that pair's askings went."""
+    rep = _replay(**{**_again(), "decide:brief:SEAT2": "not json", "decide:brief:SEAT2#retry": "still not json"})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["unheard"] == ["SEAT2"] and decision["order"] == ["SEAT3", "SEAT1"]
+    assert {t for t in _tags(tmp_path) if t.startswith("decide:brief:SEAT2") and "#" not in t} == {
+        "decide:brief:SEAT2", "decide:brief:SEAT2:draw2", "decide:brief:SEAT2:draw3"}
+    assert any("SEAT2" in o and "not heard" in o and "any of its 3 write-ups" in o for o in objs)
+    assert any(o.startswith("First place is open") and "SEAT2" in o and "2 of the 3" in o for o in objs)
+    text = decide.decision_text(decision)
+    assert "FIRST PLACE IS OPEN: 2 of the 3 seated mechanisms were compared" in text and "First place is firm" not in text
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    assert "**First place is open.**" in md and "First place is firm" not in md
+
+
+def test_a_pi_that_names_neither_was_read_and_first_place_is_not_firm(projects, findings, tmp_path):
+    """A7, second cold review 3. A refusal to choose is not "could not be read"."""
+    neither = json.dumps({"winner": "neither", "basis": ["story"], "why": "These two cannot be separated.", "flip": "x"})
+    rep = _replay(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": neither, "decide:pair:SEAT1:SEAT3:again2#retry": neither})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 6, "won": {"SEAT3": 5, "SEAT1": 0}, "firm": False, **FIRST}
+    assert any("First place is not separated" in o for o in objs) and not any("left out of the count" in o for o in objs)
+
+
+def test_the_objections_about_first_place_are_written_from_the_counts(projects, findings, tmp_path):
+    """Second cold review 6, 8, 9. The unread replies are counted over all replies of the pair, not as confirming
+    replies; one reply "was" left out; and askings won on argument alone are said where first place is not separated."""
+    bad = {f"decide:pair:{a}:{b}{x}{y}": "not json" for a, b in (("SEAT1", "SEAT3"), ("SEAT3", "SEAT1"))
+           for x in (":again1", ":again2") for y in ("", "#retry")}
+    rep = _replay(**{**bad, "decide:pair:SEAT1:SEAT3": "not json", "decide:pair:SEAT1:SEAT3#retry": "not json"})
+    r, ctx = _runner(projects, tmp_path, rep)
+    _decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert any("First place was not confirmed" in o and "none of the 4 confirming replies" in o
+               and "of all the replies about that pair, 5 could not be read" in o for o in objs)
+    one = _replay(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": "not json", "decide:pair:SEAT1:SEAT3:again2#retry": "no"})
+    r1, ctx1 = _runner(projects, tmp_path / "one", one)
+    _d1, _res, objs1 = r1._decide(ctx1, CIRCS, ENTRIES, {}, [])
+    assert any(o.startswith("1 reply about SEAT3 and SEAT1 was left out of the count of first place: 1 could not be read.") for o in objs1)
+    story = _replay(**_again(first="SEAT1", second="SEAT3", basis=("story",)))
+    r2, ctx2 = _runner(projects, tmp_path / "story", story)
+    d2, _res, objs2 = r2._decide(ctx2, CIRCS, ENTRIES, {}, [])
+    assert d2["first"]["won"] == {"SEAT3": 2, "SEAT1": 4} and d2["first"]["story_alone"] == 4
+    assert any("First place is not separated" in o and "4 of them rested on argument alone" in o for o in objs2)

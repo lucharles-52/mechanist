@@ -378,16 +378,18 @@ def test_first_place_is_firm_only_when_every_asking_names_the_leader():
     """A7. The top pair asked again: the two replies that stand and the confirming ones."""
     order = ["SEAT2", "SEAT1", "SEAT3"]
     ds = [_d("SEAT1", "SEAT2", "SEAT2"), _d("SEAT2", "SEAT1", "SEAT2"), _d("SEAT2", "SEAT3", "SEAT3"), _d("SEAT3", "SEAT2", "SEAT3")]
-    again = [_d("SEAT2", "SEAT1", "SEAT2"), _d("SEAT1", "SEAT2", "SEAT2"), _d("SEAT2", "SEAT1", "SEAT2"), _d("SEAT1", "SEAT2", "SEAT2")]
+    again = [_d("SEAT2", "SEAT1", "SEAT2", why="a."), _d("SEAT1", "SEAT2", "SEAT2", why="b."),
+             _d("SEAT2", "SEAT1", "SEAT2", why="c."), _d("SEAT1", "SEAT2", "SEAT2", why="d.")]  # each a new reply
     pair = ["SEAT2", "SEAT1"]
     assert decide.first_place(order, ds, again) == _first(pair, 6, (6, 0), True)
     again[3] = _d("SEAT1", "SEAT2", "SEAT1")  # one asking in six went the other way
     assert decide.first_place(order, ds, again) == _first(pair, 6, (5, 1), False)
-    again[3] = _d("SEAT1", "SEAT2", "SEAT2", counts=False)  # read, and chosen on nothing that counts: nobody won it
+    again[3] = _d("SEAT1", "SEAT2", "SEAT2", counts=False, why="e.")  # read, and chosen on nothing that counts: nobody won it
     assert decide.first_place(order, ds, again) == _first(pair, 6, (5, 0), False)
     # the leader on pairs won who lost the pair itself is not firmly first: the counts say so
     lost = [_d("SEAT1", "SEAT2", "SEAT1"), _d("SEAT2", "SEAT1", "SEAT1")]
-    assert decide.first_place(order, lost, [_d("SEAT2", "SEAT1", "SEAT1"), _d("SEAT1", "SEAT2", "SEAT1")]) == _first(pair, 4, (0, 4), False)
+    more = [_d("SEAT2", "SEAT1", "SEAT1", why="f."), _d("SEAT1", "SEAT2", "SEAT1", why="g.")]
+    assert decide.first_place(order, lost, more) == _first(pair, 4, (0, 4), False)
     assert decide.first_place(["SEAT1"], [], []) == {} and decide.first_place([], [], []) == {}
 
 
@@ -397,6 +399,13 @@ def test_nothing_is_said_about_first_place_when_nothing_was_confirmed():
     ds = [_d("SEAT1", "SEAT2", "SEAT2"), _d("SEAT2", "SEAT1", "SEAT2")]
     assert decide.first_place(order, ds, []) == {}
     assert decide.first_place(order, ds, None) == {}
+    # unless they already disagree: that is "not separated" with no confirming reply at all (second cold review, 2)
+    split = [_d("SEAT1", "SEAT2", "SEAT1"), _d("SEAT2", "SEAT1", "SEAT2")]
+    assert decide.first_place(order, split, []) == _first(order, 2, (1, 1), False)
+    lost = [_d("SEAT1", "SEAT2", "SEAT1"), _d("SEAT2", "SEAT1", "SEAT1")]  # SEAT2 first by its other pairs
+    assert decide.first_place(order, lost, None) == _first(order, 2, (0, 2), False)
+    # and when every confirming reply only repeats them
+    assert decide.first_place(order, split, [dict(split[1]), dict(split[0])]) == _first(order, 2, (1, 1), False, repeats=2)
 
 
 def test_a_reply_that_could_not_be_read_is_no_asking():
@@ -405,7 +414,7 @@ def test_a_reply_that_could_not_be_read_is_no_asking():
     order, pair = ["SEAT2", "SEAT1"], ["SEAT2", "SEAT1"]
     ds = [_d("SEAT1", "SEAT2", "SEAT2"), _d("SEAT2", "SEAT1", "SEAT2")]
     unread = {"a": "SEAT1", "b": "SEAT2", "winner": "", "counts": False, "basis": []}
-    again = [_d("SEAT2", "SEAT1", "SEAT2"), _d("SEAT1", "SEAT2", "SEAT2"), _d("SEAT2", "SEAT1", "SEAT2"), unread]
+    again = [_d("SEAT2", "SEAT1", "SEAT2", why="a."), _d("SEAT1", "SEAT2", "SEAT2", why="b."), _d("SEAT2", "SEAT1", "SEAT2", why="c."), unread]
     assert decide.first_place(order, ds, again) == _first(pair, 5, (5, 0), True, unread=1)
     # a standing reply that could not be read is no asking either
     assert decide.first_place(order, [unread, ds[1]], again[:3]) == _first(pair, 4, (4, 0), True, unread=1)
@@ -472,11 +481,11 @@ def test_a_leader_that_lost_its_own_pair_is_written_from_the_counts():
                 "confirm": again, "first": first}
     text = decide.decision_text(decision)
     assert '"The alpha loop" in 0 of 4 and circuit 1 in 4 of 4' in text
-    assert ('In the pair itself the PI never named "The alpha loop": it is listed first by the order above (pairs won, '
+    assert ('In the pair itself the PI never named "The alpha loop" on a basis that counts: it is listed first by the order above (pairs won, '
             'ties in the earlier order).') in text
     md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
-    assert "it chose The alpha loop never and Myeloid loop 4 times" in md
-    assert "In the pair itself the PI never named The alpha loop" in md
+    assert "the PI chose The alpha loop never and Myeloid loop 4 times" in md
+    assert "In the pair itself the PI never named The alpha loop on a basis that counts" in md
     from mechanist import agents
     assert "each named first in some" not in agents.DECISION_BLOCK  # the prompt may not assert what the counts deny
     assert "from the counts" in agents.DECISION_BLOCK and "challenger's test" in agents.DECISION_BLOCK
@@ -553,3 +562,88 @@ def test_results_a_write_up_has_no_room_for_are_counted_not_cut_in_silence():
     assert "[R1] gene_profile: " in text and "[R3] gene_profile: " in text and "[R2] gene_profile" not in text
     assert "1 more result is not shown here for want of room: R2" in text
     assert agents.role_results([], cap=3500) == "(none)"
+
+
+def test_a_repeat_is_judged_on_the_reply_as_the_pi_gave_it():
+    """A7, second cold review 1 and 10. Code may drop the PI's sentences (E10): two different replies left with no
+    words are two askings, the same reply twice is one, with or without words, and "of its seat" is meant."""
+    order, pair = ["SEAT2", "SEAT1"], ["SEAT2", "SEAT1"]
+
+    def g(a, b, given):
+        return {**_d(a, b, "SEAT2"), "given": given}
+    ds = [g("SEAT1", "SEAT2", "g1"), g("SEAT2", "SEAT1", "g2")]
+    assert decide.first_place(order, ds, [g("SEAT2", "SEAT1", "g3"), g("SEAT1", "SEAT2", "g4")]) == _first(pair, 4, (4, 0), True)
+    assert decide.first_place(order, ds, [dict(ds[1]), dict(ds[0])]) == {}
+    assert decide.first_place(order, ds, [g("SEAT2", "SEAT1", "g1")]) == _first(pair, 3, (3, 0), True)  # the other seat's words
+    # replies kept without words and with no record of how they were given: the same choice twice is a repeat
+    bare = [_d("SEAT1", "SEAT2", "SEAT2"), _d("SEAT2", "SEAT1", "SEAT2")]
+    assert decide.first_place(order, bare, [dict(bare[1]), dict(bare[0])]) == {}
+    # another "flip" is another reply
+    one = {**_d("SEAT1", "SEAT2", "SEAT2", why="known at the bench."), "flip": "blockade fails"}
+    two = {**_d("SEAT2", "SEAT1", "SEAT2", why="the bench result stands."), "flip": "blockade fails"}
+    assert decide.first_place(order, [one, two], [{**one, "flip": "the knockout keeps the response"}]) == _first(pair, 3, (3, 0), True)
+    # check_pair records the reply as given, before any sentence is dropped
+    def pi(n):
+        return decide.check_pair({"winner": 1, "basis": ["bench"], "why": f"It is {n} fold higher in every donor.", "flip": "f"},
+                                 "SEAT2", "SEAT1", _briefs(), [], src="nothing with a number", known=())
+    assert pi(87)["why"] == pi(12)["why"] == "" and pi(87)["given"] != pi(12)["given"] and pi(87)["given"] == pi(87)["given"]
+
+
+def test_a_reply_that_names_neither_was_read_and_nobody_won_it():
+    """A7, second cold review 3. The PI filled in the form and chose neither: that is not a reply that could not be
+    read, and first place is not firm."""
+    order, pair = ["SEAT2", "SEAT1"], ["SEAT2", "SEAT1"]
+    ds = [_d("SEAT1", "SEAT2", "SEAT2"), _d("SEAT2", "SEAT1", "SEAT2")]
+    neither = decide.check_pair({"winner": "neither", "basis": ["story"], "why": "They cannot be separated."}, "SEAT1", "SEAT2", _briefs(), [])
+    assert neither["winner"] == "" and neither["counts"] is False and neither["neither"] is True
+    assert not decide.check_pair(None, "SEAT1", "SEAT2", _briefs(), []).get("neither")
+    assert not decide.check_pair({"status": "not_produced", "winner": None}, "SEAT1", "SEAT2", _briefs(), []).get("neither")
+    again = [_d("SEAT2", "SEAT1", "SEAT2", why="a."), _d("SEAT1", "SEAT2", "SEAT2", why="b."), _d("SEAT2", "SEAT1", "SEAT2", why="c."), neither]
+    assert decide.first_place(order, ds, again) == _first(pair, 6, (5, 0), False)
+
+
+def test_what_is_said_of_a_pair_that_is_not_separated():
+    """A6, A7, second cold review 5, 7, 8: the sentences of the not-separated branch, from the counts."""
+    seated, ds = _two()
+    t = decide.tally(["SEAT1", "SEAT2", "SEAT3"], ds)
+    again = [{**_d("SEAT2", "SEAT1", "SEAT1", why="it explains the lesion."), "flip": "x", "basis": ["story"], "story_alone": True},
+             {**_d("SEAT1", "SEAT2", "SEAT2", why="the bench again."), "flip": "y", "basis": ["bench"]}]
+    first = {**decide.first_place(t["order"], ds, again), "unread": 1}
+    assert (first["askings"], first["won"], first["firm"], first["story_alone"]) == (4, {"SEAT2": 3, "SEAT1": 1}, False, 1)
+    decision = {"contenders": seated, "decisions": ds, **t, "briefs": _briefs(), "challenge": {}, "unseated": [],
+                "confirm": again, "first": first}
+    text = decide.decision_text(decision)
+    line = next(x for x in text.split("\n") if x.startswith("FIRST PLACE IS NOT SEPARATED"))
+    assert "of 4 askings of that pair" in line and "asked 4 times" not in line
+    assert "1 of the 4 askings rested on argument alone." in line
+    assert "Left out of this count: 1 reply that could not be read." in line
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    para = next(x for x in md.split("\n") if x.startswith("**First place is not separated.**"))
+    assert "each a new reply" not in para and "times in all" not in para
+    assert "argument alone" in para and "Left out of this count: 1 reply that could not be read." in para
+
+
+def test_first_place_is_open_while_a_seated_mechanism_was_not_compared():
+    """A7. An unheard mechanism was put against nothing: first place holds only among those compared, the text and
+    the report say so with the count, and neither calls first place firm."""
+    seated, _ds = _two()
+    ds = [{**_d(a, b, w), "why": "known at the bench.", "flip": "blockade fails", "basis": ["bench"]} for a, b, w in (
+        ("SEAT1", "SEAT2", "SEAT2"), ("SEAT2", "SEAT1", "SEAT2"))]
+    t = decide.tally(["SEAT1", "SEAT2"], ds)
+    again = [{**_d("SEAT2", "SEAT1", "SEAT2", why="again."), "flip": "f", "basis": ["bench"]},
+             {**_d("SEAT1", "SEAT2", "SEAT2", why="once more."), "flip": "g", "basis": ["bench"]}]
+    first = decide.first_place(t["order"], ds, again)
+    assert first["firm"] is True  # the pair itself: 4 of 4
+    decision = {"contenders": seated, "decisions": ds, **t, "briefs": _briefs(), "challenge": {}, "unseated": [],
+                "confirm": again, "first": first, "unheard": ["SEAT3"]}
+    text = decide.decision_text(decision)
+    assert "FIRST PLACE IS OPEN: 2 of the 3 seated mechanisms were compared" in text and "A third mechanism" in text
+    assert "First place is firm" not in text and "Among the 2 compared" in text
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    assert "**First place is open.**" in md and "2 of the 3 seated mechanisms were compared" in md and "A third mechanism" in md
+    assert "First place is firm" not in md
+    heard = {**decision, "unheard": []}
+    assert "FIRST PLACE IS OPEN" not in decide.decision_text(heard) and "First place is firm" in decide.decision_text(heard)
+    from mechanist import agents
+    assert "FIRST PLACE IS OPEN" in agents.DECISION_BLOCK and "five" not in agents.DECISION_BLOCK
+    assert "The pair at the top of the order was put to the PI again." not in agents.DECISION_BLOCK  # second cold review 4

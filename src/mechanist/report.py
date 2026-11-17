@@ -864,12 +864,20 @@ def decision_section(ctx: dict) -> list[str]:
                  f"{', '.join(BASIS_WORDS.get(g, g) for g in b.get('grounds') or []) or 'argument only'} |")
     L.append("")
     f = d.get("first") or {}
-    if f.get("pair"):  # A7: the pair at the top was asked again
+    out = d.get("unheard") or []
+    if out:  # A7: a seated mechanism was compared with nothing
+        k = len(d["order"])
+        L += [(f"**First place is open.** {k} of the {k + len(out)} seated mechanisms were compared. Not compared, "
+               f"because no write-up of its advocate could be read: {'; '.join(name(x) for x in out)}. "
+               f"{name(d['order'][0])} is first only among the {k} compared; a mechanism that was not compared holds no "
+               "place, high or low."), ""]
+    if f.get("pair"):  # A7: the askings of the pair at the top
         a, b = f["pair"]
         n, won = f.get("askings", 0), f.get("won") or {}
         alone, left = f.get("story_alone") or 0, decide.left_out_words(f)  # A6, and the replies that were no asking
         if f.get("firm"):
-            L += [(f"**First place is firm.** The first two were put to the PI again, each a new reply: it named "
+            L += [((f"Among the {len(d['order'])} compared, the first two were put to the PI again: it named " if out else
+                    "**First place is firm.** The first two were put to the PI again: it named ") +
                    f"{name(a)} ahead of {name(b)} in all {n} askings of that pair"
                    + (f" ({alone} of the {n} on argument alone, with no evidence basis)" if alone else "") + "."
                    + (f" {left}" if left else "")), ""]
@@ -878,11 +886,11 @@ def decision_section(ctx: dict) -> list[str]:
             flips = decide.first_place_flips(d)
             settle = "; ".join(f"when it chose {name(k)}: {decide.pair_in_words(flips[k]['flip'], flips[k], named)}"
                                for k in (a, b) if k in flips)
-            L += [(f"**First place is not separated.** The first two were put to the PI {n} times in all, each a new "
-                   f"reply: it chose {name(a)} {_times(won.get(a, 0))} and {name(b)} {_times(won.get(b, 0))}"
+            L += [(f"**First place is not separated.** Of {n} askings of the first two, the PI chose "
+                   f"{name(a)} {_times(won.get(a, 0))} and {name(b)} {_times(won.get(b, 0))}"
                    + (f" ({_times(none)} its choice rested on nothing the material carries)" if none else "") + "."
                    + (f" {_times(alone).capitalize()} it chose on argument alone, with no evidence basis." if alone else "")
-                   + (f" In the pair itself the PI never named {name(a)}: it is listed first by the order of the table "
+                   + (f" In the pair itself the PI never named {name(a)} on a basis that counts: it is listed first by the order of the table "
                       f"(pairs won, ties in the earlier order)." if not won.get(a) and won.get(b) else "")
                    + (f" {left}" if left else "") +
                    " The table keeps them in the order the first askings gave; the answer treats them as joint first."

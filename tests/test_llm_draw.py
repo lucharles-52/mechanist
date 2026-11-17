@@ -60,8 +60,12 @@ def test_a_saved_reply_is_never_found_half_written(tmp_path, monkeypatch):
         seen.append(self)
         return real(self, text, *a, **kw)
     monkeypatch.setattr(pathlib.Path, "write_text", spy)
+    import os
+    moved, rename = [], os.replace
+    monkeypatch.setattr(os, "replace", lambda a, b: (moved.append((str(a), str(b))), rename(a, b))[1])
     assert llm.complete("t", "s", "u") == "reply 1"
     cache = tmp_path / "llm_cache"
     kept = [f for f in cache.iterdir()]
     assert len(kept) == 1 and kept[0].suffix == ".json" and json.loads(kept[0].read_text())["response"] == "reply 1"
     assert not any(f.parent == cache and f.suffix == ".json" for f in seen)  # never written in place
+    assert len(moved) == 1 and moved[0][1] == str(kept[0]) and moved[0][0] != moved[0][1]  # renamed into place, once

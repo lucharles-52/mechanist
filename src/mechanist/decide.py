@@ -6,6 +6,7 @@ reading against a mechanism needs E2's positive control (both in investigate.py)
 
 from __future__ import annotations
 
+import hashlib
 import re
 
 from mechanist import investigate as inv
@@ -326,8 +327,14 @@ def check_pair(raw, a: str, b: str, briefs: dict, readings: list[dict], challeng
             dropped.append({"basis": x, "why": why})
         else:
             kept.append(x)
-    return {"a": a, "b": b, "winner": winner, "basis": kept, "dropped": dropped, "why": said(raw.get("why"), 800),
-            "flip": said(raw.get("flip"), 600), "counts": bool(winner and kept), "story_alone": kept == ["story"]}
+    out = {"a": a, "b": b, "winner": winner, "basis": kept, "dropped": dropped, "why": said(raw.get("why"), 800),
+           "flip": said(raw.get("flip"), 600), "counts": bool(winner and kept), "story_alone": kept == ["story"]}
+    given = [" ".join(str(raw.get(k) or "").split()) for k in ("winner", "why", "flip")]
+    if any(given):  # A7: the reply as the PI gave it, before any sentence was dropped: what a repeat is judged on
+        out["given"] = hashlib.sha256("\x1f".join(given).encode()).hexdigest()[:16]
+    if given[0] and not winner:  # A7: the form was filled in and names neither: read, and nobody won it
+        out["neither"] = True
+    return out
 
 
 def latest_replies(decisions: list[dict]) -> dict:
@@ -368,28 +375,32 @@ def tally(keys: list[str], decisions: list[dict]) -> dict:
 
 def top_askings(order: list[str], decisions: list[dict], confirm: list[dict]) -> dict:
     """A7. The replies of the pair at the top of the order that are askings of first place: the two that stand, then
-    the confirming ones. Two kinds of reply are no asking and are counted apart: one that could not be read (it
-    names no winner: stopped by the safety filter, or unusable after its retry), and a confirming reply that repeats
-    an earlier reply of its seat word for word (same choice, same "why", same "flip": the backend gave no fresh
-    draw, L4). {"rows": the askings, "asked": the confirming replies there were, "fresh": those among the rows,
+    the confirming ones. Two kinds of reply are no asking and are counted apart: one that could not be read (stopped
+    by the safety filter, or unusable after its retry; a reply that names neither of the two was read), and a
+    confirming reply that repeats an earlier reply of its seat word for word (the same choice, "why" and "flip" as
+    the PI gave them, `given`; for a reply saved without it, as they were kept: the backend gave no fresh draw,
+    L4). {"rows": the askings, "asked": the confirming replies there were, "fresh": those among the rows,
     "unread", "repeats": the replies left out}. {} when fewer than two are in the order."""
     if len(order or []) < 2:
         return {}
     x, y = order[0], order[1]
 
     def words(d):
-        return (d.get("a"), d.get("winner"), d.get("why") or "", d.get("flip") or "")
+        return (d.get("a"), d.get("given") or (d.get("winner"), d.get("why") or "", d.get("flip") or ""))
+
+    def read(d):
+        return bool(d.get("winner") or d.get("neither"))
     latest = latest_replies(decisions)
     stand = [latest[p] for p in ((x, y), (y, x)) if p in latest]
     seen = [words(d) for d in decisions or [] if {d.get("a"), d.get("b")} == {x, y}]
-    rows, fresh, repeats = [d for d in stand if d.get("winner")], 0, 0
+    rows, fresh, repeats = [d for d in stand if read(d)], 0, 0
     unread = len(stand) - len(rows)
     again = [d for d in confirm or [] if {d.get("a"), d.get("b")} == {x, y}]
     for d in again:
         w = words(d)
-        if not d.get("winner"):
+        if not read(d):
             unread += 1
-        elif (w[2] or w[3]) and w in seen:
+        elif w in seen:
             repeats += 1
         else:
             rows.append(d)
@@ -402,15 +413,20 @@ def first_place(order: list[str], decisions: list[dict], confirm: list[dict]) ->
     """A7. Whether first place holds when the pair at the top of the order is asked again, from its askings
     (`top_askings`). {"pair": [first, second], "askings": how many, "won": {each: the askings that named it on a
     basis that counts}, "firm": every asking named the first, "story_alone": the askings won on argument alone (A6),
-    "unread", "repeats": the replies left out of the count}. A reply that was read and chose on nothing that counts
-    is an asking nobody won, so it leaves first place not firm. {} when nothing was confirmed: fewer than two in the
-    order, no confirming asking, or none that counts as one. The decision then says nothing about first place."""
+    "unread", "repeats": the replies left out of the count}. A reply that was read and chose on nothing that counts,
+    or named neither, is an asking nobody won, so it leaves first place not firm. {} when there is nothing to say:
+    fewer than two in the order, or no confirming reply that counts as an asking while the replies that stand all
+    name the first (nothing was confirmed). Replies that stand and do not all name the first are "not separated"
+    with or without a confirming reply. "firm" is about this pair: with a seated mechanism not heard, first place is
+    open whatever it says (`decision["unheard"]`)."""
     top = top_askings(order, decisions, confirm)
-    if not top or not top["fresh"]:
+    if not top or not top["rows"]:
         return {}
     x, y = order[0], order[1]
     rows = top["rows"]
     won = {k: sum(1 for d in rows if d.get("counts") and d.get("winner") == k) for k in (x, y)}
+    if won[x] == len(rows) and not top["fresh"]:
+        return {}
     return {"pair": [x, y], "askings": len(rows), "won": won, "firm": won[x] == len(rows),
             "story_alone": sum(1 for d in rows if d.get("counts") and d.get("story_alone")),
             "unread": top["unread"], "repeats": top["repeats"]}
@@ -599,12 +615,19 @@ def decision_text(decision: dict) -> str:
                      + (f" | rests on: {', '.join(b['grounds'])}" if b.get("grounds") else "")
                      + (f" | prediction: {say(b['prediction'])}" if b.get("prediction") else ""))
     f = decision.get("first") or {}
-    if f.get("pair"):  # A7: the top pair was asked again
+    order, out = decision.get("order") or [], decision.get("unheard") or []
+    if order and out:  # A7: a seated mechanism was compared with nothing
+        lines.append(f"FIRST PLACE IS OPEN: {len(order)} of the {len(order) + len(out)} seated mechanisms were compared. "
+                     f"Not compared, because no write-up of its advocate could be read: {'; '.join(nm(k) for k in out)}. "
+                     f"{nm(order[0])} is first only among the {len(order)} compared; a mechanism that was not compared "
+                     f"holds no place, high or low.")
+    if f.get("pair"):  # A7: the askings of the top pair
         x, y = f["pair"]
         n, won = f.get("askings", 0), f.get("won") or {}
         alone, left = f.get("story_alone") or 0, left_out_words(f)  # A6, and the replies that were no asking
         if f.get("firm"):
-            lines.append(f"First place is firm: {nm(x)} was named ahead of {nm(y)} in all {n} askings of that pair"
+            lines.append((f"Among the {len(order)} compared, " if out else "First place is firm: ")
+                         + f"{nm(x)} was named ahead of {nm(y)} in all {n} askings of that pair"
                          + (f" ({alone} of the {n} on argument alone: no evidence basis was carried)" if alone else "")
                          + "." + (f" {left}" if left else ""))
         else:
@@ -612,11 +635,11 @@ def decision_text(decision: dict) -> str:
             flips = first_place_flips(decision)
             settle = "; ".join(f"when it chose {nm(k)}: {pair_in_words(flips[k]['flip'], flips[k], named)}"
                                for k in (x, y) if k in flips)
-            lines.append(f"FIRST PLACE IS NOT SEPARATED between {nm(x)} and {nm(y)}: asked {n} times which of the two goes "
-                         f"to the bench first, the PI named {nm(x)} in {won.get(x, 0)} of {n} and {nm(y)} in "
+            lines.append(f"FIRST PLACE IS NOT SEPARATED between {nm(x)} and {nm(y)}: of {n} askings of that pair (which "
+                         f"of the two goes to the bench first), the PI named {nm(x)} in {won.get(x, 0)} of {n} and {nm(y)} in "
                          f"{won.get(y, 0)} of {n}" + (f" ({none} decided nothing)" if none else "") + "."
                          + (f" {alone} of the {n} askings rested on argument alone." if alone else "")
-                         + (f" In the pair itself the PI never named {nm(x)}: it is listed first by the order above "
+                         + (f" In the pair itself the PI never named {nm(x)} on a basis that counts: it is listed first by the order above "
                             f"(pairs won, ties in the earlier order)." if not won.get(x) and won.get(y) else "")
                          + (f" {left}" if left else "")
                          + (f" What the PI said would make it choose the other: {settle}" if settle else ""))
