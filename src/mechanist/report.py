@@ -843,7 +843,7 @@ def decision_section(ctx: dict) -> list[str]:
 
     def say(t):  # Q8: a role's sentence with seat labels replaced by the mechanisms' names
         return decide.in_words(t, named)
-    not_heard = ("Not heard, so not ranked (the advocate's write-up could not be read; still candidates, and their "
+    not_heard = ("Not heard, so not ranked (the advocate's write-up could not be used; still candidates, and their "
                  "absence from the order says nothing against them): " + "; ".join(name(k) for k in d.get("unheard") or []) + ".")
     if not d.get("order"):  # A7: fewer than two advocates heard
         return ["## How the order was decided", "",
@@ -867,9 +867,11 @@ def decision_section(ctx: dict) -> list[str]:
     out = d.get("unheard") or []
     if out:  # A7: a seated mechanism was compared with nothing
         k = len(d["order"])
+        lead = (f"{name(f['pair'][0])} and {name(f['pair'][1])} lead" if f.get("pair") and not f.get("firm")
+                else f"{name(d['order'][0])} is first")  # as the askings of the top pair went
         L += [(f"**First place is open.** {k} of the {k + len(out)} seated mechanisms were compared. Not compared, "
-               f"because no write-up of its advocate could be read: {'; '.join(name(x) for x in out)}. "
-               f"{name(d['order'][0])} is first only among the {k} compared; a mechanism that was not compared holds no "
+               f"because no write-up of its advocate could be used: {'; '.join(name(x) for x in out)}. "
+               f"{lead} only among the {k} compared; a mechanism that was not compared holds no "
                "place, high or low."), ""]
     if f.get("pair"):  # A7: the askings of the pair at the top
         a, b = f["pair"]

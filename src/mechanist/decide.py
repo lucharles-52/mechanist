@@ -332,8 +332,6 @@ def check_pair(raw, a: str, b: str, briefs: dict, readings: list[dict], challeng
     given = [" ".join(str(raw.get(k) or "").split()) for k in ("winner", "why", "flip")]
     if any(given):  # A7: the reply as the PI gave it, before any sentence was dropped: what a repeat is judged on
         out["given"] = hashlib.sha256("\x1f".join(given).encode()).hexdigest()[:16]
-    if given[0] and not winner:  # A7: the form was filled in and names neither: read, and nobody won it
-        out["neither"] = True
     return out
 
 
@@ -375,9 +373,9 @@ def tally(keys: list[str], decisions: list[dict]) -> dict:
 
 def top_askings(order: list[str], decisions: list[dict], confirm: list[dict]) -> dict:
     """A7. The replies of the pair at the top of the order that are askings of first place: the two that stand, then
-    the confirming ones. Two kinds of reply are no asking and are counted apart: one that could not be read (stopped
-    by the safety filter, or unusable after its retry; a reply that names neither of the two was read), and a
-    confirming reply that repeats an earlier reply of its seat word for word (the same choice, "why" and "flip" as
+    the confirming ones. Two kinds of reply are no asking and are counted apart: one that gave no choice (stopped
+    by the safety filter, unusable after its retry, or naming neither of the two: the form has no field in which to
+    abstain, A1), and a confirming reply that repeats an earlier reply of its seat word for word (the same choice, "why" and "flip" as
     the PI gave them, `given`; for a reply saved without it, as they were kept: the backend gave no fresh draw,
     L4). {"rows": the askings, "asked": the confirming replies there were, "fresh": those among the rows,
     "unread", "repeats": the replies left out}. {} when fewer than two are in the order."""
@@ -389,7 +387,7 @@ def top_askings(order: list[str], decisions: list[dict], confirm: list[dict]) ->
         return (d.get("a"), d.get("given") or (d.get("winner"), d.get("why") or "", d.get("flip") or ""))
 
     def read(d):
-        return bool(d.get("winner") or d.get("neither"))
+        return bool(d.get("winner"))
     latest = latest_replies(decisions)
     stand = [latest[p] for p in ((x, y), (y, x)) if p in latest]
     seen = [words(d) for d in decisions or [] if {d.get("a"), d.get("b")} == {x, y}]
@@ -413,8 +411,8 @@ def first_place(order: list[str], decisions: list[dict], confirm: list[dict]) ->
     """A7. Whether first place holds when the pair at the top of the order is asked again, from its askings
     (`top_askings`). {"pair": [first, second], "askings": how many, "won": {each: the askings that named it on a
     basis that counts}, "firm": every asking named the first, "story_alone": the askings won on argument alone (A6),
-    "unread", "repeats": the replies left out of the count}. A reply that was read and chose on nothing that counts,
-    or named neither, is an asking nobody won, so it leaves first place not firm. {} when there is nothing to say:
+    "unread", "repeats": the replies left out of the count}. A reply that chose on nothing that counts is an asking
+    nobody won, so it leaves first place not firm. {} when there is nothing to say:
     fewer than two in the order, or no confirming reply that counts as an asking while the replies that stand all
     name the first (nothing was confirmed). Replies that stand and do not all name the first are "not separated"
     with or without a confirming reply. "firm" is about this pair: with a seated mechanism not heard, first place is
@@ -435,7 +433,7 @@ def first_place(order: list[str], decisions: list[dict], confirm: list[dict]) ->
 def left_out_words(f: dict) -> str:
     """A7. The replies of the top pair that were not counted as askings, in one sentence; "" when all were."""
     u, r = f.get("unread") or 0, f.get("repeats") or 0
-    parts = [f"{u} repl{'y' if u == 1 else 'ies'} that could not be read"] if u else []
+    parts = [f"{u} repl{'y' if u == 1 else 'ies'} that gave no choice (unreadable, or naming neither of the two)"] if u else []
     if r:
         parts.append(f"{r} " + ("" if u else f"repl{'y' if r == 1 else 'ies'} ") + "that repeated an earlier reply word for word")
     return "Left out of this count: " + ", ".join(parts) + "." if parts else ""
@@ -616,10 +614,12 @@ def decision_text(decision: dict) -> str:
                      + (f" | prediction: {say(b['prediction'])}" if b.get("prediction") else ""))
     f = decision.get("first") or {}
     order, out = decision.get("order") or [], decision.get("unheard") or []
-    if order and out:  # A7: a seated mechanism was compared with nothing
+    if order and out:  # A7: a seated mechanism was compared with nothing; who leads is said as the top pair's askings went
+        lead = (f"{nm(f['pair'][0])} and {nm(f['pair'][1])} lead" if f.get("pair") and not f.get("firm")
+                else f"{nm(order[0])} is first")
         lines.append(f"FIRST PLACE IS OPEN: {len(order)} of the {len(order) + len(out)} seated mechanisms were compared. "
-                     f"Not compared, because no write-up of its advocate could be read: {'; '.join(nm(k) for k in out)}. "
-                     f"{nm(order[0])} is first only among the {len(order)} compared; a mechanism that was not compared "
+                     f"Not compared, because no write-up of its advocate could be used: {'; '.join(nm(k) for k in out)}. "
+                     f"{lead} only among the {len(order)} compared; a mechanism that was not compared "
                      f"holds no place, high or low.")
     if f.get("pair"):  # A7: the askings of the top pair
         x, y = f["pair"]
@@ -658,7 +658,7 @@ def decision_text(decision: dict) -> str:
                      f"{ch.get('result')}" + ("" if ch.get("counts") else f" (does not count: {say(ch.get('note')) or '-'})")
                      + (f" {say(ch['text'])}" if ch.get("text") else ""))
     for k in decision.get("unheard") or []:
-        lines.append(f"Not heard (its advocate's write-up could not be read; not ranked, still a candidate, and its "
+        lines.append(f"Not heard (its advocate's write-up could not be used; not ranked, still a candidate, and its "
                      f"absence from the order says nothing against it): {full(k)}")
     for u in decision.get("unseated") or []:
         lines.append(f"Not seated ({'an artefact explanation, for the checks' if u.get('rests_on') == ARTIFACT else 'still a candidate'}): "

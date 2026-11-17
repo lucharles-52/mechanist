@@ -429,9 +429,9 @@ def test_a_confirming_reply_that_could_not_be_read_is_left_out_and_said(projects
     decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
     assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 5, "won": {"SEAT3": 5, "SEAT1": 0}, "firm": True,
                                  **FIRST, "unread": 1}
-    assert any("left out of the count of first place" in o and "1 could not be read" in o for o in objs)
+    assert any("left out of the count of first place" in o and "1 gave no choice (unreadable, or naming neither of the two)" in o for o in objs)
     assert not any("not separated" in o for o in objs)
-    assert "Left out of this count: 1 reply that could not be read." in decide.decision_text(decision)
+    assert "Left out of this count: 1 reply that gave no choice (unreadable, or naming neither of the two)." in decide.decision_text(decision)
 
 
 def test_one_asking_the_other_way_leaves_the_top_two_not_separated_and_the_answer_is_told(projects, findings, tmp_path,
@@ -528,22 +528,69 @@ def test_first_place_is_open_while_an_advocate_was_never_heard(projects, finding
     assert decision["unheard"] == ["SEAT2"] and decision["order"] == ["SEAT3", "SEAT1"]
     assert {t for t in _tags(tmp_path) if t.startswith("decide:brief:SEAT2") and "#" not in t} == {
         "decide:brief:SEAT2", "decide:brief:SEAT2:draw2", "decide:brief:SEAT2:draw3"}
-    assert any("SEAT2" in o and "not heard" in o and "any of its 3 write-ups" in o for o in objs)
-    assert any(o.startswith("First place is open") and "SEAT2" in o and "2 of the 3" in o for o in objs)
+    assert any(o.startswith("The advocate of SEAT2 was not heard: none of its 3 write-ups could be used") for o in objs)
+    assert any(o.startswith("First place is open: SEAT2 was not compared, so SEAT3 is first only among the 2 of the 3") for o in objs)
     text = decide.decision_text(decision)
     assert "FIRST PLACE IS OPEN: 2 of the 3 seated mechanisms were compared" in text and "First place is firm" not in text
     md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
     assert "**First place is open.**" in md and "First place is firm" not in md
 
 
-def test_a_pi_that_names_neither_was_read_and_first_place_is_not_firm(projects, findings, tmp_path):
-    """A7, second cold review 3. A refusal to choose is not "could not be read"."""
-    neither = json.dumps({"winner": "neither", "basis": ["story"], "why": "These two cannot be separated.", "flip": "x"})
-    rep = _replay(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": neither, "decide:pair:SEAT1:SEAT3:again2#retry": neither})
+def test_a_pi_that_names_neither_gave_no_choice_and_is_left_out(projects, findings, tmp_path):
+    """A1, A7, third cold review 1.1, 3.1. The form has no field in which to abstain. A reply that names neither, or
+    gives something that is not one of the two seats, also when asked once more, is left out and said; the five
+    that chose still decide first place."""
+    for i, winner in enumerate(("neither", "Mechanism 1")):
+        off = json.dumps({"winner": winner, "basis": ["story"], "why": "These two cannot be separated.", "flip": "x"})
+        rep = _replay(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": off, "decide:pair:SEAT1:SEAT3:again2#retry": off})
+        r, ctx = _runner(projects, tmp_path / str(i), rep)
+        decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+        assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 5, "won": {"SEAT3": 5, "SEAT1": 0}, "firm": True,
+                                     **FIRST, "unread": 1}, winner
+        assert any(o.startswith("1 reply about SEAT3 and SEAT1 was left out of the count of first place: 1 gave no choice")
+                   for o in objs) and not any("not separated" in o for o in objs), winner
+
+
+def test_a_write_up_with_nothing_left_once_checked_is_written_up_again(projects, findings, tmp_path):
+    """A3, A7, third cold review 3.2. A write-up whose only content is a sentence with a number its sources lack is
+    read, and nothing is left of it once checked. That is as unusable as one that cannot be read: the next draw is
+    asked for, and with none usable the mechanism is not heard (it used to be ranked last on an empty brief)."""
+    empty = json.dumps({"version": "The signal is 87123 fold higher in the disease.", "steps": [], "data_for": []})
+    good = _replay()["decide:brief:SEAT2"]
+    r, ctx = _runner(projects, tmp_path / "one", _replay(**{"decide:brief:SEAT2": empty, "decide:brief:SEAT2:draw2": good}))
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["unheard"] == [] and decision["briefs"]["SEAT2"]["version"] == "T loop"
+    assert any(o == "The advocate's brief for SEAT2 is write-up 2: the 1 before it could not be used." for o in objs)
+    r3, ctx3 = _runner(projects, tmp_path / "all", _replay(**{**_again(), "decide:brief:SEAT2": empty}))
+    d3, _res, objs3 = r3._decide(ctx3, CIRCS, ENTRIES, {}, [])
+    assert d3["unheard"] == ["SEAT2"] and d3["order"] == ["SEAT3", "SEAT1"]
+    assert all("SEAT2" not in (d["a"], d["b"]) for d in d3["decisions"])  # it lost no pair on an empty brief
+    assert any(o.startswith("The advocate of SEAT2 was not heard: none of its 3 write-ups could be used") for o in objs3)
+    assert "because no write-up of its advocate could be used" in decide.decision_text(d3)
+
+
+def test_a_challenger_whose_write_up_cannot_be_read_is_said_as_that(projects, findings, tmp_path):
+    """L4, third cold review 1.2. The challenger is written up once. When that reply cannot be read the challenge does
+    not count, and the objection says the write-up could not be read, not that it "names no rival"."""
+    rep = _replay(**{**_again(), "decide:challenge": "not json", "decide:challenge#retry": "still not json"})
     r, ctx = _runner(projects, tmp_path, rep)
     decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
-    assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 6, "won": {"SEAT3": 5, "SEAT1": 0}, "firm": False, **FIRST}
-    assert any("First place is not separated" in o for o in objs) and not any("left out of the count" in o for o in objs)
+    assert decision["challenge"]["counts"] is False
+    assert "The challenger's write-up could not be read: the challenge to SEAT3 does not count." in objs
+    assert not any("names no rival" in o for o in objs)
+
+
+def test_open_and_not_separated_together_name_no_single_first(projects, findings, tmp_path):
+    """A7, third cold review 7.1. SEAT2 never heard, and the pair that was compared split when asked again."""
+    rep = _replay(**{**_again(first="SEAT1", second="SEAT3"), "decide:brief:SEAT2": "not json",
+                     "decide:brief:SEAT2#retry": "still not json"})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["unheard"] == ["SEAT2"] and decision["first"]["firm"] is False
+    assert any(o.startswith("First place is open: SEAT2 was not compared, so SEAT3 and SEAT1 lead only among the 2 of the 3")
+               for o in objs)
+    assert not any("is first only among" in o for o in objs)
+    assert "is first only among" not in decide.decision_text(decision)
 
 
 def test_the_objections_about_first_place_are_written_from_the_counts(projects, findings, tmp_path):
@@ -555,11 +602,11 @@ def test_the_objections_about_first_place_are_written_from_the_counts(projects, 
     r, ctx = _runner(projects, tmp_path, rep)
     _decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
     assert any("First place was not confirmed" in o and "none of the 4 confirming replies" in o
-               and "of all the replies about that pair, 5 could not be read" in o for o in objs)
+               and "of all the replies about that pair, 5 gave no choice (unreadable, or naming neither of the two)" in o for o in objs)
     one = _replay(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": "not json", "decide:pair:SEAT1:SEAT3:again2#retry": "no"})
     r1, ctx1 = _runner(projects, tmp_path / "one", one)
     _d1, _res, objs1 = r1._decide(ctx1, CIRCS, ENTRIES, {}, [])
-    assert any(o.startswith("1 reply about SEAT3 and SEAT1 was left out of the count of first place: 1 could not be read.") for o in objs1)
+    assert any(o.startswith("1 reply about SEAT3 and SEAT1 was left out of the count of first place: 1 gave no choice (unreadable, or naming neither of the two).") for o in objs1)
     story = _replay(**_again(first="SEAT1", second="SEAT3", basis=("story",)))
     r2, ctx2 = _runner(projects, tmp_path / "story", story)
     d2, _res, objs2 = r2._decide(ctx2, CIRCS, ENTRIES, {}, [])

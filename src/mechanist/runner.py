@@ -173,7 +173,7 @@ class RunConfig(BaseModel):
     ruled_out_items: int = 24  # rejections stress-tested, most direct first (hypotheses, roles, set-aside links, ...)
     decide: bool = True  # the decision before the answer (SPEC A): roles, then every pair of contenders decided
     decide_contenders: int = 5  # mechanisms seated: every circuit, then the read-out's standing mechanisms
-    decide_reads: int = 3  # times each reader's thread is written up; a reading that counts in any of them is kept (A4)
+    decide_reads: int = 3  # times each reader's thread is written up, a reading that counts in any of them kept (A4); and the most write-ups asked of an advocate before it counts as not heard (A3)
     decide_confirm: int = 2  # times the top pair is asked again, in both seats, to say whether first place is firm (A7)
     novelty: bool = True  # stage 10: what is new and publishable (staged workflow); false leaves the stage out
     novelty_steps: int = 12  # the senior author's own searches per round, beyond the code's sweep
@@ -2268,7 +2268,7 @@ class Runner:
         reader, the timeline keeper and the clinician; each thread written up and checked by code (decide.py); every
         pair put to the PI in both orders; the challenger's test aimed at the leader, and its pair asked again when
         the test counts; then the pair at the top asked again, to say whether first place is firm or the top two are
-        not separated (A7). A contender whose advocate's write-up could not be read, or says nothing, was not heard: it
+        not separated (A7). A contender whose advocate left no write-up that can be used (A3) was not heard: it
         is not ranked and is named as such (A7); with fewer than two heard the decision carries no order. Returns
         (the decision, the role threads' new results, objections). ({}, [], []) when it is switched off or fewer
         than two mechanisms sit."""
@@ -2331,22 +2331,24 @@ class Runner:
         briefs, readings, unheard = {}, [], []
         for c in seated:
             q = thread(agents.ADVOCATE_MARK.format(key=c["key"]))
-            raw, n = None, 0
+            n, brief = 0, decide.check_brief(None, c["key"], had(q), pool(), lab)
             if q is not None:  # A3: a write-up that cannot be used is asked for again, a fresh draw (L4) each time
                 user = material(q, f"MECHANISM {c['key']}: {c['title']}\n{c['summary']}")
                 for n in range(max(1, self.cfg.decide_reads)):
                     raw = agents.role_readout(self.llm, f"decide:brief:{c['key']}" + (f":draw{n + 1}" if n else ""),
                                               agents.BRIEF_SYSTEM, user, draw=n)
-                    if decide.heard(raw):
+                    brief = decide.check_brief(raw, c["key"], had(q), pool(), lab)
+                    if decide.heard(brief):  # judged on what is left once checked: unreadable and emptied are one case
                         break
-            if not decide.heard(raw):  # A7: not heard, so not ranked; it never loses a pair for its advocate's silence
+            if not decide.heard(brief):  # A7: not heard, so not ranked; it never loses a pair for its advocate's silence
                 unheard.append(c["key"])
-                objs.append(f"The advocate's brief for {c['key']} " + ("could not be read" if raw is None else "says nothing")
-                            + (f" in any of its {n + 1} write-ups" if n else "")
-                            + f": {c['key']} was not heard, so it is not ranked and stays a candidate.")
+                objs.append(f"The advocate of {c['key']} was not heard: "
+                            + ("it left no thread to write up" if q is None else
+                               f"none of its {n + 1} write-ups could be used" if n else "its write-up could not be used")
+                            + f" (unreadable, or nothing left once checked). {c['key']} is not ranked and stays a candidate.")
             elif n:
                 objs.append(f"The advocate's brief for {c['key']} is write-up {n + 1}: the {n} before it could not be used.")
-            briefs[c["key"]] = decide.check_brief(raw, c["key"], had(q), pool(), lab)
+            briefs[c["key"]] = brief
             objs += [f"{c['key']}: {s['step'][:80]}: {s['note']}" for s in briefs[c["key"]]["steps"] if s["note"]]
         for rd, aspects in decide.ASPECTS.items():
             q = thread(agents.READER_MARKS[rd])
@@ -2415,7 +2417,10 @@ class Runner:
         raw = agents.role_readout(self.llm, "decide:challenge", agents.CHALLENGE_SYSTEM, material(
             cq, f"THE LEADER: {leader}. ITS NEAREST RIVAL: {rival}.\nTHE MECHANISMS:\n{table}")) if cq is not None else None
         challenge = decide.check_challenge(raw, leader, heard, cq.result_ids if cq is not None else [], pool(), lab)
-        if challenge["note"]:
+        if raw is None:  # L4: one write-up; unreadable is said as that, not as a challenge that named no rival
+            objs.append(("The challenger left no thread to write up" if cq is None else
+                         "The challenger's write-up could not be read") + f": the challenge to {leader} does not count.")
+        elif challenge["note"]:
             objs.append(f"The challenge to {leader} does not count: {challenge['note']}")
         if challenge["counts"]:  # the leader's pair with that rival is asked again, the test in front of the PI
             decisions += ask([(leader, challenge["rival"]), (challenge["rival"], leader)], "decide:pair2", challenge)
@@ -2431,7 +2436,7 @@ class Runner:
         first = decide.first_place(t["order"], decisions, confirm)
         top = decide.top_askings(t["order"], decisions, confirm)
         out = " and ".join(
-            ([f"{top['unread']} could not be read"] if top["unread"] else [])
+            ([f"{top['unread']} gave no choice (unreadable, or naming neither of the two)"] if top["unread"] else [])
             + ([f"{top['repeats']} repeated an earlier reply word for word (the backend gave no fresh draw)"]
                if top["repeats"] else []))
         left = top["unread"] + top["repeats"]
@@ -2449,11 +2454,11 @@ class Runner:
                                                   if first["story_alone"] else ""))
         if unheard:  # A7: a seated mechanism was compared with nothing
             objs.append(f"First place is open: {', '.join(unheard)} {'was' if len(unheard) == 1 else 'were'} not "
-                        f"compared, so {x} is first only among the {len(heard)} of the {len(keys)} seated mechanisms "
-                        f"that were compared.")
+                        f"compared, so {f'{x} and {y} lead' if first and not first['firm'] else f'{x} is first'} only "
+                        f"among the {len(heard)} of the {len(keys)} seated mechanisms that were compared.")
         old = set(every)
         new_res = [r for r in res if r.id not in old]
-        self.event(stage="ruled_out", action="decision", order=t["order"], wins=t["wins"], first=first,
+        self.event(stage="ruled_out", action="decision", order=t["order"], wins=t["wins"], first=first, unheard=unheard,
                    seated=[c.get("entry") or f"circuit {c.get('rank')}" for c in seated], challenge=challenge["result"])
         return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings,
                  "decisions": decisions, "challenge": challenge, **t, "leader": t["order"][0], "unheard": unheard,
