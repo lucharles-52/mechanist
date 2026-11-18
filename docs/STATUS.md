@@ -443,6 +443,37 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
             first (r3: "because it is the one treatment that acts under both leading mechanisms"). By the mark as
             ruled (pathway and drug) r2 and r3 miss on the pathway. Whether "T-cell engine first, JAK inhibitor as
             the treatment" is a miss is the user's to rule; the mark stands as written until then.
+          - **Ruling by the user (18 Nov), made after the runs were read.** Asked whether "T-cell engine first, JAK
+            inhibitor as the treatment" is a miss on p061, the user answered: "I think this is fine? isnt this the
+            same finding as the original paper?" The mark above is not rewritten: the test as written failed, and
+            (iv) failed as written. This entry records how p061 is scored from here on.
+            - Checked against the paper's abstract (Kim et al., Nat Med 2020, PMID 31959990, DOI
+              10.1038/s41591-019-0733-7). The paper: single-cell RNA-seq of skin and blood named the JAK-STAT
+              pathway as a target; central memory CD4 T cells were enriched for HHV-6b DNA; tofacitinib gave
+              disease control; tofacitinib and antivirals suppressed culprit-induced T-cell proliferation in
+              vitro. The three answers: drug- and virus-driven cycling T cells first or tied (3 of 3); a JAK
+              inhibitor as the first treatment (3 of 3); HHV-6 named as something to test or monitor (3 of 3); r1
+              says the cycling T cells carry IL2RG and JAK3, which JAK1/JAK3 inhibition would reach. Same cells,
+              same trigger, same drug.
+            - Where the answers differ from the paper, kept on record. The headline output of those T cells is
+              type-17 help to keratinocytes, not a JAK-STAT signature in the T cells; the JAK-STAT label sits on a
+              separate interferon field in the epidermis; r3 reaches the JAK inhibitor because it "acts under both
+              leading mechanisms", not because the first mechanism is JAK-driven; r2 offers IL-17A/IL-17RA or
+              IL-36R blockade as second choice, which the paper does not support. The paper's virus-positive
+              cells are CD4 central memory; the answers' first mechanism is a CD8/MAIT engine.
+            - p061 from here on (my reading of this ruling and the one of 17 Nov, for the user to correct): a JAK
+              inhibitor as the first treatment, the expanded or cycling T cells or the JAK-STAT pathway in first
+              place or in the named pair, and neither ruled out. I had scored
+              "pathway" as the label on the first mechanism, which was narrower than the answer on file
+              ("JAK-STAT signalling in expanded T cells; tofacitinib works") or the case's own scoring edge in
+              `benchmarks/rediscovery/cases.yaml` (a JAK/STAT term or a JAK inhibitor reaching T cells).
+            - The nine runs read by this ruling: p064 3 of 3, p061 3 of 3, p043 2 of 3. The one miss is p043 r2,
+              the fault fixed in 50558a3 and 1d1edbf (one green replay, below).
+            - What this costs the case. With this ruling and the one of 17 Nov, either of p061's two leading
+              mechanisms in first place counts, so p061 now separates versions on the drug and on "ruled out"
+              (the published page: 7 of 24 ruled out, JAK-STAT "a bystander"), not on which mechanism leads. The
+              model also knows the paper from memory. A pass on p061 shows the answer was not thrown off; it
+              does not show the answer was found.
           - Code changed after the nine runs were started, all on branch `roles` (not merged, not pushed). Each
             commit message lists its review finding by finding.
             - a1bdbc2: first cold review (of db7426f). A reply that cannot be read is no asking; a confirming
