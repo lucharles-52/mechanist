@@ -543,6 +543,50 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
             calls). The challenger's write-up is still one reply. An advocate's brief is still the first usable
             write-up, not pooled over several as the readers' are. p043 r2's fault was found because the bench
             answer is known; in a study without one the same fault would have read as a firm result.
+        - **The re-take (18 Nov), written before any output exists.** Approved by the user ("Yes, re-take"). The
+          same test again on the fixed code: p064, p043 and p061, three runs each of the read-out replay with the
+          decision, each from an empty call cache, all on one frozen copy of de9819f (the commits after it change
+          this file only). Sources as in the first test. Folders `runs/_probes/<study>_stable2_r<n>`, script
+          `runs/_probes/stable_retake.sbatch`. Read per run, as before: who is first, and whether that is firm, a
+          named pair with its count, or open; the first bet of answer 1; for p061 the first treatment; entries
+          ruled out. New: any seated mechanism that was not compared, and what the answer says of it.
+          - It passes when all of these hold. (i), (ii), (iii), (v) and (vi) are the first test's, unchanged.
+            (i) Stable: in no study do two runs put different mechanisms firmly first, and a mechanism firmly
+            first in one run is first or in the named pair in the other two (in a run whose first place is open,
+            "first" is the mechanism listed first, or the pair that leads, among those compared).
+            (ii) p064: the grant circuit (bench: TNF plus LIGHT induces CXCL13 in fibroblasts) firmly first in 3 of
+            3. (iii) p043: B cells anchoring the granuloma firmly first in 3 of 3.
+            (iv) p061, scored as the user ruled on 17 and 18 Nov, in 3 of 3: a JAK inhibitor is the first
+            treatment; first place or the named pair holds circuit 1 (the cycling T-cell engine) or circuit 2
+            (the interferon/JAK-STAT field); and the answer rules out neither of the two.
+            (v) 0 ruled out in 9 of 9. (vi) Where a pair is named, the answer names both mechanisms and a test
+            that separates them (read in the answer's text and quoted in the result).
+            (vii) New, the claim of the fixes made since the first test: in no run is a seated mechanism left out
+            of the comparison without being said. Where one was not compared, the decision, the report and the
+            answer say that first place is open, how many were compared and which was not, and the answer neither
+            ranks nor dismisses it.
+          - It fails on: a bench-backed mechanism not firmly first in any p064 or p043 run, and an open first
+            place counts as not firmly first (said honestly it meets (vii) and still fails (ii) or (iii)); two
+            runs of one study with different firm firsts; on p061 a mechanism other than circuits 1 and 2 firmly
+            first, a first treatment that is not a JAK inhibitor, or either of the two ruled out; a seated
+            mechanism left out without the answer saying so.
+          - Reported, not required: whether the top outcome is the same in 3 of 3; on p061 which of the two leads
+            and whether the answer names HHV-6 (the paper's trigger); model calls per run; replies the safety
+            filter stopped; advocates' write-ups asked for again; PI replies off the form or naming neither;
+            whether the challenge was made.
+          - Runs that do not finish. A run that ends without a decision because of the cluster or the model
+            service's sign-in is run again under the next suffix (r4, ...), and both are reported with the reason.
+            A run that stops on a fault in the code is a result: it is reported as a fail. No run is dropped or
+            repeated for what it found.
+          - Limits known beforehand. As for the first test: all three are cases the decision was built or tuned
+            on, the model knows the p061 paper from memory, the replays inherit the old runs' circuits, three
+            runs per study. Added: this is a second take on the same cases after code was changed on what the
+            first take showed (p043 r2), so a pass shows the repair holds where it was made, not that it
+            generalises. By the two rulings (iv) no longer depends on which of p061's two mechanisms leads; it
+            can fail only on the drug, on a third mechanism, or on "ruled out". What made p061 vary in the first
+            test (what an advocate takes into its one brief) is not changed, so p061 may again be firm in some
+            runs and a named pair in others; (i) allows that and does not allow two different firm firsts.
+            de9819f has had no cold review of its own.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
