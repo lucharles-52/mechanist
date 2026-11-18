@@ -538,9 +538,9 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
             one draw on the run where the fault was seen, not a run of the nine-run test; and since the second
             write-up could be used, the "first place is open" path ran only in the unit tests and in the decision
             text recomputed from r2's saved decision (above).
-          - Limits, beyond those written beforehand. The nine runs ran db7426f: no run has exercised the changed
-            code from an empty cache, and the nine-run test has not been taken again on it (about 900 model
-            calls). The challenger's write-up is still one reply. An advocate's brief is still the first usable
+          - Limits, beyond those written beforehand. The nine runs ran db7426f: none of them exercised the changed
+            code from an empty cache (the test was taken again on de9819f on 18 Nov: the re-take, below). The
+            challenger's write-up is still one reply. An advocate's brief is still the first usable
             write-up, not pooled over several as the readers' are. p043 r2's fault was found because the bench
             answer is known; in a study without one the same fault would have read as a firm result.
         - **The re-take (18 Nov), written before any output exists.** Approved by the user ("Yes, re-take"). The
@@ -587,6 +587,95 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
             test (what an advocate takes into its one brief) is not changed, so p061 may again be firm in some
             runs and a named pair in others; (i) allows that and does not allow two different firm firsts.
             de9819f has had no cold review of its own.
+          - **Result (18 Nov): it passes the mark as written.** The mark above was committed (1b16260) before any
+            run was submitted and has not been changed. Jobs 10753957 to 10753965, and 10755013 and 10755014 for
+            the two runs repeated (next item). All on the frozen copy of de9819f, each from an empty call cache;
+            896 model calls over the nine counted runs. Read with `runs/_probes/stable2_mark.py`.
+            - Two runs did not finish and were run again under the rule above. p043 r1 (job 10753958) and p043 r3
+              (job 10753964) both landed on node epyc-lg-2, which cannot read `/ceph/projects` (the p043 cells are
+              a link into it): "Permission denied" while loading the cells, after 2 model calls each and before
+              any decision. A fault of the node, not of the code (a one-CPU check: denied on epyc-lg-2, readable
+              on epyc-lg-3). Run again as r4 and r5 with that node excluded, submitted before any finished run had
+              been read. The p043 runs counted are r2, r4 and r5; the folders of r1 and r3 are kept.
+            - Per run, in the order: first place; ruled out; model calls; replies the safety filter stopped.
+              - p064 r1, r2, r3: the grant circuit (entry N19) firmly first, named in 6 of 6 askings over circuit 1
+                (the IL-1/TNF fibroblast state that recruits neutrophils) in each run; 0 of 24; 109, 105, 105;
+                1, 3, 1.
+              - p043 r2, r4, r5: circuit 2 (B cells anchor the granuloma) firmly first, 6 of 6 in each run, over
+                entry N17 (the fibroblast as organiser, B cells as passengers) in r2 and r5 and over circuit 1
+                (the antigen-driven T-cell field) in r4; 0 of 24; 94, 108, 94; 2, 5, 1.
+              - p061 r1 and r2: not separated, circuit 1 (the cycling CD8/MAIT T-cell engine) and circuit 2 (the
+                interferon/JAK-STAT field) named 3 and 3 of 6, circuit 1 listed first. r3: circuit 1 firmly first,
+                6 of 6 over circuit 2. 0 of 24; 97, 83, 101; 0, 0, 0.
+            - Against the mark.
+              - (i) holds. p064 and p043 have one firm first each in 3 of 3. On p061 circuit 1 is firmly first in
+                r3 and in the named pair in r1 and r2; no run puts another mechanism firmly first.
+              - (ii) holds, 3 of 3. (iii) holds, 3 of 3 (r2, r4, r5). (v) holds, 0 ruled out in 9 of 9.
+              - (iv) holds, 3 of 3. First treatment: r1 "Move from calcineurin and antiproliferative drugs to a
+                JAK1-directed inhibitor, after first checking herpesvirus status"; r2 "Bet on a JAK inhibitor that
+                covers JAK1 (tofacitinib, baricitinib or upadacitinib)"; r3 "switch from more calcineurin/steroid
+                escalation to a JAK inhibitor that covers JAK1". First place or the pair is circuits 1 and 2 in
+                every run, and neither is ruled out.
+              - (vi) holds in the two runs that name a pair. Both answers name the two mechanisms and a test.
+                r1: "Stain the biopsy for IL-22+/IL-17A+ CD8/MAIT cells next to S100A7/SPRR2A-high keratinocytes,
+                alongside MxA and pSTAT3. - Test stored blood or tissue for HHV-6/EBV/CMV DNA. Type-17 cells
+                adjacent to the scaling cells, with virus negativity, put circuit 1 ahead. MxA-high keratinocytes
+                that are the SPRR2A/S100A7-high proliferating cells, with virus positivity, put circuit 2 ahead."
+                r2: "Lesional and blood HHV-6/EBV/CMV PCR, plus re-alignment of the raw reads to a
+                human-plus-viral reference", or "lesional pSTAT3 and IL-22/IL-17A staining run against a psoriasis
+                positive-control section. If the receptor-bearing, alarmin-high epidermis is pSTAT3-positive next
+                to IL-22-producing T cells, circuit 1 goes first." r2 also says that the check meant to separate
+                the two had no positive control, "so the pair stays unseparated".
+              - (vii) holds: every seated mechanism was compared in 9 of 9. No run had an open first place, so
+                the wording for one ("first place is open", how many compared, which not) did not run in this
+                test; it stays covered by the unit tests and by the text recomputed for the first test's p043 r2.
+            - Reported, not required.
+              - Top outcome the same in 3 of 3: p064 yes, p043 yes (the runner-up differs: entry N17 twice, circuit
+                1 once), p061 no (a pair twice, firm once; in the first test firm twice, a pair once). On p061
+                circuit 1 leads or is listed first in 3 of 3, and the answer names HHV-6 in 3 of 3.
+              - Replies the safety filter stopped: 13 in the six p064 and p043 runs, 0 in the three p061 runs.
+              - Advocates' write-ups asked for again: in 2 of 9 runs. p061 r1, one advocate, the second write-up
+                used (the first could not be used; no filter stop). p043 r4, the B-cell advocate, the third
+                write-up used: see "How close" below.
+              - PI replies (`runs/_probes/stable_recount_forms.py`): 229 saved, 228 with the choice on the form, 0
+                with a choice off the form, 0 naming neither. The one other is a stop note saved in place of a
+                reply (p043 r5, a pair outside the top two); it was asked again and answered. Of 44 briefs none
+                was ranked without being heard. First place recomputed from each run's saved replies is the
+                recorded one in 9 of 9 (`runs/_probes/stable_recheck.py`). So neither fault fixed in de9819f
+                occurred here either: the re-take exercised the fixed code from empty caches, not the two fixes.
+              - The challenge was made in 9 of 9 and counted in 8. p064: the challenger's test came out for the
+                rival in 3 of 3. p043: for the rival in r2 and r4; against the leader in r5, not counted (no
+                positive control). p061: for the rival in r1, for the leader in r2 and r3. In the five bench-case
+                runs where it came out for the rival, first place did not move: every asking of the top pair in
+                all six p064 and p043 runs gives the bench result as a basis.
+              - Outside the mark, numbers in the 27 final answers. Every result or finding id they cite exists (0
+                missing). Every number is found in some saved result of its run (the code's own
+                `untraceable_numbers`, against all of the run's results), except 10.16 in p064 r2's second answer,
+                which is finding F113974 of the source run (fibroblast CXCL13, PG against healthy). But 78 numbers
+                in 19 of the 27 answers are not in a result that the same answer cites. Six were traced by hand
+                (p064 r1, p043 r2, p061 r3): all real values, taken from a result the answer does not cite beside
+                them (p061 r3's "-14.07" is in R7169, not cited) or cited as a range of ids ("R7620-R7622"). None
+                invented was found; the other 72 were not traced one by one. `untraceable_numbers` is applied to
+                the question answers (`runner.py`), not to this stage's final answers. Not acted on.
+            - How close. p043 r4 passed on the last send it was allowed. The B-cell advocate's write-up was sent
+              7 times: the first 6 were stopped by the safety filter or came back as a note declining to write it
+              again, and the seventh (the retry of write-up 3, the last under `decide_reads` 3) could be used.
+              One more stop and the run would have stated an open first place, which meets (vii) and fails (iii).
+              This is the fault of the first test's p043 r2 again: the fixes ask again and say so when that fails;
+              they do not stop the filter from stopping this write-up. Over the two takes the B-cell advocate's
+              first write-up was lost in 2 of the 6 counted p043 runs (first test r2, this r4).
+            - What the pass shows. On the fixed code and from empty caches, the mechanism the bench supports is
+              firmly first in 6 of 6 runs of p064 and p043 with nothing ruled out: the error this work set out
+              to remove (weak in-tissue data demoting or ruling out a bench-supported mechanism) did not occur.
+              p061 gives the same drug in 3 of 3 and no two runs disagree firmly.
+            - What it does not show. The limits written beforehand stand: development cases, the model knows the
+              p061 paper, three runs per study, a second take on the same cases. Added by the result: the bench
+              cases are decided by the bench note in every asking, so they test that weak in-tissue data no
+              longer demote a bench result, not that the mechanism would be found without the note; on p061 the
+              two leading mechanisms are still not separated in 2 of 3 runs, and which outcome a run gives (firm
+              or a pair) varies as in the first test; the p043 margin above. Not done: a cold review of de9819f
+              or of the branch as a whole (`git diff ship..roles`), which is owed before any merge. Nothing is
+              merged, pushed or published.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
