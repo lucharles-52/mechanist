@@ -186,7 +186,8 @@ committed answer (through who has which job and the form a reply must take; pers
   An advocate's write-up that cannot be used is asked for again: a fresh draw (L4) of the same request, one at a
   time, up to `decide_reads` write-ups in all. A write-up cannot be used when it cannot be read, or when nothing
   is left of it once code has checked it (no version, no step and no data: a version whose every sentence carries
-  a number its sources lack is nothing, A7). The first one that can be used is the brief; when it was not the
+  a number its sources lack is nothing, A7; so is a step whose wording was dropped for the same reason, unless a
+  passage of it was found). The first one that can be used is the brief; when it was not the
   first write-up, an objection says which it was. (Until 17 Nov the advocate was written up once. In one p043 replay
   the safety filter stopped that one write-up, for the mechanism the lab's bench result backs: it was never
   compared, and the decision called another mechanism firmly first.)
@@ -248,7 +249,9 @@ committed answer (through who has which job and the form a reply must take; pers
   name it as not heard and still a candidate. No mechanism loses a pair because its advocate was silent. While
   a seated contender was not heard (none of its advocate's write-ups, A3), first place is open: what the
   askings of the top pair say (firm, or not separated) holds only among the mechanisms that were compared, and
-  the sentence is written to match (one mechanism "is first only among", or two "lead only among"). The decision, the answer's material, the report
+  the sentence is written to match (one mechanism "is first only among", or two "lead only among"; where the
+  decision makes no statement about the top pair, one "is listed first only among": the order put it there and
+  nothing confirmed it). The decision, the answer's material, the report
   and an objection say so, give how many were compared and name each one that was not; none of them calls first
   place firm. Nothing is said about the standing of a mechanism that was not compared: it was compared with
   nothing, so no sentence calls it weaker, lower or less supported than another. With
@@ -262,9 +265,12 @@ committed answer (through who has which job and the form a reply must take; pers
   counts. Otherwise the top two are not separated: the decision records the pair and how many askings each won;
   the order and the pairs won are left as the first askings gave them. A reply that gave no choice (stopped by
   the safety filter, not usable after its one retry, or naming neither of the two: the form has no field in which
-  to abstain, A1) is no asking, and neither is a confirming reply that
+  to abstain, A1) is no asking. A reply names one of the two when its "winner" is 1 or 2, also written as a
+  number (1.0), with a full stop, or after the word the prompt heads the seats with ("Mechanism 1"): a choice
+  written off the form is still a choice, and dropping it would drop a vote. Anything else names neither.
+  A confirming reply that
   repeats an earlier reply of its seat word for word (the same choice, reason and flip as the PI gave them,
-  before code drops any sentence: a backend that gave no fresh draw, L4): both are left out
+  before code drops any sentence: a backend that gave no fresh draw, L4) is no asking either: both are left out
   of the count and said in the objections. When no confirming reply is left (none was asked, or none counts),
   nothing was confirmed: the decision makes no statement about first place, unless the replies that stand
   already do not all name the leader, which is "not separated" without any confirming reply. A reply that was
@@ -398,8 +404,10 @@ The `pi-ready` skill is the checklist for these rules.
   0 is the request as it always was, so caches written before this rule stay valid. Used where one reply of the
   model would otherwise stand for its judgment: the readers' write-ups (A4) and first place (A7); and where one
   unusable reply would otherwise silence a role: an advocate's write-up (A3). The challenger's write-up is still
-  one reply: when it cannot be read the challenge does not count, and an objection says that the write-up
-  could not be read (not that it named no rival). The backend is
+  one reply: when it cannot be read the challenge does not count, and an objection and the saved challenge say
+  that the write-up could not be read (not that it named no rival). A challenge that names no rival, for
+  whichever reason, is said in the answer's material and the report as a challenge that was not made, with the
+  reason: its absence is not left to be read as a leader that was tested. The backend is
   sent the same request each time, so a backend that answers a request the same way every time gives no fresh
   draw; first place does not count such a repeat (A7). A saved reply is written whole (to a file of its own, then
   renamed), so a reader in another thread never finds half of one.

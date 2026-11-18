@@ -540,7 +540,7 @@ def test_a_pi_that_names_neither_gave_no_choice_and_is_left_out(projects, findin
     """A1, A7, third cold review 1.1, 3.1. The form has no field in which to abstain. A reply that names neither, or
     gives something that is not one of the two seats, also when asked once more, is left out and said; the five
     that chose still decide first place."""
-    for i, winner in enumerate(("neither", "Mechanism 1")):
+    for i, winner in enumerate(("neither", "Mechanism 3")):
         off = json.dumps({"winner": winner, "basis": ["story"], "why": "These two cannot be separated.", "flip": "x"})
         rep = _replay(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": off, "decide:pair:SEAT1:SEAT3:again2#retry": off})
         r, ctx = _runner(projects, tmp_path / str(i), rep)
@@ -549,6 +549,20 @@ def test_a_pi_that_names_neither_gave_no_choice_and_is_left_out(projects, findin
                                      **FIRST, "unread": 1}, winner
         assert any(o.startswith("1 reply about SEAT3 and SEAT1 was left out of the count of first place: 1 gave no choice")
                    for o in objs) and not any("not separated" in o for o in objs), winner
+
+
+def test_a_pi_that_names_the_rival_off_the_form_is_counted(projects, findings, tmp_path):
+    """A7, fourth cold review 1b. "Mechanism 1" in the asking with SEAT1 in the first seat names SEAT1, the leader's
+    rival: it is an asking the rival won, so first place is not separated (it was dropped, and came out firm)."""
+    off = json.dumps({"winner": "Mechanism 1", "basis": ["story"], "why": "It explains the lesion more completely.", "flip": "x"})
+    rep = _replay(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": off})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 6, "won": {"SEAT3": 5, "SEAT1": 1}, "firm": False,
+                                 "story_alone": 1, "unread": 0, "repeats": 0}
+    assert any(o.startswith("First place is not separated between SEAT3 and SEAT1") for o in objs)
+    assert not any("gave no choice" in o for o in objs)
+    assert [t for t in _tags(tmp_path) if t.startswith("decide:pair:SEAT1:SEAT3:again2")] == ["decide:pair:SEAT1:SEAT3:again2"]  # no retry
 
 
 def test_a_write_up_with_nothing_left_once_checked_is_written_up_again(projects, findings, tmp_path):
@@ -567,6 +581,18 @@ def test_a_write_up_with_nothing_left_once_checked_is_written_up_again(projects,
     assert all("SEAT2" not in (d["a"], d["b"]) for d in d3["decisions"])  # it lost no pair on an empty brief
     assert any(o.startswith("The advocate of SEAT2 was not heard: none of its 3 write-ups could be used") for o in objs3)
     assert "because no write-up of its advocate could be used" in decide.decision_text(d3)
+    # fourth cold review 1a: the same with a step whose only sentence carries such a number (a placeholder is no step)
+    step = json.dumps({"version": "The signal is 87123 fold higher.", "data_for": [],
+                       "steps": [{"step": "Ligand rises 87123 fold in stroma.", "known_by": "argued"}]})
+    r4, ctx4 = _runner(projects, tmp_path / "step", _replay(**{"decide:brief:SEAT2": step, "decide:brief:SEAT2:draw2": good}))
+    d4, _res, objs4 = r4._decide(ctx4, CIRCS, ENTRIES, {}, [])
+    assert d4["unheard"] == [] and d4["briefs"]["SEAT2"]["version"] == "T loop"
+    assert any(o == "The advocate's brief for SEAT2 is write-up 2: the 1 before it could not be used." for o in objs4)
+    r5, ctx5 = _runner(projects, tmp_path / "one_read", _replay(**{"decide:brief:SEAT2": step}), decide_reads=1)
+    d5, _res, objs5 = r5._decide(ctx5, CIRCS, ENTRIES, {}, [])
+    assert d5["unheard"] == ["SEAT2"]
+    assert ("The advocate of SEAT2 was not heard: its write-up could not be used (unreadable, or nothing left once checked). "
+            "SEAT2 is not ranked and stays a candidate.") in objs5
 
 
 def test_a_challenger_whose_write_up_cannot_be_read_is_said_as_that(projects, findings, tmp_path):
@@ -578,6 +604,26 @@ def test_a_challenger_whose_write_up_cannot_be_read_is_said_as_that(projects, fi
     assert decision["challenge"]["counts"] is False
     assert "The challenger's write-up could not be read: the challenge to SEAT3 does not count." in objs
     assert not any("names no rival" in o for o in objs)
+    # fourth cold review 4: the saved challenge says the same, and the writer and the report are told
+    assert decision["challenge"]["note"] == "the challenger's write-up could not be read"
+    assert "was made: the challenger's write-up could not be read." in decide.decision_text(decision)
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    assert "**Challenge to the leader.** None was made: the challenger's write-up could not be read." in md
+
+
+def test_open_and_nothing_confirmed_lists_the_first_and_does_not_call_it_first(projects, findings, tmp_path):
+    """A7, fourth cold review 3a. SEAT2 never heard, and the replay backend gives each confirming asking the standing
+    reply back word for word, so nothing was confirmed: the objection says "is listed first", in step with "The
+    decision says nothing about first place"."""
+    rep = _replay(**{"decide:brief:SEAT2": "not json", "decide:brief:SEAT2#retry": "still not json"})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["unheard"] == ["SEAT2"] and decision["first"] == {}
+    assert any("The decision says nothing about first place." in o for o in objs)
+    assert any(o.startswith("First place is open: SEAT2 was not compared, so SEAT3 is listed first only among the 2 of the 3")
+               for o in objs)
+    assert not any("is first only among" in o for o in objs)
+    assert "is listed first only among the 2 compared" in decide.decision_text(decision)
 
 
 def test_open_and_not_separated_together_name_no_single_first(projects, findings, tmp_path):

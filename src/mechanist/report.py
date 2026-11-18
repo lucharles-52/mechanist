@@ -867,8 +867,7 @@ def decision_section(ctx: dict) -> list[str]:
     out = d.get("unheard") or []
     if out:  # A7: a seated mechanism was compared with nothing
         k = len(d["order"])
-        lead = (f"{name(f['pair'][0])} and {name(f['pair'][1])} lead" if f.get("pair") and not f.get("firm")
-                else f"{name(d['order'][0])} is first")  # as the askings of the top pair went
+        lead = decide.lead_words(f, d["order"], name)  # as the askings of the top pair went
         L += [(f"**First place is open.** {k} of the {k + len(out)} seated mechanisms were compared. Not compared, "
                f"because no write-up of its advocate could be used: {'; '.join(name(x) for x in out)}. "
                f"{lead} only among the {k} compared; a mechanism that was not compared holds no "
@@ -916,6 +915,8 @@ def decision_section(ctx: dict) -> list[str]:
         L += ["", f"**Challenge to the leader.** What would put {name(ch['rival'])} ahead of {name(ch['leader'])}: "
                   f"{say(ch.get('observation', ''))} Tested in these data: {say(ch.get('text')) or ch.get('result')}"
                   + ("" if ch.get("counts") else f" This moved nothing: {say(ch.get('note')) or 'the test was not run'}.")]
+    elif ch.get("leader"):  # L4: said, so its absence is not read as a leader that was tested
+        L += ["", f"**Challenge to the leader.** None was made: {say(ch.get('note')) or 'no rival was named'}."]
     if d.get("unheard"):
         L += ["", not_heard]
     if d.get("unseated"):

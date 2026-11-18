@@ -99,7 +99,12 @@ STAGE_VERSIONS: dict[str, int] = {
     # 18 (cold review of 17): a write-up is judged usable on what is left once checked; a PI reply that names neither
     # of the two gave no choice and is left out (17 counted it as an asking nobody won); open and not separated
     # together name no single first; an unreadable challenger write-up is said as that (SPEC A1, A3, A7, L4, 2026-11-17)
-    "ruled_out": 18,
+    # 19 (cold review of 18): a PI reply that names one of the two off the form ("Mechanism 1", 1.0) is a choice (18
+    # dropped it, which could drop a vote for the rival and leave first place "firm"); a step whose wording was
+    # dropped is no step, so such a brief is asked for again; open with nothing said of the top pair "lists" the
+    # first; a challenge that was not made is said in the answer's material and the report, with the reason, and an
+    # unreadable challenger write-up is saved as that (SPEC A3, A5, A7, L4, 2026-11-18)
+    "ruled_out": 19,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

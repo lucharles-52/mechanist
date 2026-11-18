@@ -142,10 +142,25 @@ def _tests(pool, results: dict) -> list[str]:
     return [i for i in pool if i in results and results[i].tool != FINDING]
 
 
+NO_STEP = "(a step worded with a number its sources lack)"  # stands where a step's own wording was dropped (E10)
+
+
 def heard(brief) -> bool:
-    """A7. An advocate was heard when its write-up says anything: a version, a step or data."""
+    """A7. An advocate was heard when its write-up says anything: a version, a step or data. A step whose wording
+    was dropped says something only through a passage that was found for it (A3)."""
     b = brief if isinstance(brief, dict) else {}
-    return bool(str(b.get("version") or "").strip() or b.get("steps") or b.get("data_for"))
+    steps = [s for s in _list(b.get("steps")) if isinstance(s, dict) and (
+        str(s.get("step") or "").strip() not in ("", NO_STEP) or str(s.get("passage") or "").strip())]
+    return bool(str(b.get("version") or "").strip() or steps or b.get("data_for"))
+
+
+def not_heard_words(key: str, asked: int) -> str:
+    """A7. The objection for an advocate that was not heard, after `asked` write-ups (0: its thread is missing, so
+    none was asked for and nothing was "unreadable")."""
+    how = ("it left no thread to write up" if not asked else
+           ("its write-up could not be used" if asked == 1 else f"none of its {asked} write-ups could be used")
+           + " (unreadable, or nothing left once checked)")
+    return f"The advocate of {key} was not heard: {how}. {key} is not ranked and stays a candidate."
 
 
 def check_brief(raw, key: str, pool, results: dict, lab: str = "") -> dict:
@@ -169,7 +184,7 @@ def check_brief(raw, key: str, pool, results: dict, lab: str = "") -> dict:
                 by, note = "argued", f"said to be known ({_word(s.get('known_by'))}), but {why or 'no passage was found'}"
         else:
             by = "argued"
-        steps.append({"step": _said(s.get("step"), hay, results, 400) or "(a step worded with a number its sources lack)",
+        steps.append({"step": _said(s.get("step"), hay, results, 400) or NO_STEP,
                       "known_by": by, "passage": passage, "ids": ids, "note": note})
     data = [{"what": _said(d.get("what"), hay, results, 400), "ids": _data_ids(d.get("ids"), results)} for d in drows]
     data = [d for d in data if d["what"] and d["ids"]]
@@ -250,7 +265,8 @@ def check_challenge(raw, leader: str, keys: list[str], pool, results: dict, lab:
     """A5. The challenger's test of the leader. A result for either side needs a result of its own thread (a test
     run now, in these data; a paper is not one); a result against the leader also needs a positive control (E2), or
     it moves nothing."""
-    raw = raw if isinstance(raw, dict) else {}
+    unread = not isinstance(raw, dict)
+    raw = {} if unread else raw
     rival = _seat(raw.get("rival"), [k for k in keys if k != leader])
     result = _word(raw.get("result"))
     result = result if result in CHALLENGE else "not_run"
@@ -262,8 +278,8 @@ def check_challenge(raw, leader: str, keys: list[str], pool, results: dict, lab:
         control, why = inv.valid_control(raw.get("control"), _tests(pool, results), lab)
         counts = bool(control)
         note = "" if counts else f"a result against the leader needs a positive control: {why}"
-    elif not rival:
-        note = "it names no rival among the mechanisms heard"
+    elif not rival:  # L4: an unreadable write-up named nobody because it said nothing; that is said as what it was
+        note = "the challenger's write-up could not be read" if unread else "it names no rival among the mechanisms heard"
     hay = _hay(list(pool), results, lab)
     return {"leader": leader, "rival": rival, "observation": _said(raw.get("observation"), hay, results, 600),
             "test": _said(raw.get("test"), hay, results, 600), "result": result,
@@ -306,6 +322,18 @@ def _has(basis: str, winner: str, loser: str, briefs: dict, readings: list[dict]
     return "not a basis"
 
 
+_CHOICE = re.compile(r"(?:mechanism\s*)?([12])(?:\.0*)?", re.IGNORECASE)
+
+
+def choice(x) -> str:
+    """A7. The seat a PI's "winner" names: "1" or "2", also given as a number (1.0), with a full stop, or after the
+    word the prompt heads the seats with ("Mechanism 1"). "" for anything else: the reply names neither."""
+    if isinstance(x, bool) or not isinstance(x, str | int | float):
+        return ""
+    m = _CHOICE.fullmatch(str(x).strip())
+    return m.group(1) if m else ""
+
+
 def check_pair(raw, a: str, b: str, briefs: dict, readings: list[dict], challenge: dict | None = None,
                src: str | None = None, known=()) -> dict:
     """A6. One pair as the PI decided it, a in the first seat: the winner, and the bases that hold. A reply with no
@@ -315,7 +343,7 @@ def check_pair(raw, a: str, b: str, briefs: dict, readings: list[dict], challeng
 
     def said(x, cap):
         return _s(x, cap) if src is None else _said(x, src, known, cap)
-    winner = {"1": a, "2": b}.get(_s(raw.get("winner"), 10), "")
+    winner = {"1": a, "2": b}.get(choice(raw.get("winner")), "")
     loser = b if winner == a else a
     kept, dropped = [], []
     named = raw.get("basis") if isinstance(raw.get("basis"), list) else [raw.get("basis")]
@@ -437,6 +465,16 @@ def left_out_words(f: dict) -> str:
     if r:
         parts.append(f"{r} " + ("" if u else f"repl{'y' if r == 1 else 'ies'} ") + "that repeated an earlier reply word for word")
     return "Left out of this count: " + ", ".join(parts) + "." if parts else ""
+
+
+def lead_words(first: dict, order: list[str], nm=str) -> str:
+    """A7. Who leads among the mechanisms that were compared, as the askings of the top pair went: two "lead" when
+    they are not separated, one "is first" when every asking named it, and one "is listed first" when the decision
+    makes no statement about that pair (the order put it there; nothing confirmed it)."""
+    f = first or {}
+    if f.get("pair") and not f.get("firm"):
+        return f"{nm(f['pair'][0])} and {nm(f['pair'][1])} lead"
+    return f"{nm(order[0])} is first" if f.get("firm") else f"{nm(order[0])} is listed first"
 
 
 def first_place_flips(decision: dict) -> dict[str, dict]:
@@ -615,11 +653,9 @@ def decision_text(decision: dict) -> str:
     f = decision.get("first") or {}
     order, out = decision.get("order") or [], decision.get("unheard") or []
     if order and out:  # A7: a seated mechanism was compared with nothing; who leads is said as the top pair's askings went
-        lead = (f"{nm(f['pair'][0])} and {nm(f['pair'][1])} lead" if f.get("pair") and not f.get("firm")
-                else f"{nm(order[0])} is first")
         lines.append(f"FIRST PLACE IS OPEN: {len(order)} of the {len(order) + len(out)} seated mechanisms were compared. "
                      f"Not compared, because no write-up of its advocate could be used: {'; '.join(nm(k) for k in out)}. "
-                     f"{lead} only among the {len(order)} compared; a mechanism that was not compared "
+                     f"{lead_words(f, order, nm)} only among the {len(order)} compared; a mechanism that was not compared "
                      f"holds no place, high or low.")
     if f.get("pair"):  # A7: the askings of the top pair
         x, y = f["pair"]
@@ -657,6 +693,8 @@ def decision_text(decision: dict) -> str:
         lines.append(f"Challenge to {nm(ch['leader'])} from {nm(ch['rival'])}: {say(ch.get('observation', ''))} Result: "
                      f"{ch.get('result')}" + ("" if ch.get("counts") else f" (does not count: {say(ch.get('note')) or '-'})")
                      + (f" {say(ch['text'])}" if ch.get("text") else ""))
+    elif ch.get("leader"):  # L4: said, so its absence is not read as a leader that was tested
+        lines.append(f"No challenge to {nm(ch['leader'])} was made: {say(ch.get('note')) or 'no rival was named'}.")
     for k in decision.get("unheard") or []:
         lines.append(f"Not heard (its advocate's write-up could not be used; not ranked, still a candidate, and its "
                      f"absence from the order says nothing against it): {full(k)}")

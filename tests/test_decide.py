@@ -597,10 +597,73 @@ def test_a_reply_off_the_form_gave_no_choice_and_is_left_out():
     order, pair = ["SEAT2", "SEAT1"], ["SEAT2", "SEAT1"]
     ds = [_d("SEAT1", "SEAT2", "SEAT2"), _d("SEAT2", "SEAT1", "SEAT2")]
     again = [_d("SEAT2", "SEAT1", "SEAT2", why="a."), _d("SEAT1", "SEAT2", "SEAT2", why="b."), _d("SEAT2", "SEAT1", "SEAT2", why="c.")]
-    for winner in ("neither", "Mechanism 2", "n/a", 3, True):
+    for winner in ("neither", "n/a", 3, True, "1 or 2", "12", "Mechanism 3", "", None):
         off = decide.check_pair({"winner": winner, "basis": ["story"], "why": "They cannot be separated."}, "SEAT1", "SEAT2", _briefs(), [])
-        assert off["winner"] == "" and off["counts"] is False and "neither" not in off, winner
+        assert off["winner"] == "" and off["counts"] is False, winner
         assert decide.first_place(order, ds, [*again, off]) == _first(pair, 5, (5, 0), True, unread=1), winner
+
+
+def test_a_choice_written_off_the_form_is_still_a_choice():
+    """A7, fourth cold review 1b. The prompt heads the two "MECHANISM 1" and "MECHANISM 2". A reply that names one of
+    them in those words, as a number (1.0) or with a full stop chose it. Read as "naming neither", a vote for the
+    rival was dropped and first place came out firm."""
+    for winner, seat in (("Mechanism 1", "SEAT1"), ("mechanism 1", "SEAT1"), (1.0, "SEAT1"), ("1.", "SEAT1"), (" 1 ", "SEAT1"),
+                         ("MECHANISM 2", "SEAT2"), (2.0, "SEAT2"), ("2.0", "SEAT2"), (2, "SEAT2")):
+        assert decide.choice(winner) == ("1" if seat == "SEAT1" else "2"), winner
+        got = decide.check_pair({"winner": winner, "basis": ["story"], "why": "It explains more."}, "SEAT1", "SEAT2", _briefs(), [])
+        assert got["winner"] == seat and got["counts"] is True, winner
+    for winner in ("neither", "both", "1 or 2", "12", 3, 1.5, True, None, "", "Mechanism", "not 1"):
+        assert decide.choice(winner) == "", winner
+    order, pair = ["SEAT2", "SEAT1"], ["SEAT2", "SEAT1"]
+    ds = [_d("SEAT1", "SEAT2", "SEAT2"), _d("SEAT2", "SEAT1", "SEAT2")]
+    again = [_d("SEAT2", "SEAT1", "SEAT2", why="a."), _d("SEAT1", "SEAT2", "SEAT2", why="b."), _d("SEAT2", "SEAT1", "SEAT2", why="c.")]
+    rival = decide.check_pair({"winner": "Mechanism 1", "basis": ["story"], "why": "It explains more."}, "SEAT1", "SEAT2", _briefs(), [])
+    assert decide.first_place(order, ds, [*again, rival]) == _first(pair, 6, (5, 1), False, story_alone=1)
+
+
+def test_a_step_whose_wording_was_dropped_is_no_step():
+    """A3, A7, fourth cold review 1a. A write-up whose version and only step each carry a number its sources lack has
+    nothing left once checked: the placeholder that stands for the dropped step says nothing, so the advocate was
+    not heard. A step whose wording was dropped but whose passage was found still carries that passage."""
+    raw = {"version": "The signal is 87123 fold higher.", "data_for": [],
+           "steps": [{"step": "Ligand rises 87123 fold in stroma.", "known_by": "argued"}]}
+    brief = decide.check_brief(raw, "SEAT1", [], {}, "")
+    assert brief["version"] == "" and [s["step"] for s in brief["steps"]] == [decide.NO_STEP]
+    assert decide.heard(brief) is False
+    assert decide.heard({"steps": [{"step": decide.NO_STEP, "known_by": "bench", "passage": "Blocking it abolished the response"}]}) is True
+    assert decide.heard({"steps": [{"step": "Ligand rises in stroma.", "known_by": "argued", "passage": ""}]}) is True
+    assert decide.heard({"version": "", "steps": [], "data_for": []}) is False
+
+
+def test_how_an_advocate_that_was_not_heard_is_said():
+    """A7, fourth cold review 3b. Three cases, three sentences: no thread (nothing was written up, so nothing was
+    "unreadable"), one write-up, several."""
+    assert decide.not_heard_words("SEAT2", 0) == (
+        "The advocate of SEAT2 was not heard: it left no thread to write up. SEAT2 is not ranked and stays a candidate.")
+    assert decide.not_heard_words("SEAT2", 1) == (
+        "The advocate of SEAT2 was not heard: its write-up could not be used (unreadable, or nothing left once checked). "
+        "SEAT2 is not ranked and stays a candidate.")
+    assert decide.not_heard_words("SEAT2", 3) == (
+        "The advocate of SEAT2 was not heard: none of its 3 write-ups could be used (unreadable, or nothing left once "
+        "checked). SEAT2 is not ranked and stays a candidate.")
+
+
+def test_a_challenge_that_was_not_made_is_said_with_its_reason():
+    """A5, L4, fourth cold review 4. An unreadable challenger write-up is saved as that, not as "names no rival"; and
+    a challenge with no rival is told to the answer's writer and the report, so its absence is not read as a leader
+    that was tested."""
+    assert decide.check_challenge(None, "SEAT2", ["SEAT1", "SEAT2"], [], {}, "")["note"] == "the challenger's write-up could not be read"
+    assert decide.check_challenge({"rival": "nobody", "result": "for_rival"}, "SEAT2", ["SEAT1", "SEAT2"], [], {}, "")["note"] == (
+        "it names no rival among the mechanisms heard")
+    seated, ds = _two()
+    t = decide.tally(["SEAT1", "SEAT2", "SEAT3"], ds)
+    ch = decide.check_challenge(None, t["order"][0], ["SEAT1", "SEAT2", "SEAT3"], [], {}, "")
+    decision = {"contenders": seated, "decisions": ds, **t, "briefs": _briefs(), "challenge": ch, "unseated": []}
+    assert 'No challenge to "The alpha loop" was made: the challenger\'s write-up could not be read.' in decide.decision_text(decision)
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    assert "**Challenge to the leader.** None was made: the challenger's write-up could not be read." in md
+    none = {**decision, "challenge": {}}  # no challenger ran (fewer than two heard): nothing is said
+    assert "challenge" not in decide.decision_text(none).lower()
 
 
 def test_what_is_said_of_a_pair_that_is_not_separated():
@@ -653,7 +716,32 @@ def test_first_place_is_open_while_a_seated_mechanism_was_not_compared():
     assert "FIRST PLACE IS OPEN" not in decide.decision_text(heard) and "First place is firm" in decide.decision_text(heard)
     from mechanist import agents
     assert "FIRST PLACE IS OPEN" in agents.DECISION_BLOCK and "five" not in agents.DECISION_BLOCK
+    block = " ".join(agents.DECISION_BLOCK.split())
+    for said in ("then holds only among the mechanisms that were compared", "not a hedge: still commit to the call among those compared",
+                 "A mechanism that was not compared holds no place, high or low", "do not call first place firm"):
+        assert said in block, said
     assert "The pair at the top of the order was put to the PI again." not in agents.DECISION_BLOCK  # second cold review 4
+
+
+def test_open_with_nothing_said_of_the_top_pair_lists_the_first_and_does_not_call_it_first():
+    """A7, fourth cold review 3a. A mechanism unheard and no statement about the top pair (nothing confirmed, or no
+    reply of that pair could be read): the order put one mechanism at the top and nothing confirmed it, so the text
+    says "is listed first", not "is first"."""
+    seated, _ds = _two()
+    ds = [{**_d(a, b, w), "why": "known at the bench.", "flip": "blockade fails", "basis": ["bench"]} for a, b, w in (
+        ("SEAT1", "SEAT2", "SEAT2"), ("SEAT2", "SEAT1", "SEAT2"))]
+    for replies in (ds, [{"a": a, "b": b, "winner": "", "counts": False, "basis": []} for a, b in (("SEAT1", "SEAT2"), ("SEAT2", "SEAT1"))]):
+        t = decide.tally(["SEAT1", "SEAT2"], replies)
+        first = decide.first_place(t["order"], replies, [])
+        assert first == {}
+        decision = {"contenders": seated, "decisions": replies, **t, "briefs": _briefs(), "challenge": {}, "unseated": [],
+                    "confirm": [], "first": first, "unheard": ["SEAT3"]}
+        text = decide.decision_text(decision)
+        top = "The alpha loop" if t["order"][0] == "SEAT2" else "circuit 1"
+        assert "FIRST PLACE IS OPEN" in text and "is listed first only among the 2 compared" in text and top in text
+        assert "is first only among" not in text
+        md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+        assert "is listed first only among the 2 compared" in md and "is first only among" not in md
 
 
 def test_open_and_not_separated_together_name_no_single_first():

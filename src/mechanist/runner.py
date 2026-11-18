@@ -2342,10 +2342,7 @@ class Runner:
                         break
             if not decide.heard(brief):  # A7: not heard, so not ranked; it never loses a pair for its advocate's silence
                 unheard.append(c["key"])
-                objs.append(f"The advocate of {c['key']} was not heard: "
-                            + ("it left no thread to write up" if q is None else
-                               f"none of its {n + 1} write-ups could be used" if n else "its write-up could not be used")
-                            + f" (unreadable, or nothing left once checked). {c['key']} is not ranked and stays a candidate.")
+                objs.append(decide.not_heard_words(c["key"], 0 if q is None else n + 1))
             elif n:
                 objs.append(f"The advocate's brief for {c['key']} is write-up {n + 1}: the {n} before it could not be used.")
             briefs[c["key"]] = brief
@@ -2417,6 +2414,8 @@ class Runner:
         raw = agents.role_readout(self.llm, "decide:challenge", agents.CHALLENGE_SYSTEM, material(
             cq, f"THE LEADER: {leader}. ITS NEAREST RIVAL: {rival}.\nTHE MECHANISMS:\n{table}")) if cq is not None else None
         challenge = decide.check_challenge(raw, leader, heard, cq.result_ids if cq is not None else [], pool(), lab)
+        if cq is None:  # nothing was written up: the saved challenge says so, like the objection below
+            challenge["note"] = "the challenger left no thread to write up"
         if raw is None:  # L4: one write-up; unreadable is said as that, not as a challenge that named no rival
             objs.append(("The challenger left no thread to write up" if cq is None else
                          "The challenger's write-up could not be read") + f": the challenge to {leader} does not count.")
@@ -2454,7 +2453,7 @@ class Runner:
                                                   if first["story_alone"] else ""))
         if unheard:  # A7: a seated mechanism was compared with nothing
             objs.append(f"First place is open: {', '.join(unheard)} {'was' if len(unheard) == 1 else 'were'} not "
-                        f"compared, so {f'{x} and {y} lead' if first and not first['firm'] else f'{x} is first'} only "
+                        f"compared, so {decide.lead_words(first, t['order'])} only "
                         f"among the {len(heard)} of the {len(keys)} seated mechanisms that were compared.")
         old = set(every)
         new_res = [r for r in res if r.id not in old]

@@ -13,6 +13,7 @@ from typing import get_args
 
 from pydantic import ValidationError
 
+from mechanist.decide import choice
 from mechanist.findings import digest_line
 from mechanist.investigate import normalize_id
 from mechanist.llm import LoggedLLM, RefusalError, parse_json, stopped_reply
@@ -1864,9 +1865,10 @@ def role_readout(llm: LoggedLLM, tag: str, system: str, user: str, key: str | No
 def decide_pair(llm: LoggedLLM, tag: str, user: str, draw: int = 0) -> dict | None:
     """The PI's choice between two mechanisms. `draw` asks the same pair again (L4). None is a reply that gave no
     choice: it could not be read, or it names neither of the two, also when asked once more (the form has no field
-    in which to abstain, A1)."""
+    in which to abstain, A1). What names one of the two is `decide.choice`: a choice written off the form ("Mechanism
+    1", 1.0) is still a choice (A7)."""
     def parse(d):
-        if not isinstance(d, dict) or str(d.get("winner")).strip() not in ("1", "2"):
+        if not isinstance(d, dict) or not choice(d.get("winner")):
             raise ValueError('"winner" must be 1 or 2: one of the two goes to the bench first')
         return d
     return _ask(llm, tag, PAIR_SYSTEM, user, parse, draw=draw)
