@@ -488,7 +488,36 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
               a firm first place); a write-up with nothing left once checked is asked for again; an unreadable
               challenger write-up is said as that; open and not separated together name no single first.
               `ruled_out` 18. Suite at 1d1edbf: 534 passed, 1 skipped; ruff 3 findings on unchanged lines.
-              1d1edbf has had no cold review of its own: one is owed before any merge.
+            - de9819f (18 Nov): fourth cold review (of 1d1edbf; a fresh subagent given the spec, the diff and the
+              repo). It confirmed that commit's own claims and found two faults that could change a first place,
+              both in the code 1d1edbf had just written:
+              - a PI reply that wrote its choice off the form ("Mechanism 1", 1.0, "2.") was read as naming
+                neither and left out. When it chose the leader's rival, a vote was dropped and first place came
+                out firm. Such a reply is now a choice (SPEC A7).
+              - a brief whose version was dropped and whose only step was the stand-in for a dropped step still
+                counted as heard, so its mechanism was ranked on an empty brief. A step whose wording was dropped
+                now counts only through a passage that was found for it; the write-up is asked for again (SPEC
+                A3, A7).
+              Four smaller ones, also fixed: "X is first only among the N compared" was printed beside "the
+              decision says nothing about first place" (now "is listed first"); a bracket that was false when no
+              write-up had been asked for; an unreadable challenger write-up saved as "names no rival"; a
+              challenge that was not made was printed only in the objections (the answer's material and the
+              report now say so, with the reason, SPEC L4). Answered and left, with the reason in the commit
+              message: unreadable and emptied write-ups share one sentence; a PI that answers "neither" once
+              while five name the leader still gives "firm" (the form has no field in which to abstain; the
+              reply is listed as left out); no stage-level test of the "left no thread" branches.
+              `ruled_out` 19. Nine tests seen red before the code. Suite at de9819f: 541 passed, 1 skipped; ruff
+              on the changed files, the same 3 findings on unchanged lines.
+              de9819f has had no cold review of its own. Four reviews of one step have each found something in
+              the previous fix, so the review owed before a merge is of the branch as a whole
+              (`git diff ship..roles`), not of one more commit.
+            - Would the two faults have changed any of the nine runs? No (`runs/_probes/stable_recount_forms.py`,
+              read from each run's saved model replies and saved decision, with de9819f; the nine runs and the
+              p043 r2 replay, ten folders). Of 267 PI replies, 265 wrote the choice on the form, 0 wrote a choice
+              off the form, 0 named neither, and 2 were stopped by the safety filter and held no reply to read
+              (p064 r2 and the replay, one each). Of 50 briefs, none was ranked while the fixed code would not
+              hear it. So the two faults are faults of the code, not of these runs: the results above stand as
+              recorded, and nothing in them shows how often either state occurs.
           - Do the nine runs speak for the changed code? First place recomputed with 1d1edbf from each run's own
             saved replies is the same as recorded in 9 of 9 (`runs/_probes/stable_recheck.py`). For p043 r2 the
             decision text now reads "FIRST PLACE IS OPEN: 4 of the 5 seated mechanisms were compared. Not
