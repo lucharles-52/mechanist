@@ -1061,9 +1061,9 @@ def test_the_bench_rule_gives_an_asking_to_the_bench_backed_mechanism_and_the_ru
     assert "in all 6 askings of that pair, 5 by the PI's choice and 1 by the bench rule." in seen["user"]
     assert "In 1 of the 6 askings the PI chose circuit 1 (on data_for; story)" in seen["user"]
     # Q9: this run's clinician could not be read, so the run cannot say what is reported, and says that
-    assert ("What the clinician found in papers: this run cannot say whether a response to a treatment is reported: no "
+    assert ("What was found in papers: this run cannot say whether a response to a treatment is reported: no "
             "reading of the clinician could be used.") in seen["user"]
-    assert "none rests on a passage found in a paper." not in seen["user"]
+    assert "the clinician gave a reading for every mechanism seated" not in seen["user"]
     md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
     assert "5 by the PI's choice and 1 by the bench rule." in md and "it named The alpha" not in md
 
@@ -1073,9 +1073,9 @@ def test_a_clinician_that_read_every_mechanism_and_found_no_paper_is_told_to_the
     """Q9. "None found" is said only when the clinician gave a reading for every seated mechanism and none rests on a
     passage found in a paper. A clinician that read one mechanism of the three leaves the run unable to say, and the
     line says for which it gave none. With no decision the writer is shown nothing about it."""
-    none = ("What the clinician found in papers: the clinician gave a reading for every mechanism seated, and none rests "
-            "on a passage found in a paper.")
-    cannot = ("What the clinician found in papers: this run cannot say whether a response to a treatment is reported: the "
+    none = ("What was found in papers: the clinician gave a reading for every mechanism seated; none of its readings rests "
+            "on a passage found in a paper, and no advocate gave a found passage as a clinical response.")
+    cannot = ("What was found in papers: this run cannot say whether a response to a treatment is reported: the "
               "clinician gave no reading for ")
     seen = {}
 
@@ -1095,7 +1095,7 @@ def test_a_clinician_that_read_every_mechanism_and_found_no_paper_is_told_to_the
         r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
         assert said in seen["user"] and unsaid not in seen["user"], keys
     r._answer_question(ctx, CIRCS, ENTRIES, {})
-    assert "What the clinician found in papers" not in seen["user"] and "found no report" not in seen["user"]
+    assert "What was found in papers" not in seen["user"] and "found no report" not in seen["user"]
 
 
 def test_a_challengers_result_in_favour_of_a_mechanism_reopens_nothing_without_its_control(projects, findings, tmp_path):

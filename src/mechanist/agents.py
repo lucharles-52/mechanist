@@ -1567,7 +1567,7 @@ For each part of the question:
   Code runs them all before the page is written, so name only what this data can do.
 Do not hedge by listing possibilities as equals: rank them, bet on the first, and name the test that splits it from
 the next.
-Where a part of the question asks about treatment: a treatment that a passage under "What the clinician found in
+Where a part of the question asks about treatment: a treatment that a passage under "What was found in
 papers" in the decision reports patients with this disease responding to is the first treatment candidate, ahead of
 one that only these data suggest. Name the second as what these data add, with the test that would move it up. A
 passage saying only that a drug is used, proposed or might work reports no response, and neither does one reporting
@@ -1611,7 +1611,7 @@ same JSON with every field.
   for an answer, also say in "against" whether the check had a positive control. Without a control the finding
   keeps its place; nothing is dropped on a check in this data.
 - A check in this data does not move a reported treatment below an unreported one: a treatment that a passage under
-  "What the clinician found in papers" in the decision reports patients with this disease responding to stays the
+  "What was found in papers" in the decision reports patients with this disease responding to stays the
   first treatment candidate, and what the check found is reported in "checked" and "against".
 Numbers must come from the material or the results (code drops any that do not). {{"answers": [...], "whats_new": [...]}}
 with the fields of the first pass plus "checked": [{{"what": str, "result": str, "ids": [ids]}}]. JSON only."""
@@ -1880,18 +1880,18 @@ top, give the counts as the decision gives them (how many by the PI's choice, ho
 mechanism the PI chose there as the rival of the first, and give the test that would separate the two, from what the
 PI said would make it choose the other. For a pair lower down, say what the decision's line says: which asking was
 the PI's choice and which went by the bench rule.
-The lines headed "What the clinician found in papers" are the clinician's readings for or against a mechanism, each
-with the passage found for it. Read from each passage whether it reports patients with this disease responding to a
+The lines headed "What was found in papers" are the clinician's readings for or against a mechanism, and the steps of
+a mechanism that its advocate gave as a clinical response, each with the passage found for it. Read from each passage whether it reports patients with this disease responding to a
 treatment: a passage saying only that a drug is used, proposed or might work reports no response, and neither does
 one reporting that a treatment failed. A treatment that one of these passages reports a response to is the first
 treatment candidate for a part of the question that asks about treatment (research only), whichever mechanism its
 line stands under and whether the reading is for or against that mechanism: the order of the mechanisms and the first
 treatment candidate are separate, so keep the decided order and name that treatment first. Where several treatments
 are reported this way, each comes ahead of one that only these data suggest. Where passages are listed and none of
-them reports such a response, say that none does. Where that heading says that none rests on a passage found in a
-paper, say that this run's clinical reading found no report of patients responding to a treatment, unless a found
-passage elsewhere in this material reports one. Where it says that this run cannot say, say that this run cannot say
-whether one is reported.
+them reports such a response, say that none does. Where a line says that the list may be incomplete, say that as
+well, with its reason. Where that heading says that none of the readings rests on a passage found in a paper, say
+that this run's roles found no report of patients responding to a treatment, unless a found passage elsewhere in this
+material reports one. Where it says that this run cannot say, say that this run cannot say whether one is reported.
 {decision}"""
 
 REVISE_DECISION = """

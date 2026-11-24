@@ -143,7 +143,14 @@ STAGE_VERSIONS: dict[str, int] = {
     # split pair says in which asking the PI chose what, and a missing reason of the PI is said as missing, not as
     # "not given". The fixes of the first review (2e0a210) changed what 22 produced without a new number: no run was
     # made on 2a5977f or 2e0a210, so 22 names no saved output (SPEC E11, Q9, 2026-11-24, the second cold review)
-    "ruled_out": 23,
+    # 24: under "What was found in papers" the writer is also shown each step that an advocate gave as a clinical
+    # response and whose passage was found (a response the clinician read as silent stood in a brief only, and the
+    # writer was told that none was found); a gap (no seated mechanism named, a mechanism not read, a reading that
+    # rests on nothing that could be found, whatever kind it was given as) is said beside listed lines too; a pair
+    # below the top that the bench rule decided in one asking says what the PI chose in the other; a "flip" of the PI
+    # that the number check dropped is said as missing (SPEC E11, Q9, 2026-11-24, the third cold review). 23 was
+    # committed (d512bfb) and never frozen or run.
+    "ruled_out": 24,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 
