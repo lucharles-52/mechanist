@@ -2436,6 +2436,7 @@ class Runner:
             """A7. No pair was won: the pairs gave no order. No leader, no challenger (or, after its test, no first
             place to ask about); what was compared is kept, and the seating order is not given as a ranking."""
             n = len(t["pairs"])
+            objs.extend(decide.ruled_objections(decisions))  # E11: what the rule decided is said, order or none
             objs.extend(open_pairs(t))
             objs.append("No pair was won" + (" once the challenger's test was put to the PI" if challenge else "")
                         + f" ({n} pair{'' if n == 1 else 's'} put to the PI, each undecided or split): no order was "
@@ -2499,9 +2500,11 @@ class Runner:
         elif first and left:
             objs.append(f"{left} repl{'y' if left == 1 else 'ies'} about {x} and {y} {'was' if left == 1 else 'were'} "
                         f"left out of the count of first place: {out}.")
+        objs += decide.ruled_objections(decisions, confirm, t["order"])  # E11: an asking the rule decided is not the PI's
         if first and not first["firm"]:
+            was = "came first" if first.get("ruled") else "was named"
             objs.append(f"First place is not separated between {x} and {y}: of {first['askings']} askings of that pair "
-                        f"{x} was named in {first['won'][x]} of {first['askings']} and {y} in {first['won'][y]} of "
+                        f"{x} {was} in {first['won'][x]} of {first['askings']} and {y} in {first['won'][y]} of "
                         f"{first['askings']}." + (f" {first['story_alone']} of them rested on argument alone."
                                                   if first["story_alone"] else ""))
         if unheard:  # A7: a seated mechanism was compared with nothing

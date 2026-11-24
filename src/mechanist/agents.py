@@ -1567,6 +1567,11 @@ For each part of the question:
   Code runs them all before the page is written, so name only what this data can do.
 Do not hedge by listing possibilities as equals: rank them, bet on the first, and name the test that splits it from
 the next.
+Where a part of the question asks about treatment: a treatment that a "Reported in patients" line of the decision
+reports patients with this disease responding to is the first treatment candidate, ahead of one that only these data
+suggest. Name the second as what these data add, with the test that would move it up. With no such line, say that
+this run found no report of patients responding to a treatment, and rank as above. This is research text on which
+candidate to test first, never a recommendation for a patient.
 {NEGATIVE_EVIDENCE}
 
 Then WHAT'S NEW: the findings a PI would call new, from the novelty assessment (claims rated new, new in this disease
@@ -1603,6 +1608,9 @@ same JSON with every field.
 - Keep "kind". A finding a check turned against stays, and the check stays in its "checked" with what it found;
   for an answer, also say in "against" whether the check had a positive control. Without a control the finding
   keeps its place; nothing is dropped on a check in this data.
+- A check in this data does not move a reported treatment below an unreported one: a treatment that a "Reported in
+  patients" line of the decision reports patients responding to stays the first treatment candidate, and what the
+  check found is reported in "checked" and "against".
 Numbers must come from the material or the results (code drops any that do not). {{"answers": [...], "whats_new": [...]}}
 with the fields of the first pass plus "checked": [{{"what": str, "result": str, "ids": [ids]}}]. JSON only."""
 
@@ -1715,7 +1723,8 @@ leader, and test it in these data now: in the cell the claim is about, against t
 its positive control (the same measurement where the response is known to be).
 {table}
 Answer with the observation, the test you ran and what it showed: it favours the leader, it favours the rival, it
-argues against the leader (only with the positive control), or it could not be run here."""
+argues against the leader, or it could not be run here. The result counts only with its positive control, whichever
+way it went (a result in favour of one of the two lowers the other): name the control and what it detects."""
 
 ROLE_READOUT = """You write up one role's thread as JSON for the decision: from its answer and its results, nothing
 added. Copy numbers as the results give them. A passage is a sentence copied word for word from the researcher's lab
@@ -1744,7 +1753,9 @@ CHALLENGE_SYSTEM = ROLE_READOUT + """The role is the challenger of the leading m
  "test": "the test that was run", "result": "for_leader" | "for_rival" | "against_leader" | "not_run",
  "text": "what it showed, one or two sentences", "ids": ["R0001"],
  "control": {"id": "...", "shows": "...", "known_by": "..."}}
-"against_leader" needs its "control"; without one, code counts it as moving nothing."""
+The result counts only with its "control", whichever way it went: a result in favour of one of the two lowers the
+other. Without one, code keeps it as a test that ran and counts it for neither. Leave "control" out when there is
+none."""
 
 ROLE_USER = """{head}
 
@@ -1781,6 +1792,15 @@ responses) together with what these data show. Suggestive data for a known mecha
 A test in these data against a mechanism weighs only where a reading is marked COUNTS (it had a positive control).
 Being raised in the comparator disease too does not make a mechanism less involved. A cell that arrives late can
 maintain what it did not start.
+The researcher's bench result comes first, and code applies this as a rule. A mechanism is bench-backed when a
+reader (the comparator reader, the timeline keeper or the clinician, not its advocate) gives a reading for it marked
+[COUNTS; by bench]. When one of the two is bench-backed and the other is not, choose the other only on evidence
+AGAINST the bench-backed one: a found passage against it in a reading that COUNTS, a test against its involvement
+that COUNTS, or a timeline reading against it that COUNTS (a reading that it is shared with the comparator is not
+against it), and name the basis that carries it. What speaks for the other mechanism (its own data, its own papers,
+a more complete story) does not put it ahead of the bench-backed one: code then gives the asking to the bench-backed
+mechanism and records your choice and your reason beside it, as its rival. When both are bench-backed, or neither
+is, decide as above.
 Reply with JSON only:
 {"winner": 1 or 2,
  "basis": [one or more of "bench", "literature", "clinical", "data_for", "data_against", "timing", "story"],
@@ -1851,6 +1871,14 @@ to the call among those compared. A mechanism that was not compared holds no
 place, high or low: do not call it weaker, lower, less supported or unsupported, and do not weigh results for or
 against it to place it. As a runner-up its "why_lower" says only that it was not compared, and its "splits" is the
 comparison that was not made.
+An asking the decision marks "by the bench rule" was not the PI's choice: there the PI chose the other mechanism on
+what speaks for that mechanism, and the asking went to the one the researcher's bench result supports. Do not write
+such an asking as the PI naming the first: give the counts as the decision gives them (how many by the PI's choice,
+how many by the bench rule), name the mechanism the PI chose there as the rival of the first, and give the test that
+would separate the two, from what the PI said would make it choose the other.
+The lines headed "Reported in patients" are the clinician's readings that rest on a found passage: the only place in
+this material where a response of patients to a treatment is reported. A treatment named there is the first
+treatment candidate for a part of the question that asks about treatment (research only).
 {decision}"""
 
 REVISE_DECISION = """

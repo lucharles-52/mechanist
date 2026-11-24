@@ -344,9 +344,9 @@ def missing_readings(readings: list[dict], reader: str, keys: list[str]) -> list
 
 
 def check_challenge(raw, leader: str, keys: list[str], pool, results: dict, lab: str = "") -> dict:
-    """A5. The challenger's test of the leader. A result for either side needs a result of its own thread (a test
-    run now, in these data; a paper is not one); a result against the leader also needs a positive control (E2), or
-    it moves nothing."""
+    """A5, E11. The challenger's test of the leader. A result needs a result of its own thread (a test run now, in
+    these data; a paper is not one) and a positive control (E2), whichever way it went: the test sets two mechanisms
+    against each other, so a result for one of them lowers the other. Without both it is kept and moves nothing."""
     unread = not isinstance(raw, dict)
     raw = {} if unread else raw
     rival = _seat(raw.get("rival"), [k for k in keys if k != leader])
@@ -358,10 +358,12 @@ def check_challenge(raw, leader: str, keys: list[str], pool, results: dict, lab:
         note = "the test was not run" if given in ("", "not_run") else "the write-up does not say which way the result went"
     if counts and not ids:
         counts, note = False, "it cites no result of its own thread"
-    elif counts and result == "against_leader":
+    elif counts:
         control, why = _control(raw.get("control"), pool, results, lab)
         counts = bool(control)
-        note = "" if counts else f"a result against the leader needs a positive control: {why}"
+        if not counts:
+            note = (f"a result against the leader needs a positive control: {why}" if result == "against_leader" else
+                    f"a result in favour of one mechanism lowers the other, so it needs a positive control: {why}")
     elif not rival:  # L4: an unreadable write-up named nobody because it said nothing; that is said as what it was
         note = "the challenger's write-up could not be read" if unread else "it names no rival among the mechanisms heard"
     hay = _hay(list(pool), results, lab)
@@ -408,6 +410,38 @@ def _has(basis: str, winner: str, loser: str, briefs: dict, readings: list[dict]
     return "not a basis"
 
 
+RULED = "E11"  # the mark of a reply whose asking the bench rule decided; a rule's id is never shown to a model or a reader
+
+
+def bench_backed(key: str, readings) -> bool:
+    """E11. Whether the researcher's bench result supports this mechanism: a reader (A4) gave a reading in its favour
+    that counts and rests on a passage found in the bench note. Its advocate's own quote of the note is not enough:
+    an advocate argues one side and weighs nothing (A3)."""
+    return any(r.get("counts") and r.get("key") == key and r.get("reading") == "for" and r.get("by") == "bench"
+               for r in readings or [])
+
+
+def _against(key: str, readings, challenge: dict | None) -> set[str]:
+    """E11. The bases that carry evidence AGAINST a mechanism: a found passage against it (the basis of its kind), a
+    test against its involvement with a positive control ("data_against"; the challenger's too, when it was aimed at
+    this mechanism), a timeline reading against it ("timing", and the kind of its passage when it rests on one). Each
+    in a reading that counts. "Shared with the comparator" (against, on "specific") is not against it (A4, E6)."""
+    out = set()
+    for r in readings or []:
+        if not (r.get("counts") and r.get("key") == key and r.get("reading") == "against" and r.get("aspect") != "specific"):
+            continue
+        if r.get("reader") == "timeline":
+            out.add("timing")
+        if r.get("by") in KNOWN:
+            out.add(r["by"])
+        elif r.get("by") == "data" and r.get("reader") != "timeline":
+            out.add("data_against")
+    ch = challenge if challenge and challenge.get("counts") else {}
+    if ch.get("result") == "against_leader" and ch.get("leader") == key:
+        out.add("data_against")
+    return out
+
+
 _CHOICE = re.compile(r"(?:mechanism\s*)?([12])(?:\.0*)?", re.IGNORECASE)
 
 
@@ -424,7 +458,14 @@ def check_pair(raw, a: str, b: str, briefs: dict, readings: list[dict], challeng
                src: str | None = None, known=()) -> dict:
     """A6. One pair as the PI decided it, a in the first seat: the winner, and the bases that hold. A reply with no
     winner, or with no basis left, decides nothing. With `src` (what the PI was shown), the PI's own sentences keep
-    only numbers found there and result ids the run has (E10)."""
+    only numbers found there and result ids the run has (E10).
+
+    E11. When the bench result supports one of the two and not the other (`bench_backed`), a choice of the other
+    stands only when one of its bases that hold carries evidence against the bench-backed one (`_against`). Otherwise
+    the asking goes to the bench-backed mechanism on "bench", marked "rule", and "chose" keeps what the PI chose and
+    the bases that held; its "why", "flip" and dropped bases stay as the PI gave them, so they argue for the
+    mechanism in "chose". A reply that chose nobody goes to nobody, and a choice OF the bench-backed mechanism is
+    the PI's own: with no basis left it decides nothing, as before."""
     raw = raw if isinstance(raw, dict) else {}
 
     def said(x, cap):
@@ -443,6 +484,10 @@ def check_pair(raw, a: str, b: str, briefs: dict, readings: list[dict], challeng
             kept.append(x)
     out = {"a": a, "b": b, "winner": winner, "basis": kept, "dropped": dropped, "why": said(raw.get("why"), 800),
            "flip": said(raw.get("flip"), 600), "counts": bool(winner and kept), "story_alone": kept == ["story"]}
+    if (winner and bench_backed(loser, readings) and not bench_backed(winner, readings)
+            and not set(kept) & _against(loser, readings, challenge)):
+        out.update(winner=loser, basis=["bench"], counts=True, story_alone=False, rule=RULED,
+                   chose={"winner": winner, "basis": kept, "story_alone": kept == ["story"]})
     given = [" ".join(str(raw.get(k) or "").split()) for k in ("winner", "why", "flip")]
     if any(given):  # A7: the reply as the PI gave it, before any sentence was dropped: what a repeat is judged on
         out["given"] = hashlib.sha256("\x1f".join(given).encode()).hexdigest()[:16]
@@ -563,7 +608,8 @@ def first_place(order: list[str], decisions: list[dict], confirm: list[dict]) ->
     """A7. Whether first place holds when the pair at the top of the order is asked again, from its askings
     (`top_askings`). {"pair": [first, second], "askings": how many, "won": {each: the askings that named it on a
     basis that counts}, "firm": every asking named the first, "story_alone": the askings won on argument alone (A6),
-    "unread", "repeats": the replies left out of the count}. A reply that chose on nothing that counts is an asking
+    "ruled": the askings the bench rule decided against the PI's choice (E11; they are counted for the mechanism
+    they went to), "unread", "repeats": the replies left out of the count}. A reply that chose on nothing that counts is an asking
     nobody won, so it leaves first place not firm. {} when there is nothing to say:
     fewer than two in the order, or no confirming reply that counts as an asking while the replies that stand all
     name the first (nothing was confirmed). Replies that stand and do not all name the first are "not separated"
@@ -579,7 +625,7 @@ def first_place(order: list[str], decisions: list[dict], confirm: list[dict]) ->
         return {}
     return {"pair": [x, y], "askings": len(rows), "won": won, "firm": won[x] == len(rows),
             "story_alone": sum(1 for d in rows if d.get("counts") and d.get("story_alone")),
-            "unread": top["unread"], "repeats": top["repeats"]}
+            "ruled": sum(1 for d in rows if d.get("rule")), "unread": top["unread"], "repeats": top["repeats"]}
 
 
 ORDER_WORDS = "pairs won, then the pairs won among those level; what is still level keeps the earlier order"  # A7
@@ -604,17 +650,86 @@ def lead_words(first: dict, order: list[str], nm=str) -> str:
     return f"{nm(order[0])} is first" if f.get("firm") else f"{nm(order[0])} is listed first"
 
 
-def first_place_flips(decision: dict) -> dict[str, dict]:
-    """For a top pair that is not separated: for each of the two, the first asking that chose it, which carries what
-    the PI said would make it choose the other (seats are named in words by the caller)."""
-    f = decision.get("first") or {}
+def first_rows(decision: dict) -> list[dict]:
+    """A7. The askings of first place of a decision that states one (`top_askings` of its top pair), else none."""
+    f = (decision or {}).get("first") or {}
     if len(f.get("pair") or []) < 2:
-        return {}
+        return []
+    return (top_askings(f["pair"], decision.get("decisions"), decision.get("confirm")) or {}).get("rows") or []
+
+
+def first_place_flips(decision: dict) -> dict[str, dict]:
+    """For each of the top two: the first asking in which the PI chose it, which carries what the PI said would make
+    it choose the other (seats are named in words by the caller). An asking the bench rule decided (E11) is listed
+    under the mechanism the PI chose there, not the one it went to: the "flip" is the PI's, about its own choice."""
     out = {}
-    for d in (top_askings(f["pair"], decision.get("decisions"), decision.get("confirm")) or {}).get("rows") or []:
-        if d.get("counts") and d.get("flip") and d.get("winner") not in out:
-            out[d["winner"]] = d
+    for d in first_rows(decision):
+        who = (d.get("chose") or {}).get("winner") or d.get("winner")
+        if d.get("counts") and d.get("flip") and who not in out:
+            out[who] = d
     return out
+
+
+def ruled_choice(rows: list[dict], nm, on=str) -> str:
+    """E11. What the PI chose in the askings of one pair that the bench rule decided, as a clause: whom, on which
+    bases that held (`on` words a basis; of several askings, the bases between them), and that it named no evidence
+    against the bench-backed mechanism. "" when the rule decided none of them."""
+    rows = [d for d in rows or [] if d.get("rule")]
+    if not rows:
+        return ""
+    bases = list(dict.fromkeys(g for d in rows for g in (d.get("chose") or {}).get("basis") or []))
+    how = (("on " if len(rows) == 1 else "between them on ") + "; ".join(on(g) for g in bases) if bases
+           else "on no basis the material carries")
+    return (f"the PI chose {nm((rows[0].get('chose') or {}).get('winner'))} ({how}) and named no evidence against "
+            f"{nm(rows[0].get('winner'))} that the material carries")
+
+
+def ruled_words(first: dict, rows: list[dict], nm, on=str) -> str:
+    """E11, Q2. The askings of first place the bench rule decided, in two sentences: what the PI chose there and on
+    what, and why those askings went to the other mechanism, with the PI's choice named as its rival. "" when the
+    rule decided none."""
+    ruled = [d for d in rows or [] if d.get("rule")]
+    if not ruled:
+        return ""
+    w, lost = nm(ruled[0].get("winner")), nm((ruled[0].get("chose") or {}).get("winner"))
+    return (f"In {len(ruled)} of the {(first or {}).get('askings', 0)} askings {ruled_choice(ruled, nm, on)}. The "
+            f"researcher's bench result supports {w} and not {lost}, and what speaks for another mechanism does not put "
+            f"it ahead of the one the bench result supports, so {'that asking' if len(ruled) == 1 else 'those askings'} "
+            f"went to {w}, and {lost} is its rival.")
+
+
+def ruled_objections(decisions: list[dict], confirm: list[dict] | None = None, order: list[str] | None = None
+                     ) -> list[str]:
+    """E11. For the run's log, one line per pair of mechanisms: how many askings the bench rule decided, for which
+    mechanism and against which choice of the PI (by key, as every objection names a mechanism). It counts what the
+    decision counts: the replies that stand (`latest_replies`) and, for the pair at the top of `order`, the
+    confirming replies that are askings (`top_askings`). A reply that a later asking replaced, or a repeat, is none."""
+    stand = list(latest_replies(decisions).values())
+    rows = (top_askings(order, decisions, confirm) or {}).get("rows") or []
+    n: dict[tuple, int] = {}
+    for d in stand + [x for x in rows if all(x is not y for y in stand)]:
+        if d.get("rule"):
+            k = (d.get("winner"), (d.get("chose") or {}).get("winner"))
+            n[k] = n.get(k, 0) + 1
+    return [f"The bench rule decided {c} asking{'' if c == 1 else 's'} of {w} against {lost}: the PI chose {lost} there "
+            f"and named no evidence against {w} that the material carries, and the bench result supports {w} and not "
+            f"{lost}, so {'that asking' if c == 1 else 'those askings'} went to {w}." for (w, lost), c in n.items()]
+
+
+def reported_lines(decision: dict, nm=str, say=str) -> list[str]:
+    """Q9. What is reported in patients, for the answer's writer: the clinician's readings that count and rest on a
+    found passage, each with that passage. A treatment "reported to work" can come from nowhere else, and the writer
+    is shown no reading otherwise. One line saying there is none when there is none; nothing for a decision saved
+    without its readings, which cannot know."""
+    if "readings" not in (decision or {}):
+        return []
+    got = [r for r in decision.get("readings") or [] if r.get("reader") == "clinician" and r.get("counts")
+           and r.get("passage") and r.get("reading") in ("for", "against")]
+    if not got:
+        return ["Reported in patients: no reading of the clinician rests on a found passage."]
+    return (["Reported in patients (the clinician's readings that count, each with the passage found for it):"]
+            + [f"- reported {r['reading']} {nm(r.get('key'))}: {say(r.get('text'))} \"{r['passage']}\""
+               + (f" ({', '.join(r['ids'])})" if r.get("ids") else "") for r in got])
 
 
 def cited_ids(decision: dict) -> set[str]:
@@ -630,7 +745,8 @@ def cited_ids(decision: dict) -> set[str]:
 def own_counts(decision: dict) -> str:
     """A7. The decision's own counts, as a source for the answer's number check: how many mechanisms were seated,
     compared, not heard and not seated, each place, the pairs put to the PI and won, and how the askings of first
-    place went. The roles' sentences are no part of it."""
+    place went (with those the bench rule decided, and those it did not: E11). The roles' sentences are no part of
+    it."""
     d = decision or {}
     if not (d.get("order") or d.get("unheard") or d.get("pairs")):
         return ""
@@ -638,7 +754,8 @@ def own_counts(decision: dict) -> str:
     won = list((f.get("won") or {}).values())
     ns = [len(d.get("contenders") or []), len(order), len(out), len(order) + len(out), len(d.get("unseated") or []),
           len(d.get("pairs") or []), *range(1, len(order) + 1), *(d.get("wins") or {}).values(), f.get("askings") or 0,
-          *won, (f.get("askings") or 0) - sum(won), f.get("story_alone") or 0, f.get("unread") or 0, f.get("repeats") or 0]
+          *won, (f.get("askings") or 0) - sum(won), f.get("story_alone") or 0, f.get("unread") or 0, f.get("repeats") or 0,
+          f.get("ruled") or 0, (f.get("askings") or 0) - (f.get("ruled") or 0)]
     return " ".join(str(n) for n in sorted({n for n in ns if n >= 0}))
 
 
@@ -902,31 +1019,51 @@ def decision_text(decision: dict) -> str:
         x, y = f["pair"]
         n, won = f.get("askings", 0), f.get("won") or {}
         alone, left = f.get("story_alone") or 0, left_out_words(f)  # A6, and the replies that were no asking
-        if f.get("firm"):
+        # E11: an asking the bench rule decided is not a choice of the PI, and is not written as one
+        r, rule = f.get("ruled") or 0, ruled_words(f, first_rows(decision), nm)
+        flips = first_place_flips(decision)
+        settle = "; ".join(f"when it chose {nm(k)}: {pair_in_words(flips[k]['flip'], flips[k], named)}"
+                           for k in (x, y) if k in flips)
+        settle = f" What the PI said would make it choose the other: {settle}" if settle else ""
+        if f.get("firm") and r:
+            lines.append((f"Among the {len(order)} compared, " if out else "First place is firm: ")
+                         + f"{nm(x)} is ahead of {nm(y)} in all {n} askings of that pair, {n - r or 'none'} by the PI's "
+                         f"choice" + (f" ({alone} of them on argument alone: no evidence basis was carried)" if alone else "")
+                         + f" and {r} by the bench rule." + (f" {left}" if left else "") + f" {rule}" + settle)
+        elif f.get("firm"):
             lines.append((f"Among the {len(order)} compared, " if out else "First place is firm: ")
                          + f"{nm(x)} was named ahead of {nm(y)} in all {n} askings of that pair"
                          + (f" ({alone} of the {n} on argument alone: no evidence basis was carried)" if alone else "")
                          + "." + (f" {left}" if left else ""))
         else:
             none = n - won.get(x, 0) - won.get(y, 0)
-            flips = first_place_flips(decision)
-            settle = "; ".join(f"when it chose {nm(k)}: {pair_in_words(flips[k]['flip'], flips[k], named)}"
-                               for k in (x, y) if k in flips)
             lines.append(f"FIRST PLACE IS NOT SEPARATED between {nm(x)} and {nm(y)}: of {n} askings of that pair (which "
-                         f"of the two goes to the bench first), the PI named {nm(x)} in {won.get(x, 0)} of {n} and {nm(y)} in "
-                         f"{won.get(y, 0)} of {n}" + (f" ({none} decided nothing)" if none else "") + "."
+                         f"of the two goes to the bench first), "
+                         + (f"{nm(x)} came first in {won.get(x, 0)} of {n} and {nm(y)} in " if r else
+                            f"the PI named {nm(x)} in {won.get(x, 0)} of {n} and {nm(y)} in ")
+                         + f"{won.get(y, 0)} of {n}" + (f" ({none} decided nothing)" if none else "") + "."
                          + (f" {alone} of the {n} askings rested on argument alone." if alone else "")
-                         + (f" In the pair itself the PI never named {nm(x)} on a basis that counts: it is listed first by the order above "
-                            f"({ORDER_WORDS})." if not won.get(x) and won.get(y) else "")
-                         + (f" {left}" if left else "")
-                         + (f" What the PI said would make it choose the other: {settle}" if settle else ""))
+                         + ((f" In the pair itself no asking went to {nm(x)} on a basis that counts: it is listed first by the order above "
+                             f"({ORDER_WORDS})." if r else
+                             f" In the pair itself the PI never named {nm(x)} on a basis that counts: it is listed first by the order above "
+                             f"({ORDER_WORDS}).") if not won.get(x) and won.get(y) else "")
+                         + (f" {left}" if left else "") + (f" {rule}" if rule else "") + settle)
+    lines += reported_lines(decision, nm, say)  # Q9: before the pairs, so that a decision cut for room keeps it
     latest = latest_replies(decision.get("decisions"))
     for p in decision.get("pairs") or []:
         d = latest.get((p["a"], p["b"])) or {}
         if p["result"] in by_key:
+            w, lost = p["result"], p["b"] if p["result"] == p["a"] else p["a"]
+            why, flip = pair_in_words(d.get("why"), d, named), pair_in_words(d.get("flip"), d, named) or "-"
+            too = (latest.get((p["b"], p["a"])) or {}).get("rule")  # E11: the pair's other asking
+            if d.get("rule"):  # the PI's reason and its "flip" are about the mechanism it chose, and are headed so
+                lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {nm(w)} first, by the bench rule"
+                             + (" in both askings of this pair" if too else "") + f": {ruled_choice([d], nm)}. "
+                             f"The PI's reason for {nm(lost)}: {why} What it said would make it choose {nm(w)}: {flip}")
+                continue
             on = "argument alone (no evidence basis was carried)" if d.get("story_alone") else ", ".join(d.get("basis") or []) or "-"
-            lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {nm(p['result'])} first, on {on}. "
-                         f"{pair_in_words(d.get('why'), d, named)} Would flip it: {pair_in_words(d.get('flip'), d, named) or '-'}")
+            on += f"; in the other asking of this pair by the bench rule (the PI chose {nm(lost)} there)" if too else ""
+            lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {nm(w)} first, on {on}. {why} Would flip it: {flip}")
         else:
             lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {p['result']}")
     ch = decision.get("challenge") or {}

@@ -129,8 +129,17 @@ def test_the_challenge_moves_nothing_against_the_leader_without_a_control():
     raw = {"rival": "SEAT2", "observation": "x tracks y", "test": "covary", "result": "against_leader", "text": "flat", "ids": ["R2"]}
     c = decide.check_challenge(raw, "SEAT1", ["SEAT1", "SEAT2"], ["R2"], results, "")
     assert (c["leader"], c["rival"], c["result"], c["counts"]) == ("SEAT1", "SEAT2", "against_leader", False) and c["note"]
-    c = decide.check_challenge({**raw, "result": "for_rival"}, "SEAT1", ["SEAT1", "SEAT2"], ["R2"], results, "")
-    assert c["counts"] is True
+    # E11 (changes A5): the test sets two mechanisms against each other, so a result for either one lowers the other
+    # and needs its positive control too; without one it is kept as a test that ran and counts for neither
+    for way in ("for_rival", "for_leader"):
+        c = decide.check_challenge({**raw, "result": way}, "SEAT1", ["SEAT1", "SEAT2"], ["R2"], results, "")
+        assert (c["result"], c["counts"], c["control"], c["text"]) == (way, False, {}, "flat")
+        assert "positive control" in c["note"]
+    held = {"R1": _lit("R1"), "R2": _data("R2"), "R3": _data("R3", "interferon response: detected in the positive tissue")}
+    control = {"id": "R3", "shows": "the same score detects interferon response in positive tissue", "known_by": "R1"}
+    for way in ("for_rival", "for_leader", "against_leader"):
+        c = decide.check_challenge({**raw, "result": way, "control": control}, "SEAT1", ["SEAT1", "SEAT2"], list(held), held, "")
+        assert (c["result"], c["counts"], c["control"]["id"], c["note"]) == (way, True, "R3", "")
     c = decide.check_challenge({**raw, "result": "for_rival"}, "SEAT1", ["SEAT1", "SEAT2"], [], results, "")
     assert c["counts"] is False and "own thread" in c["note"]  # a result of the run that its thread did not make
     lit = {"R1": _lit("R1")}
@@ -187,7 +196,7 @@ def _d(a, b, winner, counts=True, why=""):
 def _first(pair, askings, won, firm, **more):
     """A first-place record as `decide.first_place` gives it."""
     return {"pair": pair, "askings": askings, "won": dict(zip(pair, won)), "firm": firm,
-            "story_alone": 0, "unread": 0, "repeats": 0, **more}
+            "story_alone": 0, "ruled": 0, "unread": 0, "repeats": 0, **more}
 
 
 def test_every_pair_is_asked_in_both_orders_and_a_win_needs_both():
@@ -1205,7 +1214,12 @@ def test_a_challenge_that_did_not_count_says_which_way_it_failed():
         return decide.check_challenge({**raw, "result": result}, "SEAT1", ["SEAT1", "SEAT2"], ["R2"], results, "")["note"]
     assert note("not_run") == "the test was not run" == note("")
     assert note("partly, in two donors") == "the write-up does not say which way the result went"
-    assert note("for_rival") == ""
+    # E11 (changes A5): a result for one side says why it does not count too; with its control it says nothing
+    assert "positive control" in note("for_rival") and "positive control" in note("for_leader")
+    control = {"id": "R2", "shows": "the same measurement detects the response where it is known", "known_by": "bench"}
+    c = decide.check_challenge({**raw, "result": "for_rival", "control": control}, "SEAT1", ["SEAT1", "SEAT2"], ["R2"],
+                               results, LAB)
+    assert (c["counts"], c["note"]) == (True, "")
 
 
 def test_a_pair_is_said_as_lost_again_only_after_a_test_that_counted():
@@ -1276,3 +1290,287 @@ def test_the_decision_section_says_what_was_asked_and_what_came_of_each_pair():
                      "No order was decided: fewer than two advocates could be heard. So no pair was put to the PI.", ""]
     assert L[4].startswith("Not heard, so not ranked")  # one blank line between paragraphs, never two
 
+
+
+# ---- E11 and Q9 (24 Nov): the bench result comes first, as a rule ----
+
+BENCH2 = [{"reader": "comparator", "key": "SEAT2", "aspect": "involved", "reading": "for", "by": "bench", "counts": True,
+           "text": "Blockade abolished it at the bench.", "passage": "Blocking the receptor abolished the response", "ids": []}]
+DATA1 = [{"reader": "comparator", "key": "SEAT1", "aspect": "involved", "reading": "for", "by": "data", "counts": True,
+          "text": "Raised against normal.", "passage": "", "ids": ["R2"]}]
+
+
+def _went(d):
+    return d["winner"], d["basis"], d["counts"], d["story_alone"], d.get("rule"), d.get("chose")
+
+
+def test_what_speaks_for_another_mechanism_does_not_put_it_ahead_of_the_bench_backed_one():
+    """E11. SEAT2 carries the bench result (a reader's reading in its favour that counts, on a passage of the bench
+    note); SEAT1 does not. The PI chose SEAT1 on what speaks for SEAT1: the asking goes to SEAT2 on "bench", and
+    the PI's choice, its bases and its reasons are kept in the record."""
+    assert decide.bench_backed("SEAT2", BENCH2) and not decide.bench_backed("SEAT1", BENCH2)
+    for1 = DATA1 + [
+        {"reader": "clinician", "key": "SEAT1", "aspect": "clinical", "reading": "for", "by": "clinical", "counts": True},
+        {"reader": "timeline", "key": "SEAT1", "aspect": "starts", "reading": "for", "by": "data", "counts": True}]
+    raw = {"winner": 1, "basis": ["data_for", "clinical", "timing", "story", "literature"],
+           "why": "These data favour mechanism 1.", "flip": "Blockade abolishes the response in tissue."}
+    d = decide.check_pair(raw, "SEAT1", "SEAT2", NONE, BENCH2 + for1)
+    kept = ["data_for", "clinical", "timing", "story"]
+    assert _went(d) == ("SEAT2", ["bench"], True, False, "E11", {"winner": "SEAT1", "basis": kept, "story_alone": False})
+    assert (d["why"], d["flip"]) == (raw["why"], raw["flip"]) and [x["basis"] for x in d["dropped"]] == ["literature"]
+    # a repeat is judged on the PI's own words (A7), whoever the asking went to
+    assert d["given"] == decide.check_pair(raw, "SEAT1", "SEAT2", NONE, for1)["given"]
+    # the same with the bench-backed mechanism in the first seat
+    d = decide.check_pair({**raw, "winner": 2}, "SEAT2", "SEAT1", NONE, BENCH2 + for1)
+    assert _went(d) == ("SEAT2", ["bench"], True, False, "E11", {"winner": "SEAT1", "basis": kept, "story_alone": False})
+    # on argument alone, and on no basis the material carries: the asking goes to SEAT2 all the same, and the record
+    # says what the PI's choice was left with
+    d = decide.check_pair({**raw, "basis": ["story"]}, "SEAT1", "SEAT2", NONE, BENCH2)
+    assert _went(d) == ("SEAT2", ["bench"], True, False, "E11", {"winner": "SEAT1", "basis": ["story"], "story_alone": True})
+    d = decide.check_pair({**raw, "basis": ["literature"]}, "SEAT1", "SEAT2", NONE, BENCH2)
+    assert _went(d) == ("SEAT2", ["bench"], True, False, "E11", {"winner": "SEAT1", "basis": [], "story_alone": False})
+    # a choice OF the bench-backed mechanism is the PI's own, as before (A6): it stands on a basis the material
+    # carries and decides nothing without one
+    d = decide.check_pair({**raw, "winner": 2, "basis": ["bench", "story"]}, "SEAT1", "SEAT2", NONE, BENCH2)
+    assert _went(d) == ("SEAT2", ["bench", "story"], True, False, None, None)
+    d = decide.check_pair({**raw, "winner": 2, "basis": ["literature"]}, "SEAT1", "SEAT2", NONE, BENCH2)
+    assert _went(d) == ("SEAT2", [], False, False, None, None)
+    # no choice (A1): nothing is decided, and the rule gives the asking to nobody
+    d = decide.check_pair({**raw, "winner": "neither"}, "SEAT1", "SEAT2", NONE, BENCH2 + for1)
+    assert _went(d) == ("", [], False, False, None, None)
+
+
+def test_a_choice_against_the_bench_backed_mechanism_stands_only_on_evidence_against_it():
+    """E11. Evidence AGAINST the bench-backed mechanism lets a choice of the other stand: a found passage against it,
+    a controlled test against its involvement, or a timeline reading against it, each in a reading that counts and
+    named by the PI as a basis. "Shared with the comparator" is never that (A4, E6), and neither is what speaks FOR
+    the other mechanism."""
+    def chose1(basis, readings=(), ch=None):
+        return _went(decide.check_pair({"winner": 1, "basis": basis, "why": "w", "flip": "f"}, "SEAT1", "SEAT2", NONE,
+                                       BENCH2 + list(readings), ch))
+
+    def against(by, reader="comparator", aspect="involved", counts=True):
+        return [{"reader": reader, "key": "SEAT2", "aspect": aspect, "reading": "against", "by": by, "counts": counts}]
+
+    def stands(*basis):
+        return ("SEAT1", list(basis), True, False, None, None)
+    for by in ("literature", "clinical", "bench"):
+        assert chose1([by], against(by)) == stands(by)
+    assert chose1(["data_against"], against("data")) == stands("data_against")
+    assert chose1(["timing"], against("data", "timeline", "starts")) == stands("timing")
+    assert chose1(["timing", "literature"], against("literature", "timeline", "maintains")) == stands("timing", "literature")
+    aimed = {"leader": "SEAT2", "rival": "SEAT1", "result": "against_leader", "counts": True}
+    assert chose1(["data_against"], ch=aimed) == stands("data_against")
+    # beside other bases the choice stands whole
+    assert chose1(["data_for", "literature", "story"], against("literature") + DATA1) == stands("data_for", "literature", "story")
+    ruled = ("SEAT2", ["bench"], True, False, "E11")
+    assert chose1(["literature"], against("literature", aspect="specific"))[:5] == ruled  # shared with the comparator
+    assert chose1(["literature"], against("literature", counts=False))[:5] == ruled  # a reading that does not count
+    assert chose1(["data_against"], against("data", counts=False))[:5] == ruled  # a negative without its control
+    late = [{"reader": "timeline", "key": "SEAT1", "aspect": "starts", "reading": "for", "by": "data", "counts": True}]
+    assert chose1(["timing"], late)[:5] == ruled  # timing FOR the other is not against this one
+    # evidence against it that the PI did not name is not what its choice rests on
+    got = chose1(["data_for", "story"], against("literature") + DATA1)
+    assert got[:5] == ruled and got[5]["basis"] == ["data_for", "story"]
+    # the challenger's test: a controlled result FOR the rival speaks for the rival; only one AGAINST the bench-backed
+    # leader's involvement is evidence against it, and only when it counts
+    assert chose1(["data_for"], ch={**aimed, "result": "for_rival"})[:5] == ruled
+    assert chose1(["data_against"], ch={**aimed, "counts": False})[:5] == ruled
+    turned = {"leader": "SEAT1", "rival": "SEAT2", "result": "against_leader", "counts": True}
+    assert chose1(["data_against"], ch=turned)[:5] == ruled
+
+
+def test_the_bench_rule_says_nothing_when_both_or_neither_carry_the_bench_result():
+    """E11. Both or neither: the PI's choice decides as before. The advocate's own quote of the bench note does not
+    make its mechanism bench-backed: a reader has to give the reading, in its favour, and it has to count."""
+    raw = {"winner": 1, "basis": ["data_for", "story"], "why": "w", "flip": "f"}
+    own = ("SEAT1", ["data_for", "story"], True, False, None, None)
+    both = BENCH2 + [{**BENCH2[0], "key": "SEAT1"}]
+    assert _went(decide.check_pair(raw, "SEAT1", "SEAT2", NONE, both + DATA1)) == own
+    assert _went(decide.check_pair(raw, "SEAT1", "SEAT2", NONE, DATA1)) == own
+    assert _went(decide.check_pair(raw, "SEAT1", "SEAT2", _briefs(), [])) == own  # only SEAT2's advocate quoted the note
+    for change in ({"counts": False}, {"by": "literature"}, {"reading": "against"}, {"key": "SEAT3"}):
+        weak = [{**BENCH2[0], **change}]
+        assert not decide.bench_backed("SEAT2", weak)
+        assert _went(decide.check_pair(raw, "SEAT1", "SEAT2", NONE, weak + DATA1)) == own
+    assert not decide.bench_backed("SEAT2", []) and not decide.bench_backed("SEAT2", None)
+    for d in (decide.check_pair(raw, "SEAT1", "SEAT2", NONE, DATA1), decide.check_pair(None, "SEAT1", "SEAT2", NONE, BENCH2)):
+        assert "rule" not in d and "chose" not in d  # the record carries the rule only where it decided
+
+
+def _ruled_top():
+    """`_two` with its top pair asked again twice: in one asking the PI chose the bench-backed leader, in the other
+    it chose the second on what speaks for the second, and the bench rule gave that asking to the leader."""
+    seated, ds = _two()
+    readings = BENCH2 + DATA1
+    ruled = decide.check_pair({"winner": 2, "basis": ["data_for", "story"], "why": "These data favour mechanism 2.",
+                               "flip": "Blockade abolishes the chemokine in tissue, as mechanism 1 predicts."},
+                              "SEAT2", "SEAT1", NONE, readings)
+    own = {**_d("SEAT1", "SEAT2", "SEAT2", why="Bench again."), "flip": "blockade fails in tissue", "basis": ["bench"]}
+    t = decide.tally(["SEAT1", "SEAT2", "SEAT3"], ds)
+    return {"contenders": seated, "decisions": ds, **t, "briefs": _briefs(), "readings": readings, "challenge": {},
+            "unseated": [], "confirm": [ruled, own], "first": decide.first_place(t["order"], ds, [ruled, own])}
+
+
+def test_first_place_says_how_many_askings_the_bench_rule_decided_and_names_the_rival():
+    """E11. An asking the rule decided is not a choice of the PI: "was named ahead in all 4" would be untrue. The
+    decision and the report say how many askings the rule decided, what the PI chose there and on what, and name
+    the other mechanism as the rival with what would separate the two (Q2)."""
+    decision = _ruled_top()
+    assert decision["first"] == _first(["SEAT2", "SEAT1"], 4, (4, 0), True, ruled=1)
+    text = decide.decision_text(decision)
+    assert ('First place is firm: "The alpha loop" is ahead of circuit 1 in all 4 askings of that pair, 3 by the PI\'s '
+            'choice and 1 by the bench rule.') in text
+    assert ('In 1 of the 4 askings the PI chose circuit 1 (on data_for; story) and named no evidence against "The alpha '
+            'loop" that the material carries. The researcher\'s bench result supports "The alpha loop" and not circuit 1, '
+            'and what speaks for another mechanism does not put it ahead of the one the bench result supports, so that '
+            'asking went to "The alpha loop", and circuit 1 is its rival.') in text
+    assert ('What the PI said would make it choose the other: when it chose "The alpha loop": blockade fails; when it '
+            'chose circuit 1: Blockade abolishes the chemokine in tissue, as "The alpha loop" predicts.') in text
+    assert "was named ahead" not in text and "SEAT" not in text and "E11" not in text
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    assert ("**First place is firm.** The first two were put to the PI again: The alpha loop is ahead of Myeloid loop in "
+            "all 4 askings of that pair, 3 by the PI's choice and 1 by the bench rule.") in md
+    assert ("In 1 of the 4 askings the PI chose Myeloid loop (on these data, in its favour; it explains the phenotype "
+            "more completely) and named no evidence against The alpha loop that the material carries.") in md
+    assert "so that asking went to The alpha loop, and Myeloid loop is its rival." in md
+    assert 'when it chose Myeloid loop: Blockade abolishes the chemokine in tissue, as "The alpha loop" predicts.' in md
+    assert "it named The alpha loop ahead" not in md and "SEAT" not in md and "E11" not in md
+    # a third asking in which the PI chose the second on a paper against the leader: that choice stands, and first
+    # place is not separated. What "came first" in an asking is said, never that the PI named it there
+    paper = decision["readings"] + [{"reader": "comparator", "key": "SEAT2", "aspect": "involved", "reading": "against",
+                                     "by": "literature", "counts": True}]
+    stood = decide.check_pair({"winner": 1, "basis": ["literature"], "why": "A paper argues against mechanism 2.",
+                               "flip": "the paper is not replicated"}, "SEAT1", "SEAT2", NONE, paper)
+    assert _went(stood) == ("SEAT1", ["literature"], True, False, None, None)
+    confirm = decision["confirm"] + [stood]
+    split = {**decision, "confirm": confirm, "first": decide.first_place(decision["order"], decision["decisions"], confirm)}
+    assert split["first"] == _first(["SEAT2", "SEAT1"], 5, (4, 1), False, ruled=1)
+    text = decide.decision_text(split)
+    assert ('FIRST PLACE IS NOT SEPARATED between "The alpha loop" and circuit 1: of 5 askings of that pair (which of the '
+            'two goes to the bench first), "The alpha loop" came first in 4 of 5 and circuit 1 in 1 of 5.') in text
+    assert "the PI named" not in text and "In 1 of the 5 askings the PI chose circuit 1 (on data_for; story)" in text
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": split}}))
+    assert ("**First place is not separated.** Of 5 askings of the first two, The alpha loop came first 4 times and "
+            "Myeloid loop once.") in md
+    assert "the PI chose The alpha loop 4 times" not in md
+    assert "In 1 of the 5 askings the PI chose Myeloid loop (on these data, in its favour; it explains" in md
+    # the decision's own counts hold the askings the rule decided and those it did not, so the answer may repeat
+    # them (A7)
+    big = {"contenders": [{"key": "SEAT1"}, {"key": "SEAT2"}], "order": ["SEAT1", "SEAT2"], "wins": {"SEAT1": 1, "SEAT2": 0},
+           "pairs": [{"a": "SEAT1", "b": "SEAT2", "result": "SEAT1"}],
+           "first": _first(["SEAT1", "SEAT2"], 20, (20, 0), True, ruled=6)}
+    assert {"6", "14", "20"} <= set(decide.own_counts(big).split())
+    assert not {"6", "14"} & set(decide.own_counts({**big, "first": _first(["SEAT1", "SEAT2"], 20, (20, 0), True)}).split())
+
+
+def test_a_pair_the_bench_rule_decided_is_listed_so_with_the_pis_own_choice_and_reason():
+    """E11. A standing reply the rule decided carries the PI's "why" and "flip" for the OTHER mechanism: listed as
+    the winner's reason they would say the opposite of what the PI wrote."""
+    seated, ds = _two()
+    readings = BENCH2 + DATA1
+    raw = {"winner": 1, "basis": ["data_for"], "why": "Mechanism 1 is where these data point.",
+           "flip": "Blockade abolishes the chemokine in tissue."}
+    ruled = decide.check_pair(raw, "SEAT1", "SEAT2", NONE, readings)
+    other = decide.check_pair({**raw, "winner": 2}, "SEAT2", "SEAT1", NONE, readings)
+
+    def texts(ds):
+        t = decide.tally(["SEAT1", "SEAT2", "SEAT3"], ds)
+        assert t["order"][:2] == ["SEAT2", "SEAT1"] and t["wins"]["SEAT2"] == 2  # the pair is the bench-backed one's
+        decision = {"contenders": seated, "decisions": ds, **t, "briefs": _briefs(), "readings": readings,
+                    "challenge": {}, "unseated": []}
+        return decide.decision_text(decision), "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    text, md = texts([ruled] + ds[1:])
+    assert ('- circuit 1 against "The alpha loop": "The alpha loop" first, by the bench rule: the PI chose circuit 1 (on '
+            'data_for) and named no evidence against "The alpha loop" that the material carries. The PI\'s reason for '
+            'circuit 1: circuit 1 is where these data point. What it said would make it choose "The alpha loop": '
+            'Blockade abolishes the chemokine in tissue.') in text
+    assert ("- **The alpha loop** before Myeloid loop: by the bench rule: the PI chose Myeloid loop (on these data, in its "
+            "favour) and named no evidence against The alpha loop that the material carries. *The PI's reason for Myeloid "
+            "loop:* circuit 1 is where these data point. *What it said would make it choose The alpha loop:* Blockade "
+            "abolishes the chemokine in tissue.") in md
+    # the reply shown is the PI's own and the other asking of the pair was the rule's: said beside it
+    text, md = texts([ds[0], other] + ds[2:])
+    assert ('- circuit 1 against "The alpha loop": "The alpha loop" first, on bench; in the other asking of this pair by '
+            'the bench rule (the PI chose circuit 1 there). known at the bench. Would flip it: blockade fails') in text
+    assert ("- **The alpha loop** before Myeloid loop: the lab's bench results; in the other asking of this pair by the "
+            "bench rule (the PI chose Myeloid loop there). known at the bench. *Would flip it:* blockade fails") in md
+    # both askings of the pair were the rule's
+    text, md = texts([ruled, other] + ds[2:])
+    assert 'first, by the bench rule in both askings of this pair: the PI chose circuit 1 (on data_for) and named' in text
+    assert "by the bench rule in both askings of this pair: the PI chose Myeloid loop (on these data, in its favour)" in md
+    # a pair the PI decided itself reads as before
+    text, md = texts(ds)
+    assert '- circuit 1 against "The alpha loop": "The alpha loop" first, on bench. known at the bench. Would flip it: blockade fails' in text
+    assert "bench rule" not in text and "bench rule" not in md
+
+
+def test_the_writer_is_shown_what_is_reported_in_patients_with_its_found_passage():
+    """Q9. A treatment that patients are reported to respond to can only come from the clinician's readings that
+    count on a found passage, and the answer's writer was never shown them. They stand before the pairs, so that a
+    long decision cut for room (A7) keeps them."""
+    decision = _ruled_top()
+    none = "Reported in patients: no reading of the clinician rests on a found passage."
+    assert none in decide.decision_text(decision).split("\n")
+    clin = [{"reader": "clinician", "key": "SEAT2", "aspect": "clinical", "reading": "for", "by": "clinical", "counts": True,
+             "text": "Patients given the receptor blocker improved; SEAT1 was not treated.",
+             "passage": "Twelve of fifteen patients responded to receptor blockade", "ids": ["R7"]},
+            {"reader": "clinician", "key": "SEAT1", "aspect": "clinical", "reading": "for", "by": "clinical", "counts": False,
+             "text": "A myeloid drug is said to work.", "passage": "", "ids": [], "note": "no passage found: not in R7"},
+            {"reader": "comparator", "key": "SEAT1", "aspect": "involved", "reading": "for", "by": "literature", "counts": True,
+             "text": "A paper shows the loop.", "passage": "Myeloid cells sustain the loop in culture", "ids": ["R8"]}]
+    lines = decide.decision_text({**decision, "readings": decision["readings"] + clin}).split("\n")
+    i = lines.index("Reported in patients (the clinician's readings that count, each with the passage found for it):")
+    assert lines[i + 1] == ('- reported for "The alpha loop": Patients given the receptor blocker improved; circuit 1 was '
+                            'not treated. "Twelve of fifteen patients responded to receptor blockade" (R7)')
+    assert not lines[i + 2].startswith("- reported ") and none not in lines
+    assert i < next(n for n, x in enumerate(lines) if x.startswith("- circuit 1 against "))
+    text = "\n".join(lines)
+    assert "A myeloid drug is said to work" not in text and "Myeloid cells sustain the loop in culture" not in text
+    # a decision saved without its readings says nothing about patients: it cannot know
+    old = {k: v for k, v in decision.items() if k != "readings"}
+    assert "Reported in patients" not in decide.decision_text(old)
+
+
+def test_the_roles_and_the_writer_are_told_the_bench_rule_and_the_first_treatment():
+    """E11, Q9. The PI is told the rule, so that a choice against the bench-backed mechanism names the evidence
+    against it; the challenger that its result counts only with its control, whichever way it went; the writer how
+    to write an asking the rule decided and where a reported treatment is taken from."""
+    from mechanist import agents
+    pi = " ".join(agents.PAIR_SYSTEM.split())
+    assert "choose the other only on evidence AGAINST the bench-backed one" in pi and "not its advocate" in pi
+    ask = " ".join(agents.CHALLENGER_ASK.split())
+    assert "(only with the positive control)" not in ask and "whichever way it went" in ask
+    assert "whichever way it went" in " ".join(agents.CHALLENGE_SYSTEM.split())
+    assert '"against_leader" needs its "control"' not in agents.CHALLENGE_SYSTEM
+    answer, revise = " ".join(agents.ANSWER_SYSTEM.split()), " ".join(agents.ANSWER_REVISE_SYSTEM.split())
+    assert "is the first treatment candidate" in answer and "Reported in patients" in answer
+    assert "never a recommendation for a patient" in answer
+    assert "does not move a reported treatment below an unreported one" in revise
+    block = " ".join(agents.DECISION_BLOCK.split())
+    assert "by the bench rule" in block and "Reported in patients" in block
+    for said in (pi, ask, answer, revise, block):
+        assert "E11" not in said and "Q9" not in said  # a rule's id is no word for a model or a reader
+
+
+def test_the_log_counts_what_the_bench_rule_decided_among_the_askings_that_stand():
+    """E11. One line per pair of mechanisms, for the run's log: how many askings the rule decided, for whom, against
+    which choice. It counts what the decision counts: a reply that a later asking of the same seats replaced is no
+    asking any more, and a confirming reply that repeats an earlier one word for word never was one (A7)."""
+    readings = BENCH2 + DATA1
+    raw = {"winner": 1, "basis": ["data_for"], "why": "w", "flip": "f"}
+    ruled = decide.check_pair(raw, "SEAT1", "SEAT2", NONE, readings)
+    line = ("The bench rule decided 1 asking of SEAT2 against SEAT1: the PI chose SEAT1 there and named no evidence against "
+            "SEAT2 that the material carries, and the bench result supports SEAT2 and not SEAT1, so that asking went to SEAT2.")
+    assert decide.ruled_objections([ruled]) == [line]
+    own = _d("SEAT1", "SEAT2", "SEAT2", why="Bench again.")  # the same seats asked again: the PI chose SEAT2 itself
+    assert decide.ruled_objections([ruled, own]) == []
+    other = decide.check_pair({**raw, "winner": 2, "why": "w2"}, "SEAT2", "SEAT1", NONE, readings)
+    fresh = decide.check_pair({**raw, "why": "again"}, "SEAT1", "SEAT2", NONE, readings)
+    repeat = decide.check_pair(raw, "SEAT1", "SEAT2", NONE, readings)
+    assert [d.get("rule") for d in (other, fresh, repeat)] == ["E11"] * 3
+    said = decide.ruled_objections([ruled, other], [fresh, repeat], ["SEAT2", "SEAT1"])
+    assert len(said) == 1 and said[0].startswith("The bench rule decided 3 askings of SEAT2 against SEAT1: ")
+    assert said[0].endswith("so those askings went to SEAT2.")
+    assert decide.first_place(["SEAT2", "SEAT1"], [ruled, other], [fresh, repeat])["ruled"] == 3  # the same count
+    assert decide.ruled_objections([], None, None) == [] and decide.ruled_objections(None) == []

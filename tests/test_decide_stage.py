@@ -47,7 +47,9 @@ def _again(tag="decide:pair", first="SEAT3", second="SEAT1", basis=("bench",)):
             for n in (1, 2) for a, b in ((first, second), (second, first))}
 
 
-FIRST = {"story_alone": 0, "unread": 0, "repeats": 0}
+# E11 (changes A5): a challenger's result counts only with its positive control, whichever way it went
+CONTROL = {"id": "R0027", "shows": "the same measurement detects the response in the positive tissue", "known_by": "bench"}
+FIRST = {"story_alone": 0, "ruled": 0, "unread": 0, "repeats": 0}
 
 
 def _replay(**over):
@@ -114,7 +116,7 @@ def test_roles_run_pairs_are_decided_and_the_bench_backed_mechanism_leads(projec
 def test_a_challenge_that_counts_reopens_only_the_leaders_pair(projects, findings, tmp_path):
     rep = _replay(**{
         "decide:challenge": json.dumps({"rival": "SEAT1", "observation": "o", "test": "t", "result": "for_rival",
-                                        "text": "the rival's signal is there", "ids": ["R0027"]}),
+                                        "text": "the rival's signal is there", "ids": ["R0027"], "control": CONTROL}),
         "decide:pair2:SEAT3:SEAT1": _pair(2, ["data_for"]), "decide:pair2:SEAT1:SEAT3": _pair(1, ["data_for"])})
     r, ctx = _runner(projects, tmp_path, rep)
     decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
@@ -458,7 +460,7 @@ def test_one_asking_the_other_way_leaves_the_top_two_not_separated_and_the_answe
 def test_the_confirming_askings_see_the_challengers_test_when_it_is_about_that_pair(projects, findings, tmp_path, monkeypatch):
     rep = _replay(**{
         "decide:challenge": json.dumps({"rival": "SEAT1", "observation": "o", "test": "t", "result": "for_rival",
-                                        "text": "the rival's signal is there", "ids": ["R0027"]}),
+                                        "text": "the rival's signal is there", "ids": ["R0027"], "control": CONTROL}),
         "decide:pair2:SEAT3:SEAT1": _pair(2, ["data_for"]), "decide:pair2:SEAT1:SEAT3": _pair(1, ["data_for"]),
         **_again("decide:pair2", "SEAT1", "SEAT3", ("data_for",))})
     r, ctx = _runner(projects, tmp_path, rep)
@@ -559,7 +561,7 @@ def test_a_pi_that_names_the_rival_off_the_form_is_counted(projects, findings, t
     r, ctx = _runner(projects, tmp_path, rep)
     decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
     assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 6, "won": {"SEAT3": 5, "SEAT1": 1}, "firm": False,
-                                 "story_alone": 1, "unread": 0, "repeats": 0}
+                                 **FIRST, "story_alone": 1}
     assert any(o.startswith("First place is not separated between SEAT3 and SEAT1") for o in objs)
     assert not any("gave no choice" in o for o in objs)
     assert [t for t in _tags(tmp_path) if t.startswith("decide:pair:SEAT1:SEAT3:again2")] == ["decide:pair:SEAT1:SEAT3:again2"]  # no retry
@@ -783,7 +785,7 @@ def test_the_pi_is_shown_no_seat_label_and_the_challengers_test_in_words(project
              "by": "data", "ids": ["R0016"]}]}),
         "decide:challenge": json.dumps({"rival": "SEAT1", "observation": "SEAT1 predicts a signal that SEAT3 does not.",
                                         "test": "t", "result": "for_rival", "text": "the rival's signal is there",
-                                        "ids": ["R0027"]}),
+                                        "ids": ["R0027"], "control": CONTROL}),
         "decide:pair2:SEAT3:SEAT1": _pair(2, ["data_for"]), "decide:pair2:SEAT1:SEAT3": _pair(1, ["data_for"])})
     r, ctx = _runner(projects, tmp_path, rep)
     seen = _spy_pairs(monkeypatch)
@@ -842,7 +844,7 @@ def test_when_the_challenge_leaves_no_pair_won_no_order_is_decided_either(projec
     no pair is won any more. The challenge is kept and shown; no first place is asked about."""
     rep = _no_choice(_replay(**{
         "decide:challenge": json.dumps({"rival": "SEAT1", "observation": "o", "test": "t", "result": "for_rival",
-                                        "text": "the rival's signal is there", "ids": ["R0027"]}),
+                                        "text": "the rival's signal is there", "ids": ["R0027"], "control": CONTROL}),
         "decide:pair2:SEAT3:SEAT1": _pair(1, ["bench"]), "decide:pair2:SEAT1:SEAT3": _pair(1, ["data_for"])}),
         ("SEAT1", "SEAT2"), ("SEAT2", "SEAT3"))
     r, ctx = _runner(projects, tmp_path, rep)
@@ -1021,3 +1023,43 @@ def test_a_pi_that_first_names_neither_is_asked_once_more_and_that_choice_is_kep
     got = next(d for d in decision["decisions"] if (d["a"], d["b"]) == ("SEAT1", "SEAT3"))
     assert got["winner"] == "SEAT3" and got["why"] == "Asked once more it is the bench result."
     assert decision["order"] == ["SEAT3", "SEAT1", "SEAT2"]
+
+
+def test_the_bench_rule_gives_an_asking_to_the_bench_backed_mechanism_and_the_run_says_so(projects, findings, tmp_path,
+                                                                                         monkeypatch):
+    """E11. A reader (the comparator, not the mechanism's advocate) reads the bench note in favour of SEAT3. In one
+    asking the PI chose SEAT1 on what speaks for SEAT1 and named nothing against SEAT3: that asking goes to SEAT3.
+    The record keeps the PI's choice, an objection says the rule decided, and the answer's writer is told how many
+    askings were the PI's own."""
+    rep = _replay(**{
+        "decide:reading:comparator": json.dumps({"readings": [
+            {"key": "SEAT3", "aspect": "involved", "reading": "for", "text": "the bench note shows the response",
+             "by": "bench", "passage": "Blocking the receptor abolished the response", "ids": []},
+            {"key": "SEAT1", "aspect": "involved", "reading": "for", "text": "present", "by": "data", "ids": ["R0016"]}]}),
+        "decide:pair:SEAT1:SEAT3": _pair(1, ["data_for", "story"], "the data point to mechanism 1"), **_again()})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decide.bench_backed("SEAT3", decision["readings"]) and not decide.bench_backed("SEAT1", decision["readings"])
+    d13 = next(d for d in decision["decisions"] if (d["a"], d["b"]) == ("SEAT1", "SEAT3"))
+    assert (d13["winner"], d13["basis"], d13["counts"], d13["rule"]) == ("SEAT3", ["bench"], True, "E11")
+    assert d13["chose"] == {"winner": "SEAT1", "basis": ["data_for", "story"], "story_alone": False}
+    assert d13["why"] == "the data point to mechanism 1"  # the PI's own reason is kept as it wrote it
+    assert [d.get("rule") for d in decision["decisions"] + decision["confirm"]].count("E11") == 1
+    assert decision["order"] == ["SEAT3", "SEAT1", "SEAT2"] and decision["wins"] == {"SEAT1": 1, "SEAT2": 0, "SEAT3": 2}
+    assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 6, "won": {"SEAT3": 6, "SEAT1": 0}, "firm": True,
+                                 **FIRST, "ruled": 1}
+    said = [o for o in objs if "bench rule" in o]
+    assert len(said) == 1 and "SEAT1" in said[0] and "SEAT3" in said[0] and "1 asking" in said[0]
+    assert not any("not separated" in o for o in objs)
+    seen = {}
+
+    def fake(llm, tag, user, system=agents.ANSWER_SYSTEM):
+        seen["user"] = user
+        return {"answers": [], "whats_new": []}
+    monkeypatch.setattr(agents, "answer_question", fake)
+    r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
+    assert "in all 6 askings of that pair, 5 by the PI's choice and 1 by the bench rule." in seen["user"]
+    assert "In 1 of the 6 askings the PI chose circuit 1 (on data_for; story)" in seen["user"]
+    assert "Reported in patients: no reading of the clinician rests on a found passage." in seen["user"]
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    assert "5 by the PI's choice and 1 by the bench rule." in md and "it named The alpha" not in md

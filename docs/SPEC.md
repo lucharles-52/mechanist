@@ -103,9 +103,9 @@ apart everywhere, on the page as well.
 - **E10. Never invent.** Every claim cites a Finding, a result id or a retrieved, verified PMID. Uncited factual claims
   are dropped. A labelled hypothesis is not a factual claim and is not dropped for lacking a citation. [code: citation
   checks]
-- **E11. The bench result is not outranked by what speaks for another mechanism.** [Proposed 24 Nov 2026 (the user: "a
-  rule then"); not built. The wording is shown to the user before any code, and A5 to A7 below still describe the code
-  as it runs.] The researcher's bench result is taken as true (E5) and comes first (E4). Until now that order was the
+- **E11. The bench result is not outranked by what speaks for another mechanism.** [24 Nov 2026 (the user: "a rule
+  then"; the wording was shown before any code, and the user chose "Build as written").] The researcher's bench result
+  is taken as true (E5) and comes first (E4). Until now that order was the
   PI model's judgement only (A6), and on 24 Nov it did not hold: in 7 askings of 3 runs the PI put another mechanism
   ahead of the one the bench note supports, each time on what spoke for the other mechanism (this run's tissue data in
   all 7, a paper as well in 1) and never on evidence against the bench-backed one. The rule has three parts:
@@ -124,6 +124,15 @@ apart everywhere, on the page as well.
     the test that would separate the two (Q2). The PI is told the rule, so that a choice against the bench-backed
     mechanism names the evidence against it. When both mechanisms carry the bench result, or neither does, the rule
     says nothing and the PI's choice decides as before.
+    Read to the letter in code, which gives three things the wording does not spell out. (a) The rule also decides
+    when the PI chose the second on no basis that code kept, while a choice OF the bench-backed mechanism with no kept
+    basis still decides nothing (A6): the two are not treated alike. (b) Evidence against the first lets the choice
+    stand only when the PI named the basis that carries it and code kept that basis; evidence the PI did not name does
+    not. (c) A challenger's result in favour of the second, even with its control, speaks for the second and does not
+    let its choice stand; a controlled result against the first does. A reply the rule decided keeps the PI's reason
+    and its "flip" as written, carries the PI's choice and kept bases (`chose`) and the mark `rule`, and the askings
+    of first place count how many the rule decided (`ruled`). The rule's id is never shown to a model or a reader: the
+    texts say "the bench rule".
   - **The challenger's test (changes A5).** The test sets two mechanisms against each other, so whichever way it went
     it lowers one of them, and E2 reads it in every case: without a positive control it is kept and shown as a test
     that ran, counts for neither side, is not put to the PI again and is no basis of a choice. (Until now a result
@@ -147,8 +156,9 @@ apart everywhere, on the page as well.
   control that is a formality. (5) The definition and the wording were chosen after seeing the 24 Nov replies of p064
   and p043, which are development cases (B5).
 
-  [not built. Will be code: `decide.check_pair`, `decide.check_challenge`, `decide.decision_text`,
-  `report.decision_section`; prompt: `PAIR_SYSTEM`, `CHALLENGER_ASK`, `CHALLENGE_SYSTEM`; `ruled_out` 21 to 22]
+  [code: `decide.bench_backed`, `decide.check_pair`, `decide.check_challenge`, `decide.first_place`,
+  `decide.ruled_words`, `decide.ruled_objections`, `decide.decision_text`, `report.decision_section`; prompt:
+  `PAIR_SYSTEM`, `CHALLENGER_ASK`, `CHALLENGE_SYSTEM`, `DECISION_BLOCK`; `ruled_out` 22]
 
 ## D. Dry lab
 
@@ -281,8 +291,10 @@ committed answer (through who has which job and the form a reply must take; pers
   (E2, E6). [prompt; code: `decide.check_readings`, `decide.pool_readings`]
 - **A5. The challenger aims at the leader.** It names the observation that would put a named rival first and the
   test of it in these data, and runs that test in the same thread (D1). Its result counts only when it cites a
-  result of its own thread. A result against the leader is read by E2: without a positive control it moves
-  nothing. A result in favour of the leader or the rival is a positive finding and needs no control. The rival is
+  result of its own thread. Whichever way the result went, it is read by E2 (E11): the test sets two mechanisms
+  against each other, so a result in favour of one lowers the other, and without a positive control it is kept and
+  shown as a test that ran, counts for neither side and is not put to the PI again. (Until 24 Nov a result in
+  favour of the leader or the rival needed no control.) The rival is
   one of the contenders that were heard (A7); the challenger is shown only those. What came of it is said in
   words, in the answer's material and in the report. The report heads it "The challenger's test", not a challenge
   "to the leader": once the pair is asked again there may be no leader left (A7). Which way the result went is
@@ -309,15 +321,21 @@ committed answer (through who has which job and the form a reply must take; pers
     it alone.
 
   A reply with no winner, or left with no basis that counts, decides nothing: the pair keeps its earlier order, and
-  when the pair was asked again (A5) its earlier reply stands. A pair whose two orders disagree is split. The
+  when the pair was asked again (A5) its earlier reply stands. Between a mechanism the bench result supports
+  and one it does not, the bench rule (E11) is applied to the reply: a choice of the second that names no kept
+  basis carried by evidence against the first does not stand, the asking goes to the first on "bench", and the
+  reply keeps the PI's choice, its bases, its reason and its "flip". Where a pair is listed, such a reply is
+  headed "by the bench rule" with the PI's choice and reason under the name of the mechanism it chose, and a
+  reply of the PI's own says so when the pair's other asking was the rule's. A pair whose two orders disagree is
+  split. The
   roles' and the PI's free text is kept sentence by sentence: a sentence with a number that the material in front
   of that role does not hold, or with a result id the run lacks, is dropped (E10). The PI is shown no seat label:
   in each asking the two mechanisms are "mechanism 1" and "mechanism 2", also inside a role's sentence and in the
   challenger's test, and any other mechanism goes by its name (Q8). The challenger's test, when it counts, is put
   to the PI in words: at whom it was aimed, for whom, the observation, the test, which way the result went, and
   the results it cites. (Until 23 Nov the PI was handed the challenge as saved, with the seat labels of a table
-  it never saw.) [code: `decide.check_pair`, `decide.tally`, `decide.as_seen`, `decide.challenge_as_seen`;
-  prompt: `PAIR_CHALLENGE`]
+  it never saw.) [code: `decide.check_pair`, `decide.bench_backed`, `decide.ruled_choice`, `decide.tally`,
+  `decide.as_seen`, `decide.challenge_as_seen`; prompt: `PAIR_SYSTEM`, `PAIR_CHALLENGE`]
 - **A7. The order.** Contenders are ordered by pairs won. Those level on pairs won are ordered by the pairs they
   won among themselves, and those then level again by the pairs won among them, until the pairs order no
   further: of two that are level the one that won their own pair is ahead, and no mechanism is listed below one
@@ -394,7 +412,12 @@ committed answer (through who has which job and the form a reply must take; pers
   `decide_confirm` more times (default 2) in both seats, each a fresh draw (L4) on the material as it then is,
   with the challenger's test in front of the PI when it counts and is about that pair. First place is firm when
   every asking of that pair (the two replies that stand and the new ones) names the leader on a basis that
-  counts. Otherwise the top two are not separated: the decision records the pair and how many askings each won;
+  counts. An asking the bench rule decided (E11) goes to the bench-backed mechanism and is counted for it,
+  and it is never written as the PI naming that mechanism: the decision, the answer's material and the report say
+  "ahead in all n askings, k by the PI's choice and r by the bench rule" (or, not separated, how often each "came
+  first"), what the PI chose in those askings and on which bases, and name its choice as the rival, with what the
+  PI said would make it choose the other; an objection says how many askings the rule decided and for whom.
+  Otherwise the top two are not separated: the decision records the pair and how many askings each won;
   the order and the pairs won are left as the first askings gave them. A reply that gave no choice (stopped by
   the safety filter, not usable after its one retry, or naming neither of the two: the form has no field in which
   to abstain, A1) is no asking. A reply names one of the two when its "winner" is 1 or 2, also written as a
@@ -510,8 +533,8 @@ The `pi-ready` skill is the checklist for these rules.
   only; the decision's text does not call it "argued against".
   [code: `decide.SEAT`, `decide.names`, `decide.in_words`, `decide.pair_in_words`, `decide.decision_text`,
   `report.decision_section`; prompt: `DECISION_BLOCK`; no code check on the answer's own wording]
-- **Q9. The first treatment is one reported to work.** [Proposed 24 Nov 2026 with E11; not built.] Where a part of the
-  question asks about treatment, a treatment for which a found passage (E3) reports patients with this disease
+- **Q9. The first treatment is one reported to work.** [24 Nov 2026, with E11.] Where a part of the question asks
+  about treatment, a treatment for which a found passage (E3) reports patients with this disease
   responding is the first candidate, ahead of one that only this run's data suggest. The second is named as what these
   data add, with the test that would move it up. A check in these data does not move a reported treatment below an
   unreported one (E2), in the first answer or in its revision. With no such passage the answer says that no treatment
@@ -520,8 +543,13 @@ The `pi-ready` skill is the checklist for these rules.
   named a JAK inhibitor first in 1. In the other 2 it named first a drug with no found report of a response in this
   disease, IL-36 receptor blockade and IL-17A blockade, in one of them after its revision had moved the JAK inhibitor
   to "close runner-up".) This is research text on which candidate to test first, never a recommendation for a patient
-  (AGENTS.md); "treatment recommendations" stays an open decision below. [not built. Will be prompt: `ANSWER_SYSTEM`,
-  `ANSWER_REVISE_SYSTEM`; no code check: the treatment is free text in the answer]
+  (AGENTS.md); "treatment recommendations" stays an open decision below. The passage is the clinician's (A4): the
+  answer's writer was shown no reading before, so the decision's text now carries, ahead of its pairs, the clinician's
+  readings that count and rest on a found passage, each with the passage, under "Reported in patients", or one line
+  saying that there is none; a decision saved without its readings says nothing. A reading is "for" or "against" a
+  mechanism, so which treatment a passage reports is still read by the writer. [prompt: `ANSWER_SYSTEM`,
+  `ANSWER_REVISE_SYSTEM`, `DECISION_BLOCK`; code: `decide.reported_lines` in `decide.decision_text`; no code check of
+  the answer: the treatment is free text]
 
 ## I. Inputs
 
