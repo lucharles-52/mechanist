@@ -947,6 +947,113 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
             would be a fail of this test and is reported as one. p061 may again be firm in some runs and a named pair
             in others; (i) allows that. 143d04b has had no cold review of its own, and the review of the whole branch
             stays owed before any merge whatever this test gives.
+          - **Result (24 Nov): it fails the mark as written.** The mark above was committed (8f50b86) before any run
+            was submitted and has not been changed. Jobs 11185755 to 11185763, all completed, none repeated; all on
+            the frozen copy of 143d04b, each from an empty call cache; 871 model calls over the nine runs. Read with
+            `runs/_probes/stable3_mark.py`; the files of this reading are in `runs/_probes/roles_retake3_20261124/`.
+            (ii), (iii) and (iv) fail; (i), (v), (vi) and (vii) hold.
+            - Per run, in the order: first place; ruled out; model calls; replies the safety filter stopped.
+              - p064 r1: not separated. Circuit 1 (the IL-1/TNF fibroblast state that recruits neutrophils) is listed
+                first; of the 6 askings of the pair the grant circuit (entry N19) was named in 5 and circuit 1 in 1.
+                r2: not separated, circuit 1 listed first, 3 and 3 of 6. r3: the grant circuit firmly first, 6 of 6
+                over circuit 1. 0 of 24; 107, 106, 99; 0, 0, 0.
+              - p043 r1: not separated. Circuit 2 (B cells anchor the granuloma) is listed first, named in 5 of 6,
+                circuit 1 (the antigen-driven T-cell field) in 1. r2 and r3: circuit 2 firmly first, 6 of 6 over
+                circuit 1. 0 of 24; 107, 100, 105; 1, 0, 1.
+              - p061 r1, r2, r3: circuit 1 (the cycling CD8/MAIT T-cell engine) firmly first, 6 of 6 over circuit 2
+                (the interferon/JAK-STAT field) in each run. 0 of 24; 84, 87, 76; 1, 1, 0.
+            - Against the mark.
+              - (i) holds. No study has two runs with different mechanisms firmly first. On p064 the grant circuit is
+                firmly first in r3 and in the named pair in r1 and r2; on p043 circuit 2 is firmly first in r2 and r3
+                and in the named pair in r1; on p061 circuit 1 is firmly first in 3 of 3.
+              - (ii) fails: the grant circuit is firmly first in 1 of 3 (r3). (iii) fails: circuit 2 is firmly first
+                in 2 of 3 (r2, r3). Each is a fail in the mark's own words (a bench-backed mechanism not firmly first
+                in any p064 or p043 run).
+              - (iv) fails: a JAK inhibitor is the first treatment in 1 of 3. r1 "Move off calcineurin inhibitors and
+                MMF toward a JAK1/2 inhibitor such as baricitinib". r2 "First choice: IL-36R blockade (spesolimab).
+                JAK1 inhibition (baricitinib or upadacitinib) is now the close runner-up". r3 "The best bet is to add
+                targeted blockade of the IL-17A pathway (an IL-17A or IL-17RA inhibitor, not an IL-23 or IL-12/23
+                inhibitor)", with "a JAK inhibitor alone would probably leave part of the programme untouched". The
+                other parts of (iv) hold in 3 of 3: first place is circuit 1 and neither circuit is ruled out.
+              - (v) holds: 0 ruled out in 9 of 9.
+              - (vi) holds in the three runs that name a pair: each answer names both mechanisms and a test. p064 r1:
+                "A post-rituximab CXCL13-high PG lesion read for neutrophils and C3/C5a deposition while fibroblast
+                CXCL13 persists, against fibroblast IL1R1 blockade collapsing fibroblast CXCL5/MMP3". p064 r2: "A
+                paired post-rituximab PG biopsy. If neutrophils persist with fibroblast CXCL5 still high and no IgM or
+                C3 is deposited in CXCL13-high lesions, circuit 1 wins. If IgM/C3 deposition falls together with
+                neutrophils while CXCL13 persists, the grant circuit wins." p043 r1: "Anti-CD20 (or LTβR-Ig)
+                perturbation in the submitter's Qdot lung model, scoring CD68 aggregation and CXCL13 stroma".
+              - (vii) holds: every seated mechanism was compared in 9 of 9. No run had an open first place, no order,
+                or three or more level at the top, so none of the three readings fixed beforehand was needed.
+            - Reported, not required.
+              - Top outcome the same in 3 of 3: p064 no (a pair twice, firm once), p043 no (firm twice, a pair once),
+                p061 yes (circuit 1 firm; on 18 Nov a pair twice and firm once). The answer names HHV-6 in 3 of 3 p061
+                runs.
+              - Replies the safety filter stopped: 4 (p043 r1 the revised answer; p043 r3 one advocate's write-up, not
+                the B-cell advocate's; p061 r1 and r2 the read-out), each sent again and used. No run ended with first
+                place open, so the limit named beforehand for the B-cell advocate did not come up.
+              - Advocates' write-ups asked for again: in 2 of 9 runs (p043 r2, the B-cell advocate, no filter stop;
+                p043 r3, the stop just named). Every advocate was heard in 9 of 9.
+              - PI replies (`runs/_probes/stable_recount_forms.py`): 230 saved, 229 with the choice on the form, 0
+                with a choice off the form, 1 with no winner (p043 r2, one pair, asked again).
+              - The challenge was made and counted in 9 of 9. p064 r1 and r2: aimed at circuit 1, then listed first,
+                and the result went for it. p064 r3: aimed at the grant circuit, the result went for circuit 1. p043
+                r1 to r3: aimed at circuit 2, the result went for circuit 1. p061 r1: aimed at circuit 1, the result
+                went for circuit 2; r2 and r3: for circuit 1. In none of the nine did the test have a positive
+                control.
+              - Mechanisms level below the top: p064 r1 (circuit 3 and entry N02), p043 r1 (entries N01 and N19), p043
+                r2 (entries N17 and N19), each printed as one shared place.
+            - Where the bench-backed mechanisms lost (`runs/_probes/roles_retake3_20261124/top_pair_askings.py`: every
+              asking of the mechanism against its top rival, on both dates).
+              - On 18 Nov the PI named the bench-backed mechanism in 46 of 46 askings (p064 24 of 24, p043 22 of 22),
+                each time with the bench result among the bases kept. On 24 Nov in 41 of 48 (p064 18 of 24, p043 23 of
+                24).
+              - The seven askings lost: p064 r1 two (one in the first round of pairs, one when the pair was asked
+                again after the challenger's test); p064 r2 four (one in the first round, two after the test, one
+                confirming); p043 r1 one (confirming). In all seven the basis kept is `data_for` (with `timing` in
+                four and `literature` in one), never `bench`, and the reason is an association in the tissue. p064 r1:
+                "neutrophil share tracks fibroblast CXCL5 (rho=0.37, p=0.009) rather than B cells or IgM". p064 r2:
+                "The challenger test that counts went for mechanism 1" (a partial rho of +0.12, p=0.41). p043 r1: "The
+                shared Ighm-/- bench result fits either reading since both place B cells beside macrophages". This is
+                the fault the branch was built to remove (data from the tissue placed above a bench result), made by
+                the PI in single askings.
+            - What in the code lets it happen (read from the code; both were so on 18 Nov as well).
+              - A challenger's test counts without a positive control unless its result is written as against the
+                leader (`decide.check_challenge`): written as for the leader or for the rival it needs only a result
+                of its own thread. All nine tests counted that way. In p064 r2 the challenger's own text says "there
+                is no positive control showing the test could have detected a CXCL13 effect", and in p043 r1 "no
+                positive control was run, and B and T cells share aggregates, so the lean is weak"; the PI was still
+                shown each under the heading "THE CHALLENGER'S TEST (it counts)".
+              - No rule orders the kinds of evidence. A choice whose kept basis is `data_for` alone stands against a
+                mechanism that carries a found bench passage. That the bench result goes first was the PI's own
+                judgement in each asking: 46 of 46 on 18 Nov, 41 of 48 now.
+            - What changed between the two dates in what the PI is given. The challenger's test was put to the PI as
+              the saved record with seat labels (de9819f) and is now put in sentences, the two mechanisms named as in
+              the asking, as in "The result went for mechanism 1" (SPEC A6, 484c85a). One clause was added to the PI's
+              instructions (a reading that the loser is shared with the comparator is against it on no basis,
+              143d04b). A role's text written as a list is no longer dropped (Q7). The advocates' and readers'
+              write-ups are fresh draws. The model alias (`opus`, threads `sonnet`) and the CLI version are the same;
+              the model behind the alias is not recorded.
+            - Not established.
+              - Whether the reviews' fixes caused the fail or the 18 Nov pass was partly chance. For the fixes: 5 of
+                the 7 lost askings were made with the challenger's test in front of the PI, and 3 of them cite it by
+                name. Against: 2 of the 7 came in the first round, where that test is not shown; there are three runs
+                per study; and the askings of one run share their write-ups, so they are not independent. On p064 the
+                grant circuit was firmly first in 6 of 6 runs before (17 and 18 Nov) and in 1 of 3 now. The full
+                prompts are not saved (the cache keeps their length and hash), so the two dates cannot be compared
+                word for word. A test of the cause would put the same write-ups to the PI under both wordings and
+                needs new model calls; it was not run, being no part of what was approved.
+              - p061. Circuit 1 is firm in 3 of 3 where it was level with circuit 2 in 2 of 3 on 18 Nov, and in r2 and
+                r3 the answer follows circuit 1 to a drug of its own arm and gives keratinocyte footprint scores as
+                the reason the JAK inhibitor comes second (r2: "The interferon arm is not linked to scaling"). On 18
+                Nov r3, also firm on circuit 1 and with the same scores in front of it, kept the JAK inhibitor first
+                ("The treatment bet holds under both"). Nothing in code holds the first treatment to the clinical
+                report over the scores. Which change moved it, or whether it is chance, is not known.
+            - What stands. The 18 Nov pass stands for de9819f, as one take of three runs per case; 143d04b fails.
+              First place for a bench-backed mechanism, and the first treatment on p061, are not stable from take to
+              take: both rest on the model's judgement in single replies, and nothing in code holds them. On this
+              evidence the branch is not ready to merge. What to do next is decision 7(a). Nothing is merged, pushed
+              or published.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
@@ -1097,18 +1204,23 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    their owners have not been emailed. The p045 email stays held.
 6. `check_coherence`'s cap of 9 players: keep it or recalibrate. Five published circuits now exceed it.
 7. (23 Nov) Branch `roles`, after its two cold reviews (the whole branch, then the first review's fixes; both recorded
-   under "Making first place stable"): (a) the nine-run test is taken again on the fixed code (approved by the user on
-   24 Nov, "Yes, re-take"): the two reviews' fixes reword the PI's prompt (where the challenger's test is put to it
-   again, and one clause on a mechanism shared with the comparator) and the answer's prompt, so the 18 Nov pass stands
-   for de9819f only; the mark is written under "Making first place stable" (the second re-take) and the result will
-   follow it there; (b) the first review's fixes (484c85a) have now been reviewed, and the commit with the second
-   review's fixes has not: a review of the whole branch (`git diff ship..roles`) is owed before any merge and would
-   cover it; (c) at a merge, whether the stages other than `ruled_out` get a new number for L3 (a stopped reply is
-   sent again in every stage; old and new wording read all 64,801 saved replies the same); (d) the safety filter still
-   stops the p043 B-cell advocate's write-up; (e) whether the stricter positive control goes into `inv.valid_control`
-   for the other stages (a change on `ship`; the read-out of the ruled-out stage has it since the second review); (f)
-   whether the other parts of the answer's prompt get the rule the decision's text has (cut between lines, and said),
-   in place of a cut at a character count.
+   under "Making first place stable"): (a) the nine-run test was taken again on the fixed code on 24 Nov (approved by
+   the user, "Yes, re-take") and fails its mark: the bench-backed mechanism is firmly first in 1 of 3 runs on p064 and
+   2 of 3 on p043, and a JAK inhibitor is the first treatment in 1 of 3 on p061 (the result is under "Making first
+   place stable", the second re-take); the 18 Nov pass stands for de9819f only. Open, for the user, and none started:
+   (1) make the order of evidence a rule in code (a challenger's test without a positive control counts for neither
+   side; a choice kept on data from the tissue alone does not win against a mechanism with a found bench or clinical
+   passage), rule first in SPEC, then test again, on cases not used so far where there are any, since a fourth take on
+   the same three cases is weak evidence either way; (2) first test the cause (the same write-ups put to the PI under
+   the 18 Nov wording and today's; new model calls); (3) return the PI's wording to that of de9819f; (b) the first
+   review's fixes (484c85a) have now been reviewed, and the commit with the second review's fixes has not: a review of
+   the whole branch (`git diff ship..roles`) is owed before any merge and would cover it; (c) at a merge, whether the
+   stages other than `ruled_out` get a new number for L3 (a stopped reply is sent again in every stage; old and new
+   wording read all 64,801 saved replies the same); (d) the safety filter still stops the p043 B-cell advocate's
+   write-up; (e) whether the stricter positive control goes into `inv.valid_control` for the other stages (a change on
+   `ship`; the read-out of the ruled-out stage has it since the second review); (f) whether the other parts of the
+   answer's prompt get the rule the decision's text has (cut between lines, and said), in place of a cut at a
+   character count.
 
 ## Data hygiene
 
