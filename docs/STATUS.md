@@ -913,6 +913,40 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
               circuits. (f) This commit is nearly as large as the one it reviews (about 1,070 lines of rule, code and
               tests changed) and has had no cold review of its own; a review of the whole branch (`git diff
               ship..roles`) is owed before any merge and would cover it. Nothing is merged, pushed or published.
+        - **The second re-take (24 Nov), written before any output exists.** Approved by the user ("Yes, re-take"),
+          after both cold reviews. The same test a third time, on the code as the two reviews left it: p064, p043 and
+          p061, three runs each of the read-out replay with the decision, each from an empty call cache, all on one
+          frozen copy of 143d04b (`runs/slurm/code_claude_roles_143d04b`, tree a6515615; the commits after it change
+          this file only). Sources as in the first test. Folders `runs/_probes/<study>_stable3_r<n>`, script
+          `runs/_probes/stable_retake3.sbatch`, read with `runs/_probes/stable3_mark.py`. Read per run as on 18 Nov.
+          - The mark is the one written for the 18 Nov re-take above and is not written out again, so that no word of
+            it can move: what passes, (i) to (vii); what fails; what is reported and not required; and the rule for
+            runs that do not finish. The mechanisms are told apart as in that result, by the seat's key and title: on
+            p064 the grant circuit (entry N19 of the source run), on p043 circuit 2 (B cells anchor the granuloma), on
+            p061 circuits 1 and 2.
+          - Three readings fixed beforehand, for what the code can state since the reviews and the 18 Nov mark did not
+            name. (1) A decision that makes no statement about first place (three or more mechanisms level at the top,
+            so that no pair was asked again), or that decides no order, is not firmly first: on p064 or p043 it fails
+            (ii) or (iii). For (i) and (iv) the mechanisms level at the top are read as a named pair is: the mechanism
+            firmly first in another run of the study has to be among them, and on p061 they have to hold circuit 1 or
+            circuit 2. A run with no order has no first, so (i) fails for its study if another of its runs has a firm
+            first. (2) "Firmly first" is what the decision records: every seated mechanism compared, every asking of
+            the top pair naming the first, and the first not level with another. (3) Mechanisms that share a place
+            below the top are reported, not required.
+          - Submission. Nodes epyc-5-4 and epyc-lg-2 cannot read `/ceph/projects` (the fault that stopped p043 r1 and
+            r3 on 18 Nov) and are excluded for all nine jobs. The frozen copy's environment was built once before this
+            was written (it imports its own code, `ruled_out` 21), so that nine jobs do not build it at the same time;
+            no run folder exists yet.
+          - Limits known beforehand. Those of the 18 Nov mark stand: all three are cases the decision was built or
+            tuned on, the model knows the p061 paper from memory, the replays inherit the old runs' circuits, three
+            runs per study. Added: this is the third take on the same three cases, after two rounds of review fixes
+            that reword the PI's prompt and the answer's; a pass shows that those fixes did not undo the known-answer
+            behaviour, not that it generalises, and nine runs cannot show that a rare fault is gone. The safety filter
+            still stops the p043 B-cell advocate's write-up (decision 7(d)); on 18 Nov p043 r4 passed on the last send
+            it was allowed. A p043 run that ends with first place open for that reason meets (vii) and fails (iii): it
+            would be a fail of this test and is reported as one. p061 may again be firm in some runs and a named pair
+            in others; (i) allows that. 143d04b has had no cold review of its own, and the review of the whole branch
+            stays owed before any merge whatever this test gives.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
@@ -1062,18 +1096,19 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
 5. Seven back-updated studies each have a circuit review candidate waiting (`backupdate.py approve/reject`), and
    their owners have not been emailed. The p045 email stays held.
 6. `check_coherence`'s cap of 9 players: keep it or recalibrate. Five published circuits now exceed it.
-7. (23 Nov) Branch `roles`, after its two cold reviews (the whole branch, then the first review's fixes; both
-   recorded under "Making first place stable"): (a) take the nine-run test again on the fixed code, or not: the two
-   reviews' fixes reword the PI's prompt (where the challenger's test is put to it again, and one clause on a
-   mechanism shared with the comparator) and the answer's prompt, so the 18 Nov pass stands for de9819f only, and a
-   mark would be written here before any run; (b) the first review's fixes (484c85a) have now been reviewed, and the
-   commit with the second review's fixes has not: a review of the whole branch (`git diff ship..roles`) is owed
-   before any merge and would cover it; (c) at a merge, whether the stages other than `ruled_out` get a new number
-   for L3 (a stopped reply is sent again in every stage; old and new wording read all 64,801 saved replies the
-   same); (d) the safety filter still stops the p043 B-cell advocate's write-up; (e) whether the stricter positive
-   control goes into `inv.valid_control` for the other stages (a change on `ship`; the read-out of the ruled-out
-   stage has it since the second review); (f) whether the other parts of the answer's prompt get the rule the
-   decision's text has (cut between lines, and said), in place of a cut at a character count.
+7. (23 Nov) Branch `roles`, after its two cold reviews (the whole branch, then the first review's fixes; both recorded
+   under "Making first place stable"): (a) the nine-run test is taken again on the fixed code (approved by the user on
+   24 Nov, "Yes, re-take"): the two reviews' fixes reword the PI's prompt (where the challenger's test is put to it
+   again, and one clause on a mechanism shared with the comparator) and the answer's prompt, so the 18 Nov pass stands
+   for de9819f only; the mark is written under "Making first place stable" (the second re-take) and the result will
+   follow it there; (b) the first review's fixes (484c85a) have now been reviewed, and the commit with the second
+   review's fixes has not: a review of the whole branch (`git diff ship..roles`) is owed before any merge and would
+   cover it; (c) at a merge, whether the stages other than `ruled_out` get a new number for L3 (a stopped reply is
+   sent again in every stage; old and new wording read all 64,801 saved replies the same); (d) the safety filter still
+   stops the p043 B-cell advocate's write-up; (e) whether the stricter positive control goes into `inv.valid_control`
+   for the other stages (a change on `ship`; the read-out of the ruled-out stage has it since the second review); (f)
+   whether the other parts of the answer's prompt get the rule the decision's text has (cut between lines, and said),
+   in place of a cut at a character count.
 
 ## Data hygiene
 
