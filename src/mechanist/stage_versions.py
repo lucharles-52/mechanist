@@ -150,7 +150,14 @@ STAGE_VERSIONS: dict[str, int] = {
     # below the top that the bench rule decided in one asking says what the PI chose in the other; a "flip" of the PI
     # that the number check dropped is said as missing (SPEC E11, Q9, 2026-11-24, the third cold review). 23 was
     # committed (d512bfb) and never frozen or run.
-    "ruled_out": 24,
+    # 25: the listing for the answer's writer holds every passage the clinician quoted in any write-up and code found in
+    # a paper, also one quoted under a reading of "silent" (it was hidden, on a saved run of the study the rule was
+    # written for); the decision keeps what its readers quoted ("quoted"); a clinical step whose passage was not found
+    # is a gap; "none quoted" says what the roles quoted, not that a search was made; the top pair's line speaks of its
+    # first two askings once the pair was asked again; the decision's text has 25,000 characters of room in the answer's
+    # prompt, 20,000 before the listing grew (SPEC A4, A7, E11, Q9, 2026-11-24, the fourth cold review). 24 was
+    # committed (fbdd15b) and never frozen or run.
+    "ruled_out": 25,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

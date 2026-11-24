@@ -926,6 +926,25 @@ def test_a_decision_too_long_for_the_answers_prompt_is_cut_between_lines_and_sai
     assert any(f"{300 - len(kept)} lines" in o and "decision" in o and "not shown" in o for o in objs)
 
 
+def test_the_decisions_room_holds_the_longest_saved_decision_with_its_listing(projects, findings, tmp_path, monkeypatch):
+    """A7 (2026-11-24). The room is 25,000 characters: a text of 22,000 (the longest saved one is 18,416 with the
+    listing of Q9, which alone is up to 5,027) is given whole."""
+    r, ctx = _runner(projects, tmp_path, _replay())
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    text = "\n".join(f"line {n:03d} " + "x" * 90 for n in range(220))
+    assert 21500 < len(text) < 22500
+    monkeypatch.setattr(decide, "decision_text", lambda d: text)
+    seen = {}
+
+    def fake(llm, tag, user, system=agents.ANSWER_SYSTEM):
+        seen["user"] = user
+        return {"answers": [_ans("Does the loop drive it?", "The alpha loop drives it.")], "whats_new": []}
+    monkeypatch.setattr(agents, "answer_question", fake)
+    _answers, _new, objs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
+    assert text in seen["user"] and "not shown here for want of room" not in seen["user"]
+    assert not any("not shown" in o for o in objs)
+
+
 # What reviewer 2's mutations of the code slipped past: each of these fails with its mutation in place.
 def test_a_number_from_a_result_the_decision_cites_may_stand_in_the_answer(projects, findings, tmp_path, monkeypatch):
     from mechanist import tools
@@ -1073,8 +1092,8 @@ def test_a_clinician_that_read_every_mechanism_and_found_no_paper_is_told_to_the
     """Q9. "None found" is said only when the clinician gave a reading for every seated mechanism and none rests on a
     passage found in a paper. A clinician that read one mechanism of the three leaves the run unable to say, and the
     line says for which it gave none. With no decision the writer is shown nothing about it."""
-    none = ("What was found in papers: the clinician gave a reading for every mechanism seated; none of its readings rests "
-            "on a passage found in a paper, and no advocate gave a found passage as a clinical response.")
+    none = ("What was found in papers: the clinician gave a reading for every mechanism seated and quoted no passage found "
+            "in a paper, and no advocate gave a found passage as a clinical response.")
     cannot = ("What was found in papers: this run cannot say whether a response to a treatment is reported: the "
               "clinician gave no reading for ")
     seen = {}
@@ -1095,7 +1114,51 @@ def test_a_clinician_that_read_every_mechanism_and_found_no_paper_is_told_to_the
         r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
         assert said in seen["user"] and unsaid not in seen["user"], keys
     r._answer_question(ctx, CIRCS, ENTRIES, {})
-    assert "What was found in papers" not in seen["user"] and "found no report" not in seen["user"]
+    assert "What was found in papers" not in seen["user"] and "quoted no report" not in seen["user"]
+
+
+def test_a_report_the_clinician_quoted_under_a_silent_reading_reaches_the_writer(projects, findings, tmp_path, monkeypatch):
+    """Q9 (fourth cold review). The clinician's first write-up quotes nothing. Its second quotes, under a reading of
+    silent, a passage of a paper its thread cited: a report on patients tells no two mechanisms apart. The reading
+    kept for the PI is the first, silent and without a passage; the decision keeps what every write-up quoted, and
+    the answer's writer is shown the passage and is not told that none was quoted."""
+    from mechanist.records import ToolResult
+    sentence = "Eleven of twelve patients cleared on the kinase inhibitor in an open series."
+    old = ToolResult(id="R0000", tool="literature_search", args={"query": "kinase inhibitor"}, ok=True,
+                     summary=f'1 paper\nPMID 1 A paper\n  "{sentence}"',
+                     data={"papers": [{"pmid": "1", "title": "A paper", "quotes": [sentence]}]})
+
+    def silent(k, **more):
+        return {"key": k, "aspect": "clinical", "reading": "silent", "text": "no report tells these apart", "by": "literature",
+                "ids": [], **more}
+    keys = ("SEAT1", "SEAT2", "SEAT3")
+    rep = _replay(**{
+        "decide:Q06": [_call("lineage_share", lineage="B cell"),
+                       _answer("A kinase inhibitor is reported to work (R0026, R0000).", ["R0026", "R0000"])],
+        "decide:reading:clinician": json.dumps({"readings": [silent(k) for k in keys]}),
+        "decide:reading:clinician:draw2": json.dumps({"readings": [
+            silent("SEAT1"), silent("SEAT3"),
+            silent("SEAT2", by="clinical", passage="Eleven of twelve patients cleared on the kinase inhibitor", ids=["R0000"],
+                   text="The inhibitor works whichever mechanism holds.")]})})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {"R0000": old}, [])
+    assert [(x["key"], x["reading"], x["counts"], x["passage"], x["draw"]) for x in decision["readings"]
+            if x["reader"] == "clinician"] == [(k, "silent", False, "", 1) for k in keys]
+    assert [(q["reader"], q["key"], q["reading"], q["by"], q["passage"], q["draw"]) for q in decision["quoted"]
+            if q["reader"] == "clinician"] == [
+        ("clinician", "SEAT2", "silent", "clinical", "Eleven of twelve patients cleared on the kinase inhibitor", 2)]
+    seen = {}
+
+    def fake(llm, tag, user, system=agents.ANSWER_SYSTEM):
+        seen["user"] = user
+        return {"answers": [], "whats_new": []}
+    monkeypatch.setattr(agents, "answer_question", fake)
+    r._answer_question(ctx, CIRCS, ENTRIES, {"R0000": old}, decision)
+    line = next(x for x in seen["user"].split("\n") if x.startswith("- silent on "))
+    assert line.endswith('The inhibitor works whichever mechanism holds. "Eleven of twelve patients cleared on the kinase '
+                         'inhibitor" (R0000)')
+    assert "What was found in papers (the passages the clinician quoted from a paper in any of its write-ups" in seen["user"]
+    assert not any(x.startswith("What was found in papers: ") for x in seen["user"].split("\n"))  # no "none quoted"
 
 
 def test_a_challengers_result_in_favour_of_a_mechanism_reopens_nothing_without_its_control(projects, findings, tmp_path):

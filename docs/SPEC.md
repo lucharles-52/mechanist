@@ -144,8 +144,10 @@ apart everywhere, on the page as well.
     reply the rule decided keeps the PI's reason and its "flip" as written, carries the PI's choice and kept bases
     (`chose`) and the mark `rule`, and the askings of first place count how many the rule decided (`ruled`). Where no
     reason of the PI is left, or nothing of what it said would make it choose the other, because it gave none or
-    because the number check (E10) kept none of its sentences, the texts say that. A pair below the top that the rule
-    decided in one asking only says what the PI chose in the other (third cold review). The report's paragraph on
+    because the number check (E10) kept none of its sentences, the texts say that. A pair that the rule decided in
+    one of its two askings says what the PI chose in the other (third cold review). Where that pair is the top pair
+    and it was asked again for first place (A7), the line says "the first two askings": first place counts every
+    asking of the pair, the pair's own line only the two it was first given (fourth cold review). The report's paragraph on
     the rule is shown only when a reply that stands, or an asking of first place, was decided by it: a reply that a later asking replaced decided nothing. The paragraph says that the PI's
     own choice is shown with such an asking; the PI's reason is shown where the rule decided the pair. The rule's id
     is never shown to a model or a reader: the texts say "the bench rule".
@@ -176,7 +178,7 @@ apart everywhere, on the page as well.
   `decide.first_place`, `decide.ruled_words`, `decide.ruled_split`, `decide.ruled_objections`,
   `decide.decision_text`, `report.decision_section`; prompt:
   `PAIR_SYSTEM`, `CHALLENGER_ASK`, `CHALLENGE_SYSTEM`, `DECISION_BLOCK`; `ruled_out` 22, 23 with
-  the second review's fixes, 24 with the third's]
+  the second review's fixes, 24 with the third's, 25 with the fourth's]
 
 ## D. Dry lab
 
@@ -306,7 +308,10 @@ committed answer (through who has which job and the form a reply must take; pers
   that does not count, from whichever write-up it came: pooling keeps the evidence, it hides no refusal. A reading counts on a
   found passage, or on results or findings of this run; a reading against from these data counts only with E2's positive
   control, and that control is a result, not a finding (A3). "Specific: against" (not above the comparator) is shown to the PI and can be no basis of a decision
-  (E2, E6). [prompt; code: `decide.check_readings`, `decide.pool_readings`]
+  (E2, E6). A passage that a reader quotes under a reading of "silent" is looked up as well and kept beside the
+  reading, apart from it: it moves nothing and the PI is not shown it; what every write-up quoted, found or not, is
+  kept with the decision for the answer's writer (Q9). [prompt; code: `decide.check_readings`,
+  `decide.pool_readings`, `decide.quotes`]
 - **A5. The challenger aims at the leader.** It names the observation that would put a named rival first and the
   test of it in these data, and runs that test in the same thread (D1). Its result counts only when it cites a
   result of its own thread. Whichever way the result went, it is read by E2 (E11): the test sets two mechanisms
@@ -411,8 +416,10 @@ committed answer (through who has which job and the form a reply must take; pers
   decision's text whole; a text longer than its room is cut between lines, never inside one, and the text and an
   objection say how many lines are missing. Its first line is always kept and a line is never cut, so a text of
   one line is given whole whatever its length, and what is kept may be longer than the room by its first line:
-  longer is the safe mistake (Q7). (The room is 20,000 characters; the longest line of the 47 saved decisions is
-  1,458 characters and their first lines 406 to 709, 23 Nov.) The circuits' own ranks are not changed by it. A contender whose
+  longer is the safe mistake (Q7). (The room is 25,000 characters; the longest line of the 47 saved decisions is
+  1,458 characters and their first lines 406 to 709, 23 Nov. It was 20,000 until the listing of Q9 took every
+  passage the clinician quoted: in the 56 saved decisions the listing is up to 5,027 characters, and the longest
+  text with it 18,416, which left too little of a room set before the listing existed, 24 Nov.) The circuits' own ranks are not changed by it. A contender whose
   advocate left no brief that can be used (A3: every write-up unreadable, or with no version, no step and no data
   left once checked) was not heard: the sentences about it say "could not be used", whichever it was. Its pairs
   are not put to the PI, it holds no place in the order, and the decision, the answer's material and the report
@@ -557,55 +564,70 @@ The `pi-ready` skill is the checklist for these rules.
   about treatment, a treatment for which a found passage (E3) reports patients with this disease responding is the
   first candidate, ahead of one that only this run's data suggest. The second is named as what these data add, with
   the test that would move it up. A check in these data does not move a reported treatment below an unreported one
-  (E2), in the first answer or in its revision. With no such passage the answer says that this run found no treatment
-  reported and ranks as before; a run that did not look, or could not, says that instead (the four states below). (24
-  Nov, p061: the passage on the JAK inhibitor, "a safe and effective salvage therapy for corticosteroid-refractory
+  (E2), in the first answer or in its revision. With no such passage the answer says that this run's roles quoted no
+  report of a response and ranks as before; a run that cannot tell says that instead (the four states below). (24 Nov,
+  p061: the passage on the JAK inhibitor, "a safe and effective salvage therapy for corticosteroid-refractory
   paediatric DRESS", was in the clinician's reading in 3 of 3 runs. The answer named a JAK inhibitor first in 1. In
   the other 2 it named first a drug with no found report of a response in this disease, IL-36 receptor blockade and
   IL-17A blockade, in one of them after its revision had moved the JAK inhibitor to "close runner-up".) This is
   research text on which candidate to test first, never a recommendation for a patient (AGENTS.md); "treatment
   recommendations" stays an open decision below. The passage is a role's (A4, E3): the answer's writer was shown none
-  before, so the decision's text now carries, ahead of its pairs, under "What was found in papers": the clinician's
-  readings that count and rest on a passage found in a paper, for or against a mechanism and marked as which, each
-  with the passage; and each step that an advocate gave as a clinical response and whose passage was found in a paper
-  (a step known by "clinical"), with the mechanism it is a step of, where no line before it carries that passage. The
-  heading claims no response: a reading or a step is about a mechanism, so whether a passage reports patients with
-  this disease responding to a treatment, and to which, is read by the writer from the passage. A passage saying only
-  that a drug is used, proposed or might work reports no response, and neither does one reporting that a treatment
-  failed. A reading against a mechanism is listed because its passage can report a response as well (one saved
-  decision has, under a reading against a mechanism, a passage on a patient who "achieved remission" on a named drug).
-  An advocate's clinical step is listed because the clinician can read such a passage as silent on the mechanism, and
-  a silent reading keeps no passage (two saved decisions: the passage on the JAK inhibitor above, and one on a patient
-  in remission on a named drug, stood in a brief only). Not listed: a passage found in the bench note (a dish or a
-  mouse is not a patient); a step an advocate gave as known from the literature, which is how a signal acts and not a
-  response (the 56 saved decisions hold 321 such steps and 17 clinical ones; an advocate that gives a reported
-  response as literature hides it, a limit); a passage of another reader. Where several treatments are reported this
-  way, each comes ahead of one that only these data suggest. Four states are told apart, because "none found" and "not
-  looked" are different statements. A gap is one of: the decision names no seated mechanism; no reading of the
-  clinician could be used; a seated mechanism has no reading of the clinician; a reading of the clinician for or
-  against a mechanism does not count and cites no result of this run, so that what it rests on (a quoted passage, a
-  result) could not be found. (1) Lines are listed; where none of the listed passages reports a response, the writer
-  says that none does, and where there is a gap one more line says that the list may be incomplete and why, which the
-  writer says as well. (2) Nothing is listed and there is no gap: one line, and only on that line is the writer told
-  to say that this run's roles found no report of a response, unless a found passage elsewhere in the material reports
-  one. (3) Nothing is listed and there is a gap: one line saying which, and that the run cannot say. (4) A decision
-  saved without its readings, or no decision, shows nothing, and the writer is then told to rank as before and to say
-  nothing about whether a response is reported. The states are read from the readings the decision keeps, of several
-  write-ups one per mechanism, aspect and direction (A4): a reading whose quoted passage was not found is not kept
-  where another write-up's reading counts or an earlier write-up was silent, so (2) says what the kept readings show;
-  the run's log has every reading that does not count. The order of the mechanisms and the first treatment candidate
-  are separate: the decided order stands, and a reported treatment is named first also when its line stands under a
-  mechanism that is not first. (The first build, 2a5977f, headed every counting reading of the clinician with a
-  passage "Reported in patients", also a reading against and a passage of the bench note, and told the writer to say
-  "no report" also when there was no decision or no reading: found by the first cold review of 24 Nov. Its fix,
-  2e0a210, left the readings against out, so that a reported response under one was hidden, and said "none found" also
-  of a clinician that had read one mechanism of several or whose quoted passage was not found: found by the second.
-  The fix of that, d512bfb, said "none found" while a found passage reporting a response stood in an advocate's brief,
-  which the writer was not shown, said it also of a decision naming no seated mechanism and of a reading whose
-  passage, given as bench, was not found, and left a gap unsaid beside listed lines: found by the third. In the 56
-  saved decisions the clinician read every seated mechanism; 50 have lines listed, one of them with a gap, and 6 are
-  of state (2).) [prompt: `ANSWER_SYSTEM`, `ANSWER_REVISE_SYSTEM`, `DECISION_BLOCK`; code: `decide.reported_lines` in
-  `decide.decision_text`; no code check of the answer: the treatment is free text]
+  before, so the decision's text now carries, ahead of its pairs, under "What was found in papers": every passage that
+  the clinician quoted in any of its write-ups (A4: three by default) and that code found in a paper, with the
+  mechanism it was quoted under, how the clinician read it for that mechanism (for, against or silent) and the
+  clinician's sentence; then each step that an advocate gave as a clinical response and whose passage was found in a
+  paper (a step known by "clinical"), with the mechanism it is a step of. A passage is listed once: where one passage
+  holds another (the same sentence cut differently), the longer is listed, and of two that are the same the first, the
+  clinician's readings for or against before its silent ones before the advocates' steps. The listing is taken from
+  the write-ups, not from the readings the decision keeps for the PI: A4 keeps of several write-ups one reading per
+  mechanism, aspect and direction, and a silent reading keeps no passage; but a report that patients respond to a drug
+  seldom tells two mechanisms apart, so the clinician rightly reads it as silent on the mechanism, and the passage has
+  to reach the writer all the same. What the PI is shown is unchanged. The heading claims no response: a reading or a
+  step is about a mechanism, so whether a passage reports patients with this disease responding to a treatment, and to
+  which, is read by the writer from the passage. A passage saying only that a drug is used, proposed or might work
+  reports no response, and neither does one reporting that a treatment failed. Not listed: a passage found in the
+  bench note (a dish or a mouse is not a patient); a step an advocate gave as known from the literature, which is how
+  a signal acts and not a response (an advocate that gives a reported response as literature hides it where the
+  clinician did not quote the passage: two saved decisions of one study hold such a step, on five patients who
+  improved when a JAK inhibitor was added; a limit); a passage of another reader. Where several treatments are
+  reported this way, each comes ahead of one that only these data suggest. Four states are told apart, because "none
+  quoted" and "cannot tell" are different statements. A gap is one of: the decision names no seated mechanism; no
+  reading of the clinician could be used; a seated mechanism has no reading of the clinician; in any write-up the
+  clinician gave something as known (bench, literature, clinical) and its passage was not found, or gave a reading for
+  or against as known and quoted no passage, or gave a reading for or against on these data that cites no result of
+  this run; an advocate gave a step as a clinical response and its passage was not found. (1) Lines are listed; where
+  none of the listed passages reports a response, the writer says that none does, and where there is a gap one more
+  line says that the list may be incomplete and why, which the writer says as well. (2) Nothing is listed and there is
+  no gap: one line, saying that the clinician read every seated mechanism and quoted no passage found in a paper and
+  that no advocate gave a found passage as a clinical response; only on that line is the writer told to say that this
+  run's roles quoted no report of a response, unless a found passage elsewhere in the material reports one (today
+  nothing else the writer is given holds a found passage; the clause stays so that an answer never denies a report its
+  own material carries). The line says what the roles quoted, not that a search was made: whether the clinician
+  searched is not checked. (3) Nothing is listed and there is a gap: one line saying which, and that the run cannot
+  say. (4) A decision saved without its readings or without what its readers quoted, or no decision, shows nothing,
+  and the writer is then told to rank as before and to say nothing about whether a response is reported. The order of
+  the mechanisms and the first treatment candidate are separate: the decided order stands, and a reported treatment is
+  named first also when its line stands under a mechanism that is not first. (The first build, 2a5977f, headed every
+  counting reading of the clinician with a passage "Reported in patients", also a reading against and a passage of the
+  bench note, and told the writer to say "no report" also when there was no decision or no reading: found by the first
+  cold review of 24 Nov. Its fix, 2e0a210, left the readings against out, so that a reported response under one was
+  hidden, and said "none found" also of a clinician that had read one mechanism of several or whose quoted passage was
+  not found: found by the second. The fix of that, d512bfb, said "none found" while a found passage reporting a
+  response stood in an advocate's brief, which the writer was not shown, said it also of a decision naming no seated
+  mechanism and of a reading whose passage, given as bench, was not found, and left a gap unsaid beside listed lines:
+  found by the third. The fix of that, fbdd15b, listed the clinician's readings that count and the advocates' clinical
+  steps, read from the readings the decision keeps: a passage quoted under a silent reading was never looked up, and a
+  passage in a write-up whose reading was not kept was dropped. On a saved run of the study this rule was written for,
+  all three write-ups of the clinician quoted found passages on JAK inhibition under a reading of silent, no advocate
+  gave a clinical step, and the writer would have been told that nothing was found. A clinical step whose passage was
+  not found was no gap. Found by the fourth.) On the 56 saved decisions, each rebuilt read-only from its saved
+  write-ups (the rebuilt readings of the clinician are the saved ones in 56 of 56): every one has lines listed, 1 to 8
+  (median 3): 78 that the clinician read for a mechanism, 4 against, 84 silent, 14 steps of advocates; 13 have a gap
+  as well (in 12 something the clinician gave as known was not found, in 1 the passage of a clinical step). None gives
+  state (2) or (3): those two lines are held by tests alone. The saved run named above now lists the passage on a JAK
+  inhibitor as salvage therapy. The listing is up to 5,027 characters, and no text reaches its room (A7; the longest
+  is 18,416). [prompt: `ANSWER_SYSTEM`, `ANSWER_REVISE_SYSTEM`, `DECISION_BLOCK`; code: `decide.quotes`,
+  `decide.reported_lines` in `decide.decision_text`; no code check of the answer: the treatment is free text]
 
 ## I. Inputs
 

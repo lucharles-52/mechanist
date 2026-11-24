@@ -1436,6 +1436,29 @@ def test_first_place_says_how_many_askings_the_bench_rule_decided_and_names_the_
     assert "so that asking went to The alpha loop, and Myeloid loop is its rival." in md
     assert 'when it chose Myeloid loop: Blockade abolishes the chemokine in tissue, as "The alpha loop" predicts.' in md
     assert "it named The alpha loop ahead" not in md and "SEAT" not in md and "E11" not in md
+    # the top pair's own line is about its first two askings, and says so once the pair was asked again: "in one
+    # asking (in the other ...)" beside "all 4 askings" would name an asking that is not there (fourth cold review)
+    ds = decision["decisions"]
+    one = decide.check_pair({"winner": 1, "basis": ["data_for"], "why": "These data favour mechanism 1.", "flip": "f"},
+                            "SEAT1", "SEAT2", NONE, decision["readings"])
+    two = decide.check_pair({"winner": 2, "basis": ["data_for"], "why": "These data favour mechanism 1.", "flip": "f"},
+                            "SEAT2", "SEAT1", NONE, decision["readings"])
+    assert one["rule"] and two["rule"] and (one["winner"], two["winner"]) == ("SEAT2", "SEAT2")
+
+    def top(ds):
+        t = decide.tally(["SEAT1", "SEAT2", "SEAT3"], ds)
+        d = {**decision, "decisions": ds, **t, "first": decide.first_place(t["order"], ds, decision["confirm"])}
+        return decide.decision_text(d), "\n".join(report.decision_section({"ruled_out": {"decision": d}}))
+    for said in top([one] + ds[1:]):
+        assert "by the bench rule in one of the first two askings of this pair (in the other of the two the PI itself chose" in said
+        assert "in one asking of this pair" not in said and "in the other the PI itself" not in said
+    for said in top([one, two] + ds[2:]):
+        assert "by the bench rule in both of the first two askings of this pair:" in said
+        assert "in both askings of this pair" not in said
+    text, md = top([ds[0], two] + ds[2:])
+    assert "; in the other of the first two askings of this pair by the bench rule (the PI chose circuit 1 there)" in text
+    assert "; in the other of the first two askings of this pair by the bench rule (the PI chose Myeloid loop there)" in md
+    assert "in the other asking of this pair" not in text + md
     # a third asking in which the PI chose the second on a paper against the leader: that choice stands, and first
     # place is not separated. What "came first" in an asking is said, never that the PI named it there
     paper = decision["readings"] + [{"reader": "comparator", "key": "SEAT2", "aspect": "involved", "reading": "against",
@@ -1501,6 +1524,13 @@ def test_a_pair_the_bench_rule_decided_is_listed_so_with_the_pis_own_choice_and_
     text, md = texts([ruled, other] + ds[2:])
     assert 'first, by the bench rule in both askings of this pair: the PI chose circuit 1 (on data_for) and named' in text
     assert "by the bench rule in both askings of this pair: the PI chose Myeloid loop (on these data, in its favour)" in md
+    # the PI's own choice of the winner in the other asking rested on argument alone: said so
+    alone = {**ds[1], "basis": ["story"], "story_alone": True}
+    text, md = texts([ruled, alone] + ds[2:])
+    assert ('first, by the bench rule in one asking of this pair (in the other the PI itself chose "The alpha loop", on '
+            'argument alone (no evidence basis was carried)): the PI chose circuit 1') in text
+    assert ("by the bench rule in one asking of this pair (in the other the PI itself chose The alpha loop, on argument "
+            "alone: it explains the phenotype more completely): the PI chose Myeloid loop") in md
     # a pair the PI decided itself reads as before
     text, md = texts(ds)
     assert '- circuit 1 against "The alpha loop": "The alpha loop" first, on bench. known at the bench. Would flip it: blockade fails' in text
@@ -1508,48 +1538,88 @@ def test_a_pair_the_bench_rule_decided_is_listed_so_with_the_pis_own_choice_and_
 
 
 FOUND = "What was found in papers"
-HEAD = (FOUND + " (the clinician's readings for or against a mechanism that count, and the steps an advocate gave as a "
-        "clinical response, each with the passage found; whether a passage reports patients with this disease responding "
-        "to a treatment is read from the passage):")
-NO_PAPER = (FOUND + ": the clinician gave a reading for every mechanism seated; none of its readings rests on a passage "
-            "found in a paper, and no advocate gave a found passage as a clinical response.")
+HEAD = (FOUND + " (the passages the clinician quoted from a paper in any of its write-ups, each with the mechanism it was "
+        "quoted under and how the clinician read it for that mechanism, and the steps an advocate gave as a clinical "
+        "response, each with the passage found; whether a passage reports patients with this disease responding to a "
+        "treatment is read from the passage):")
+NO_PAPER = (FOUND + ": the clinician gave a reading for every mechanism seated and quoted no passage found in a paper, and "
+            "no advocate gave a found passage as a clinical response.")
 CANNOT = FOUND + ": this run cannot say whether a response to a treatment is reported: "
 NOT_READ = CANNOT + "no reading of the clinician could be used."
 GAP = "This list may be incomplete: "
 SEATS = [{"key": "SEAT1"}, {"key": "SEAT2"}]
+# one paper per result, one sentence each: what a role may quote and code can find (E3)
+PAPERS = {"R3": "Receptor blockade failed in a controlled trial of forty patients.",
+          "R4": "Nine of ten patients cleared on the kinase inhibitor in an open series.",
+          "R5": "One patient achieved remission on the antibody after two other drugs.",
+          "R7": "Twelve of fifteen patients responded to receptor blockade within eight weeks.",
+          "R8": "Myeloid cells sustain the loop in culture for several days.",
+          "R9": "Myeloid blockade cleared lesions in nine patients of one centre."}
+MEMORY = "A sentence that no retrieved paper contains, written from memory"
 
 
-def _lost(names):
-    return (f"what the clinician's reading for or against {names} rests on could not be found (no passage, no result of "
-            "this run)")
+def _unfound(names):
+    return (f"what the clinician gave as known on {names} could not be found (a quoted passage was not found, or none "
+            "was quoted)")
 
 
-def _clin(key, reading="for", by="clinical", counts=True, passage="Twelve of fifteen patients responded to receptor blockade",
-          text="Patients given the receptor blocker improved; SEAT1 was not treated.", ids=("R7",)):
-    return {"reader": "clinician", "key": key, "aspect": "clinical", "reading": reading, "by": by, "counts": counts,
-            "text": text, "passage": passage, "ids": list(ids)}
+def _no_result(names):
+    return f"a reading of the clinician for or against {names} cites no result of this run"
 
 
-def _silent(key):
-    return _clin(key, reading="silent", by="literature", counts=False, passage="", text="Nothing found.", ids=[])
+def _step_lost(names):
+    return f"the passage of a step that the advocate of {names} gave as a clinical response was not found"
+
+
+def _raw(key, reading="for", by="clinical", passage="Twelve of fifteen patients responded to receptor blockade",
+         text="Patients given the receptor blocker improved; SEAT1 was not treated.", ids=("R7",), aspect="clinical"):
+    """One reading as a reader writes it."""
+    return {"key": key, "aspect": aspect, "reading": reading, "by": by, "passage": passage, "text": text, "ids": list(ids)}
+
+
+def _nothing(key):
+    return _raw(key, reading="silent", by="literature", passage="", text="Nothing found.", ids=[])
+
+
+def _sources():
+    return {**{k: _lit(k, v) for k, v in PAPERS.items()}, "R2": _data("R2")}
+
+
+def _read(*draws, seats=SEATS, lab="", reader="clinician"):
+    """A reader's write-ups as the run reads them: each checked against the sources (A4), the readings pooled for the
+    PI, and what every write-up quoted kept for the answer's writer (Q9)."""
+    results = _sources()
+    checked = [decide.check_readings(list(d), reader, [c["key"] for c in seats], list(results), results, lab) for d in draws]
+    return {"contenders": list(seats), "readings": decide.pool_readings(checked), "quoted": decide.quotes(checked)}
+
+
+MYELOID = _raw("SEAT1", by="literature", passage="Myeloid blockade cleared lesions in nine patients",
+               text="A myeloid drug worked in a series.", ids=["R9"])
+KINASE = _raw("SEAT2", reading="silent", passage="Nine of ten patients cleared on the kinase inhibitor",
+              text="The inhibitor works whichever mechanism holds.", ids=["R4"])
+MYELOID_LINE = '- for SEAT1: A myeloid drug worked in a series. "Myeloid blockade cleared lesions in nine patients" (R9)'
+KINASE_LINE = ('- silent on SEAT2: The inhibitor works whichever mechanism holds. "Nine of ten patients cleared on the '
+               'kinase inhibitor" (R4)')
+RECEPTOR_LINE = ('- for SEAT2: Patients given the receptor blocker improved; SEAT1 was not treated. "Twelve of fifteen '
+                 'patients responded to receptor blockade" (R7)')
 
 
 def test_the_writer_is_shown_what_was_found_in_papers_and_the_heading_claims_no_response():
     """Q9. A treatment that patients are reported to respond to can only come from a passage a role found in a paper,
-    and the answer's writer was never shown one. Listed: the clinician's readings that count on such a passage, for
-    or against a mechanism and marked as which (a reading against can rest on a reported response as well), and the
-    steps an advocate gave as a clinical response, where no line before carries the passage. The heading claims no
+    and the answer's writer was never shown one. Listed: every passage the clinician quoted and code found in a
+    paper, marked with the mechanism and how the clinician read it for that mechanism (a reading against can rest on
+    a reported response as well), and the steps an advocate gave as a clinical response. The heading claims no
     response: the writer reads that from the passage. Not listed: a passage of the bench note (a dish is not a
     patient), a step given as literature, another reader's passage. The lines stand before the pairs, so that a long
     decision cut for room (A7) keeps them."""
     decision = _ruled_top()
-    clin = [_clin("SEAT2"),
-            _clin("SEAT1", by="literature", passage="Myeloid blockade cleared lesions in nine patients",
-                  text="A myeloid drug worked in a series.", ids=["R9"]),
-            _clin("SEAT3", reading="against", by="literature", passage="One patient achieved remission on the antibody",
-                  text="The drug that worked does not act on SEAT3.", ids=["R5"]),
-            {"reader": "comparator", "key": "SEAT1", "aspect": "involved", "reading": "for", "by": "literature", "counts": True,
-             "text": "A paper shows the loop.", "passage": "Myeloid cells sustain the loop in culture", "ids": ["R8"]}]
+    seats = decision["contenders"]
+    clin = _read([_raw("SEAT2"), MYELOID,
+                  _raw("SEAT3", reading="against", by="literature", passage="One patient achieved remission on the antibody",
+                       text="The drug that worked does not act on SEAT3.", ids=["R5"])], seats=seats)
+    comp = _read([_raw("SEAT1", by="literature", passage="Myeloid cells sustain the loop in culture",
+                       text="A paper shows the loop.", ids=["R8"], aspect="involved")], seats=seats, reader="comparator")
+    assert [(r["reader"], r["counts"], r["by"]) for r in comp["readings"]] == [("comparator", True, "literature")]
     steps = [{"step": "effect: blocking the kinase of SEAT1 is clinically active", "known_by": "clinical",
               "passage": "Nine of ten patients cleared on the kinase inhibitor", "ids": ["R4"]},
              {"step": "the sender makes the signal", "known_by": "literature",
@@ -1557,7 +1627,8 @@ def test_the_writer_is_shown_what_was_found_in_papers_and_the_heading_claims_no_
              {"step": "effect: the receptor is the target", "known_by": "clinical",
               "passage": "Twelve of fifteen patients responded to receptor blockade", "ids": ["R7"]}]
     briefs = {**decision["briefs"], "SEAT1": {**decision["briefs"]["SEAT1"], "steps": steps}}
-    lines = decide.decision_text({**decision, "briefs": briefs, "readings": decision["readings"] + clin}).split("\n")
+    lines = decide.decision_text({**decision, "briefs": briefs, "quoted": clin["quoted"] + comp["quoted"],
+                                  "readings": decision["readings"] + clin["readings"] + comp["readings"]}).split("\n")
     i = lines.index(HEAD)
     assert lines[i + 1] == ('- for "The alpha loop": Patients given the receptor blocker improved; circuit 1 was not treated. '
                             '"Twelve of fifteen patients responded to receptor blockade" (R7)')
@@ -1567,7 +1638,7 @@ def test_the_writer_is_shown_what_was_found_in_papers_and_the_heading_claims_no_
                             'patient achieved remission on the antibody" (R5)')
     assert lines[i + 4] == ('- a step of circuit 1 that its advocate gave as a clinical response: effect: blocking the kinase '
                             'of circuit 1 is clinically active "Nine of ten patients cleared on the kinase inhibitor" (R4)')
-    assert not lines[i + 5].startswith(("- for ", "- against ", "- a step of ", GAP)) and NO_PAPER not in lines
+    assert not lines[i + 5].startswith(("- for ", "- against ", "- silent on ", "- a step of ", GAP)) and NO_PAPER not in lines
     assert not any(x.startswith(CANNOT) for x in lines)
     assert i < next(n for n, x in enumerate(lines) if x.startswith("- circuit 1 against "))
     text = "\n".join(lines)
@@ -1575,104 +1646,193 @@ def test_the_writer_is_shown_what_was_found_in_papers_and_the_heading_claims_no_
     assert "The sender makes the signal in culture" not in text  # a step given as literature: how a signal acts
     assert text.count("Twelve of fifteen patients responded to receptor blockade") == 1  # a passage is listed once
     assert "Reported in patients" not in text and "- reported " not in text  # nothing is headed as a response
-    # not listed: a passage found in the bench note, a silent reading
-    line = '- for SEAT1: A myeloid drug worked in a series. "Myeloid blockade cleared lesions in nine patients" (R9)'
-    for other in (_clin("SEAT2", by="bench", passage="Blocking the receptor abolished the response"), _silent("SEAT2")):
-        assert decide.reported_lines({"contenders": SEATS, "readings": [other, clin[1]]}) == [HEAD, line]
+    # not listed: a passage found in the bench note; a reading that quotes nothing
+    bench = _raw("SEAT2", by="bench", passage="Blocking the receptor abolished the response", text="A dish.", ids=[])
+    got = _read([MYELOID, bench], lab=LAB)
+    assert [(q["key"], q["by"], bool(q["passage"])) for q in got["quoted"]] == [("SEAT1", "literature", True), ("SEAT2", "bench", True)]
+    assert decide.reported_lines(got) == [HEAD, MYELOID_LINE]
+    assert decide.reported_lines(_read([MYELOID, _nothing("SEAT2")])) == [HEAD, MYELOID_LINE]
     # a reading against is listed whatever its passage says: a drug that failed is the writer's to read as no response
-    failed = _clin("SEAT2", reading="against", by="literature", passage="Receptor blockade failed in a trial", text="It failed.")
-    assert decide.reported_lines({"contenders": SEATS[1:], "readings": [failed]}) == [
-        HEAD, '- against SEAT2: It failed. "Receptor blockade failed in a trial" (R7)']
+    failed = _raw("SEAT2", reading="against", by="literature", passage="Receptor blockade failed in a controlled trial",
+                  text="It failed.", ids=["R3"])
+    assert decide.reported_lines(_read([failed], seats=SEATS[1:])) == [
+        HEAD, '- against SEAT2: It failed. "Receptor blockade failed in a controlled trial" (R3)']
+
+
+def test_a_passage_quoted_under_a_silent_reading_or_in_a_write_up_not_kept_reaches_the_writer():
+    """Q9 (fourth cold review). A report that patients respond to a drug seldom tells two mechanisms apart, so the
+    clinician reads it as silent on the mechanism; a silent reading kept no passage, and of several write-ups one
+    reading per mechanism and direction is kept (A4). On a saved run of the study this rule was written for, all
+    three write-ups quoted found passages on the drug under "silent" and the writer was told that nothing was found.
+    Every passage the clinician quoted and code found in a paper is listed, from every write-up; the reading stays
+    silent, and the PI is shown what it was shown before."""
+    got = _read([_nothing("SEAT1"), KINASE])
+    kept = next(r for r in got["readings"] if r["key"] == "SEAT2")
+    assert (kept["reading"], kept["counts"], kept["passage"], kept["note"]) == ("silent", False, "", "")
+    assert kept["aside"] == {"passage": "Nine of ten patients cleared on the kinase inhibitor", "by": "clinical", "why": ""}
+    assert got["quoted"] == [{"reader": "clinician", "key": "SEAT2", "reading": "silent", "by": "clinical", "why": "",
+                              "passage": "Nine of ten patients cleared on the kinase inhibitor", "ids": ["R4"], "draw": 1,
+                              "text": "The inhibitor works whichever mechanism holds."}]
+    seen = decide.mechanism_text({"key": "SEAT2", "title": "T loop"}, {}, got["readings"])  # the PI's view
+    assert seen.split("\n")[-1] == ("- clinician, clinical: silent [does not count; by clinical] The inhibitor works "
+                                    "whichever mechanism holds. (R4)")
+    assert "Nine of ten" not in seen
+    assert decide.reported_lines(got) == [HEAD, KINASE_LINE]
+    # the first write-up quoted nothing and is the one kept; the second and third each quoted a passage
+    got = _read([_nothing("SEAT1"), _nothing("SEAT2")], [_nothing("SEAT1"), KINASE], [_nothing("SEAT1"), _raw("SEAT2")])
+    assert [(r["key"], r["reading"], r["draw"]) for r in got["readings"]] == [("SEAT1", "silent", 1), ("SEAT2", "for", 3)]
+    assert decide.reported_lines(got) == [HEAD, RECEPTOR_LINE, KINASE_LINE]  # for or against before silent
+    # two write-ups whose readings for the same mechanism count: one is kept for the PI, both passages are listed
+    other = _raw("SEAT2", by="literature", passage="Myeloid blockade cleared lesions in nine patients",
+                 text="Another drug worked too.", ids=["R9"])
+    got = _read([_nothing("SEAT1"), _raw("SEAT2")], [_nothing("SEAT1"), other])
+    assert [(r["key"], r["passage"]) for r in got["readings"] if r["counts"]] == [
+        ("SEAT2", "Twelve of fifteen patients responded to receptor blockade")]
+    assert decide.reported_lines(got) == [HEAD, RECEPTOR_LINE, ('- for SEAT2: Another drug worked too. "Myeloid blockade '
+                                                                'cleared lesions in nine patients" (R9)')]
+    # a passage is listed once: three write-ups that quote it give one line
+    assert decide.reported_lines(_read(*[[_nothing("SEAT1"), KINASE]] * 3)) == [HEAD, KINASE_LINE]
+    # the same sentence cut differently: the longer is listed, whichever came first and whatever the case
+    longer = _raw("SEAT1", passage="Nine of ten patients cleared on the kinase inhibitor in an open series",
+                  text="A series.", ids=["R4"])
+    line = '- for SEAT1: A series. "Nine of ten patients cleared on the kinase inhibitor in an open series" (R4)'
+    shorter = {**KINASE, "passage": "nine of ten patients cleared on the Kinase inhibitor"}
+    assert decide.reported_lines(_read([longer, shorter])) == [HEAD, line]
+    assert decide.reported_lines(_read([{**longer, "reading": "silent"}, {**shorter, "reading": "for"}])) == [
+        HEAD, line.replace("- for ", "- silent on ")]
+    # an advocate's clinical step with a passage that a line of the clinician holds is not listed again
+    step = {"step": "effect: the kinase is the target", "known_by": "clinical",
+            "passage": "patients cleared on the kinase inhibitor in an open series", "ids": ["R4"]}
+    assert decide.reported_lines({**_read([longer, _nothing("SEAT2")]),
+                                  "briefs": {"SEAT2": {"key": "SEAT2", "steps": [step]}}}) == [HEAD, line]
 
 
 def test_a_response_that_stands_only_in_an_advocates_brief_reaches_the_writer():
-    """Q9. The clinician can read a passage on patients responding as silent on the mechanism, and a silent reading
-    keeps no passage. The advocate's step that carries the passage as a clinical response is then the only place it
-    stands in: it is listed, and "none found" is not said (two saved decisions said it beside such a step)."""
+    """Q9. A passage on patients responding can stand in an advocate's brief only (the clinician quoted nothing):
+    the step that carries it as a clinical response is listed, and "none quoted" is not said. Read as the run reads
+    a brief (`check_brief`). A step given as a clinical response whose passage was not found is a gap: the advocate
+    said that a response is reported, and the run could not find it (fourth cold review)."""
+    results = _sources()
+    read = _read([_nothing("SEAT1"), _nothing("SEAT2")])
+
+    def brief(*steps):
+        return {"SEAT2": decide.check_brief({"version": "v", "steps": list(steps)}, "SEAT2", list(results), results, "")}
     step = {"step": "effect: the kinase is the target", "known_by": "clinical",
-            "passage": "The inhibitor was a safe and effective salvage therapy", "ids": ["R7105"]}
-    read = [_silent("SEAT1"), _silent("SEAT2")]
-    got = decide.reported_lines({"contenders": SEATS, "readings": read, "briefs": {"SEAT2": {"key": "SEAT2", "steps": [step]}}})
+            "passage": "Nine of ten patients cleared on the kinase inhibitor", "ids": ["R4"]}
+    got = decide.reported_lines({**read, "briefs": brief(step)})
     assert got == [HEAD, ('- a step of SEAT2 that its advocate gave as a clinical response: effect: the kinase is the target '
-                          '"The inhibitor was a safe and effective salvage therapy" (R7105)')]
-    # no such step, or one that is argued (its passage was not found), or one found in the bench note: none found
-    for steps in ([], [{**step, "known_by": "argued", "passage": ""}], [{**step, "known_by": "bench"}],
-                  [{**step, "known_by": "literature"}]):
-        assert decide.reported_lines({"contenders": SEATS, "readings": read,
-                                      "briefs": {"SEAT2": {"key": "SEAT2", "steps": steps}}}) == [NO_PAPER]
-    assert decide.reported_lines({"contenders": SEATS, "readings": read}) == [NO_PAPER]  # a decision without briefs
+                          '"Nine of ten patients cleared on the kinase inhibitor" (R4)')]
+    # no such step, or one given as literature (how a signal acts), or one found in the bench note: none quoted
+    for steps in ([], [{**step, "known_by": "literature"}]):
+        assert decide.reported_lines({**read, "briefs": brief(*steps)}) == [NO_PAPER]
+    dish = {"SEAT2": decide.check_brief({"steps": [{**step, "passage": "Blocking the receptor abolished the response", "ids": []}]},
+                                        "SEAT2", list(results), results, LAB)}
+    assert dish["SEAT2"]["steps"][0]["known_by"] == "bench" and decide.reported_lines({**read, "briefs": dish}) == [NO_PAPER]
+    assert decide.reported_lines(read) == [NO_PAPER]  # a decision without briefs
+    # given as a clinical response and not found: the run cannot say; beside listed lines it is one more line
+    lost = brief({**step, "passage": MEMORY})
+    assert [(s["known_by"], s["passage"]) for s in lost["SEAT2"]["steps"]] == [("argued", "")]
+    assert decide.reported_lines({**read, "briefs": lost}) == [CANNOT + _step_lost("SEAT2") + "."]
+    assert decide.reported_lines({**_read([MYELOID, _nothing("SEAT2")]), "briefs": lost}) == [
+        HEAD, MYELOID_LINE, GAP + _step_lost("SEAT2") + "."]
+    # a step given as literature or bench whose passage was not found claimed no response: no gap
+    for known in ("literature", "bench"):
+        assert decide.reported_lines({**read, "briefs": brief({**step, "known_by": known, "passage": MEMORY})}) == [NO_PAPER]
 
 
-def test_none_found_cannot_say_and_not_known_are_different_lines_for_the_writer():
-    """Q9. "None found" is a statement about a search that was made: the decision names its seated mechanisms, the
-    clinician read each, and every reading of it for or against a mechanism counts or rests on results of this run.
-    With a gap (no seated mechanism named, no usable reading, a mechanism not read, a reading resting on nothing that
-    could be found) the run cannot say, and the line says which; beside listed lines the gap is said as well. A
-    decision saved without its readings, or no decision, says nothing."""
+def test_none_quoted_cannot_say_and_not_known_are_different_lines_for_the_writer():
+    """Q9. "None quoted" is said only when the decision names its seated mechanisms, the clinician read each, and
+    nothing it gave as known, in any write-up, is missing. With a gap (no seated mechanism named, no usable reading,
+    a mechanism not read, something given as known that could not be found, a reading for or against that cites
+    nothing) the run cannot say, and the line says which; beside listed lines the gap is said as well. A decision
+    saved without its readings or without what its readers quoted, or no decision, says nothing."""
     decision = _ruled_top()  # three mechanisms sit; its readings are the comparator's: the clinician gave none
+    seats = decision["contenders"]
+    one, three = _nothing("SEAT1"), _nothing("SEAT3")
 
-    def lines(*clin):
-        return decide.decision_text({**decision, "readings": decision["readings"] + list(clin)}).split("\n")
+    def lines(*draws, lab=""):
+        got = _read(*draws, seats=seats, lab=lab)
+        return decide.decision_text({**decision, "readings": decision["readings"] + got["readings"],
+                                     "quoted": got["quoted"]}).split("\n")
     got = lines()
     assert NOT_READ in got and NO_PAPER not in got and HEAD not in got
-    # every seated mechanism read and nothing quoted from a paper: none found
-    got = lines(_silent("SEAT1"), _silent("SEAT2"), _silent("SEAT3"))
+    # every seated mechanism read and nothing quoted from a paper: none quoted
+    got = lines([one, _nothing("SEAT2"), three])
     assert NO_PAPER in got and HEAD not in got and not any(x.startswith(CANNOT) for x in got)
-    # a passage found in the bench note is no paper, and was found: still none found
-    got = lines(_silent("SEAT1"), _clin("SEAT2", by="bench", passage="Blocking the receptor abolished the response"), _silent("SEAT3"))
+    # a passage found in the bench note is no paper, and was found: still none quoted from a paper
+    bench = _raw("SEAT2", by="bench", passage="Blocking the receptor abolished the response", text="A dish.", ids=[])
+    got = lines([one, bench, three], lab=LAB)
     assert NO_PAPER in got and not any(x.startswith(CANNOT) for x in got)
     # so is a reading against from these data that lacks its control: it rests on results of this run, on no paper
-    data = {**_clin("SEAT2", reading="against", by="data", counts=False, passage="", ids=["R2"]), "note": "needs a control"}
-    got = lines(_silent("SEAT1"), data, _silent("SEAT3"))
+    data = _raw("SEAT2", reading="against", by="data", passage="", text="Not raised in the lesion.", ids=["R2"])
+    got = lines([one, data, three])
     assert NO_PAPER in got and not any(x.startswith(CANNOT) for x in got)
-    # one mechanism of three read: for the other two no search was made
-    got = lines(_silent("SEAT1"))
+    # one mechanism of three read: for the other two the clinician said nothing
+    got = lines([one])
     assert CANNOT + 'the clinician gave no reading for "The alpha loop", "A third mechanism".' in got and NO_PAPER not in got
-    # all three read, and what one reading rests on could not be found: a quoted passage of a paper, a passage it
-    # gave as bench, a "result" that is none of this run
-    for lost in (_clin("SEAT2", by="clinical", counts=False, passage="", text="Patients responded."),
-                 _clin("SEAT2", by="bench", counts=False, passage="", text="Patients responded."),
-                 _clin("SEAT2", by="data", counts=False, passage="", text="A paper says patients responded.", ids=[])):
-        got = lines(_silent("SEAT1"), lost, _silent("SEAT3"))
-        assert CANNOT + _lost('"The alpha loop"') + "." in got, lost["by"]
+    # all three read, and something the clinician gave as known could not be found: a quote that is in no paper, a
+    # quote given as bench, a reading for as known that quotes nothing, and a quote under a silent reading
+    for lost in (_raw("SEAT2", passage=MEMORY, text="Patients responded."),
+                 _raw("SEAT2", by="bench", passage=MEMORY, text="Patients responded.", ids=[]),
+                 _raw("SEAT2", by="literature", passage="", text="Patients responded."),
+                 _raw("SEAT2", reading="silent", by="literature", passage=MEMORY, text="A drug is said to work.")):
+        got = lines([one, lost, three])
+        assert CANNOT + _unfound('"The alpha loop"') + "." in got, (lost["by"], lost["reading"])
         assert NO_PAPER not in got and HEAD not in got
-    # both at once
-    unfound = _clin("SEAT2", by="clinical", counts=False, passage="", text="Patients responded.")
-    got = lines(unfound)
-    assert CANNOT + 'the clinician gave no reading for circuit 1, "A third mechanism"; ' + _lost('"The alpha loop"') + "." in got
-    # beside listed lines a gap is said, so that "none of the listed reports a response" is not read as "none found"
-    got = lines(_clin("SEAT2"))
+    # a reading for that cites nothing: a paper given as data, a "result" that is none of this run
+    cites = _raw("SEAT2", by="data", passage="", text="A paper says patients responded.", ids=[])
+    got = lines([one, cites, three])
+    assert CANNOT + _no_result('"The alpha loop"') + "." in got and NO_PAPER not in got
+    # several gaps at once, each said
+    got = lines([_raw("SEAT2", passage=MEMORY, text="Patients responded.")], [cites])
+    assert (CANNOT + 'the clinician gave no reading for circuit 1, "A third mechanism"; ' + _unfound('"The alpha loop"')
+            + "; " + _no_result('"The alpha loop"') + ".") in got
+    # beside listed lines a gap is said, so that "none of the listed reports a response" is not read as "none quoted"
+    got = lines([_raw("SEAT2")])
     i = got.index(HEAD)
     assert got[i + 2] == GAP + 'the clinician gave no reading for circuit 1, "A third mechanism".'
-    got = lines(_silent("SEAT1"), _clin("SEAT2"), _silent("SEAT3"))
+    got = lines([one, _raw("SEAT2"), three])
     assert not any(x.startswith(GAP) for x in got)
     # a decision that names no seated mechanism cannot say that every one of them was read
-    assert decide.reported_lines({"readings": [_silent("SEAT1")]}) == [CANNOT + "the decision names no seated mechanism."]
+    assert decide.reported_lines({"readings": [{"reader": "clinician", "key": "SEAT1"}], "quoted": []}) == [
+        CANNOT + "the decision names no seated mechanism."]
     for none in ([], None):
-        assert decide.reported_lines({"readings": none}) == [
+        assert decide.reported_lines({"readings": none, "quoted": none}) == [
             CANNOT + "the decision names no seated mechanism; no reading of the clinician could be used."]
-    assert decide.reported_lines({"contenders": SEATS, "readings": []}) == [NOT_READ]
-    old = {k: v for k, v in decision.items() if k != "readings"}
-    assert FOUND not in decide.decision_text(old)
-    assert decide.reported_lines(old) == [] and decide.reported_lines({}) == [] and decide.reported_lines(None) == []
+    assert decide.reported_lines({"contenders": SEATS, "readings": [], "quoted": []}) == [NOT_READ]
+    # saved without its readings, or without what its readers quoted: it cannot know, and says nothing
+    full = {**decision, **_read([one, _raw("SEAT2"), three], seats=seats)}
+    assert FOUND in decide.decision_text(full)
+    for key in ("readings", "quoted"):
+        old = {k: v for k, v in full.items() if k != key}
+        assert FOUND not in decide.decision_text(old) and decide.reported_lines(old) == [], key
+    assert decide.reported_lines({}) == [] and decide.reported_lines(None) == []
 
 
-def test_the_states_are_read_from_the_readings_kept_of_several_write_ups():
-    """Q9, A4. Of several write-ups of the clinician one reading per mechanism, aspect and direction is kept, and the
-    line for the writer is read from those. Pinned as SPEC states the limit: a reading whose quote was not found is
-    kept, and says "cannot say", only when it is the first given; after a silent write-up, or beside a write-up whose
-    reading counts, it is not kept. The run's log has it in each case."""
-    lost = _clin("SEAT1", by="clinical", counts=False, passage="", text="Patients responded.")
+def test_a_gap_is_read_from_every_write_up_not_from_the_readings_kept():
+    """Q9, A4 (third and fourth cold reviews). Of several write-ups one reading per mechanism, aspect and direction
+    is kept for the PI; the line for the writer is read from what every write-up quoted. A quote that was not found
+    is a gap also after a silent write-up, and beside a write-up whose reading counts."""
+    lost = _raw("SEAT1", passage=MEMORY, text="Patients responded.")
     seats = SEATS[:1]
-
-    def lines(*draws):
-        return decide.reported_lines({"contenders": seats, "readings": decide.pool_readings([list(d) for d in draws])})
-    assert lines([lost], [_silent("SEAT1")]) == [CANNOT + _lost("SEAT1") + "."]
-    assert lines([_silent("SEAT1")], [lost]) == [NO_PAPER]
-    data = _clin("SEAT1", by="data", passage="", text="Raised in the lesion.", ids=["R2"])
-    assert lines([lost], [data]) == [NO_PAPER]
-    found = _clin("SEAT1", by="literature", passage="Nine patients responded", text="A series.", ids=["R9"])
-    assert lines([_silent("SEAT1")], [lost], [found]) == [HEAD, '- for SEAT1: A series. "Nine patients responded" (R9)']
+    one = _nothing("SEAT1")
+    assert decide.reported_lines(_read([lost], [one], seats=seats)) == [CANNOT + _unfound("SEAT1") + "."]
+    got = _read([one], [lost], seats=seats)
+    assert [(r["reading"], r["draw"]) for r in got["readings"]] == [("silent", 1)]  # the reading kept is the silent one
+    assert decide.reported_lines(got) == [CANNOT + _unfound("SEAT1") + "."]
+    data = _raw("SEAT1", by="data", passage="", text="Raised in the lesion.", ids=["R2"])
+    got = _read([lost], [data], seats=seats)
+    assert [(r["by"], r["counts"]) for r in got["readings"]] == [("data", True)]  # the reading kept is the one that counts
+    assert decide.reported_lines(got) == [CANNOT + _unfound("SEAT1") + "."]
+    found = {**MYELOID, "text": "A series."}
+    line = '- for SEAT1: A series. "Myeloid blockade cleared lesions in nine patients" (R9)'
+    assert decide.reported_lines(_read([one], [lost], [found], seats=seats)) == [HEAD, line, GAP + _unfound("SEAT1") + "."]
+    assert decide.reported_lines(_read([one], [found], [found], seats=seats)) == [HEAD, line]
+    # what was quoted is kept per write-up, found or not, and said once
+    assert [(q["reading"], q["by"], q["passage"], q["why"], q["draw"]) for q in _read([lost], [lost], [found], seats=seats)["quoted"]] == [
+        ("for", "clinical", "", "no passage found: the quoted passage is not in a paper its thread retrieved", 1),
+        ("for", "literature", "Myeloid blockade cleared lesions in nine patients", "", 3)]
+    assert decide.quotes([]) == [] and decide.quotes(None) == [] and decide.quotes([[], None]) == []
 
 
 def test_the_roles_and_the_writer_are_told_the_bench_rule_and_the_first_treatment():
@@ -1694,18 +1854,22 @@ def test_the_roles_and_the_writer_are_told_the_bench_rule_and_the_first_treatmen
     block = " ".join(agents.DECISION_BLOCK.split())
     assert "by the bench rule" in block and '"What was found in papers"' in block
     assert "What the clinician found in papers" not in answer + revise + block
-    # Q9: "no report was found" is said only where the decision's own line says the clinician found none: the
-    # system prompt, which is also read when there is no decision, never orders it
-    assert "found no report" not in answer and "say nothing about whether a response is reported" in answer
-    assert "this run's roles found no report of patients responding" in block
+    # Q9: "no report" is said only where the decision's own line says the clinician quoted none: the system prompt,
+    # which is also read when there is no decision, never orders it. What is said is what the roles quoted: whether
+    # the clinician searched is not checked (fourth cold review)
+    assert "no report" not in answer and "say nothing about whether a response is reported" in answer
+    assert "found no report" not in block
+    assert "say that this run's roles quoted no report of patients responding to a treatment" in block
+    assert "Where that heading says that the clinician quoted no passage found in a paper" in block
     assert "unless a found passage elsewhere in this material reports one" in block
     # the steps an advocate gave as a clinical response are listed too, and a gap beside listed lines is said
     assert "and the steps of a mechanism that its advocate gave as a clinical response" in block
     assert "Where a line says that the list may be incomplete, say that as well, with its reason" in block
     assert "Where it says that this run cannot say, say that this run cannot say whether one is reported" in block
     # the lines are readings for or against a mechanism; a failed treatment is no response; listed and none is said
-    assert "the clinician's readings for or against a mechanism" in block
-    assert "whether the reading is for or against that mechanism" in block
+    assert "the passages the clinician quoted from a paper" in block
+    assert "how the clinician read the passage for that mechanism (for it, against it, or silent on it)" in block
+    assert "the clinician's readings for or against a mechanism" not in block
     assert "none of them reports such a response, say that none does" in block
     assert "Where several treatments are reported this way, each comes ahead of one that only these data suggest" in block
     # the heading claims no response, and the writer is told what a response is not

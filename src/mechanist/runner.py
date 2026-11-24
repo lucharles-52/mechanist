@@ -2351,7 +2351,7 @@ class Runner:
                                            results=agents.role_results(
                                                [(i, got[i].tool, got[i].summary) for i in had(q) if i in got],
                                                self.cfg.thread_result_cap))
-        briefs, readings, unheard = {}, [], []
+        briefs, readings, quoted, unheard = {}, [], [], []
         for c in seated:
             q = thread(agents.ADVOCATE_MARK.format(key=c["key"]))
             n, brief = 0, decide.check_brief(None, c["key"], had(q), pool(), lab)
@@ -2393,6 +2393,7 @@ class Runner:
                             f"other {len(raws) - lost}.")
             checked = [decide.check_readings(x, rd, keys, had(q), pool(), lab) for x in raws]
             got = decide.pool_readings(checked)
+            quoted += decide.quotes(checked)  # Q9: what every write-up quoted, for the answer's writer
             # A4: every reading that does not count is said, also one that pooling replaced by a reading that counts
             objs += list(dict.fromkeys(f"{x['key']} {rd} {x['aspect']} ({x['reading']}) does not count: {x['note']}"
                                        for rows in checked for x in rows if x["note"]))
@@ -2422,7 +2423,7 @@ class Runner:
         heard = [k for k in keys if k not in unheard]
         if len(heard) < 2:  # nothing to order: the readings and briefs are kept, the answer is written without an order
             objs.append("Fewer than two advocates were heard: no order was decided.")
-            return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings,
+            return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings, "quoted": quoted,
                      "decisions": [], "challenge": {}, "order": [], "wins": {}, "pairs": [], "unheard": unheard,
                      "questions": [q.model_dump() for q in qs[n0:]]}, [r for r in res if r.id not in set(every)], objs)
         decisions = ask(decide.pair_list(heard), "decide:pair")
@@ -2444,7 +2445,7 @@ class Runner:
             self.event(stage="ruled_out", action="decision", order=[], wins=t["wins"], first={}, unheard=unheard,
                        seated=[c.get("entry") or f"circuit {c.get('rank')}" for c in seated],
                        challenge=challenge.get("result") or "not_run")
-            return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings,
+            return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings, "quoted": quoted,
                      "decisions": decisions, "challenge": challenge, **t, "order": [], "level": [], "unheard": unheard,
                      "confirm": [], "first": {}, "questions": [q.model_dump() for q in qs[n0:]]},
                     [r for r in res if r.id not in set(every)], objs)
@@ -2515,7 +2516,7 @@ class Runner:
         new_res = [r for r in res if r.id not in old]
         self.event(stage="ruled_out", action="decision", order=t["order"], wins=t["wins"], first=first, unheard=unheard,
                    seated=[c.get("entry") or f"circuit {c.get('rank')}" for c in seated], challenge=challenge["result"])
-        return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings,
+        return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings, "quoted": quoted,
                  "decisions": decisions, "challenge": challenge, **t, "leader": t["order"][0], "unheard": unheard,
                  "confirm": confirm, "first": first,
                  "questions": [q.model_dump() for q in qs[n0:]]}, new_res, objs)
@@ -2546,7 +2547,7 @@ class Runner:
                             + ([f"Publishability: {(nv.get('publishability') or {}).get('verdict')}: "
                                 f"{(nv.get('publishability') or {}).get('why')}"] if nv.get("publishability") else []))
         # A7, Q7: the decision whole; when it is too long for its room, cut between lines and said (also below)
-        dtext, dlost = decide.fit_lines(decide.decision_text(decision or {}), 20000)
+        dtext, dlost = decide.fit_lines(decide.decision_text(decision or {}), 25000)
         user = agents.ANSWER_USER.format(question=question, disease=self.cfg.disease,
                                          comparators=", ".join(f'"{g}"' for g in others) or "(none)",
                                          reference=ds.reference_group or "(none)", novelty=novelty[:12000] or "(not run)",

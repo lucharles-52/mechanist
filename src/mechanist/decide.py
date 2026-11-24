@@ -245,6 +245,9 @@ def not_heard_words(key: str, asked: int) -> str:
     return f"The advocate of {key} was not heard: {how}. {key} is not ranked and stays a candidate."
 
 
+SAID_KNOWN = "said to be known ({}), but "  # A3: how the note of a step begins whose passage was not found
+
+
 def check_brief(raw, key: str, pool, results: dict, lab: str = "") -> dict:
     """A3. The advocate's brief as it may be used: a step known from the bench, a paper or a clinical report keeps
     that standing only when its passage is found, and takes the ground of the source it was found in; otherwise it
@@ -263,7 +266,7 @@ def check_brief(raw, key: str, pool, results: dict, lab: str = "") -> dict:
                 by = ground
                 grounds.add(by)
             else:
-                by, note = "argued", f"said to be known ({_word(s.get('known_by'))}), but {why or 'no passage was found'}"
+                by, note = "argued", f"{SAID_KNOWN.format(_word(s.get('known_by')))}{why or 'no passage was found'}"
         else:
             by = "argued"
         steps.append({"step": _said(s.get("step"), hay, results, 400) or NO_STEP,
@@ -291,7 +294,10 @@ def _seat(x, keys: list[str]) -> str:
 def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: str = "") -> list[dict]:
     """A4. A reader's readings, one per mechanism and aspect (the first is kept). A reading counts in a decision
     when it rests on a found passage (bench, literature, clinical) or on results of this run; a reading AGAINST from
-    these data counts only with a valid positive control (E2). A reading that does not count is kept, with why."""
+    these data counts only with a valid positive control (E2). A reading that does not count is kept, with why.
+    A passage quoted under a reading of "silent" is looked up as well and kept beside the reading ("aside": the
+    passage as found, the ground it gives, or why it was not found): it moves nothing and the PI is not shown it;
+    it is for the answer's writer (Q9, `quotes`)."""
     out, seen = [], set()
     for r in _list(raw):
         key = _seat(r.get("key"), keys) if isinstance(r, dict) else ""
@@ -300,13 +306,16 @@ def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: 
         seen.add((key, _word(r.get("aspect"))))
         reading = _word(r.get("reading"))
         reading = reading if reading in READINGS else "silent"
-        by, note, passage, control = _word(r.get("by")), "", "", {}
+        by, note, passage, control, aside = _word(r.get("by")), "", "", {}, {}
         ids = _known_ids(r.get("ids"), results)
         counts = reading != "silent"
         if by in KNOWN:
             if counts:
                 counts, why, passage, ground = _passage(by, r.get("passage"), ids, pool, results, lab)
                 by, note = (ground, "") if counts else (by, f"no passage found: {why}")
+            elif isinstance(r.get("passage"), str) and r["passage"].strip():
+                ok, why, stored, ground = _passage(by, r["passage"], ids, pool, results, lab)
+                aside = {"passage": stored, "by": ground if ok else by, "why": "" if ok else f"no passage found: {why}"}
         else:
             by, ids = "data", _data_ids(ids, results)
             if counts and not ids:
@@ -317,7 +326,37 @@ def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: 
                 note = "" if counts else f"a reading against from these data needs a positive control: {why}"
         out.append({"reader": reader, "key": key, "aspect": _word(r.get("aspect")), "reading": reading,
                     "text": _said(r.get("text"), _hay(list(pool) + ids, results, lab), results, 800), "by": by,
-                    "passage": passage, "ids": ids, "control": control, "counts": counts, "note": note})
+                    "passage": passage, "ids": ids, "control": control, "counts": counts, "note": note,
+                    **({"aside": aside} if aside else {})})
+    return out
+
+
+def quotes(draws: list[list[dict]]) -> list[dict]:
+    """Q9, A4. What a reader gave as known in its write-ups, each already checked (`check_readings`), kept for the
+    answer's writer before the readings are pooled for the PI (`pool_readings` keeps one reading per mechanism,
+    aspect and direction, and a silent reading keeps no passage). One record for: a reading for or against given as
+    known (bench, literature, clinical), with the passage where code found it; a passage quoted under a reading of
+    "silent", likewise; a reading for or against on these data that cites no result of this run. "passage" is ""
+    and "why" says why where nothing was found. The same record from several write-ups is kept once, with the
+    write-up it first came from ("draw", counted from 1)."""
+    out, seen = [], set()
+    for n, rows in enumerate(draws or [], 1):
+        for r in rows or []:
+            aimed = r.get("reading") in ("for", "against")
+            if aimed and r.get("by") in KNOWN:
+                by, passage, why = r["by"], (r.get("passage") or "") if r.get("counts") else "", r.get("note") or ""
+            elif aimed and r.get("by") == "data" and not r.get("counts") and not r.get("ids"):
+                by, passage, why = "data", "", r.get("note") or ""
+            elif r.get("aside"):
+                by, passage, why = r["aside"]["by"], r["aside"]["passage"], r["aside"]["why"]
+            else:
+                continue
+            k = (r.get("reader"), r.get("key"), r.get("reading"), by, passage, why)
+            if k not in seen:
+                seen.add(k)
+                out.append({"reader": r.get("reader"), "key": r.get("key"), "reading": r.get("reading"), "by": by,
+                            "passage": passage, "why": why, "text": r.get("text") or "", "ids": list(r.get("ids") or []),
+                            "draw": n})
     return out
 
 
@@ -755,57 +794,92 @@ NO_REASON = "none is left (it gave none, or the checks kept none of its sentence
 _PAPER = ("literature", "clinical")  # a passage found in a paper; the bench note is a dish or a mouse, no patient
 
 
+def _plain(passage) -> str:
+    """A passage as it is compared with another: its words, whatever the case, the spacing and the punctuation."""
+    return " ".join(re.sub(r"[\W_]+", " ", str(passage or "").lower()).split())
+
+
 def reported_lines(decision: dict, nm=str, say=str) -> list[str]:
-    """Q9. What the roles found in papers, for the answer's writer. A treatment "reported to work" can come from
-    nowhere else, and the writer is shown no passage otherwise. Listed: the clinician's readings for or against a
-    mechanism that count and rest on a passage found in a paper, each marked as which; then each step that an
-    advocate gave as a clinical response and whose passage was found in a paper, where no line before carries that
-    passage (the clinician can read such a passage as silent on the mechanism, and a silent reading keeps none).
-    Whether a passage reports patients responding to a treatment is the writer's to read: a reading or a step is
-    about a mechanism, not about a drug. Not listed: a passage found in the bench note, a step given as literature,
-    another reader's passage.
-    A gap is said, because "none found" is a statement about a search that was made: the decision names no seated
-    mechanism, no reading of the clinician could be used, a seated mechanism has none, or a reading for or against
-    does not count and cites no result of this run (what it rests on, a quoted passage or a result, could not be
-    found; a reading on results of this run that lacks its control rests on no paper). With lines listed, a gap is
-    one more line; with none, the one line says that the run cannot say, and why. With no lines and no gap the line
-    says that nothing rests on a passage found in a paper. Read from the readings the decision keeps (of several
-    write-ups one per mechanism, aspect and direction: `pool_readings`). Nothing for a decision saved without its
-    readings, which cannot know."""
-    if "readings" not in (decision or {}):
+    """Q9. What the roles quoted from papers, for the answer's writer. A treatment "reported to work" can come from
+    nowhere else, and the writer is shown no passage otherwise. Listed: every passage the clinician quoted in any of
+    its write-ups and code found in a paper (`quotes`), with the mechanism it was quoted under and how the clinician
+    read it for that mechanism, its readings for or against before its silent ones; then each step that an advocate
+    gave as a clinical response and whose passage was found in a paper. A passage is listed once: where one holds
+    another (the same sentence cut differently) the longer is listed, of two that are the same the first. Whether a
+    passage reports patients responding to a treatment is the writer's to read: a reading or a step is about a
+    mechanism, not about a drug, and a report that patients respond seldom tells two mechanisms apart, so the
+    clinician reads it as silent on the mechanism. Not listed: a passage found in the bench note, a step given as
+    literature, another reader's passage.
+    A gap is said, because "none quoted" and "cannot tell" are different statements: the decision names no seated
+    mechanism; no reading of the clinician could be used; a seated mechanism has none; in any write-up the clinician
+    gave something as known and its passage was not found or none was quoted, or gave a reading for or against on
+    these data that cites no result of this run; an advocate gave a step as a clinical response and its passage was
+    not found. With lines listed, a gap is one more line; with none, the one line says that the run cannot say, and
+    why. With no lines and no gap the line says that no passage found in a paper was quoted (whether the clinician
+    searched is not checked). Nothing for a decision saved without its readings or without what its readers quoted,
+    which cannot know."""
+    d = decision or {}
+    if "readings" not in d or "quoted" not in d:
         return []
-    own = [r for r in decision.get("readings") or [] if r.get("reader") == "clinician"]
-    aimed = [r for r in own if r.get("reading") in ("for", "against")]
+    own = [r for r in d.get("readings") or [] if r.get("reader") == "clinician"]
+    said = [q for q in d.get("quoted") or [] if q.get("reader") == "clinician"]
+    steps = [(k, st) for k, b in (d.get("briefs") or {}).items() for st in (b or {}).get("steps") or []]
 
     def cited(x):
         return f" ({', '.join(x['ids'])})" if x.get("ids") else ""
-    got = [r for r in aimed if r.get("counts") and r.get("passage") and r.get("by") in _PAPER]
-    lines = [f"- {r['reading']} {nm(r.get('key'))}: {say(r.get('text'))} \"{r['passage']}\"{cited(r)}" for r in got]
-    seen = {r["passage"] for r in got}
-    for k, b in (decision.get("briefs") or {}).items():
-        for st in (b or {}).get("steps") or []:
-            if st.get("known_by") == "clinical" and st.get("passage") and st["passage"] not in seen:
-                seen.add(st["passage"])
-                lines.append(f"- a step of {nm(k)} that its advocate gave as a clinical response: {say(st.get('step'))} "
-                             f"\"{st['passage']}\"{cited(st)}")
-    seats = [c.get("key") for c in decision.get("contenders") or []]
+
+    def keys(ks):
+        return ", ".join(nm(k) for k in dict.fromkeys(ks))
+    found = [q for q in said if q.get("passage") and q.get("by") in _PAPER]
+    rows = [(q["passage"], f"- {q['reading']} {nm(q.get('key'))}: {say(q.get('text'))} \"{q['passage']}\"{cited(q)}")
+            for q in found if q.get("reading") in ("for", "against")]
+    rows += [(q["passage"], f"- silent on {nm(q.get('key'))}: {say(q.get('text'))} \"{q['passage']}\"{cited(q)}")
+             for q in found if q.get("reading") not in ("for", "against")]
+    rows += [(st["passage"], (f"- a step of {nm(k)} that its advocate gave as a clinical response: {say(st.get('step'))} "
+                              f"\"{st['passage']}\"{cited(st)}"))
+             for k, st in steps if st.get("known_by") == "clinical" and st.get("passage")]
+    plain = [f" {_plain(passage)} " for passage, _ in rows]
+    lines = [line for i, (_, line) in enumerate(rows)  # one passage, one line: the longer cut, else the first
+             if not any(j != i and plain[i] in plain[j] and (plain[i] != plain[j] or j < i) for j in range(len(rows)))]
+    seats = [c.get("key") for c in d.get("contenders") or []]
     unread = [k for k in seats if all(r.get("key") != k for r in own)]
-    lost = list(dict.fromkeys(r.get("key") for r in aimed
-                              if not r.get("counts") and not (r.get("by") == "data" and r.get("ids"))))
+    unfound = [q.get("key") for q in said if q.get("by") in KNOWN and not q.get("passage")]
+    bare = [q.get("key") for q in said if q.get("by") == "data"]
+    lost = [k for k, st in steps if str(st.get("note") or "").startswith(SAID_KNOWN.format("clinical"))]
     why = ((["the decision names no seated mechanism"] if not seats else [])
            + (["no reading of the clinician could be used"] if not own else [])
-           + ([f"the clinician gave no reading for {', '.join(nm(k) for k in unread)}"] if own and unread else [])
-           + ([(f"what the clinician's reading for or against {', '.join(nm(k) for k in lost)} rests on could not be found "
-                "(no passage, no result of this run)")] if lost else []))
+           + ([f"the clinician gave no reading for {keys(unread)}"] if own and unread else [])
+           + ([(f"what the clinician gave as known on {keys(unfound)} could not be found (a quoted passage was not found, "
+                "or none was quoted)")] if unfound else [])
+           + ([f"a reading of the clinician for or against {keys(bare)} cites no result of this run"] if bare else [])
+           + ([f"the passage of a step that the advocate of {keys(lost)} gave as a clinical response was not found"]
+              if lost else []))
     if lines:
-        return ([(f"{FOUND} (the clinician's readings for or against a mechanism that count, and the steps an advocate gave "
-                  "as a clinical response, each with the passage found; whether a passage reports patients with this disease "
+        return ([(f"{FOUND} (the passages the clinician quoted from a paper in any of its write-ups, each with the mechanism "
+                  "it was quoted under and how the clinician read it for that mechanism, and the steps an advocate gave as a "
+                  "clinical response, each with the passage found; whether a passage reports patients with this disease "
                   "responding to a treatment is read from the passage):")] + lines
                 + ([f"This list may be incomplete: {'; '.join(why)}."] if why else []))
     if why:
         return [f"{FOUND}: this run cannot say whether a response to a treatment is reported: {'; '.join(why)}."]
-    return [(f"{FOUND}: the clinician gave a reading for every mechanism seated; none of its readings rests on a passage "
-             "found in a paper, and no advocate gave a found passage as a clinical response.")]
+    return [(f"{FOUND}: the clinician gave a reading for every mechanism seated and quoted no passage found in a paper, and "
+             "no advocate gave a found passage as a clinical response.")]
+
+
+def asked_again(decision: dict, a: str, b: str) -> bool:
+    """E11. Is this the pair at the top, put to the PI again for first place (A7)? Its own line then speaks of "the
+    first two askings": first place counts every asking of the pair (the two that stand, then the confirming ones),
+    the pair's line only those two."""
+    d = decision or {}
+    return bool(d.get("confirm")) and set((d.get("first") or {}).get("pair") or []) == {a, b}
+
+
+def asking_words(again: bool) -> tuple[str, str, str, str]:
+    """E11. How a pair's line names its two askings: (both, one of them, the other, the other asking)."""
+    if again:
+        return ("both of the first two askings of this pair", "one of the first two askings of this pair",
+                "the other of the two", "the other of the first two askings of this pair")
+    return "both askings of this pair", "one asking of this pair", "the other", "the other asking of this pair"
 
 
 def cited_ids(decision: dict) -> set[str]:
@@ -1133,19 +1207,20 @@ def decision_text(decision: dict) -> str:
             why, flip = pair_in_words(d.get("why"), d, named), pair_in_words(d.get("flip"), d, named)
             o = latest.get((p["b"], p["a"])) or {}  # E11: the pair's other asking
             too = o.get("rule")
+            both, one, other, other_asking = asking_words(asked_again(decision, p["a"], p["b"]))
             if d.get("rule"):  # the PI's reason and its "flip" are about the mechanism it chose, and are headed so
                 own = ("argument alone (no evidence basis was carried)" if o.get("story_alone")
                        else ", ".join(o.get("basis") or []) or "-")  # the other asking: the PI's own choice of the winner
                 lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {nm(w)} first, by the bench rule"
-                             + (" in both askings of this pair" if too else
-                                f" in one asking of this pair (in the other the PI itself chose {nm(w)}, on {own})")
+                             + (f" in {both}" if too else
+                                f" in {one} (in {other} the PI itself chose {nm(w)}, on {own})")
                              + f": {ruled_choice([d], nm)}. "
                              f"The PI's reason for {nm(lost)}: {why or NO_REASON} What it said would make it "
                              f"choose {nm(w)}: {flip or NO_REASON}")
                 continue
             flip = flip or "-"
             on = "argument alone (no evidence basis was carried)" if d.get("story_alone") else ", ".join(d.get("basis") or []) or "-"
-            on += f"; in the other asking of this pair by the bench rule (the PI chose {nm(lost)} there)" if too else ""
+            on += f"; in {other_asking} by the bench rule (the PI chose {nm(lost)} there)" if too else ""
             lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {nm(w)} first, on {on}. {why} Would flip it: {flip}")
         else:  # E11: a split or undecided pair in which the rule decided an asking says so
             rule = ruled_split(d, latest.get((p["b"], p["a"])), nm)

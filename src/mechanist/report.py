@@ -929,11 +929,12 @@ def decision_section(ctx: dict) -> list[str]:
             why, flip = decide.pair_in_words(x.get("why"), x, named), decide.pair_in_words(x.get("flip"), x, named)
             o = latest.get((p["b"], p["a"])) or {}  # E11: the pair's other asking
             too = o.get("rule")
+            both, one, the_other, other_asking = decide.asking_words(decide.asked_again(d, p["a"], p["b"]))
             if x.get("rule"):  # the PI's reason and its "flip" are about the mechanism it chose, and are headed so
                 own = ("argument alone: " if o.get("story_alone") else "") + ", ".join(basis(g) for g in o.get("basis") or [])
                 L.append(f"- **{name(p['result'])}** before {name(other)}: by the bench rule"
-                         + (" in both askings of this pair" if too else
-                            f" in one asking of this pair (in the other the PI itself chose {name(p['result'])}, on {own})")
+                         + (f" in {both}" if too else
+                            f" in {one} (in {the_other} the PI itself chose {name(p['result'])}, on {own})")
                          + f": {decide.ruled_choice([x], name, basis)}. "
                          f"*The PI's reason for {name(other)}:* {why or decide.NO_REASON} "
                          f"*What it said would make it choose {name(p['result'])}:* {flip or decide.NO_REASON}")
@@ -941,7 +942,7 @@ def decision_section(ctx: dict) -> list[str]:
             L.append(f"- **{name(p['result'])}** before {name(other)}: "
                      + ("on argument alone: " if x.get("story_alone") else "") +
                      f"{', '.join(basis(g) for g in x.get('basis') or [])}"
-                     + (f"; in the other asking of this pair by the bench rule (the PI chose {name(other)} there)" if too else "")
+                     + (f"; in {other_asking} by the bench rule (the PI chose {name(other)} there)" if too else "")
                      + f". {why} *Would flip it:* {flip or 'not given'}")
         else:  # E11: with an asking of the rule's, said per asking ("named different winners" would be untrue)
             rule = decide.ruled_split(x, latest.get((p["b"], p["a"])), name, basis)
