@@ -26,29 +26,41 @@ def _res(rid, text):
     return ToolResult(id=rid, tool="test", args={}, ok=True, summary=text).model_dump()
 
 
-def _source(tmp_path, projects, **cfg) -> Path:
+def _source(tmp_path, projects, standing=True, **cfg) -> Path:
     """A finished ruled-out stage: one stress-test thread (R0001, R0002), then the results its own decision and
-    answer added (R0003, R0004), which a stage that decides now would not yet have."""
+    answer added (R0003, R0004), which a stage that decides now would not yet have, and one only its read-out's
+    entry cites (R0005)."""
     src = tmp_path / "runs" / "src"
     src.mkdir(parents=True)
     c = _cfg(projects).model_copy(update={"guidance": QUESTION, **cfg})
     (src / "config.yaml").write_text(yaml.safe_dump(c.model_dump(), sort_keys=False))
     ro = {"items": [{"id": "N01", "kind": "alternative", "claim": "The alpha loop", "recorded": "set aside",
                      "source": "circuits", "ids": [], "reason": "", "question_id": "Q01", "cell": ""}],
-          "entries": [{"id": "N01", "kind": "alternative", "claim": "The alpha loop", "standing": "candidate",
-                       "verdict": "not_shown", "because": "", "tests": [{"what": "w", "result": "r", "ids": ["R0002"]}]}],
+          "entries": [{"id": "N01", "kind": "alternative", "claim": "The alpha loop",
+                       **({"standing": "candidate"} if standing else {}),
+                       "verdict": "not_shown", "because": "", "tests": [{"what": "w", "result": "r", "ids": ["R0002", "R0005"]}]}],
           "questions": [Question(id="Q01", text="Claim: The alpha loop", result_ids=["R0001", "R0002"]).model_dump()],
           "results": [_res("R0001", "thread, first"), _res("R0002", "thread, second"),
-                      _res("R0003", "a role thread of the earlier decision"), _res("R0004", "the earlier answer's own check")],
+                      _res("R0003", "a role thread of the earlier decision"), _res("R0004", "the earlier answer's own check"),
+                      _res("R0005", "what the read-out's entry cites")],
           "decision": {}, "answers": [{"id": "A1", "answer": "the earlier answer"}], "whats_new": [],
           "objections": ["Numbers not found in Q01's answer: 7.", "An objection of the earlier answer."]}
     (src / "ruled_out.json").write_text(json.dumps(ro))
     return src
 
 
+BANNER = "> **A replay of the ruled-out stage.** Redone on the stress tests of `src`: "
+REREAD = [{"id": "N01", "kind": "alternative", "claim": "The alpha loop", "standing": "candidate", "verdict": "not_shown",
+           "because": "read again", "tests": []}]
+
+
 def _run(monkeypatch, capsys, src, out, *flags, answers=({"id": "A1", "answer": "the new answer"},), decision=None,
-         objections=(NOT_SEATED,)):
+         objections=(NOT_SEATED,), answer_only=True):
     seen = {}
+
+    def read_out(self, circs, items, qs, every):
+        seen.update(readout=sorted(every))
+        return REREAD, ["A read-out objection."]
 
     def stand_in(self, ctx, circs, entries, every, ro_qs, decide_on=True):
         seen.update(every=sorted(every), decide_on=decide_on)
@@ -56,8 +68,10 @@ def _run(monkeypatch, capsys, src, out, *flags, answers=({"id": "A1", "answer": 
                 "results": [ToolResult(id="R0003", tool="test", args={}, ok=True, summary="the new answer's check")],
                 "objections": list(objections) if decide_on else []}
     monkeypatch.setattr(Runner, "decide_and_answer", stand_in)
+    monkeypatch.setattr(Runner, "readout_ruled_out", read_out)
     monkeypatch.setattr(ror.report, "build", lambda cfg, ctx, out: ("# Report\n\nThe body.", {}))
-    monkeypatch.setattr(sys, "argv", ["ruled_out_readout.py", "--from", str(src), "--out", str(out), "--answer-only", *flags])
+    monkeypatch.setattr(sys, "argv", ["ruled_out_readout.py", "--from", str(src), "--out", str(out),
+                                      *(["--answer-only"] if answer_only else []), *flags])
     ror.main()
     return seen, json.loads((out / "ruled_out.json").read_text()), (out / "report.md").read_text(), capsys.readouterr().out
 
@@ -67,22 +81,74 @@ def test_the_decision_is_given_the_results_the_stage_had_and_no_later_ones(proje
     that decides before its answer does not have yet (the nine runs of 18 Nov had 17 to 25 such results)."""
     src, out = _source(tmp_path, projects), tmp_path / "runs" / "new"
     seen, new, md, said = _run(monkeypatch, capsys, src, out)
-    assert seen == {"every": ["R0001", "R0002"], "decide_on": True}
+    assert seen == {"every": ["R0001", "R0002", "R0005"], "decide_on": True}  # the read-out was kept, with what it cites
     assert [(r["id"], r["summary"]) for r in new["results"]] == [
-        ("R0001", "thread, first"), ("R0002", "thread, second"), ("R0003", "the new answer's check")]
+        ("R0001", "thread, first"), ("R0002", "thread, second"), ("R0005", "what the read-out's entry cites"),
+        ("R0003", "the new answer's check")]
     assert new["objections"] == ["Numbers not found in Q01's answer: 7.", NOT_SEATED]
     assert new["answers"] == [{"id": "A1", "answer": "the new answer"}]
-    # what was redone is said as it was: a decision ran new tests, so "nothing else was rerun" was not true
-    assert "nothing else was rerun" not in md and "the decision before the answer" in md and "`src`" in md
-    assert md.startswith("# Report\n\n> ") and md.endswith("The body.")
-    assert "no decision (fewer than two mechanisms were seated (1), so there was nothing to compare)" in said
+    # what was redone is said as it was (second review, A 3.3, B S1): no decision was made here, so none was redone
+    why = "fewer than two mechanisms were seated (1), so there was nothing to compare"
+    assert md == (f"# Report\n\n{BANNER}the answer and its own checks. No decision before the answer was made ({why}). "
+                  "Every earlier stage is that run's, unchanged.\n\nThe body.")
+    assert f"no decision ({why})" in said
+
+
+def test_without_answer_only_the_read_out_is_redone_and_said(projects, tmp_path, monkeypatch, capsys):
+    """B8. The read-out is redone from the threads' results alone (what a kept entry cites belongs to the read-out
+    that is being replaced), its objections are kept, and the report says it was redone. --answer-only keeps a
+    read-out only when every entry has a standing."""
+    src, out = _source(tmp_path, projects), tmp_path / "runs" / "new"
+    seen, new, md, _said = _run(monkeypatch, capsys, src, out, answer_only=False)
+    assert seen["readout"] == ["R0001", "R0002"] == seen["every"]
+    assert new["entries"] == REREAD
+    assert new["objections"] == ["Numbers not found in Q01's answer: 7.", "A read-out objection.", NOT_SEATED]
+    assert md.split("\n\n")[1].startswith(BANNER + "the read-out, the answer and its own checks. No decision")
+    src2 = _source(tmp_path / "b", projects, standing=False)
+    seen2, new2, md2, _said = _run(monkeypatch, capsys, src2, tmp_path / "runs" / "new2")
+    assert seen2["readout"] == ["R0001", "R0002"] and new2["entries"] == REREAD and (BANNER + "the read-out, ") in md2
+
+
+def test_a_decision_that_was_made_is_said_as_redone(projects, tmp_path, monkeypatch, capsys):
+    src, out = _source(tmp_path, projects), tmp_path / "runs" / "new"
+    two = [{"key": "SEAT1", "source": "circuit", "rank": 1, "title": "Myeloid loop"},
+           {"key": "SEAT2", "source": "circuit", "rank": 2, "title": "T cell loop"}]
+    decision = {"contenders": two, "order": ["SEAT2", "SEAT1"], "unheard": [], "wins": {"SEAT2": 1}, "decisions": [{}, {}],
+                "pairs": [{"a": "SEAT1", "b": "SEAT2", "result": "SEAT2"}]}
+    seen, _new, md, said = _run(monkeypatch, capsys, src, out, decision=decision, objections=())
+    assert "readout" not in seen  # kept
+    assert md.split("\n\n")[1] == (BANNER + "the decision before the answer (its roles ran new tests in the data), the "
+                                    "answer and its own checks. Every earlier stage is that run's, unchanged.")
+    assert "decided order: circuit 2, circuit 1" in said
+
+
+def test_a_source_run_without_the_decision_is_replayed_without_it_and_said(projects, tmp_path, monkeypatch, capsys):
+    """Second review (B): without --no-decide the replay follows the source run's config; the last line said "no
+    decision (no reason was given)"."""
+    src, out = _source(tmp_path, projects, decide=False), tmp_path / "runs" / "new"
+    _seen, _new, md, said = _run(monkeypatch, capsys, src, out, objections=())
+    why = "switched off in the source run's config: decide is false"
+    assert f"No decision before the answer was made ({why})." in md and f"no decision ({why})" in said
+
+
+def test_the_refusal_names_the_first_stage_files_it_found(tmp_path):
+    out = tmp_path / "taken"
+    out.mkdir()
+    for n in "abcde":
+        (out / f"{n}.json").write_text("{}")
+    assert ror.refusal(tmp_path / "src", out) == (
+        "--out already holds stage files (a.json, b.json, c.json, d.json, ...): give a new folder, a replay never "
+        "writes into a run")
+    (out / "e.json").unlink()
+    assert "(a.json, b.json, c.json, d.json): " in ror.refusal(tmp_path / "src", out)
 
 
 def test_without_the_decision_the_banner_and_the_last_line_say_so(projects, tmp_path, monkeypatch, capsys):
     src, out = _source(tmp_path, projects), tmp_path / "runs" / "new"
     seen, _new, md, said = _run(monkeypatch, capsys, src, out, "--no-decide")
     assert seen["decide_on"] is False
-    assert "decision" not in md.split("\n\n")[1] and "the answer" in md.split("\n\n")[1]
+    assert md.split("\n\n")[1] == (BANNER + "the answer and its own checks. No decision before the answer was made "
+                                    "(switched off with --no-decide). Every earlier stage is that run's, unchanged.")
     assert "no decision (switched off with --no-decide)" in said
 
 

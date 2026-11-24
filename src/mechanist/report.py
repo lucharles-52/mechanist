@@ -853,17 +853,23 @@ def decision_section(ctx: dict) -> list[str]:
     if not d.get("order"):  # A7: fewer than two advocates heard (no pair was asked), or no pair won
         L = ["## How the order was decided", "",
              (f"{asked} {decide.no_order_words(d)} What came of each pair is listed below." if d.get("pairs") else
-              f"{decide.no_order_words(d)} So no pair was put to the PI."), ""]
+              f"{decide.no_order_words(d)} So no pair was put to the PI.")]
+        L += [""] if d.get("pairs") else []  # the list of pairs follows; any other paragraph brings its own blank line
     else:
         L = ["## How the order was decided", "", f"{asked} Last place is still a candidate.", "",
              "| # | Mechanism | From | Pairs won | Its brief carries |", "|---|---|---|---|---|"]
+    level = decide.level_of(d)  # A7: mechanisms the pairs did not order hold one place between them
     for n, k in enumerate(d.get("order") or [], 1):
         c, b = by_key.get(k) or {}, (d.get("briefs") or {}).get(k) or {}
         src = (f"circuit {c.get('rank')}" if c.get("source") == "circuit" and c.get("rank") is not None
                else f"entry {c['entry']}" if c.get("entry") else "-")
-        L.append(f"| {n} | {name(k)} | {src} | {(d.get('wins') or {}).get(k, 0)} | "
+        L.append(f"| {f'{d['order'].index(level[k][0]) + 1}=' if k in level else n} | {name(k)} | {src} | "
+                 f"{(d.get('wins') or {}).get(k, 0)} | "
                  f"{', '.join(BASIS_WORDS.get(g, g) for g in b.get('grounds') or []) or 'argument only'} |")
     L += [""] if d.get("order") else []
+    if d.get("order") and level:
+        L += [('Mechanisms marked "=" are level: the pairs between them did not order them, and their order in the '
+               "table decides nothing."), ""]
     f = d.get("first") or {}
     out = d.get("unheard") or []
     if out and d.get("order"):  # A7: a seated mechanism was compared with nothing
@@ -913,11 +919,16 @@ def decision_section(ctx: dict) -> list[str]:
                 else "no choice on a basis that counts; no order from this pair."))
     ch = d.get("challenge") or {}
     if ch.get("rival"):
-        L += ["", f"**Challenge to the leader.** What would put {name(ch['rival'])} ahead of {name(ch['leader'])}: "
-                  f"{say(ch.get('observation', ''))} Tested in these data: {say(ch.get('text')) or ch.get('result')}"
-                  + ("" if ch.get("counts") else f" This moved nothing: {say(ch.get('note')) or 'the test was not run'}.")]
+        # headed by what it is: after it there may be no leader left (A7); which way it went is said in words (Q8)
+        went, said = decide.challenge_went(ch, name), say(ch.get("text"))
+        L += ["", " ".join(x for x in (
+            (f"**The challenger's test.** What would put {name(ch['rival'])} ahead of {name(ch['leader'])}: "
+             f"{say(ch.get('observation', ''))}"),
+            (f"Tested in these data, {went}" + (f": {said}" if said else ".")) if went else said,
+            "" if ch.get("counts") else f"This moved nothing: {say(ch.get('note')) or 'the test was not run'}.",
+            decide.lost_again_words(d)) if x)]
     elif ch.get("leader"):  # L4: said, so its absence is not read as a leader that was tested
-        L += ["", f"**Challenge to the leader.** None was made: {say(ch.get('note')) or 'no rival was named'}."]
+        L += ["", f"**The challenger's test.** None was made: {say(ch.get('note')) or 'no rival was named'}."]
     if d.get("unheard"):
         L += ["", not_heard]
     if d.get("unseated"):
@@ -980,10 +991,17 @@ def _times(n: int) -> str:
 
 def place_words(p: dict) -> str:
     """A8. Where a seated mechanism came in the decided order, in words; "" when it holds no place. The two of a top
-    pair that is not separated (A7) are both joint first."""
+    pair that is not separated (A7) are both joint first. Mechanisms the pairs did not order are level: they hold
+    one place between them, and that is what is said."""
     n, of = (p or {}).get("place"), (p or {}).get("of")
     if not n:
         return ""
+    if (p or {}).get("level"):
+        lo, hi = p["level"]
+        others = f"{hi - lo} other{'' if hi - lo == 1 else 's'}"
+        return (f"joint first with {others}" if lo == 1 else
+                f"level with {others} in places {lo} {'and' if hi - lo == 1 else 'to'} {hi}") + (
+                    f" of the {of} mechanisms compared (the pairs did not order them)")
     if (p or {}).get("tied"):
         return f"joint first of the {of} mechanisms compared (the first two could not be separated)"
     return f"{ORDINALS[n - 1] if n <= len(ORDINALS) else f'number {n}'} of the {of} mechanisms compared"
@@ -1029,7 +1047,8 @@ def ruled_out_section(ctx: dict) -> list[str]:
             if e.get("tests"):
                 L += ["| Test | Found | Results |", "|---|---|---|"]
                 L += [f"| {t['what']} | {t['result']} | {', '.join(t['ids'])} |" for t in e["tests"]] + [""]
-            # A8: nothing was put in the place of the first-placed mechanism, nor of either of a top pair not separated
+            # A8: nothing was put in the place of the first-placed mechanism, nor of either of a top pair not
+            # separated, nor of any of those level at the top (their place is 1)
             first = (e.get("place") or {}).get("place") == 1 or bool((e.get("place") or {}).get("tied"))
             L += [f"- **{k}:** {e[f]}" for k, f in (("Could the data have shown it", "power"),
                                                      ("Supported instead", "instead"),

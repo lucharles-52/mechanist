@@ -116,7 +116,16 @@ STAGE_VERSIONS: dict[str, int] = {
     # printed as one; "the doublet classifier flagged it" is no stopped reply; the revision is told that an order
     # stands only when one was decided
     # (SPEC A2, A3, A6, A7, A8, Q7, L3, 2026-11-23)
-    "ruled_out": 20,
+    # 21 (cold review of 20, `git diff 00ad1a1..484c85a`): a retrieved paper is no positive control in the read-out
+    # (the entry reads "not shown"); mechanisms level on pairs won are ordered by the pairs among them until these
+    # order no further, and what is still level holds one place and is marked as level (three or more level at the
+    # top: the top pair is not asked again and nothing is said of first place); the decision's own counts are a
+    # source for the answer's number check; the challenger's test is said with the mechanism named, and a pair lost
+    # after it is said; a seating "same as" that names no seated circuit merges nothing and is said ("rank 2" is
+    # read); "first place remains open" is no hedge only where the decision left first place unsettled; a revised
+    # question or finding takes a first-pass one's place only when they share half of the shorter one's words
+    # (SPEC A2, A5, A7, E2, Q7, L3, 2026-11-23)
+    "ruled_out": 21,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

@@ -326,10 +326,14 @@ REFUSAL = re.compile(r"safeguards flagged|can't respond to this message with", r
 # SPEC L3. What the CLI hands back when the safety filter stopped the model's reply part-way: the model's own few
 # sentences saying so, returned as a normal reply. What was stopped must be its own reply ("stopped my last reply",
 # "that response was cut off by"), so a sentence about a cell classifier in the data is not taken for one. A bare
-# "it" is its reply only when a safety check is named or the classifier has no other name ("the classifier stopped
-# it partway through"): "the doublet classifier flagged it" is about a cell.
-_STOP_WHO = r"(?:safety\s+(?:check|classifier|filter|system)|classifier)"
-_STOP_WHO_IT = r"(?:safety\s+(?:check|classifier|filter|system)|(?<=\bthe\s)classifier|(?<=\ba\s)classifier)"
+# "it" is its reply only when a safety or content check is named or the classifier has no other name ("the
+# classifier stopped it partway through", "a classifier stopped it"): "the doublet classifier flagged it" is about a
+# cell. Flagged "as" something, and the output "of" something, are the data's classifier at work ("a classifier
+# flagged it as a doublet", "the classifier flagged the output of that cluster"). The text is read with its line
+# breaks and runs of spaces as single spaces (`stopped_reply`), which the look-behinds below count on.
+_STOP_CHECK = r"(?:safety|content)\s+(?:check|classifier|filter|system)"
+_STOP_WHO = rf"(?:{_STOP_CHECK}|classifier)"
+_STOP_WHO_IT = rf"(?:{_STOP_CHECK}|(?<=\bthe\s)classifier|(?<=\ba\s)classifier)"
 _STOP_DID = r"(?:stopped|cut\s+off|cut\s+short|interrupted|blocked|halted|terminated|flagged|ended)"
 _STOP_REPLY = (r"(?:(?:my|the|that|this)\s+(?:(?:last|previous|earlier|prior)\s+)?"
                r"(?:reply|response|answer|message|output|write-up|turn))")
@@ -337,9 +341,11 @@ _STOP_WHAT = rf"(?:{_STOP_REPLY}|it)"
 # "my previous response was stopped partway through": said of its own earlier reply, it needs no safety check named
 _STOP_OWN = (r"\bmy\s+(?:last|previous|earlier|prior)\s+(?:reply|response|answer|message|output|write-up|turn)\s+"
              rf"(?:was|got|has\s+been)\s+{_STOP_DID}\b")
-STOPPED = re.compile(rf"\b{_STOP_WHO}\s+{_STOP_DID}\s+{_STOP_REPLY}\b"
-                     rf"|\b{_STOP_WHO_IT}\s+{_STOP_DID}\s+it\b"
+STOPPED = re.compile(rf"\b{_STOP_WHO}\s+{_STOP_DID}\s+{_STOP_REPLY}\b(?!\s+(?:as|of)\b)"
+                     rf"|\b{_STOP_WHO_IT}\s+{_STOP_DID}\s+it\b(?!\s+(?:as|of)\b)"
+                     rf"|\b{_STOP_WHO_IT}\s+cut\s+it\s+(?:off|short)\b"
                      rf"|\b{_STOP_WHAT}\s+(?:was|got|is|has\s+been)\s+{_STOP_DID}\s+by\s+(?:a|the)\s+{_STOP_WHO}\b"
+                     rf"(?!\s+as\b)"
                      rf"|{_STOP_OWN}", re.IGNORECASE)
 STOPPED_SENDS = 3
 STOPPED_HEAD = 400  # the model says it at the start of the reply; what follows can run long (p043's answer revision)
@@ -349,13 +355,14 @@ STOPPED_SHORT = 800  # a reply shorter than this is read whole: it can say it af
 def stopped_reply(text: str) -> bool:
     """SPEC L3. A reply in which the model says a safety check stopped its own last reply: anywhere in a short
     reply, at the start of a long one (a long reply that only mentions it at the end is a write-up). A reply that
-    holds usable JSON is an answer, whatever it says around it. Read from the wording, so a wording never seen can
-    be missed: the caller's own check of the reply (JSON that does not parse) is what catches that."""
-    t = str(text or "").strip()
+    holds usable JSON is an answer, whatever it says around it. Read from the wording (line breaks and runs of
+    spaces as single spaces), so a wording never seen can be missed: the caller's own check of the reply (JSON that
+    does not parse) is what catches that."""
+    t = " ".join(str(text or "").split())
     if not t or not STOPPED.search(t if len(t) < STOPPED_SHORT else t[:STOPPED_HEAD]):
         return False
     try:
-        parse_json(t)
+        parse_json(str(text))
     except ValueError:
         return True
     return False

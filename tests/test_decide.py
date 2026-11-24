@@ -97,6 +97,11 @@ def test_a_roles_text_written_as_a_list_of_sentences_is_heard():
     assert [b[k] for k in ("version", "bridge", "prediction", "test")] == [prose] * 4
     assert [s["step"] for s in b["steps"]] == ["Alpha acts on stroma."] and decide.heard(b)
     assert decide.check_brief({"version": [{"text": "x"}]}, "SEAT1", [], {}, "")["version"] == ""  # not a list of sentences
+    # second review 1.2: a list with something else among its sentences lost every sentence; it is read like any
+    # other text written as a list (`inv.as_text`): the sentences are kept, what is no text is not shown
+    mixed = decide.check_brief({"version": ["Alpha is raised.", {"note": "x"}], "bridge": ["Stroma answers it.", True]},
+                               "SEAT1", [], {}, "")
+    assert (mixed["version"], mixed["bridge"]) == ("Alpha is raised.", "Stroma answers it.") and decide.heard(mixed)
 
 
 def test_a_reading_against_needs_a_positive_control_and_a_paper_claim_needs_its_passage():
@@ -230,6 +235,25 @@ def test_the_report_says_how_the_order_was_decided():
     assert md.index("| 1 | The alpha loop") < md.index("| 2 | Myeloid loop")
     assert "**The alpha loop** before Myeloid loop: the lab's bench results" in md and "blockade fails" in md
     assert "This moved nothing: no positive control." in md and "One more" in md
+    # second review (A 1.3, 3.4; B C5): the result is said in words, never by the word of the challenger's form
+    assert ("**The challenger's test.** What would put Myeloid loop ahead of The alpha loop: x tracks y. Tested in these "
+            "data, the result went against The alpha loop: flat This moved nothing: no positive control.") in md
+    text = decide.decision_text(decision)
+    assert ('Challenge to "The alpha loop" from circuit 1: x tracks y. The result went against "The alpha loop": '
+            "flat It does not count: no positive control.") in text
+    for word in decide.CHALLENGE:
+        assert word not in md and word not in text
+    bare = {**decision, "challenge": {"leader": "SEAT2", "rival": "SEAT1", "observation": "x tracks y.", "result": "not_run",
+                                      "text": "", "counts": False, "note": "the test was not run"}}
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": bare}}))
+    assert "ahead of The alpha loop: x tracks y. This moved nothing: the test was not run." in md and "not_run" not in md
+    assert "x tracks y. It does not count: the test was not run." in decide.decision_text(bare)
+    assert "not_run" not in decide.decision_text(bare)
+    went = {**decision, "challenge": {"leader": "SEAT2", "rival": "SEAT1", "observation": "x tracks y.", "result": "for_rival",
+                                      "text": "", "counts": True, "note": ""}}
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": went}}))
+    assert "x tracks y. Tested in these data, the result went for Myeloid loop.\n" in md
+    assert decide.decision_text(went).splitlines()[-2].endswith("x tracks y. The result went for circuit 1.")
     assert report.decision_section({"ruled_out": {"decision": {}}}) == [] and report.decision_section({}) == []
 
 
@@ -471,11 +495,12 @@ def test_first_place_says_how_many_askings_rested_on_argument_alone():
 def test_a_leader_that_lost_its_own_pair_is_written_from_the_counts():
     """A7. First on pairs won against the others, and named in none of the askings of its pair with the second."""
     seated, _ds = _two()
+    seated = seated + [{"key": "SEAT4", "source": "readout", "entry": "N07", "title": "A fourth mechanism"}]
     ds = [{**_d(a, b, w), "why": "known at the bench.", "flip": "blockade fails", "basis": ["bench"]} for a, b, w in (
-        ("SEAT1", "SEAT2", "SEAT1"), ("SEAT2", "SEAT1", "SEAT1"), ("SEAT1", "SEAT3", "SEAT3"), ("SEAT3", "SEAT1", "SEAT3"),
-        ("SEAT2", "SEAT3", "SEAT2"), ("SEAT3", "SEAT2", "SEAT2"))]
-    t = decide.tally(["SEAT2", "SEAT1", "SEAT3"], ds)  # each won one pair: the seating order decides, SEAT2 first
-    assert t["order"][:2] == ["SEAT2", "SEAT1"]
+        ("SEAT1", "SEAT2", "SEAT1"), ("SEAT2", "SEAT1", "SEAT1"), ("SEAT2", "SEAT3", "SEAT2"), ("SEAT3", "SEAT2", "SEAT2"),
+        ("SEAT2", "SEAT4", "SEAT2"), ("SEAT4", "SEAT2", "SEAT2"))]
+    t = decide.tally(["SEAT1", "SEAT2", "SEAT3", "SEAT4"], ds)  # SEAT2 won two pairs and lost its own pair with SEAT1
+    assert t["order"][:2] == ["SEAT2", "SEAT1"] and t["wins"] == {"SEAT1": 1, "SEAT2": 2, "SEAT3": 0, "SEAT4": 0}
     again = [{**_d("SEAT2", "SEAT1", "SEAT1", why="again."), "flip": "f", "basis": ["bench"]},
              {**_d("SEAT1", "SEAT2", "SEAT1", why="once more."), "flip": "g", "basis": ["bench"]}]
     first = decide.first_place(t["order"], ds, again)
@@ -485,7 +510,7 @@ def test_a_leader_that_lost_its_own_pair_is_written_from_the_counts():
     text = decide.decision_text(decision)
     assert '"The alpha loop" in 0 of 4 and circuit 1 in 4 of 4' in text
     assert ('In the pair itself the PI never named "The alpha loop" on a basis that counts: it is listed first by the order above (pairs won, '
-            'then the pairs won among those level, then the earlier order).') in text
+            'then the pairs won among those level; what is still level keeps the earlier order).') in text
     md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
     assert "the PI chose The alpha loop never and Myeloid loop 4 times" in md
     assert "In the pair itself the PI never named The alpha loop on a basis that counts" in md
@@ -664,7 +689,7 @@ def test_a_challenge_that_was_not_made_is_said_with_its_reason():
     decision = {"contenders": seated, "decisions": ds, **t, "briefs": _briefs(), "challenge": ch, "unseated": []}
     assert 'No challenge to "The alpha loop" was made: the challenger\'s write-up could not be read.' in decide.decision_text(decision)
     md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
-    assert "**Challenge to the leader.** None was made: the challenger's write-up could not be read." in md
+    assert "**The challenger's test.** None was made: the challenger's write-up could not be read." in md
     none = {**decision, "challenge": {}}  # no challenger ran (fewer than two heard): nothing is said
     assert "challenge" not in decide.decision_text(none).lower()
 
@@ -901,6 +926,94 @@ def test_level_on_pairs_won_the_one_that_won_their_own_pair_is_ahead():
     assert t["wins"] == {"SEAT1": 1, "SEAT2": 1, "SEAT3": 2, "SEAT4": 2} and t["order"] == ["SEAT4", "SEAT3", "SEAT1", "SEAT2"]
 
 
+def test_no_mechanism_is_listed_below_one_it_beat_unless_the_wins_run_in_a_circle():
+    """A7 (second review). Three level on one pair each: the one that beat another of the three was still listed
+    below it when the third had won its pair outside the three. A circle orders nothing: it is level."""
+    keys = ["SEAT1", "SEAT2", "SEAT3", "SEAT4"]
+
+    def won(*ps):
+        return [_d(a, b, w) for x, y, w in ps for a, b in ((x, y), (y, x))]
+    t = decide.tally(keys, won(("SEAT2", "SEAT1", "SEAT2"), ("SEAT1", "SEAT3", "SEAT1"), ("SEAT3", "SEAT4", "SEAT3")))
+    assert t["wins"] == {"SEAT1": 1, "SEAT2": 1, "SEAT3": 1, "SEAT4": 0}
+    assert t["order"] == ["SEAT2", "SEAT1", "SEAT3", "SEAT4"] and t["level"] == []
+    circle = won(("SEAT1", "SEAT2", "SEAT1"), ("SEAT2", "SEAT3", "SEAT2"), ("SEAT3", "SEAT1", "SEAT3"))
+    t = decide.tally(keys[:3], circle)
+    assert t["order"] == keys[:3] and t["level"] == [keys[:3]]
+    t = decide.tally(keys, circle)  # the circle above a fourth that won nothing
+    assert t["order"] == keys and t["level"] == [keys[:3]]
+    assert decide.tally(keys, [])["level"] == [keys]
+
+
+BASE = {"kind": "alternative", "recorded": "set aside", "source": "circuits", "standing": "candidate",
+        "verdict": "not_shown", "because": "", "tests": [], "power": "", "would_revive": ""}
+
+
+def test_what_the_pairs_do_not_order_is_level_and_is_shown_as_level():
+    """A7, A8 (second review, 1.1 and 4.1). One pair won of six: the three that won nothing were printed "second",
+    "third" and "fourth", the seating order shown as a ranking (13 of the 47 saved decisions had such a group)."""
+    seated = [{"key": f"SEAT{n}", "source": "circuit", "rank": n, "title": f"Loop {n}", "entries": [f"N0{n}"]}
+              for n in (1, 2, 3, 4)]
+    keys = [c["key"] for c in seated]
+    ds = [{**_d(a, b, "SEAT2"), "why": "known at the bench.", "flip": "blockade fails", "basis": ["bench"]}
+          for a, b in (("SEAT1", "SEAT2"), ("SEAT2", "SEAT1"))]
+    t = decide.tally(keys, ds)
+    assert t["order"] == ["SEAT2", "SEAT1", "SEAT3", "SEAT4"] and t["level"] == [["SEAT1", "SEAT3", "SEAT4"]]
+    decision = {"contenders": seated, "decisions": ds, **t, "briefs": {}, "challenge": {}, "unseated": [], "unheard": [],
+                "confirm": [], "first": {}}
+    es = [{**BASE, "id": f"N0{n}", "claim": f"Loop {n}", "instead": "Another loop."} for n in (1, 2, 3, 4)]
+    placed = decide.place_entries(es, decision)
+    span = {"place": 2, "of": 4, "level": [2, 4]}
+    assert [e["place"] for e in placed] == [span, {"place": 1, "of": 4}, span, span]
+    level = "level with 2 others in places 2 to 4 of the 4 mechanisms compared (the pairs did not order them)"
+    assert [report.place_words(e["place"]) for e in placed] == [level, "first of the 4 mechanisms compared", level, level]
+    assert report.place_words({"place": 3, "of": 5, "level": [3, 4]}) == (
+        "level with 1 other in places 3 and 4 of the 5 mechanisms compared (the pairs did not order them)")
+    text = decide.decision_text(decision)
+    assert "1. circuit 2: Loop 2 | pairs won: 1" in text
+    assert "2=. circuit 1: Loop 1 | pairs won: 0 | level with circuit 3, circuit 4 (the pairs did not order them)" in text
+    assert text.count("\n2=. ") == 3 and "\n3. " not in text and "\n4. " not in text
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    assert "| 1 | Loop 2 |" in md and md.count("| 2= |") == 3 and "| 3 |" not in md and "| 4 |" not in md
+    assert 'marked "=" are level: the pairs between them did not order them' in md
+    from mechanist import agents
+    block = " ".join(agents.DECISION_BLOCK.split())
+    assert 'marks as level (the same number with "=") hold one place between them' in block
+    # a decision saved before this rule names no level group: it is shown as it was saved
+    old = {k: v for k, v in decision.items() if k != "level"}
+    assert decide.place_entries(es, old)[0]["place"] == {"place": 2, "of": 4} and "=" not in decide.decision_text(old)
+
+
+def test_two_level_at_the_top_are_joint_first_unless_the_askings_of_first_place_say_more():
+    """A7, A8. The pair between the top two was not won and nothing about first place was confirmed: neither is
+    "first" or "second", and nothing was put in the place of either. Where the askings of first place were about
+    exactly these two, what they say stands: firm, or not separated."""
+    seated, _ds = _two()
+    ds = [_d(a, b, w) for x, y, w in (("SEAT1", "SEAT3", "SEAT1"), ("SEAT2", "SEAT3", "SEAT2")) for a, b in ((x, y), (y, x))]
+    ds += [_d("SEAT1", "SEAT2", "SEAT1"), {"a": "SEAT2", "b": "SEAT1", "winner": "", "counts": False, "basis": []}]
+    t = decide.tally(["SEAT1", "SEAT2", "SEAT3"], ds)
+    assert t["order"] == ["SEAT1", "SEAT2", "SEAT3"] and t["level"] == [["SEAT1", "SEAT2"]]
+    assert decide.first_place(t["order"], ds, []) == {}  # the one reply that was read names the first: nothing to say
+    es = [{**BASE, "id": "N03", "claim": "The alpha loop", "instead": "Co-occurrence only."},
+          {**BASE, "id": "N04", "claim": "Myeloid cells feed themselves", "instead": "The alpha loop."},
+          {**BASE, "id": "N06", "claim": "A third mechanism", "instead": "The alpha loop."}]
+    decision = {"contenders": seated, **t, "unheard": [], "first": {}}
+    placed = decide.place_entries(es, decision)
+    assert [e["place"] for e in placed] == [{"place": 1, "of": 3, "level": [1, 2]}, {"place": 1, "of": 3, "level": [1, 2]},
+                                            {"place": 3, "of": 3}]
+    joint = "joint first with 1 other of the 3 mechanisms compared (the pairs did not order them)"
+    assert report.place_words(placed[0]["place"]) == joint == report.place_words(placed[1]["place"])
+    items = [{"id": e["id"], "claim": e["claim"], "recorded": e["recorded"], "source": e["source"]} for e in placed]
+    md = "\n".join(report.ruled_out_section({"ruled_out": {"items": items, "entries": placed}}))
+    assert "Supported instead" not in md[md.index("**N03."):md.index("**N06.")]
+    assert "**Supported instead:** The alpha loop." in md[md.index("**N06."):]
+    apart = {"pair": ["SEAT1", "SEAT2"], "askings": 5, "won": {"SEAT1": 3, "SEAT2": 2}, "firm": False}
+    placed = decide.place_entries(es, {**decision, "first": apart})
+    assert [e["place"] for e in placed][:2] == [{"place": 2, "of": 3, "tied": True}, {"place": 1, "of": 3, "tied": True}]
+    placed = decide.place_entries(es, {**decision, "first": {**apart, "won": {"SEAT1": 5, "SEAT2": 0}, "firm": True}})
+    assert [e["place"] for e in placed][:2] == [{"place": 2, "of": 3}, {"place": 1, "of": 3}]
+    assert "=" not in decide.decision_text({**decision, "decisions": ds, "briefs": {}, "challenge": {}, "first": apart})
+
+
 def test_no_pair_won_is_no_order_and_is_said_as_that():
     """A7, A8 (review, finding 6). Every pair undecided or split gave the seating order as "the order": circuit 1
     "listed first", a table numbered 1, 2, 3, entries placed "1 of 3". Nothing was decided, and that is what is said."""
@@ -961,6 +1074,9 @@ def test_two_circuits_of_the_same_rank_are_told_apart():
              {"key": "SEAT3", "source": "circuit", "rank": 2, "title": "Stromal loop"}]
     named = decide.names({"contenders": seats})
     assert named == {"SEAT1": 'circuit 1 ("Myeloid loop")', "SEAT2": 'circuit 1 ("T cell loop")', "SEAT3": "circuit 2"}
+    # the decision's text gives a title once: where the name carries it, it is not repeated after it
+    text = decide.decision_text({"contenders": seats, "order": ["SEAT1", "SEAT2", "SEAT3"], "wins": {}, "pairs": []})
+    assert '1. circuit 1 ("Myeloid loop") | pairs won: 0' in text and "3. circuit 2: Stromal loop | pairs won: 0" in text
 
 
 # ---- checks the suite did not hold: each of these lines could be removed and every test still passed ----
@@ -1005,3 +1121,158 @@ def test_proposed_in_the_question_needs_its_passage_found_there():
     seating = {"N06": {"rests_on": "question", "passage": "a sentence that is in no question at all, anywhere"}}
     seated, _un = decide.contenders(_circs(), _entries(), seating, cap=9, question=QUESTION)
     assert next(c["rests_on"] for c in seated if c.get("entry") == "N06") == "other"
+
+
+def test_the_writer_and_the_pi_are_told_what_code_does():
+    """Second review (A 3.1, 3.2, 3.5). The answer's prompt said "they were compared" of mechanisms that were never
+    compared (fewer than two heard), and sent the writer for measured values to results it is not shown; the PI was
+    not told that "shared with the comparator" is no ground against a mechanism on a known basis either (A6)."""
+    from mechanist import agents
+    block = " ".join(agents.DECISION_BLOCK.split())
+    assert ("say in plain words that no order was decided and why, as the decision gives it (the mechanisms were compared "
+            "and no pair was won, or fewer than two could be heard and none was compared)") in block
+    assert "say in plain words that they were compared" not in block
+    assert ("A measured value from the decision's sentences stands in your answer only where a result or finding its roles "
+            "cited carries it (code checks this and drops the sentence otherwise); how many mechanisms were seated and "
+            "compared, the pairs won and how the askings went are the decision's own counts, and those you take from it."
+            ) in block
+    assert "(their R and F ids), not from its sentences" not in block
+    pi = " ".join(agents.PAIR_SYSTEM.split())
+    assert ('or one against the loser in a reading that COUNTS (a reading that the loser is shared with the comparator is '
+            'not against it, on any basis)') in pi
+    # without an order the writer is sent to its material, wherever that stands in its prompt (the revision's is not above)
+    seated = [{"key": "SEAT1", "source": "circuit", "rank": 1, "title": "Myeloid loop"},
+              {"key": "SEAT2", "source": "circuit", "rank": 2, "title": "T cell loop"}]
+    text = decide.decision_text({"contenders": seated, "order": [], "unheard": ["SEAT2"], "pairs": []})
+    assert text.splitlines()[0] == ("No order was decided: fewer than two advocates could be heard. Rank these mechanisms "
+                                    "yourself, from the material you were given.")
+
+
+def test_the_decisions_own_counts_are_a_source_for_the_answers_numbers():
+    """A7 (second review, A 3.2). The writer is told to take the decision's counts from it, so the number check must
+    hold them: "none of the 15 pairs was won" is the decision's own sentence."""
+    keys = [f"SEAT{n}" for n in range(1, 7)]
+    pairs = [{"a": a, "b": b, "result": "undecided"} for i, a in enumerate(keys) for b in keys[i + 1:]]
+    none = {"contenders": [{"key": k} for k in keys + ["SEAT7"]], "order": [], "unheard": ["SEAT7"], "pairs": pairs,
+            "wins": dict.fromkeys(keys, 0)}
+    assert "15" in decide.own_counts(none).split() and "none of the 15 pairs" in decide.no_order_words(none)
+    first = {"pair": ["SEAT1", "SEAT2"], "askings": 12, "won": {"SEAT1": 8, "SEAT2": 1}, "firm": False,
+             "story_alone": 5, "unread": 13, "repeats": 14}
+    got = decide.own_counts({**none, "order": keys, "wins": {**dict.fromkeys(keys, 0), "SEAT1": 10}, "first": first,
+                             "unseated": [{}] * 11}).split()
+    #       seated, compared, not seated, pairs won, askings, named, argument alone, left out, decided nothing (12-8-1)
+    assert {"7", "6", "11", "10", "12", "8", "1", "5", "13", "14", "3"} <= set(got)
+    assert decide.own_counts({}) == "" and decide.own_counts(None) == ""
+
+
+
+# ---- second cold review (23 Nov): what reviewer B could change without a test failing, and its findings ----
+
+def test_a_same_as_that_names_no_circuit_is_said_and_merges_nothing():
+    """A2 (second review, B C3). "rank 2" is the seating prompt's own word for a circuit. Anything else that is
+    given and names no seated circuit merges nothing (a merged mechanism gets no advocate) and is reported, so a
+    mechanism seated beside its own circuit is never silent."""
+    seating = {"N04": {"same_as": "rank 2"}, "N03": {"same_as": "2 (T cell loop)"}, "N06": {"same_as": 7},
+               "N07": {"same_as": "none"}, "N02": {"same_as": 0}}
+    seated, _un = decide.contenders(_circs(), _entries(), seating, cap=9)
+    assert seated[1]["entries"] == ["N04"] and [c["entry"] for c in seated[2:]] == ["N02", "N03", "N06", "N07"]
+    assert decide.seating_unread(_entries(), seating, _circs()) == [("N03", "2 (T cell loop)"), ("N06", "7")]
+    quiet = {"N02": {"same_as": ""}, "N03": {"same_as": None}, "N04": {"same_as": "0"}, "N06": {"same_as": "N/A"},
+             "N07": {"same_as": False}, "N05": {"same_as": "circuit 9"}, "N01": {"same_as": "circuit 9"}}  # N01, N05 do not stand
+    assert decide.seating_unread(_entries(), quiet, _circs()) == []
+    assert decide.seating_unread(_entries(), None, _circs()) == [] and decide.seating_unread(_entries(), {"N02": {}}, []) == []
+    assert decide.seating_unread(_entries(), {"n02": {"same_as": True}, "N03": {"same_as": 2.5}}, _circs()) == [
+        ("N02", "True"), ("N03", "2.5")]
+    # a number with a fraction is no circuit, and a circuit's rank may have been saved as text
+    assert decide.contenders(_circs(), _entries(), {"N04": {"same_as": 2.5}}, cap=9)[0][1]["entries"] == []
+    ranked = [{"rank": "1", "title": "Myeloid loop", "summary": ""}, {"rank": "2", "title": "T cell loop", "summary": ""}]
+    assert decide.contenders(ranked, _entries(), {"N04": {"same_as": 2}}, cap=2)[0][1]["entries"] == ["N04"]
+
+
+def test_a_text_named_by_its_beginning_stays_within_its_length():
+    """Q7 (second review, B C6). One word longer than the length was returned whole."""
+    assert decide.short("a" * 200) == "a" * 80 + "…"
+    assert decide.short("word " * 60) == ("word " * 16).strip() + "…" and decide.short("short") == "short"
+    # one line has no place to be cut: it is whole, nothing is missing, and nothing is said to be
+    assert decide.fit_lines("x" * 50, 10) == ("x" * 50, 0)
+
+
+def test_a_challenge_that_did_not_count_says_which_way_it_failed():
+    """A5. "The test was not run" is false of a result written off the form."""
+    results = {"R2": _data("R2")}
+    raw = {"rival": "SEAT2", "observation": "x tracks y", "test": "covary", "text": "flat", "ids": ["R2"]}
+    def note(result):
+        return decide.check_challenge({**raw, "result": result}, "SEAT1", ["SEAT1", "SEAT2"], ["R2"], results, "")["note"]
+    assert note("not_run") == "the test was not run" == note("")
+    assert note("partly, in two donors") == "the write-up does not say which way the result went"
+    assert note("for_rival") == ""
+
+
+def test_a_pair_is_said_as_lost_again_only_after_a_test_that_counted():
+    """A7. "Put to the PI again and not won" is true only of a challenge that counted: one that did not count is
+    never put to the PI, and where an order is left the pair was won."""
+    said = ("The pair of these two was then put to the PI again with this test in front of it and was not won; it had "
+            "been the only pair won, so no order was left.")
+    ch = {"leader": "SEAT1", "rival": "SEAT2", "counts": True}
+    assert decide.lost_again_words({"order": [], "challenge": ch}) == said
+    assert decide.lost_again_words({"order": [], "challenge": {**ch, "counts": False}}) == ""
+    assert decide.lost_again_words({"order": ["SEAT2", "SEAT1"], "challenge": ch}) == ""
+    assert decide.lost_again_words({}) == "" == decide.lost_again_words(None)
+
+
+def test_whether_the_decision_left_first_place_unsettled():
+    """A7 (second review, A 2.2, B S2). "First place remains open" reports the decision only where it left first
+    place unsettled."""
+    firm = {"contenders": [{}], "order": ["SEAT1", "SEAT2"], "first": _first(["SEAT1", "SEAT2"], 6, [6, 0], True)}
+    assert decide.first_unsettled(firm) is False
+    assert decide.first_unsettled({**firm, "unheard": ["SEAT3"]}) is True  # firm only among those compared
+    assert decide.first_unsettled({**firm, "first": _first(["SEAT1", "SEAT2"], 6, [3, 2], False)}) is True
+    # nothing confirmed: the decision makes no statement about a leader the pairs did name, so there is none to report
+    assert decide.first_unsettled({**firm, "first": {}}) is False
+    three = {**firm, "order": ["SEAT1", "SEAT2", "SEAT3"], "first": {}}
+    assert decide.first_unsettled({**three, "level": [["SEAT1", "SEAT2", "SEAT3"]]}) is True  # level at the top
+    assert decide.first_unsettled({**three, "first": firm["first"], "level": [["SEAT2", "SEAT3"]]}) is False  # level below it
+    assert decide.first_unsettled({"contenders": [{}], "order": [], "pairs": [{}]}) is True  # no order was decided
+    assert decide.first_unsettled({}) is False and decide.first_unsettled(None) is False  # no decision was made
+
+
+def test_the_decision_section_says_what_was_asked_and_what_came_of_each_pair():
+    """The report's sentences about a decision that no test read whole (second review)."""
+    seated = [{"key": "SEAT1", "source": "circuit", "rank": 1, "title": "Myeloid loop"},
+              {"key": "SEAT2", "source": "readout", "entry": "N03", "title": "The alpha loop", "rests_on": "bench"},
+              {"key": "SEAT3", "source": "readout", "entry": "N04", "title": ""}]
+    ds = [_d("SEAT1", "SEAT2", "SEAT2"), _d("SEAT2", "SEAT1", "SEAT2"),
+          _d("SEAT1", "SEAT3", "SEAT1", counts=False), _d("SEAT3", "SEAT1", "SEAT1", counts=False),
+          _d("SEAT2", "SEAT3", "SEAT2"), _d("SEAT3", "SEAT2", "SEAT3")]
+    keys = ["SEAT1", "SEAT2", "SEAT3"]
+    decision = {"contenders": seated, "decisions": ds, **decide.tally(keys, ds), "briefs": _briefs(),
+                "first": _first(["SEAT2", "SEAT1"], 4, [0, 2], False)}
+    L = report.decision_section({"ruled_out": {"decision": decision}})
+    md = "\n".join(L)
+    asked = ("Every pair of mechanisms was put to the PI with one question: only one can go to the bench first, which? "
+             "Each pair was asked in both seats, so that the first seat is no advantage. An evidence basis counts only "
+             "when the roles' material carries it: a quoted bench result or paper, results of this run, or a test "
+             "against the other mechanism that had a positive control. A choice made on argument alone is marked.")
+    assert L[:6] == ["## How the order was decided", "", asked + " Last place is still a candidate.", "",
+                     "| # | Mechanism | From | Pairs won | Its brief carries |", "|---|---|---|---|---|"]
+    assert "SEAT" not in md  # a mechanism without a title goes by the name it has everywhere else, never by its seat
+    assert "- Myeloid loop and the mechanism of entry N04: no choice on a basis that counts; no order from this pair." in L
+    assert ("- The alpha loop and the mechanism of entry N04: the two askings named different winners; no order from "
+            "this pair.") in L
+    assert ("In the pair itself the PI never named The alpha loop on a basis that counts: it is listed first by the order "
+            "of the table (pairs won, then the pairs won among those level; what is still level keeps the earlier order). "
+            "The order of these two in the table decides nothing between them.") in md
+    # no order: what was asked is still said when pairs were put to the PI, and not when none was
+    none = {"contenders": seated, "decisions": ds, "order": [], "wins": {}, "unheard": [],
+            "pairs": [{"a": "SEAT1", "b": "SEAT2", "result": "undecided"}]}
+    L = report.decision_section({"ruled_out": {"decision": none}})
+    assert L[:5] == ["## How the order was decided", "", (
+        asked + " No order was decided: the mechanisms were compared, and the one pair put to the PI was not won (it "
+        "came out undecided or split). What came of each pair is listed below."), "",
+        "- Myeloid loop and The alpha loop: no choice on a basis that counts; no order from this pair."]
+    unheard = {"contenders": seated, "order": [], "wins": {}, "pairs": [], "unheard": ["SEAT1", "SEAT3"]}
+    L = report.decision_section({"ruled_out": {"decision": unheard}})
+    assert L[:4] == ["## How the order was decided", "",
+                     "No order was decided: fewer than two advocates could be heard. So no pair was put to the PI.", ""]
+    assert L[4].startswith("Not heard, so not ranked")  # one blank line between paragraphs, never two
+

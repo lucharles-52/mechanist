@@ -243,7 +243,8 @@ def test_with_one_advocate_heard_its_entry_says_that_no_order_was_decided():
     assert out[0]["place"] == {"place": None, "of": 0, "heard": True} and out[1]["place"] == {"place": None, "of": 0}
     items = [{"id": e["id"], "claim": e["claim"], "recorded": e["recorded"], "source": e["source"]} for e in out]
     md = "\n".join(report.ruled_out_section({"ruled_out": {"items": items, "entries": out}}))
-    assert "was heard, but no order was decided" in md[md.index("**N03."):md.index("**N04.")]
+    assert ('*This mechanism was seated for the comparison and was heard, but no order was decided (why is said under '
+            '"How the order was decided"). That says nothing for or against it.*') in md[md.index("**N03."):md.index("**N04.")]
     assert "not heard, so it holds no place" in md[md.index("**N04."):md.index("**N07.")]
 
 
@@ -326,13 +327,19 @@ def test_a_dropped_sentence_of_a_ruled_out_entry_leaves_no_piece_either():
     assert "N01: 1 sentence(s) dropped, numbers or ids not in its results." in objs
 
 
-def test_saying_that_first_place_remains_open_is_not_a_hedge():
-    """A7. The decision tells the answer's writer to say so when first place is not separated."""
+def test_saying_that_first_place_remains_open_is_no_hedge_where_the_decision_left_it_open():
+    """A7 (second review, A 2.2, B S2). The answer reports the decision when it says so, and only then: with first
+    place firm, or with no decision at all, the same words are a hedge like any other, and so is "remains unknown"
+    (never the decision's word)."""
+    hedges = "A1 hedges instead of betting on the top-ranked answer."
     a = _answer(answer="The stromal loop is listed first, but first place remains open between it and the myeloid loop.")
+    _out, _new, objs = inv.check_question_answers({"answers": [a]}, "", set(), first_open=True)
+    assert hedges not in objs
     _out, _new, objs = inv.check_question_answers({"answers": [a]}, "", set())
-    assert not any("hedges" in o for o in objs)
-    _out, _new, objs = inv.check_question_answers({"answers": [_answer(answer="What drives the lesion remains open.")]}, "", set())
-    assert "A1 hedges instead of betting on the top-ranked answer." in objs
+    assert hedges in objs
+    for said in ("What drives the lesion remains open.", "The driver in first place remains unknown."):
+        _out, _new, objs = inv.check_question_answers({"answers": [_answer(answer=said)]}, "", set(), first_open=True)
+        assert hedges in objs, said
 
 
 def test_a_reworded_question_is_matched_before_the_one_the_revision_left_out():
@@ -353,6 +360,37 @@ def test_a_reworded_question_is_matched_before_the_one_the_revision_left_out():
     assert len(said) == 2
     assert "did not answer" in said[0] and "Which drug should be tried first?" in said[0]
     assert "is not shown" in said[1] and "Plasma cells arrive only in old lesions." in said[1]
+
+
+def test_an_answer_to_a_new_question_takes_no_first_answers_place():
+    """A7 (second review, B C2). The revision answered one question again and a new one in place of the second: the
+    new one was taken for the second reworded, and the second's first answer was lost without a word. A rewording
+    keeps most of the words; a question that shares fewer than half of the shorter one's is another question."""
+    first = {"answers": [_answer(question="Does IL-17 from T cells drive the neutrophil influx?", answer="First-pass one."),
+                         _answer(question="Is the B cell follicle a bystander?", answer="First-pass two.")]}
+    revised = {"answers": [_answer(question="Does IL-17 from T cells drive the neutrophil influx?", answer="Revised one."),
+                           _answer(question="Which drug is the one to try first?", answer="A new answer.")]}
+    kept, said = inv.revised_reply(first, revised, ["R0101"])
+    assert [a["answer"] for a in kept["answers"]] == ["Revised one.", "A new answer.", "First-pass two."]
+    assert len(said) == 1 and 'did not answer "Is the B cell follicle a bystander?"' in said[0] and "R0101" in said[0]
+    # the same question in other letters is the same question
+    again = {"answers": [_answer(question="does il-17 from t cells  drive the neutrophil influx?", answer="Revised one."),
+                         _answer(question="IS THE B CELL FOLLICLE A BYSTANDER?", answer="Revised two.")]}
+    kept, said = inv.revised_reply(first, again, ["R0101"])
+    assert [a["answer"] for a in kept["answers"]] == ["Revised one.", "Revised two."] and said == []
+
+
+def test_a_reworded_question_takes_the_one_it_shares_most_of_its_words_with_not_the_longest():
+    """A7. Shared words are counted against all the words of the two, so a long question that happens to hold more of
+    them is not taken in place of the short one that was reworded."""
+    short = "Does the alpha loop drive the lesion?"
+    long = ("Which of the alpha loop, the myeloid relay and the stromal niche should the lab block first, and in which "
+            "patients does the lesion then clear?")
+    first = {"answers": [_answer(question=long, answer="First-pass long."), _answer(question=short, answer="First-pass short.")]}
+    revised = {"answers": [_answer(question="Does the alpha loop drive the lesion in patients?", answer="Revised short.")]}
+    kept, said = inv.revised_reply(first, revised, ["R0101"])
+    assert [a["answer"] for a in kept["answers"]] == ["Revised short.", "First-pass long."]
+    assert len(said) == 1 and "Which of the alpha loop" in said[0]
 
 
 def test_a_list_with_a_number_or_a_record_in_it_is_never_printed_as_a_list():

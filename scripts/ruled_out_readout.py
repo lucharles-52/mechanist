@@ -8,7 +8,11 @@ the answer's own in-data checks query the cell data, so run it on a compute node
 The new folder records its source like a partial rerun (scripts/run_stage.py), so pages and reports built from it
 follow the earlier stages back through the source run. It must hold no stage file of its own. The decision and the
 answer are given the results the stage had when its stress tests ended, not those the source's own decision and answer
-added afterwards. The job fails when the submitter's question is left without an answer.
+added afterwards. The report's first lines and the script's last line say what was redone as it happened (SPEC B8):
+the read-out unless it was kept, the decision only when one was made (otherwise why none was: --no-decide, the source
+run's config, or the stage's own reason), the answer always. A replay follows the source run's config, so a source
+with `decide: false` is replayed without the decision. The job fails when the submitter's question is left without an
+answer.
 """
 
 from __future__ import annotations
@@ -47,15 +51,25 @@ def thread_results(ro: dict, entries=()) -> list[dict]:
     return [x for x in ro.get("results") or [] if x.get("id") in ids]
 
 
-def decided(decision: dict, decide_on: bool, objections: list[str]) -> str:
-    """The decision in the script's last line: the order, or in words why there is none."""
+def no_decision_why(no_decide: bool, cfg_decide: bool, objections: list[str]) -> str:
+    """B8. Why a replay made no decision, in words: switched off on the command line, switched off in the source
+    run's config (which a replay follows), or the reason the stage itself gave."""
+    if no_decide:
+        return "switched off with --no-decide"
+    if not cfg_decide:
+        return "switched off in the source run's config: decide is false"
+    why = next((o.split(": ", 1)[1].rstrip(".") for o in objections if o.startswith("No decision was made: ")), "")
+    return why or "no reason was given"
+
+
+def decided(decision: dict, why_none: str) -> str:
+    """The decision in the script's last line: the order, in words why a decision has none, or why none was made."""
     if decision.get("order"):
         return "decided order: " + ", ".join(decide.names(decision).get(k, k) for k in decision["order"])
     if decision:
         words = decide.no_order_words(decision).rstrip(".")
         return words[0].lower() + words[1:]
-    why = next((o.split(": ", 1)[1].rstrip(".") for o in objections if o.startswith("No decision was made: ")), "")
-    return f"no decision ({why or 'no reason was given'})" if decide_on else "no decision (switched off with --no-decide)"
+    return f"no decision ({why_none})"
 
 
 def main() -> None:
@@ -95,14 +109,17 @@ def main() -> None:
     ctx["ruled_out"] = new
     md, _ = report.build(cfg, ctx, out)
     head, _, rest = md.partition("\n\n")
-    redone = ([] if kept else ["the read-out"]) + ([] if a.no_decide else [
-        "the decision before the answer (its roles ran new tests in the data)"]) + ["the answer and its own checks"]
+    # B8: what was redone is said as it happened, so a decision that was not made is not said to have been redone
+    why_none = "" if decision else no_decision_why(a.no_decide, cfg.decide, done["objections"])
+    redone = ([] if kept else ["the read-out"]) + ([
+        "the decision before the answer (its roles ran new tests in the data)"] if decision else []) + [
+        "the answer and its own checks"]
     (out / "report.md").write_text(
         f"{head}\n\n> **A replay of the ruled-out stage.** Redone on the stress tests of `{src.name}`: "
-        f"{', '.join(redone)}. Every earlier stage is that run's, unchanged.\n\n{rest}")
+        f"{', '.join(redone)}." + (f" No decision before the answer was made ({why_none})." if not decision else "")
+        + f" Every earlier stage is that run's, unchanged.\n\n{rest}")
     print(f"wrote {out / 'ruled_out.json'}: {len(entries)} entries, {len(answers)} answers, "
-          f"{len(whats_new)} new findings, {len(new['objections'])} objections; "
-          f"{decided(decision, not a.no_decide, done['objections'])}")
+          f"{len(whats_new)} new findings, {len(new['objections'])} objections; {decided(decision, why_none)}")
     if r._question_text(ctx) and not answers:  # said to the job as well as on the page: a run with no answer failed
         raise SystemExit(f"{out}: the submitter's question was not answered (the objections in ruled_out.json say why)")
 

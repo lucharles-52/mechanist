@@ -2756,7 +2756,8 @@ def check_ruled_out(entries: list, items: list[dict], questions: dict, results: 
     or a retrieved paper (a test row citing a literature result), and the passage it quotes must be found there
     (standing_quote), else it reads "not shown"; "weakened" stands on such a passage as well. An unknown result id in
     a sentence drops the sentence. A test in this data that argues against it with a positive control (an R id among
-    its results) reads "weakened": lower rank, still a candidate; without one, "not shown". Each entry keeps its
+    its results: a test that ran here, never a retrieved paper, E2) reads "weakened": lower rank, still a candidate;
+    without one, "not shown". Each entry keeps its
     standing: a candidate still worth testing, or set aside (only when ruled out on bench or literature). An item with
     no entry is reported, never dropped."""
     by = {it["id"]: it for it in items}
@@ -2804,6 +2805,8 @@ def check_ruled_out(entries: list, items: list[dict], questions: dict, results: 
                             f"{why_not}; read as a test in the data.")
                 tk = "indirect"
         control, why = valid_control(x.get("control"), set(valid) | {i for t in tests for i in t["ids"]}, lab)
+        if control and results[control["id"]].tool in LITERATURE_TOOLS:  # E2: a paper measured nothing here
+            control, why = {}, f"its positive control {control['id']} is a paper, not a test run in these data"
         if v == "ruled_out" and tk not in STANDING_BASES:
             v = "weakened" if control else "not_shown"
             objs.append(f"{it['id']}: 'ruled out' rests on a test in this data ({tk}); with this few samples only bench "
@@ -2837,9 +2840,11 @@ def unknown_ids(text, known) -> list[str]:
     return [m for m in _CITED.findall(str(text or "")) if m not in known and normalize_id(m) not in known]
 
 
-# "first place remains open" is what the decision asks the answer to say when first place is not separated (A7)
 HEDGE = re.compile(r"\b(cannot (?:say|tell|determine|be determined)|unclear|undetermined|insufficient|not (?:possible|able) "
-                   r"to (?:say|tell|determine)|(?<!first place )remains? (?:open|unknown))\b", re.IGNORECASE)
+                   r"to (?:say|tell|determine)|remains? (?:open|unknown))\b", re.IGNORECASE)
+# A7. "First place remains open" is what the decision asks the answer to say where it left first place unsettled
+# (decide.first_unsettled). There, and only there, these words report the decision and are no hedge.
+_FIRST_OPEN = re.compile(r"\bfirst place remains? open\b", re.IGNORECASE)
 
 
 def _contrast(rows, src: str, known: set[str], where: str, objs: list[str]) -> list[dict]:
@@ -2900,21 +2905,26 @@ def _new_claims(reply) -> list[dict]:
 
 
 def _left_out(was: list[dict], now: list[dict], field: str) -> list[dict]:
-    """The first-pass items a revision no longer holds: those with the same text are matched first, then each other
-    revised item is taken for the first-pass item it shares most words with (a reworded one). What is left over is
-    what the revision left out, so a reworded item is never counted as missing in place of the one that is."""
+    """A7. The first-pass items a revision no longer holds. Those with the same text (case and spacing aside) are
+    matched first. Each other revised item is then taken for the first-pass item it shares most words with, out of
+    all the words of the two (a reworded one), and for that one only when the two share at least half of the words
+    of the shorter: a revised item that shares less with every one left is read as new and takes no first-pass
+    item's place. What is left over is what the revision left out, so a reworded item is not counted as missing in
+    place of the one that is, and a new item does not hide one that was dropped. An item rewritten past half its
+    words is read as new, and the first-pass one is then named as left out: said, where the other mistake is
+    silent (SPEC A7 has the counts on saved runs)."""
     def said(x):
         return " ".join(as_text(x.get(field)).lower().split())
 
     def words(x):
         return set(re.findall(r"[a-z0-9]+", said(x)))
-    have = {said(x) for x in now}
+    have, old = {said(x) for x in now}, {said(x) for x in was}
     rest = [x for x in was if said(x) not in have]
-    for x in (x for x in now if said(x) not in {said(y) for y in was}):
-        if not rest:
-            break
+    for x in (x for x in now if said(x) not in old):
         w = words(x)
-        rest.remove(max(rest, key=lambda y: len(w & words(y)) / (len(w | words(y)) or 1)))
+        best = max(rest, key=lambda y: len(w & words(y)) / (len(w | words(y)) or 1), default=None)
+        if best is not None and 2 * len(w & words(best)) >= min(len(w), len(words(best))) > 0:
+            rest.remove(best)
     return rest
 
 
@@ -2939,13 +2949,15 @@ def revised_reply(first, revised, checked: list[str]) -> tuple[dict, list[str]]:
     return {**revised, "answers": now + left}, objs
 
 
-def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict], list[dict], list[str]]:
+def check_question_answers(reply, src: str, known: set[str], first_open: bool = False
+                           ) -> tuple[list[dict], list[dict], list[str]]:
     """The submitter's question answered, and what is new: each answer keeps its top-ranked bet, why it ranks first,
     the runners-up (live hypotheses, each with the test that splits it from the top), reasons whose numbers the
     material carries and whose ids exist, the evidence against, what would prove it wrong, the cheapest test and a
     contrast with the comparator and normal skin. A hedge ("the data cannot say") in place of a bet, and an answer with
-    no runner-up, are objected to. Sentences citing ids the run lacks are dropped. Returns (answers, whats_new,
-    objections)."""
+    no runner-up, are objected to; with `first_open` (the decision left first place unsettled, A7) the words "first
+    place remains open" report the decision and are no hedge. Sentences citing ids the run lacks are dropped.
+    Returns (answers, whats_new, objections)."""
     reply = reply if isinstance(reply, dict) else {"answers": reply or []}
     out, objs = [], []
     for i, a in enumerate(usable_answers(reply), 1):
@@ -2965,7 +2977,8 @@ def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict]
             objs.append(f"A{i}: the answer ran long; " + " and ".join(
                 (["its first sentence is cut at a word"] if cut else [])
                 + ([f"its last {lost} sentence{'s are' if lost > 1 else ' is'} not shown"] if lost else [])) + ".")
-        if HEDGE.search(full):  # the answer as it was written: a hedge in a sentence left out is still a hedge
+        # the answer as it was written: a hedge in a sentence left out is still a hedge
+        if HEDGE.search(_FIRST_OPEN.sub("", full) if first_open else full):
             objs.append(f"A{i} hedges instead of betting on the top-ranked answer.")
         keep, short = fitter()
         question, why_first = keep("the question", a.get("question"), 300), keep(

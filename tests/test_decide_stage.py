@@ -608,7 +608,7 @@ def test_a_challenger_whose_write_up_cannot_be_read_is_said_as_that(projects, fi
     assert decision["challenge"]["note"] == "the challenger's write-up could not be read"
     assert "was made: the challenger's write-up could not be read." in decide.decision_text(decision)
     md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
-    assert "**Challenge to the leader.** None was made: the challenger's write-up could not be read." in md
+    assert "**The challenger's test.** None was made: the challenger's write-up could not be read." in md
 
 
 def test_open_and_nothing_confirmed_lists_the_first_and_does_not_call_it_first(projects, findings, tmp_path):
@@ -693,7 +693,7 @@ def test_a_seating_reply_that_cannot_be_read_is_asked_for_again(projects, findin
     decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
     assert decision["contenders"][2]["entry"] == "N02" and decision["contenders"][2]["rests_on"] == "bench"
     assert "decide:seat:draw2" in _tags(tmp_path)
-    assert any("seating is reply 2" in o for o in objs)
+    assert any("seating is draw 2" in o for o in objs)  # a draw may hold two replies (its one retry)
 
 
 def test_a_seating_that_was_never_read_is_said_with_the_mechanisms_it_left_as_other(projects, findings, tmp_path):
@@ -703,7 +703,7 @@ def test_a_seating_that_was_never_read_is_said_with_the_mechanisms_it_left_as_ot
     decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
     assert decision["contenders"][2]["rests_on"] == "other"
     said = [o for o in objs if "seating" in o and "could not be read" in o]
-    assert len(said) == 1 and "N02" in said[0] and "The alpha to stroma to chemokine loop" in said[0] and "3 replies" in said[0]
+    assert len(said) == 1 and "N02" in said[0] and "The alpha to stroma to chemokine loop" in said[0] and "3 draws" in said[0]
     assert sorted(t for t in _tags(tmp_path) if t.startswith("decide:seat") and "#" not in t) == [
         "decide:seat", "decide:seat:draw2", "decide:seat:draw3"]
     # with the seats full, the mechanism the bench backs is then not seated at all: the objection is the only trace
@@ -720,6 +720,41 @@ def test_a_mechanism_the_seating_reply_left_out_is_named(projects, findings, tmp
     assert [u["entry"] for u in decision["unseated"]] == ["N03"]
     assert any("seating reply left out" in o and "N03" in o and "A nerve to mast cell relay" in o and "N02" not in o
                for o in objs)
+
+
+def test_a_same_as_that_names_no_circuit_is_said(projects, findings, tmp_path):
+    """A2 (second review, B C3). The reply calls N02 the same as "2 (T cell loop)": that is no number, so nothing is
+    merged (a merge takes the advocate away), N02 sits beside circuit 2, and the objections say what was written."""
+    seat = json.loads(_replay()["decide:seat"])
+    seat["seats"][0]["same_as"] = "2 (T cell loop)"
+    r, ctx = _runner(projects, tmp_path, _replay(**{"decide:seat": json.dumps(seat)}))
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["contenders"][2]["entry"] == "N02" and decision["contenders"][1]["entries"] == []
+    assert [o for o in objs if '"same as"' in o] == [
+        ('The seating reply\'s "same as" for N02 ("2 (T cell loop)") names no seated circuit, so it was not merged into '
+         "one and is placed as a mechanism of its own.")]
+    # "rank 2" is the seating prompt's own word for it: merged, and nothing to say
+    seat["seats"][0]["same_as"] = "rank 2"
+    r2, ctx2 = _runner(projects, tmp_path / "b", _replay(**{"decide:seat": json.dumps(seat)}))
+    d2, _res, objs2 = r2._decide(ctx2, CIRCS, ENTRIES, {}, [])
+    assert d2["contenders"][1]["entries"] == ["N02"] and len(d2["contenders"]) == 2
+    assert not any('"same as"' in o for o in objs2)
+
+
+def test_first_place_remains_open_is_a_hedge_unless_the_decision_left_it_open(projects, findings, tmp_path, monkeypatch):
+    """A7 (second review, A 2.2, B S2). The answer's check is told whether the decision left first place unsettled."""
+    said = {"answers": [_ans("Does the loop drive it?", "The alpha loop is listed first, but first place remains open.")],
+            "whats_new": []}
+    monkeypatch.setattr(agents, "answer_question", lambda llm, tag, user, system=agents.ANSWER_SYSTEM: said)
+    hedges = "A1 hedges instead of betting on the top-ranked answer."
+    rep = _replay(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": _pair(1, ["data_for"])})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["first"]["firm"] is False  # the top two were not separated
+    assert hedges not in r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)[2]
+    firm = {**decision, "first": {**decision["first"], "firm": True}}
+    assert hedges in r._answer_question(ctx, CIRCS, ENTRIES, {}, firm)[2]
+    assert hedges in r._answer_question(ctx, CIRCS, ENTRIES, {}, None)[2]  # no decision was made
 
 
 def test_the_seating_call_is_made_when_there_is_no_circuit(projects, findings, tmp_path):
@@ -783,6 +818,25 @@ def test_when_no_pair_is_won_no_order_is_decided_and_nothing_follows(projects, f
     assert "none of the 3 pairs put to the PI was won" in md and "| 1 |" not in md
 
 
+def test_three_level_at_the_top_are_not_asked_again_and_no_first_place_is_stated(projects, findings, tmp_path):
+    """A7 (second review, 1.1). A circle: each of the three won one pair. Asking the first two of the list again
+    could call first place "firm" between two of three that the pairs did not order."""
+    rep = _replay(**{"decide:pair:SEAT1:SEAT3": _pair(2, ["bench"]), "decide:pair:SEAT3:SEAT1": _pair(1, ["bench"]),
+                     "decide:pair:SEAT2:SEAT3": _pair(1, ["story"]), "decide:pair:SEAT3:SEAT2": _pair(2, ["story"]),
+                     "decide:challenge": json.dumps({"rival": "SEAT2", "observation": "o", "test": "t", "result": "not_run",
+                                                     "text": "", "ids": []})})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["wins"] == {"SEAT1": 1, "SEAT2": 1, "SEAT3": 1}
+    assert decision["order"] == ["SEAT1", "SEAT2", "SEAT3"] and decision["level"] == [["SEAT1", "SEAT2", "SEAT3"]]
+    assert decision["confirm"] == [] and decision["first"] == {} and not [t for t in _tags(tmp_path) if ":again" in t]
+    assert any("First place is level among SEAT1, SEAT2, SEAT3" in o and "was not asked again" in o for o in objs)
+    placed = decide.place_entries(ENTRIES, decision)
+    assert placed[1]["place"] == {"place": 1, "of": 3, "level": [1, 3]}
+    text = decide.decision_text(decision)
+    assert text.count("\n1=. ") + text.startswith("1=. ") == 3 and "First place is firm" not in text
+
+
 def test_when_the_challenge_leaves_no_pair_won_no_order_is_decided_either(projects, findings, tmp_path):
     """A7 (review, finding 6). One pair was won, the challenger's test counted, and asked again that pair split:
     no pair is won any more. The challenge is kept and shown; no first place is asked about."""
@@ -792,12 +846,26 @@ def test_when_the_challenge_leaves_no_pair_won_no_order_is_decided_either(projec
         "decide:pair2:SEAT3:SEAT1": _pair(1, ["bench"]), "decide:pair2:SEAT1:SEAT3": _pair(1, ["data_for"])}),
         ("SEAT1", "SEAT2"), ("SEAT2", "SEAT3"))
     r, ctx = _runner(projects, tmp_path, rep)
-    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    decision, res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
     assert decision["challenge"]["counts"] is True and len(decision["decisions"]) == 8
     assert decision["order"] == [] and "leader" not in decision and decision["wins"] == {"SEAT1": 0, "SEAT2": 0, "SEAT3": 0}
     assert not decision.get("confirm") and not [t for t in _tags(tmp_path) if ":again" in t]
-    assert any("No pair was won" in o and "no order was decided" in o for o in objs)
+    assert any("No pair was won once the challenger's test was put to the PI (3 pairs put to the PI" in o
+               and "no order was decided" in o for o in objs)
     assert "the rival's signal is there" in decide.decision_text(decision)
+    # second review (A 1.3, 3.4; B C5): there is no leader any more, and the reader is told what happened to the pair
+    lost = ("The pair of these two was then put to the PI again with this test in front of it and was not won; it had "
+            "been the only pair won, so no order was left.")
+    text = decide.decision_text(decision)
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    assert "**The challenger's test.** What would put Myeloid loop ahead of" in md and "to the leader" not in md
+    assert "Tested in these data, the result went for Myeloid loop: the rival's signal is there " + lost in md
+    assert "The result went for circuit 1: the rival's signal is there " + lost in text
+    assert "for_rival" not in md and "for_rival" not in text
+    # the roles' results are returned without an order too, and the run's event says how the challenge went
+    assert {"R0001", "R0027"} <= {x.id for x in res}
+    ev = [json.loads(x) for x in (tmp_path / "runs" / "d" / "events.jsonl").read_text().splitlines()]
+    assert [e["challenge"] for e in ev if e.get("action") == "decision"] == ["for_rival"]
 
 
 def test_a_revision_is_told_that_an_order_stands_only_when_one_was_decided(projects, findings, tmp_path, monkeypatch):
@@ -869,6 +937,19 @@ def test_a_number_from_a_result_the_decision_cites_may_stand_in_the_answer(proje
                      "why_first": "B cells are 73.25 percent of the cells in the disease."}], "whats_new": []})
     answers, _new, _aobjs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {x.id: x for x in new_res}, decision)
     assert answers[0]["why_first"] == "B cells are 73.25 percent of the cells in the disease."
+
+
+def test_the_decisions_own_counts_may_stand_in_the_answer(projects, findings, tmp_path, monkeypatch):
+    """A7 (second review, A 3.2). The decision's own counts are a source for the answer's numbers; its roles'
+    sentences are still none (above)."""
+    r, ctx = _runner(projects, tmp_path, _replay())
+    decision, new_res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    monkeypatch.setattr(decide, "own_counts", lambda d: "4711" if d is decision else "", raising=False)
+    monkeypatch.setattr(agents, "answer_question", lambda llm, tag, user, system=agents.ANSWER_SYSTEM: {
+        "answers": [{**_ans("Does the loop drive it?", "The alpha loop drives it."),
+                     "why_first": "It was first of the 4711 mechanisms compared."}], "whats_new": []})
+    answers, _new, _aobjs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {x.id: x for x in new_res}, decision)
+    assert answers[0]["why_first"] == "It was first of the 4711 mechanisms compared."
 
 
 def test_a_check_that_failed_is_no_result_the_revised_answer_may_cite(projects, findings, tmp_path, monkeypatch):

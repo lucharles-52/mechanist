@@ -1786,7 +1786,8 @@ Reply with JSON only:
  "basis": [one or more of "bench", "literature", "clinical", "data_for", "data_against", "timing", "story"],
  "why": "two sentences", "flip": "the one observation that would make you choose the other"}
 basis: "bench", "literature", "clinical" = a FOUND passage of that kind for the winner, or one against the loser in
-a reading that COUNTS; "data_for" = results of this run for the winner; "data_against" = a test against the loser's
+a reading that COUNTS (a reading that the loser is shared with the comparator is not against it, on any basis);
+"data_for" = results of this run for the winner; "data_against" = a test against the loser's
 involvement that COUNTS (a reading that it is shared with the comparator is not one); "timing" = a timeline reading
 that COUNTS, for the winner or against the loser; "story" = it explains the phenotype more completely. Code drops a
 basis the material does not carry; a choice left with "story" alone is reported as made on argument alone, and one
@@ -1816,12 +1817,17 @@ with "only one can go to the bench first: which?", and code kept only the bases 
 the answer from this order: the first mechanism that bears on a part of the question is the committed call for that
 part, and the others stay live as runners-up, each with what would flip its pair. The order replaces your own
 ranking of these mechanisms: do not reorder it. Where you disagree with a pair, say so and name the observation that
-would settle it. A circuit keeps its circuit rank; when the decision places it differently, give both. Take measured
-values from the results and findings the decision cites (their R and F ids), not from its sentences; how many
-mechanisms were compared and how the askings went are the decision's own counts, and those you take from it. Where
-the decision says that no order was decided, there is none to write from: rank the mechanisms yourself from the
-material, say in plain words that they were compared and the comparison decided no order between them, and present
-none of them as its winner. The submitter has not seen this table: name a
+would settle it. A circuit keeps its circuit rank; when the decision places it differently, give both. Mechanisms the
+decision marks as level (the same number with "=") hold one place between them: the pairs did not order them, and
+the order they are listed in decides nothing. Do not present one of them as ahead of another: say in plain words
+that the comparison did not order them. Where they are level at the top, none of them is the winner: commit to what
+holds under all of them and name the test that would separate them. A measured value from the decision's sentences
+stands in your answer only where a result or finding its roles cited carries it (code checks this and drops the
+sentence otherwise); how many mechanisms were seated and compared, the pairs won and how the askings went are the
+decision's own counts, and those you take from it. Where the decision says that no order was decided, there is none
+to write from: rank the mechanisms yourself from the material, say in plain words that no order was decided and why,
+as the decision gives it (the mechanisms were compared and no pair was won, or fewer than two could be heard and none
+was compared), and present none of them as the decision's winner. The submitter has not seen this table: name a
 mechanism as its circuit or in a few words of what it proposes, and say where it came in plain words ("first of the
 mechanisms compared, because ...", with their number as the decision gives it), never as a rank or a label of the
 decision.

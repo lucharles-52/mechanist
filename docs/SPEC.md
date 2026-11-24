@@ -35,7 +35,8 @@ apart everywhere, on the page as well.
   a separating test within a sample, an association, a correlation across samples, or ligand and receptor present.
   [prompt; label carried as `basis` by `check_regrade`]
 - **E2. A negative lowers rank only with a positive control.** The control has three parts:
-  - a cited result in which the same measurement detects the response where it is expected;
+  - a cited result in which the same measurement detects the response where it is expected: a test that ran in
+    these data (a retrieved paper measured nothing here; it may be the third part);
   - what that result shows;
   - how we know the signal acts there, independently of that result.
 
@@ -49,7 +50,11 @@ apart everywhere, on the page as well.
 
   [code: `investigate.evidence_verdict`, `valid_control` ("weakened" also stands on a quoted bench or paper passage,
   E3); no direct test of `valid_control`; the conference takes
-  the control from every conference result, not the claim's own (V5)]
+  the control from every conference result, not the claim's own (V5). That the control is no paper is checked
+  where a negative is read out for the reader: in the decision (`decide._control`, A3) and in the read-out of the
+  ruled-out stage (`investigate.check_ruled_out`). The earlier stages' callers of `valid_control`
+  (`evidence_verdict`, `check_accounting`, `check_drylab_summary`) are handed only results that ran and do not yet
+  refuse a paper as the control: open, for the merge decision (STATUS)]
 - **E3. Only bench results or a retrieved paper change standing.** Rejecting, setting aside or ruling out a claim
   needs one of two things:
   - the researcher's bench results (`lab_results`);
@@ -166,13 +171,22 @@ committed answer (through who has which job and the form a reply must take; pers
   bench note) sits even past that number. The others are listed as not seated. An explanation that is not biology
   (site, batch, depth, capture) does not sit: the checks own it, and the report lists it as such.
   The seating call is made whenever a mechanism still stands, also when there is no circuit. A seating reply that
-  cannot be read is asked for again, a fresh draw (L4), up to `decide_reads` replies in all. When none can be read,
-  or the reply leaves a standing mechanism out, that mechanism sits as "other" (not merged into a circuit, no bench
-  standing, not set aside), and an objection names it and says so: a seat given without the seating call is never
-  silent. A mechanism's id is read whatever its case. "The same as a circuit" is read only from a number or
-  "circuit N": a sentence that happens to hold a number ("not the same as circuit 2") merges nothing. With fewer
+  cannot be read is asked for again, a fresh draw (L4), up to `decide_reads` draws in all (each draw has the JSON
+  helper's one retry, so the objection counts draws, not replies). When none can be read,
+  or the reply leaves a standing mechanism out, that mechanism is placed as "other" (not merged into a circuit, no
+  bench standing, not set aside: it sits while seats are left and is listed as not seated when they are full, also
+  when it rests on the bench results, since only the seating call can say that it does), and an objection names
+  it and says so: a seat given without the seating call is never
+  silent. A mechanism's id is read whatever its case. "The same as a circuit" is read only from a number,
+  "circuit N" or "rank N" (the seating prompt asks for the rank): a sentence that happens to hold a number ("not
+  the same as circuit 2") merges nothing, and neither does a number that no circuit has. A merge takes a
+  mechanism's own advocate away, so a doubtful one is not made; but it is said. When a reply's "same as" is given
+  (not 0, empty or "none") and names no seated circuit ("2 (T cell loop)", or 7 with two circuits), the mechanism
+  sits as one of its own and an objection names it and what was written: a mechanism seated beside its own
+  circuit is never silent. (A guard: the 35 saved seating replies gave a "same as" in 69 of 213 rows, every one a
+  plain number, and each of the 65 in a run with a saved decision named a circuit that sat, 23 Nov.) With fewer
   than two seated no decision is made, and an objection says so.
-  [code: `decide.contenders`, `decide.seating_gaps`, `runner._decide`; the seating call says which mechanism is the
+  [code: `decide.contenders`, `decide.seating_gaps`, `decide.seating_unread`, `runner._decide`; the seating call says which mechanism is the
   same as a circuit and what it rests on. Not checked by code: the merge itself and the label "artifact" are the
   seating call's judgement, so a bench-backed mechanism it merges into a circuit is argued by that circuit's
   advocate and has no seat of its own]
@@ -223,8 +237,15 @@ committed answer (through who has which job and the form a reply must take; pers
   test of it in these data, and runs that test in the same thread (D1). Its result counts only when it cites a
   result of its own thread. A result against the leader is read by E2: without a positive control it moves
   nothing. A result in favour of the leader or the rival is a positive finding and needs no control. The rival is
-  one of the contenders that were heard (A7); the challenger is shown only those.
-  [prompt; code: `decide.check_challenge`]
+  one of the contenders that were heard (A7); the challenger is shown only those. What came of it is said in
+  words, in the answer's material and in the report. The report heads it "The challenger's test", not a challenge
+  "to the leader": once the pair is asked again there may be no leader left (A7). Which way the result went is
+  said with the mechanism named ("the result went against X", "for Y"), never with the word of the challenger's
+  form (Q8). A result written off the form does not count, and the reason given is that the write-up does not say
+  which way the result went; "the test was not run" is said only of a test that was not run. When a challenge
+  that counts leaves no pair won, the same lines say that the pair was put to the PI again with the test in front
+  of it and was not won, so that no order was left: "no pair was won" alone would hide that one had been.
+  [prompt; code: `decide.check_challenge`, `decide.challenge_went`, `decide.lost_again_words`]
 - **A6. The PI decides, and only decides.** Every pair of contenders is put to the PI in both orders with the
   question "only one can go to the bench first: which?". The reply names a winner (1 or 2), its basis from a fixed
   list (bench, literature, clinical, data_for, data_against, timing, story) and what would flip it. Code checks
@@ -252,11 +273,18 @@ committed answer (through who has which job and the form a reply must take; pers
   it never saw.) [code: `decide.check_pair`, `decide.tally`, `decide.as_seen`, `decide.challenge_as_seen`;
   prompt: `PAIR_CHALLENGE`]
 - **A7. The order.** Contenders are ordered by pairs won. Those level on pairs won are ordered by the pairs they
-  won among themselves, so of two that are level the one that won their own pair is ahead; what is still level
-  keeps the earlier order (circuits by rank, then the seated mechanisms). (Until 23 Nov a tie kept the earlier
-  order whatever the two's own pair said: a mechanism named ahead of another in every asking could be listed
-  below it.) A place printed for a mechanism that is level with its neighbour does not say so; the pairs won
-  beside it do. When no pair was won by anyone (every pair undecided or split), the pairs gave no order: no
+  won among themselves, and those then level again by the pairs won among them, until the pairs order no
+  further: of two that are level the one that won their own pair is ahead, and no mechanism is listed below one
+  it beat unless the wins among them run in a circle. What the pairs do not order (the pairs among them
+  undecided or split, or won in a circle) is level: those mechanisms hold one place between them, they are
+  listed in the earlier order (circuits by rank, then the seated mechanisms), and the decision, the answer's
+  material, the report and the entries mark them as level and say that their listed order decides nothing. The
+  two at the top are marked by the askings of first place instead (firm, or not separated; below) when those
+  askings were about exactly these two. (Until 23 Nov a tie kept the earlier order whatever the two's own pair
+  said: a mechanism named ahead of another in every asking could be listed below it. Until the second review of
+  23 Nov level mechanisms were printed with places of their own, "second", "third" and "fourth" for three the
+  pairs did not order: 13 of the 47 saved decisions had such a group below the top. With three level, a
+  mechanism could still be listed below one it beat.) When no pair was won by anyone (every pair undecided or split), the pairs gave no order: no
   leader is named, no challenger runs, nothing is asked again, and the decision, the answer's material, the
   report and the entries say that the mechanisms were compared and no order was decided. The same holds when the
   pair asked again after the challenger's test leaves no pair won: the challenge is kept and shown, no order is
@@ -264,17 +292,43 @@ committed answer (through who has which job and the form a reply must take; pers
   never shown as a ranking. Last place is still a candidate (E3): the decision re-ranks, it removes nothing. The answer
   is written from this order, in its first pass and in its revision after the named checks ran: a check's result
   is reported, and it does not reorder the decided mechanisms. When no order was decided there is none to keep:
-  the revision is shown the decision and is not told that an order stands. The revision replaces the first answer only where
+  the revision is shown the decision and is not told that an order stands. The writer is then told to rank the
+  mechanisms itself from the material it was given, to say in plain words that no order was decided and why, as
+  the decision gives it (the mechanisms were compared and no pair was won, or fewer than two could be heard and
+  none was compared: a comparison that never ran is not reported as one), and to present none of them as the
+  decision's winner. The revision replaces the first answer only where
   it can be shown: both pass the same checks first. When the checks ran and the revision holds no answer that
   passes, the first answer stands and an objection says it was written before the checks' results, naming them.
   When the revision answers fewer questions than the first pass, each question it left out keeps its first
   answer, and an objection names the question and says that answer predates the checks. Which question was left
   out is read from the wording, not from its position: a revised question takes the first-pass question with the
-  same text, else the one that shares most of its words, and what no revised question took was left out. A new
-  finding of the first pass that the revision does not list is not shown, and an objection names it. The
-  decision's text is no source of numbers for the answer; the results its roles cite are. The writer is given the
+  same text (case and spacing aside), else the one it shares most of its words with (the words they share out of
+  all the words of the two, so a long question that merely holds more of them is not preferred), and that one
+  only when the two share at least half of the words of the shorter: a rewording keeps most of its words, and a
+  question that shares fewer is another question, which takes no first answer's place. What no revised question
+  took was left out. A new
+  finding of the first pass that the revision does not list is not shown, and an objection names it; the
+  revision's findings are matched to the first pass's the same way. (Without the floor, a revision that answered
+  one question again and a new one in place of the second lost the second's first answer without a word. Saved
+  runs, 23 Nov: 63 hold both passes. Every revised question is a first-pass one word for word, 215 of 215, so no
+  question reads differently. Of 154 reworded or new findings, 4 had no first-pass finding left to take and 143
+  share at least half of the shorter one's words with the one they took. The floor changes the other 7. In one
+  run a new finding had taken a first-pass finding away from its own revision, which was left an unrelated one
+  (35% and 17% shared); each now takes its own. And 5 first-pass findings, in 5 runs, are now named as not in the
+  revision: each had been rewritten after the checks with a changed claim (35 to 46% shared; "complete loss of
+  one fibroblast subset" became "reduced, not lost"), so the objection names a claim the checks did not leave
+  standing, and the finding shown is the revision's, as before. Findings of one study share words whatever they
+  claim (a revised finding shares up to 55% with a first-pass finding it did not take), so no floor tells a
+  rewording from a new finding every time: at one half the mistake is an objection, not a silence.) The
+  sentences of the decision's roles are no source of numbers for the answer; the results they cite are, and so are
+  the decision's own counts (how many mechanisms were seated, compared and not heard, the places, the pairs put to
+  the PI and won, how the askings of first place went: `decide.own_counts`), which the writer is told to take from
+  it. The writer is given the
   decision's text whole; a text longer than its room is cut between lines, never inside one, and the text and an
-  objection say how many lines are missing. The circuits' own ranks are not changed by it. A contender whose
+  objection say how many lines are missing. Its first line is always kept and a line is never cut, so a text of
+  one line is given whole whatever its length, and what is kept may be longer than the room by its first line:
+  longer is the safe mistake (Q7). (The room is 20,000 characters; the longest line of the 47 saved decisions is
+  1,458 characters and their first lines 406 to 709, 23 Nov.) The circuits' own ranks are not changed by it. A contender whose
   advocate left no brief that can be used (A3: every write-up unreadable, or with no version, no step and no data
   left once checked) was not heard: the sentences about it say "could not be used", whichever it was. Its pairs
   are not put to the PI, it holds no place in the order, and the decision, the answer's material and the report
@@ -314,12 +368,19 @@ committed answer (through who has which job and the form a reply must take; pers
   from the counts. The answer then names both, the one ahead
   in the order first, says they could not be separated, commits to what holds under both (a treatment or a next
   step both support), and names the test that would separate them, from what the PI said would flip the pair and
-  the challenger's test. The PI chooses in every asking (A1); code declares the close call. Only the top pair is
-  asked again: a three-way tie below it is not looked for, and neither is a circle at the top (A ahead of B, B
-  ahead of C, C ahead of A, all with as many pairs won), where the order is the seating order and first place can
-  read as firm. No saved decision had one (0 of 30, 17 Nov).
-  [code: `decide.tally`, `decide.top_askings`, `decide.first_place`, `decide.heard`, `decide.no_order_words`,
-  `decide.fit_lines`, `runner._decide` (`unheard`, the confirming askings), `investigate.revised_reply`; prompt:
+  the challenger's test. The PI chooses in every asking (A1); code declares the close call. An answer that says
+  "first place remains open" reports the decision where the decision left first place unsettled (a seated
+  mechanism was not heard, the top two were not separated, the mechanisms at the top are level, or no order was
+  decided), and is no hedge there. Where the decision found first place firm, where it made no statement about a
+  leader the pairs did name, and where no decision was made, the same words are a hedge like any other and are
+  objected to; so is "remains unknown" everywhere, which is never the decision's word. Only the top pair is
+  asked again. Mechanisms level below it are shown as level and not asked again. When three or more are level at
+  the top (their pairs undecided or split, or a circle: A ahead of B, B ahead of C, C ahead of A, all with as
+  many pairs won), no pair is asked again, because one pair of three settles no first place: the decision makes
+  no statement about first place, the three are shown as level, and an objection says so. No saved decision had
+  three level at the top (0 of 47, 23 Nov).
+  [code: `decide.tally` (`_rank`), `decide.level_of`, `decide.top_askings`, `decide.first_place`, `decide.heard`, `decide.no_order_words`,
+  `decide.fit_lines`, `decide.first_unsettled` (the hedge), `runner._decide` (`unheard`, the confirming askings), `investigate.revised_reply`; prompt:
   `DECISION_BLOCK` in both answer passes; no code check that the answer's prose follows the order]
 - **A8. An entry shows its mechanism's place.** An entry of "Ruled out, and why" whose mechanism was seated records
   where that mechanism came in the order (its place, of how many heard), that it was seated and not heard, or,
@@ -331,6 +392,9 @@ committed answer (through who has which job and the form a reply must take; pers
   decision the entry is shown with: a place from an earlier decision is removed before the new one is set, also
   when there is no new decision. When first place is not separated (A7), the entries of both mechanisms of that
   pair say so in place of "first" and "second", and the report leaves "supported instead" out of both.
+  Mechanisms that are level (A7) show the one place they hold between them, never places of their own: "level
+  with 2 others in places 2 to 4 of the 5 mechanisms compared (the pairs did not order them)", or "joint first
+  with 1 other ..." at the top, where the report leaves "supported instead" out of each of them.
   [code: `decide.place_entries`, `report.ruled_out_section`, `runner.decide_and_answer` (the stage and
   `scripts/ruled_out_readout.py` both go through it); the page shows neither the place nor this omission yet:
   it prints an entry's "instead" as on main]
@@ -358,10 +422,13 @@ The `pi-ready` skill is the checklist for these rules.
   ends in "…". A sentence ends at ".", "!" or "?" before a capital, a bracket, a quote or a list number; it does
   not end at an abbreviation ("Dr.", "Fig.", "vs.", "approx.", "et al."), at a single letter (an initial, "group
   B.") or at a list number ("1."). Where that cannot be told, two sentences are kept as one: longer is the safe
-  mistake. Every text that loses sentences says so in an objection that names the part and how many (the answer,
+  mistake. Every text of the answer and of an entry that loses sentences says so in an objection that names the part
+  and how many (the answer,
   why it comes first, a runner-up, what argues against it, what would overturn it, the cheapest test, a new
   finding's parts, an entry's "instead" and "what would bring it back"), and a first sentence cut at a word is
-  reported as a cut. A check on the wording of an answer (a hedge) reads the answer as written, not only the part
+  reported as a cut. A role's text in the decision keeps whole sentences within its limit the same way, with no
+  objection for a sentence left out: the role's write-up is saved whole with the run's model calls, and the
+  decision's text as the writer is given it has its own rule (A7). A check on the wording of an answer (a hedge) reads the answer as written, not only the part
   kept. The limits, in characters: a question 300; an answer 1000; why first 700; against 1200; a runner-up's
   parts, what would overturn it and the cheapest test 500; a new claim 500 and why it is new 600; an entry's
   test 300, its "instead" and "what would bring it back" 600. (The limit was a cut at 600 characters; answers
@@ -375,8 +442,9 @@ The `pi-ready` skill is the checklist for these rules.
   "Smith et al." behind. A list that holds a number among its sentences is joined the same way; a list of
   anything else is no text and shows nothing. The decision's own limits, in characters: a mechanism's title 300
   and summary 1500; a brief's version 1500, a step 400, its bridge, prediction and test 800; a reading 800; the
-  challenger's observation and test 600, its text 1000; the PI's reason 800 and what would flip it 600; in an
-  objection a step is named by its first 80 characters, cut at a word.
+  challenger's observation and test 600, its text 1000; the PI's reason 800 and what would flip it 600; what a brief reports from the data 400; in an
+  objection a step is named by its first 80 characters, cut at a word, or at the 80th character when they hold no
+  space (one long word was given whole).
   [code: `investigate.as_text`, `investigate.sentences`, `investigate.whole`, `investigate.fit`, used by
   `check_question_answers` (and its `_plain`), `check_ruled_out`, `decide._s` and `decide._said`. Other stages
   still split sentences with the older `_sentences_of`]
@@ -431,15 +499,22 @@ The `pi-ready` skill is the checklist for these rules.
   all three were stopped, the JSON helper gives the call up without its usual retry. Every stopped send is written
   to the call log (marked `stopped`), so its cost is counted. The stop is random, not about the content: the same
   request, unchanged, was stopped once and answered twice (p043's K4 brief, 16 Nov), and it had cost one advocate
-  its brief in p064 and one in p043. The reply is recognised by its wording (a safety check, filter, system or
+  its brief in p064 and one in p043. The reply is recognised by its wording (a safety or content check, filter, system or
   classifier that stopped, cut off, flagged or ended the model's own reply, or "my previous response was stopped"
-  with no check named): anywhere in a reply shorter than 800 characters, which may say it after a few sentences
+  with no check named), read with its line breaks and runs of spaces as single spaces: anywhere in a reply shorter than 800 characters, which may say it after a few sentences
   of what it had found, and at the start (400 characters) of a longer one, where what follows may run long and a
   mention at the end is part of a write-up. What was stopped must be the reply: "it" is read as the reply only
-  where the check itself is named ("a safety check", or "the classifier" with no other word before it, as p043
-  gave it: "since the classifier stopped it partway through"), so "the doublet classifier flagged it as a
-  multiplet" is a sentence about the data. ("The classifier flagged it." alone still reads as a stop: it is the
-  shape of the wording that was seen, and a misreading costs a reply without JSON the retry it would get anyway.)
+  where the check itself is named ("a safety check", or "the classifier" or "a classifier" with no other word
+  before it, as p043 gave it: "since the classifier stopped it partway through"; also "cut it off"), so "the
+  doublet classifier flagged it as a multiplet" is a sentence about the data. So is anything flagged "as"
+  something, and the reply or output "of" something: "it was flagged by the classifier as a doublet" and "the
+  classifier flagged the output of that cluster" are the data's classifier at work. ("The classifier flagged
+  it." alone still reads as a stop: it is the shape of the wording that was seen. A misreading costs little: the
+  reply held no usable JSON, so it would have been asked again in any case, and it is sent again, up to the three
+  sends, in place of the JSON helper's one retry.) The wording is the LLM layer's and holds for every stage's
+  one-off calls; a change to it is no change to what a stage is asked to produce, so it bumps the stage whose
+  rule changed with it and no other (the wording before and after the second review of 23 Nov reads every saved
+  reply the same: 64,801 replies of 319 runs, 63 of them stopped, in 16 of the 33 kinds of call).
   A reply that holds usable JSON is always an answer. p043's answer revision came back in both of the last two forms, was not recognised,
   and the answer stayed unrevised without a word (replay v4, 16 Nov). This is best effort: a wording not seen before is missed, and then the caller's own check
   (JSON that does not parse, one retry) is what is left. [code: `llm.stopped_reply`, `LoggedLLM.complete`,
@@ -448,7 +523,7 @@ The `pi-ready` skill is the checklist for these rules.
   the cache under its own key, so a repeat is a new reply and a resumed run reads each draw back as it was. Draw
   0 is the request as it always was, so caches written before this rule stay valid. Used where one reply of the
   model would otherwise stand for its judgment: the readers' write-ups (A4) and first place (A7); and where one
-  unusable reply would otherwise silence a role: an advocate's write-up (A3). The challenger's write-up is still
+  unusable reply would otherwise silence a role or a step: an advocate's write-up (A3) and the seating (A2). The challenger's write-up is still
   one reply: when it cannot be read the challenge does not count, and an objection and the saved challenge say
   that the write-up could not be read (not that it named no rival). A challenge that names no rival, for
   whichever reason, is said in the answer's material and the report as a challenge that was not made, with the
@@ -529,9 +604,19 @@ Open questions the review raised:
   tests ended, and none the source's own decision and answer added after that (role threads, the answer's in-data
   checks): a stage that decides before its answer does not have them yet. It writes only into a folder that holds
   no stage file, says in its report which parts were redone, and fails when the submitter's question is left
-  without an answer. (Until 23 Nov a replay handed the source answer's checks to the roles: the nine runs of the
+  without an answer. What was redone is said as it happened: the read-out unless it was kept (`--answer-only`,
+  and every entry already has a standing), the decision only when one was made, the answer always. When no
+  decision was made the report says so and why: switched off for this replay (`--no-decide`), switched off in the
+  source run's config (`decide: false`, which a replay follows), or the reason the stage gave (fewer than two
+  mechanisms seated). (Until the second review of 23 Nov the banner named the decision as redone, with new tests
+  run by its roles, whenever `--no-decide` was absent.) A replay is a probe, not a build (S7): it writes its
+  stage file itself and records no code tree and no stage version (no `state.json`, no `code.json`), so
+  `build.problem` never reads it as one clean build (beside a source that records a tree it is a second, unnamed
+  tree, which the site builder and the scorer refuse; beside a source from before S7 the chain is listed as made
+  before S7). The commit a replay ran on is recorded where its result is reported (docs/STATUS.md), not in its
+  folder, and a replay is never published or scored as a run. (Until 23 Nov a replay handed the source answer's checks to the roles: the nine runs of the
   18 Nov re-take each had 17 to 25 such results in their pool; no decision or answer of the nine cites one.)
-  [code: `thread_results`, `refusal`; test: `tests/test_ruled_out_readout.py`]
+  [code: `thread_results`, `refusal`, `no_decision_why`, `decided`; test: `tests/test_ruled_out_readout.py`]
 
 ## S. How we change Mechanist (process)
 

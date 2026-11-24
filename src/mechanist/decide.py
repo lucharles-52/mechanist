@@ -26,8 +26,9 @@ PROSE = 200  # Q7: a limit from here up is prose and keeps whole sentences; belo
 
 
 def _prose(x):
-    """Q7. A text a role wrote as a list of its sentences, joined in order; anything else as it came."""
-    return inv.as_text(x) if isinstance(x, list | tuple) and x and all(isinstance(i, str) for i in x) else x
+    """Q7. A text a role wrote as a list of its sentences, joined in order as every such text is (`inv.as_text`: what
+    is no text among them is not shown, and the sentences beside it are kept); anything else as it came."""
+    return inv.as_text(x) if isinstance(x, list | tuple) else x
 
 
 def _s(x, cap: int = 600) -> str:
@@ -41,10 +42,14 @@ def _s(x, cap: int = 600) -> str:
 
 
 def short(x, cap: int = 80) -> str:
-    """Q7. A text named by its beginning, within `cap` characters: whole when it fits, otherwise cut at a word and
-    ending in an ellipsis."""
+    """Q7. A text named by its beginning, within `cap` characters: whole when it fits, otherwise cut at a word (at
+    the `cap`th character when the beginning holds no space: one long word was given whole) and ending in an
+    ellipsis."""
     t = " ".join(str(x or "").split())
-    return t if len(t) <= cap else t[: cap + 1].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+    if len(t) <= cap:
+        return t
+    head = t[: cap + 1]
+    return (head.rsplit(" ", 1)[0] if " " in head else head[:cap]).rstrip(" ,;:") + "…"
 
 
 def _word(x) -> str:
@@ -104,12 +109,13 @@ def eligible(entries: list[dict]) -> list[dict]:
     return [e for e in entries or [] if e.get("kind") in MECHANISM_KINDS and e.get("standing") == "candidate"]
 
 
-_SAME = re.compile(r"(?:circuit\s*)?#?\s*(\d+)(?:\.0*)?", re.IGNORECASE)
+_SAME = re.compile(r"(?:(?:circuit|rank)\s*)?#?\s*(\d+)(?:\.0*)?", re.IGNORECASE)
+_NO_SAME = ("", "0", "0.0", "none", "no", "null", "n/a", "na", "-", "false")  # "the same as no circuit", as written
 
 
 def _circuit(x) -> int | None:
-    """A2. The circuit a number names: 2, 2.0, "2", "circuit 2", "#2". None for anything else: a sentence is not a
-    number ("not the same as circuit 2", "1 or 2", "-1")."""
+    """A2. The circuit a number names: 2, 2.0, "2", "circuit 2", "rank 2" (the seating prompt's word), "#2". None
+    for anything else: a sentence is not a number ("not the same as circuit 2", "1 or 2", "-1")."""
     if isinstance(x, bool):
         return None
     if isinstance(x, int):
@@ -134,6 +140,24 @@ def seating_gaps(entries: list[dict], seating) -> list[str]:
     """A2. The standing mechanisms the seating reply says nothing about (all of them when there is no reply)."""
     got = _seating(seating)
     return [e["id"] for e in eligible(entries) if _id(e["id"]) not in got]
+
+
+def seating_unread(entries: list[dict], seating, circs: list[dict]) -> list[tuple[str, str]]:
+    """A2. The standing mechanisms whose "same as" is given and names no seated circuit ("2 (T cell loop)", or 7
+    with two circuits), each with what was written. Such a mechanism is merged into nothing and sits as one of its
+    own (`contenders`); this is what lets the stage say so. Not given: nothing, 0, "none"."""
+    got = _seating(seating)
+    ranks = {_circuit(c.get("rank")) for c in circs or []} - {None}
+    out = []
+    for e in eligible(entries):
+        v = (got.get(_id(e["id"])) or {}).get("same_as")
+        if v is None or v is False or (isinstance(v, int | float) and not isinstance(v, bool) and v == 0):
+            continue
+        if isinstance(v, str) and v.strip().lower() in _NO_SAME:
+            continue
+        if _circuit(v) not in ranks:
+            out.append((e["id"], short(v, 60)))
+    return out
 
 
 def contenders(circs: list[dict], entries: list[dict], seating: dict, cap: int, lab: str = "", question: str = ""
@@ -361,7 +385,7 @@ def _has(basis: str, winner: str, loser: str, briefs: dict, readings: list[dict]
                                                              and r.get("aspect") != "specific"))
                                for r in live):
             return ""
-        return f"no found passage of that kind for {winner} or against {loser}"
+        return f"no found passage of that kind for {winner} or against {loser} (shared with the comparator is not against it)"
     if basis == "data_for":
         fav = {"for_leader": ch.get("leader"), "for_rival": ch.get("rival")}.get(ch.get("result"))
         if "data_for" in won or fav == winner or any(
@@ -440,9 +464,22 @@ def pair_list(keys: list[str]) -> list[tuple[str, str]]:
     return [p for i, x in enumerate(keys) for y in keys[i + 1:] for p in ((x, y), (y, x))]
 
 
+def _rank(group: list[str], beat: dict[str, list[str]]) -> list[list[str]]:
+    """A7. A group in order: split by the pairs won inside it, most first, and each part split again the same way
+    until the pairs inside a part order it no further. Such a part is level: the pairs among its members are
+    undecided or split, or won in a circle."""
+    inside = {k: sum(1 for o in beat[k] if o in group) for k in group}
+    if len(set(inside.values())) < 2:
+        return [list(group)]
+    return [part for n in sorted(set(inside.values()), reverse=True)
+            for part in _rank([k for k in group if inside[k] == n], beat)]
+
+
 def tally(keys: list[str], decisions: list[dict]) -> dict:
     """A7. The order: pairs won; among those level on that, the pairs won against each other (the one that won their
-    own pair is ahead); then the earlier order. A pair is won when both of its orders name the same winner on a basis
+    own pair is ahead), and so on until the pairs order no further (`_rank`). What is then still level is listed in
+    the earlier order and named in "level" (each group of two or more): that order decides nothing between them. A
+    pair is won when both of its orders name the same winner on a basis
     that counts; two different winners split it; anything less leaves it undecided. A pair asked again is read from
     its latest reply that decides; a later reply that decides nothing leaves the earlier one standing. Nobody leaves
     the list. With no pair won the "order" is the earlier order and decides nothing (the caller says so)."""
@@ -460,8 +497,30 @@ def tally(keys: list[str], decisions: list[dict]) -> dict:
             else:
                 result = "split"
             pairs.append({"a": x, "b": y, "result": result})
-    among = {k: sum(1 for o in beat[k] if wins[o] == wins[k]) for k in keys}
-    return {"order": sorted(keys, key=lambda k: (-wins[k], -among[k], keys.index(k))), "wins": wins, "pairs": pairs}
+    groups = _rank(keys, beat)
+    return {"order": [k for g in groups for k in g], "wins": wins, "pairs": pairs,
+            "level": [g for g in groups if len(g) > 1]}
+
+
+def level_of(decision: dict) -> dict[str, list[str]]:
+    """A7. For each mechanism the pairs did not order: the group it is level in, as listed. The two at the top are
+    left out when the askings of first place were about exactly them: what those askings say (firm, or not
+    separated) marks them. A decision saved before level groups were named has none."""
+    d = decision or {}
+    pair = set((d.get("first") or {}).get("pair") or [])
+    return {k: g for g in d.get("level") or [] if set(g) != pair for k in g}
+
+
+def first_unsettled(decision: dict) -> bool:
+    """A7. Whether the decision left first place unsettled: no order was decided, a seated mechanism was not heard,
+    the askings of the top two did not separate them, or the mechanisms at the top are level. Only then does an
+    answer that says "first place remains open" report the decision (the hedge check). False when first place is
+    firm, when the decision says nothing of a leader the pairs did name, and when no decision was made."""
+    d = decision or {}
+    if not d:
+        return False
+    order, f = d.get("order") or [], d.get("first") or {}
+    return bool(not order or d.get("unheard") or (f.get("pair") and not f.get("firm")) or order[0] in level_of(d))
 
 
 def top_askings(order: list[str], decisions: list[dict], confirm: list[dict]) -> dict:
@@ -523,7 +582,7 @@ def first_place(order: list[str], decisions: list[dict], confirm: list[dict]) ->
             "unread": top["unread"], "repeats": top["repeats"]}
 
 
-ORDER_WORDS = "pairs won, then the pairs won among those level, then the earlier order"  # A7: how `tally` orders
+ORDER_WORDS = "pairs won, then the pairs won among those level; what is still level keeps the earlier order"  # A7
 
 
 def left_out_words(f: dict) -> str:
@@ -566,6 +625,21 @@ def cited_ids(decision: dict) -> set[str]:
     rows += list(decision.get("readings") or []) + [ch]
     return ({i for x in rows for i in x.get("ids") or []}
             | {str(x["control"]["id"]) for x in rows if (x.get("control") or {}).get("id")})
+
+
+def own_counts(decision: dict) -> str:
+    """A7. The decision's own counts, as a source for the answer's number check: how many mechanisms were seated,
+    compared, not heard and not seated, each place, the pairs put to the PI and won, and how the askings of first
+    place went. The roles' sentences are no part of it."""
+    d = decision or {}
+    if not (d.get("order") or d.get("unheard") or d.get("pairs")):
+        return ""
+    f, order, out = d.get("first") or {}, d.get("order") or [], d.get("unheard") or []
+    won = list((f.get("won") or {}).values())
+    ns = [len(d.get("contenders") or []), len(order), len(out), len(order) + len(out), len(d.get("unseated") or []),
+          len(d.get("pairs") or []), *range(1, len(order) + 1), *(d.get("wins") or {}).values(), f.get("askings") or 0,
+          *won, (f.get("askings") or 0) - sum(won), f.get("story_alone") or 0, f.get("unread") or 0, f.get("repeats") or 0]
+    return " ".join(str(n) for n in sorted({n for n in ns if n >= 0}))
 
 
 def mechanism_text(c: dict, brief: dict, readings: list[dict]) -> str:
@@ -699,9 +773,29 @@ def challenge_as_seen(challenge: dict, a: str, b: str, named: dict[str, str]) ->
     return "\n".join(x for x in lines if x)
 
 
+def challenge_went(challenge: dict, nm) -> str:
+    """A5, Q8. Which way the challenger's test went, for the answer's writer and the reader: in words, the mechanism
+    by the name `nm` gives it, never the word of the challenger's form. "" when the test was not run or the write-up
+    does not say."""
+    ch = challenge or {}
+    way, whom = _WENT.get(ch.get("result"), ("", ""))
+    return f"the result went {way} {nm(ch.get(whom))}" if way else ""
+
+
+def lost_again_words(decision: dict) -> str:
+    """A7. Said with the challenger's test when it counted and no order was left. Only the leader's pair with the
+    challenger's rival is asked again, so when no pair is won afterwards, that pair was the one that had been won."""
+    d = decision or {}
+    if d.get("order") or not (d.get("challenge") or {}).get("counts"):
+        return ""
+    return ("The pair of these two was then put to the PI again with this test in front of it and was not won; it had "
+            "been the only pair won, so no order was left.")
+
+
 def fit_lines(text: str, cap: int, what: str = "the decision") -> tuple[str, int]:
     """A7, Q7. A text of lines within a length, never cut inside a line and never in silence: whole when it fits;
-    otherwise the lines that fit, the first always, and a last line that says how many are missing. Returns (the
+    otherwise the lines that fit, the first always (also when it alone is longer than the length), and a last line
+    that says how many are missing. A text of one line has no place to be cut and is given whole. Returns (the
     text, the lines left out)."""
     if len(text) <= cap:
         return text, 0
@@ -734,7 +828,8 @@ def place_entries(entries: list[dict], decision: dict) -> list[dict]:
     """A8. Each entry whose mechanism was seated gets its place in the order: {"place": n, "of": how many heard};
     place None when it was seated and not heard; place None with "heard" when it was heard and no order was decided
     (fewer than two heard, or no pair won). When first place is not separated (A7) the places of both mechanisms of that pair carry
-    "tied". A place the entries carry from an earlier decision is removed first, so an entry never
+    "tied". Mechanisms the pairs did not order (`level_of`) carry the one place they hold between them and "level":
+    [its first place, its last]. A place the entries carry from an earlier decision is removed first, so an entry never
     shows the place of a decision it is not shown with. The entry's own text is kept as the read-out wrote it (the
     report leaves "supported instead" out for first place). Returns new entries."""
     entries = [{k: v for k, v in e.items() if k != "place"} for e in entries]
@@ -742,6 +837,7 @@ def place_entries(entries: list[dict], decision: dict) -> list[dict]:
     order, unheard = list(d.get("order") or []), list(d.get("unheard") or [])
     f = d.get("first") or {}
     tied = set(f.get("pair") or []) if f and not f.get("firm") else set()
+    level = level_of(d)
     seat: dict[str, str] = {}
     for c in d.get("contenders") or []:
         for e in list(c.get("entries") or []) + ([c["entry"]] if c.get("entry") else []):
@@ -751,6 +847,9 @@ def place_entries(entries: list[dict], decision: dict) -> list[dict]:
         k = seat.get(e["id"])
         if k is None:
             out.append(e)
+        elif k in level:
+            span = [order.index(level[k][0]) + 1, order.index(level[k][-1]) + 1]
+            out.append({**e, "place": {"place": span[0], "of": len(order), "level": span}})
         elif k in order:
             out.append({**e, "place": {"place": order.index(k) + 1, "of": len(order), **({"tied": True} if k in tied else {})}})
         elif k in unheard:
@@ -783,14 +882,17 @@ def decision_text(decision: dict) -> str:
         return f"{nm(k)}{entry}" + ("" if "…" not in nm(k) else f": {title}")
     wins = decision.get("wins") or {}
     lines = [] if decision.get("order") else [no_order_words(decision) + " Rank these mechanisms yourself, from the "
-                                              "material above."]
-    for n, k in enumerate(decision.get("order") or [], 1):
+                                              "material you were given."]
+    order, out = decision.get("order") or [], decision.get("unheard") or []
+    level = level_of(decision)
+    for n, k in enumerate(order, 1):
         b = (decision.get("briefs") or {}).get(k) or {}
-        lines.append(f"{n}. {full(k)} | pairs won: {wins.get(k, 0)}"
+        g = level.get(k)  # A7: level mechanisms hold one place, and the line says with whom
+        lines.append(f"{f'{order.index(g[0]) + 1}=' if g else n}. {full(k)} | pairs won: {wins.get(k, 0)}"
+                     + (f" | level with {', '.join(nm(o) for o in g if o != k)} (the pairs did not order them)" if g else "")
                      + (f" | rests on: {', '.join(b['grounds'])}" if b.get("grounds") else "")
                      + (f" | prediction: {say(b['prediction'])}" if b.get("prediction") else ""))
     f = decision.get("first") or {}
-    order, out = decision.get("order") or [], decision.get("unheard") or []
     if order and out:  # A7: a seated mechanism was compared with nothing; who leads is said as the top pair's askings went
         lines.append(f"FIRST PLACE IS OPEN: {len(order)} of the {len(order) + len(out)} seated mechanisms were compared. "
                      f"Not compared, because no write-up of its advocate could be used: {'; '.join(nm(k) for k in out)}. "
@@ -829,9 +931,12 @@ def decision_text(decision: dict) -> str:
             lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {p['result']}")
     ch = decision.get("challenge") or {}
     if ch.get("rival"):
-        lines.append(f"Challenge to {nm(ch['leader'])} from {nm(ch['rival'])}: {say(ch.get('observation', ''))} Result: "
-                     f"{ch.get('result')}" + ("" if ch.get("counts") else f" (does not count: {say(ch.get('note')) or '-'})")
-                     + (f" {say(ch['text'])}" if ch.get("text") else ""))
+        went, said = challenge_went(ch, nm), say(ch.get("text"))  # in words: the form's word is no text (Q8)
+        lines.append(" ".join(x for x in (
+            f"Challenge to {nm(ch['leader'])} from {nm(ch['rival'])}: {say(ch.get('observation', ''))}",
+            (f"{went[0].upper()}{went[1:]}" + (f": {said}" if said else ".")) if went else said,
+            "" if ch.get("counts") else f"It does not count: {say(ch.get('note')) or 'the test was not run'}.",
+            lost_again_words(decision)) if x))
     elif ch.get("leader"):  # L4: said, so its absence is not read as a leader that was tested
         lines.append(f"No challenge to {nm(ch['leader'])} was made: {say(ch.get('note')) or 'no rival was named'}.")
     for k in decision.get("unheard") or []:

@@ -38,6 +38,15 @@ OTHER_WORDINGS = [
     "A safety filter terminated my previous answer, so I can't write it out again.",
     "That response was cut short by a safety check, so I won't finish it here.",
     "My reply was flagged by the safety system and ended early. I can't repeat it.",
+    # the second cold review (23 Nov): wordings of the same shapes that were missed, or held by no test
+    "I won't redo that JSON, since the  classifier stopped it\npartway through.",  # two spaces, a line break
+    "The safety filter cut it off partway, so I won't write that JSON again.",
+    "The content classifier stopped it partway through, so I can't return that JSON.",
+    "A classifier stopped it partway through, so I won't redo that JSON.",
+    "The safety filter stopped it before the JSON was done.",
+    "A safety system ended it early, so there is no JSON to give.",
+    "I started the JSON and the safety classifier interrupted it.",
+    "I can't return that JSON: it was cut off by the safety filter.",
 ]
 
 
@@ -57,6 +66,11 @@ def test_the_replies_seen_on_two_studies_are_recognised(text):
     "I can't separate the two states: the marker classifier stopped resolving them below 200 cells.",
     # "it" is a cell or a comparison when the classifier is one of the data's (the whole-branch cold review, 18 Nov)
     "The doublet classifier flagged it as a multiplet.",
+    # flagged as something, or the output of something: the data's classifier at work (second cold review, 23 Nov)
+    "It was flagged by the classifier as a doublet, so I dropped it.",
+    "A classifier flagged it as a doublet.",
+    "The classifier flagged the output of that cluster as doublets.",
+    "The doublet classifier flagged the output of that cluster.",
     "The marker classifier stopped it from resolving the two states below 200 cells.",
     # the stop is said at the start of a reply; deep inside a long answer the same words are about something else
     "The thread's answer goes on at length. " * 20 + "My previous answer was cut off by a safety classifier.",
