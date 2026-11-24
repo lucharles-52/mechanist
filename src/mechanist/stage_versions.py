@@ -104,7 +104,19 @@ STAGE_VERSIONS: dict[str, int] = {
     # dropped is no step, so such a brief is asked for again; open with nothing said of the top pair "lists" the
     # first; a challenge that was not made is said in the answer's material and the report, with the reason, and an
     # unreadable challenger write-up is saved as that (SPEC A3, A5, A7, L4, 2026-11-18)
-    "ruled_out": 19,
+    # 20 (cold review of the whole branch, `git diff ship..roles`): when no pair is won no order is decided (the
+    # seating order was given as the order, with a leader and a challenge), also after the challenger's test; level
+    # on pairs won, the one that won their own pair is ahead; "shared with the comparator" is no ground against a
+    # mechanism on any basis; a positive control is a test that ran in these data; the seating is asked for
+    # whenever a mechanism stands (also with no circuit), asked again when it cannot be read, and a mechanism it
+    # left out, or fewer than two seated, is said; the PI is shown no seat label and the challenger's test in
+    # words; a dropped sentence leaves no piece of itself (answer, entries, decision) and a decision too long for
+    # the answer's prompt is cut between lines and said; "first place remains open" is no hedge; a reworded
+    # question keeps its revised answer and the one left out keeps its first; a text written as a list is never
+    # printed as one; "the doublet classifier flagged it" is no stopped reply; the revision is told that an order
+    # stands only when one was decided
+    # (SPEC A2, A3, A6, A7, A8, Q7, L3, 2026-11-23)
+    "ruled_out": 20,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

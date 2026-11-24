@@ -1803,15 +1803,25 @@ MECHANISM 1
 MECHANISM 2
 {two}{challenge}{lab}"""
 
+# A6: the challenger's test that counts, in words (decide.challenge_as_seen), the two named as in this asking
+PAIR_CHALLENGE = """
+
+THE CHALLENGER'S TEST (it counts):
+{challenge}"""
+
 DECISION_BLOCK = """
 
-THE DECISION (made before this answer: every pair of mechanisms was put to the PI in both seat orders with "only one
-can go to the bench first: which?", and code kept only the bases the roles' material carries). Write the answer from
-this order: the first mechanism that bears on a part of the question is the committed call for that part, and the
-others stay live as runners-up, each with what would flip its pair. The order replaces your own ranking of these
-mechanisms: do not reorder it. Where you disagree with a pair, say so and name the observation that would settle
-it. A circuit keeps its circuit rank; when the decision places it differently, give both. Take numbers from the
-results the decision cites (their R ids), not from its sentences. The submitter has not seen this table: name a
+THE DECISION (made before this answer: every pair of the mechanisms compared was put to the PI in both seat orders
+with "only one can go to the bench first: which?", and code kept only the bases the roles' material carries). Write
+the answer from this order: the first mechanism that bears on a part of the question is the committed call for that
+part, and the others stay live as runners-up, each with what would flip its pair. The order replaces your own
+ranking of these mechanisms: do not reorder it. Where you disagree with a pair, say so and name the observation that
+would settle it. A circuit keeps its circuit rank; when the decision places it differently, give both. Take measured
+values from the results and findings the decision cites (their R and F ids), not from its sentences; how many
+mechanisms were compared and how the askings went are the decision's own counts, and those you take from it. Where
+the decision says that no order was decided, there is none to write from: rank the mechanisms yourself from the
+material, say in plain words that they were compared and the comparison decided no order between them, and present
+none of them as its winner. The submitter has not seen this table: name a
 mechanism as its circuit or in a few words of what it proposes, and say where it came in plain words ("first of the
 mechanisms compared, because ...", with their number as the decision gives it), never as a rank or a label of the
 decision.
@@ -1844,12 +1854,14 @@ what each check found, in "checked" and "against", and do not reorder the decide
 about re-ranking applies only to answers the decision does not place."""
 
 
-def seat(llm: LoggedLLM, tag: str, user: str) -> dict:
+def seat(llm: LoggedLLM, tag: str, user: str, draw: int = 0) -> dict | None:
+    """The seating reply by entry id; None when it cannot be read (A2: it is then asked for again, `draw` a fresh
+    draw of the same request, L4). A reply that seats nobody is a reply: {}."""
     def parse(d):
         if not isinstance(d, dict) or not isinstance(d.get("seats"), list):
             raise TypeError("expected {seats: [...]}")
         return {str(x.get("id")): x for x in d["seats"] if isinstance(x, dict)}
-    return _ask(llm, tag, SEAT_SYSTEM, user, parse) or {}
+    return _ask(llm, tag, SEAT_SYSTEM, user, parse, draw=draw)
 
 
 def role_readout(llm: LoggedLLM, tag: str, system: str, user: str, key: str | None = None, draw: int = 0):

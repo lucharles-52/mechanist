@@ -676,6 +676,107 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
               or a pair) varies as in the first test; the p043 margin above. Not done: a cold review of de9819f
               or of the branch as a whole (`git diff ship..roles`), which is owed before any merge. Nothing is
               merged, pushed or published.
+          - **Cold review of the whole branch (reviewers run 18 Nov; findings acted on 18 and 23 Nov).** Approved by
+            the user ("Yes, review"). Two fresh subagents, each told it had no context beyond the repository and kept
+            read-only, were given `docs/SPEC.md`, `AGENTS.md`, the repo and `git diff 9527f0f..00ad1a1` without this
+            file (32 commits, about 4,200 lines), and were told not to read this file. One read for where the code
+            contradicts the spec, changes behaviour without a rule or a stage number, or can show a reader a false
+            sentence; the other for correctness bugs, silent failures and weak tests, and it changed the code in small
+            ways to see whether a test noticed. Every finding was checked against the code before it was acted on; the
+            rule was changed first, then the tests were seen red, then the code. The fixes are in the commit that adds
+            this entry: `ruled_out` 20; SPEC A2, A3, A6, A7, A8, Q7, L3 and the new B8. That commit has had no cold
+            review of its own.
+            - Fixed, what a decision may rest on. A reading "against" on "specific" (the mechanism is shared with the
+              comparator) that rested on a paper counted as literature against the losing mechanism; it is now no
+              ground against a mechanism on any basis (A6, E6; `decide._has`). A positive control had only to be an id
+              the role held, so a call that failed or a retrieved paper passed as one; it must now be a test that ran
+              in these data, and so must the result that vouches for it (A3, E2; `decide._control`, for the readers
+              and for the challenger).
+            - Fixed, who is seated (A2). An id the seating reply wrote in another case ("n03") left that mechanism
+              unplaced, in silence; "same as a circuit" was read from the first digits of any sentence ("not the same
+              as circuit 2" merged the mechanism into circuit 2); the seating was not asked for when the run had no
+              circuit; a reply that could not be read was taken for an empty one. Now ids match whatever their case,
+              only a number or "circuit 2" names a circuit, the seating is asked for whenever a mechanism stands and
+              asked again when it cannot be read (up to `decide_reads`, a fresh draw each time), and a mechanism the
+              reply left out, a seating that was never read, and fewer than two seated are each said in the
+              objections.
+            - Fixed, what the PI is shown (A6, Q8). Seat labels stood inside the roles' sentences, and a challenge
+              that counted was handed over as the saved record (seat labels, the form's words). The two mechanisms are
+              now "mechanism 1" and "mechanism 2" throughout, and the challenger's test is put in sentences
+              (`decide.as_seen`, `challenge_as_seen`, `agents.PAIR_CHALLENGE`).
+            - Fixed, the order (A7, A8). Two mechanisms level on pairs won kept the seating order even when one had
+              won the pair between them; the winner of their own pair is now ahead. With no pair won the seating order
+              was given as the decided order, with a leader, a challenger and a first place; now no order is decided
+              (also when the pair asked again after the challenger's test is won no more), and the decision, the
+              answer's prompt, the report and the entries say that the mechanisms were compared and no order was
+              decided. The revision after the checks is told that an order stands only when one was decided.
+            - Fixed, text a reader sees (Q7, E10, A8). A sentence dropped for a number left a piece of itself behind
+              ("Smith et al." was taken for a sentence) in the decision, the answer and the ruled-out entries. A
+              decision longer than 20,000 characters was cut wherever that fell, in silence; it is now cut between
+              lines, and the text and an objection say how many lines are missing. A step named in an objection was
+              cut inside a word. "First place remains open", which the decision asks the answer to say, was flagged as
+              a hedge. A reworded question in the revision was counted as the one left out, so the wrong first answer
+              was kept. An answer field written as a list with a number or a record in it was printed as a list. Two
+              circuits of one rank got one name. A challenge whose result was written off the form was noted as "the
+              test was not run". The report said that undecided pairs "keep their earlier order" and that a level pair
+              is treated "as joint first", and headed the briefs' column "Rests on".
+            - Fixed, a stopped reply (L3). "The doublet classifier flagged it" in an answer was taken for a reply the
+              safety filter had stopped, and the request was sent again. A bare "it" now counts only when a safety
+              check is named or the classifier has no other name. "The classifier flagged it." is still read as a stop
+              (said in the rule).
+            - Fixed, the replay script (new rule B8). `scripts/ruled_out_readout.py` handed the roles the results that
+              the source's own decision and answer had added, would write into any folder but the source, said
+              "nothing else was rerun" when the decision had run new tests, and ended as a success when the question
+              got no answer. It now gives the results the stage had when its stress tests ended, refuses a folder that
+              holds a stage file, says what was redone, and fails the job when the question is left without an answer.
+            - Answered and left, with the reason. (1) L3 acts on every stage's calls (`llm.py`) and only `ruled_out`
+              has a new number: a new number for the stages that make the circuits would send every published study a
+              candidate for review, for a change that only asks again for a reply that was stopped. Left for the merge
+              decision. (2) The report's wording changed with no new `SITE_VERSION`: the page builder
+              (`scripts/build_site.py`, `build.py`) does not read `report.md`, and the report stage takes every stage
+              as its input, so it is rebuilt when `ruled_out` reruns. (3) `READING_SYSTEM` tells a reader that a
+              reading against without its control "counts as silent", and does not say that the control must be a test
+              that ran in these data. In code such a reading keeps its word, is marked "does not count" with the
+              reason, and weighs nothing in a pair, which is the effect the prompt states; what the readers are told
+              is left as it was in the nine runs. (4) `ANSWER_REVISE_SYSTEM` still says "Re-rank where the results
+              move your belief (a runner-up can become the top answer)": the line is older than the branch, and with a
+              decided order the paragraph added to that prompt (`REVISE_DECISION`) limits it to answers the decision
+              does not place. (5) The decision as given to the answer's writer names the challenge's result by the
+              form's word ("for_rival"): it is the writer's material, not text a reader sees, and the answers, new
+              findings and reports of the nine re-take runs hold none of the form's words (0 in 9).
+            - Tests. 45 new tests (16 in `tests/test_decide.py`, 19 in `tests/test_decide_stage.py`, 5 in
+              `tests/test_presentation.py`, 5 in the new `tests/test_ruled_out_readout.py`) and 2 new cases in
+              `tests/test_llm_stopped.py`. 31 of the tests and both cases were seen red before the code (11, 11, 4 and
+              5 by file). The other 14 pin behaviour that had no test: 13 for the 17 small changes to the code that
+              reviewer 2 found the suite let through, 1 for the entries' sentences. Those 17 and 3 of the fixes' own
+              were made again on scratch copies of the final code (`runs/_probes/roles_review_20261123/mutate.py`): 20
+              of 20 now fail the suite. Suite: 588 passed, 1 skipped (541 passed, 1 skipped at 00ad1a1). `ruff check
+              src tests scripts`: 100 findings, the same 100 as at 00ad1a1.
+            - The nine runs of the re-take, read again against the fixed code (`runs/_probes/roles_review_20261123/
+              recheck_nine.py`, read-only). The same in 9 of 9: who is seated (every seating reply was read at the
+              first asking and left no standing mechanism out), the order and first place recomputed from the saved
+              replies, and a pair won in every run. Two runs (p061 r1, r2) are level on pairs won at the top and keep
+              their order under the new rule for level mechanisms. No basis credited to the PI is one the fixes drop
+              (5 readings against on "specific" exist, none of them counted), and no positive control was accepted in
+              any run, so the stricter control changes nothing there. Each decision's text is 9,014 to 15,153
+              characters, so none was cut. The replays' pools held 17 to 25 results of the source's own decision and
+              answer (p064 18, p043 25, p061 17 in each run); no decision cites one, and no decision or answer names
+              one. No answer drew an objection of the kinds the answer fixes touch.
+            - What that re-reading cannot show, because prompts changed. In 8 of 9 runs (all but p043 r5) the
+              challenge counted and the pair was put to the PI again with the challenge as the saved record, which the
+              fixed code now words in sentences: the askings that settled first place in those 8 runs were made with a
+              prompt the fixed code no longer sends. Seat labels stood in 3 of the 220 readings shown to the PI (p043
+              r4, p061 r1, r2) and in the challenger's own words in 5 of 9 runs. The answer's prompt (the decision
+              block) and the replay's pool (B8) differ too. The pass of the re-take therefore stands for de9819f, not
+              for this commit; whether the nine runs are taken again on the fixed code is for the user to decide (a
+              mark would be written here before any run).
+            - Open after this review. `inv.valid_control` has four other callers (`evidence_verdict`,
+              `check_accounting`, `check_drylab_summary`, `check_ruled_out`), unchanged from `ship`, in the stages
+              that make and test the circuits. Read on 23 Nov: each hands it only results that ran (`check_ruled_out`
+              adds the ids the entry's own tests cite), so a failed call is kept out there; none refuses a retrieved
+              paper as the control itself. Closing that is a change on `ship` with its own tests and stage numbers,
+              and those numbers send every published study a candidate for review: one for the merge decision. The
+              safety filter still stops the p043 B-cell advocate's write-up. Nothing is merged, pushed or published.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
@@ -825,6 +926,13 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
 5. Seven back-updated studies each have a circuit review candidate waiting (`backupdate.py approve/reject`), and
    their owners have not been emailed. The p045 email stays held.
 6. `check_coherence`'s cap of 9 players: keep it or recalibrate. Five published circuits now exceed it.
+7. (23 Nov) Branch `roles`, after its whole-branch cold review (recorded under "Making first place stable"):
+   (a) take the nine-run test again on the fixed code, or not: the review's fixes reword the PI's prompt where the
+   challenger's test is put to it again, and the answer's prompt, so the 18 Nov pass stands for de9819f only; (b) the
+   commit with the review's fixes needs a cold review of its own before any merge; (c) at a merge, whether the stages
+   other than `ruled_out` get a new number for L3 (a stopped reply is sent again in every stage); (d) the safety
+   filter still stops the p043 B-cell advocate's write-up; (e) whether the stricter positive control goes into
+   `inv.valid_control` for the other stages (a change on `ship`).
 
 ## Data hygiene
 

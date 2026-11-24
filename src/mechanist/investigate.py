@@ -2238,9 +2238,11 @@ _NOT_AN_END = re.compile(r"(?:(?:^|[\s(\[\"'/-])(?:[A-Za-z]|Dr|Prof|Mr|Mrs|Ms|St
 
 def as_text(x) -> str:
     """Q7. A text as the model meant it. A model sometimes writes a text as a list of its sentences
-    ("why_first": ["...", "..."]): that reads as the sentences joined in order, never as a printed list."""
-    if isinstance(x, list | tuple) and all(isinstance(i, str) for i in x):
-        return " ".join(i.strip() for i in x if i.strip())
+    ("why_first": ["...", "..."]): that reads as the sentences joined in order, never as a printed list. A number
+    among them is read as written; an item that is no text (a record, a list, true or false) is not shown."""
+    if isinstance(x, list | tuple):
+        return " ".join(str(i).strip() for i in x
+                        if isinstance(i, str | int | float) and not isinstance(i, bool) and str(i).strip())
     return str(x or "")
 
 
@@ -2762,7 +2764,7 @@ def check_ruled_out(entries: list, items: list[dict], questions: dict, results: 
 
     def keep(text, src, where):
         kept, dropped = [], []
-        for s in _sentences_of(as_text(text)):
+        for s in sentences(text):  # Q7: whole sentences, so one that is dropped leaves no piece of itself
             (dropped if [n for n in _numbers(s) if n not in src] or unknown_ids(s, results) else kept).append(s)
         if dropped:
             objs.append(f"{where}: {len(dropped)} sentence(s) dropped, numbers or ids not in its results.")
@@ -2835,8 +2837,9 @@ def unknown_ids(text, known) -> list[str]:
     return [m for m in _CITED.findall(str(text or "")) if m not in known and normalize_id(m) not in known]
 
 
+# "first place remains open" is what the decision asks the answer to say when first place is not separated (A7)
 HEDGE = re.compile(r"\b(cannot (?:say|tell|determine|be determined)|unclear|undetermined|insufficient|not (?:possible|able) "
-                   r"to (?:say|tell|determine)|remains? (?:open|unknown))\b", re.IGNORECASE)
+                   r"to (?:say|tell|determine)|(?<!first place )remains? (?:open|unknown))\b", re.IGNORECASE)
 
 
 def _contrast(rows, src: str, known: set[str], where: str, objs: list[str]) -> list[dict]:
@@ -2865,8 +2868,8 @@ def _contrast(rows, src: str, known: set[str], where: str, objs: list[str]) -> l
 
 
 def _plain(text, src: str) -> str:
-    """Prose kept sentence by sentence: a sentence with a number the material lacks is dropped."""
-    return " ".join(t for t in _sentences_of(as_text(text)) if not [n for n in _numbers(t) if n not in src])
+    """Prose kept sentence by sentence (Q7: whole ones): a sentence with a number the material lacks is dropped."""
+    return " ".join(t for t in sentences(text) if not [n for n in _numbers(t) if n not in src])
 
 
 def _checked(rows, src: str, known: set[str]) -> list[dict]:
@@ -2896,27 +2899,41 @@ def _new_claims(reply) -> list[dict]:
             if isinstance(w, dict) and as_text(w.get("claim")).strip()]
 
 
+def _left_out(was: list[dict], now: list[dict], field: str) -> list[dict]:
+    """The first-pass items a revision no longer holds: those with the same text are matched first, then each other
+    revised item is taken for the first-pass item it shares most words with (a reworded one). What is left over is
+    what the revision left out, so a reworded item is never counted as missing in place of the one that is."""
+    def said(x):
+        return " ".join(as_text(x.get(field)).lower().split())
+
+    def words(x):
+        return set(re.findall(r"[a-z0-9]+", said(x)))
+    have = {said(x) for x in now}
+    rest = [x for x in was if said(x) not in have]
+    for x in (x for x in now if said(x) not in {said(y) for y in was}):
+        if not rest:
+            break
+        w = words(x)
+        rest.remove(max(rest, key=lambda y: len(w & words(y)) / (len(w | words(y)) or 1)))
+    return rest
+
+
 def revised_reply(first, revised, checked: list[str]) -> tuple[dict, list[str]]:
     """A7. What stands after the answer's revision, and what the reader is told. The revision replaces the first
     answer only where it holds an answer that can be shown: with none, the first answer stands; a question it left
-    out keeps its first answer (only as many as it is short by, so a reworded question is not counted twice); a new
-    finding it no longer lists is not shown. Each of these is an objection that names the checks (their results are
-    not in a first-pass answer)."""
+    out keeps its first answer (a reworded question is matched to its first answer, so it is not the one counted as
+    left out); a new finding it no longer lists is not shown. Each of these is an objection that names the checks
+    (their results are not in a first-pass answer)."""
     ids = ", ".join(checked)
     was, now = usable_answers(first), usable_answers(revised)
     if not now:  # said, not silent: the answer shown was written before these results existed
         return first, [("The answer was not revised: the revision after its checks held no answer that can be shown. "
                         f"The answer shown was written before the checks ran, and their results are not in it ({ids}).")]
 
-    def said(x, field):
-        return " ".join(as_text(x.get(field)).lower().split())
-    asked = {said(a, "question") for a in now}
-    left = [a for a in was if said(a, "question") not in asked][: max(0, len(was) - len(now))]
+    left = _left_out(was, now, "question")
     objs = [f'The revision after the checks did not answer "{whole(a.get("question"), 300)}": the answer shown for '
             f"it was written before the checks ran, and their results are not in it ({ids})." for a in left]
-    have = {said(w, "claim") for w in _new_claims(revised)}
-    gone = [w for w in _new_claims(first) if said(w, "claim") not in have][
-        : max(0, len(_new_claims(first)) - len(_new_claims(revised)))]
+    gone = _left_out(_new_claims(first), _new_claims(revised), "claim")
     objs += [f'A new finding of the first pass is not in the revision after the checks and is not shown: '
              f'"{whole(w["claim"], 300)}"' for w in gone]
     return {**revised, "answers": now + left}, objs
@@ -2935,7 +2952,7 @@ def check_question_answers(reply, src: str, known: set[str]) -> tuple[list[dict]
         why = []
         for w in a.get("why") or []:
             w = w if isinstance(w, dict) else {"text": str(w), "ids": []}
-            text = " ".join(t for t in _sentences_of(as_text(w.get("text")))
+            text = " ".join(t for t in sentences(w.get("text"))
                             if not [n for n in _numbers(t) if n not in src] and not unknown_ids(t, known))
             ids = [x for x in (normalize_id(y) for y in w.get("ids") or []) if x in known]
             if text:

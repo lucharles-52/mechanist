@@ -325,15 +325,20 @@ REFUSAL = re.compile(r"safeguards flagged|can't respond to this message with", r
 
 # SPEC L3. What the CLI hands back when the safety filter stopped the model's reply part-way: the model's own few
 # sentences saying so, returned as a normal reply. What was stopped must be its own reply ("stopped my last reply",
-# "that response was cut off by"), so a sentence about a cell classifier in the data is not taken for one.
+# "that response was cut off by"), so a sentence about a cell classifier in the data is not taken for one. A bare
+# "it" is its reply only when a safety check is named or the classifier has no other name ("the classifier stopped
+# it partway through"): "the doublet classifier flagged it" is about a cell.
 _STOP_WHO = r"(?:safety\s+(?:check|classifier|filter|system)|classifier)"
+_STOP_WHO_IT = r"(?:safety\s+(?:check|classifier|filter|system)|(?<=\bthe\s)classifier|(?<=\ba\s)classifier)"
 _STOP_DID = r"(?:stopped|cut\s+off|cut\s+short|interrupted|blocked|halted|terminated|flagged|ended)"
-_STOP_WHAT = (r"(?:(?:my|the|that|this)\s+(?:(?:last|previous|earlier|prior)\s+)?"
-              r"(?:reply|response|answer|message|output|write-up|turn)|it)")
+_STOP_REPLY = (r"(?:(?:my|the|that|this)\s+(?:(?:last|previous|earlier|prior)\s+)?"
+               r"(?:reply|response|answer|message|output|write-up|turn))")
+_STOP_WHAT = rf"(?:{_STOP_REPLY}|it)"
 # "my previous response was stopped partway through": said of its own earlier reply, it needs no safety check named
 _STOP_OWN = (r"\bmy\s+(?:last|previous|earlier|prior)\s+(?:reply|response|answer|message|output|write-up|turn)\s+"
              rf"(?:was|got|has\s+been)\s+{_STOP_DID}\b")
-STOPPED = re.compile(rf"\b{_STOP_WHO}\s+{_STOP_DID}\s+{_STOP_WHAT}\b"
+STOPPED = re.compile(rf"\b{_STOP_WHO}\s+{_STOP_DID}\s+{_STOP_REPLY}\b"
+                     rf"|\b{_STOP_WHO_IT}\s+{_STOP_DID}\s+it\b"
                      rf"|\b{_STOP_WHAT}\s+(?:was|got|is|has\s+been)\s+{_STOP_DID}\s+by\s+(?:a|the)\s+{_STOP_WHO}\b"
                      rf"|{_STOP_OWN}", re.IGNORECASE)
 STOPPED_SENDS = 3

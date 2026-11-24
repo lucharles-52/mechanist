@@ -6,7 +6,9 @@ the answer's own in-data checks query the cell data, so run it on a compute node
     uv run python scripts/ruled_out_readout.py --from runs/<run with ruled_out.json> --out runs/<new>
 
 The new folder records its source like a partial rerun (scripts/run_stage.py), so pages and reports built from it
-follow the earlier stages back through the source run.
+follow the earlier stages back through the source run. It must hold no stage file of its own. The decision and the
+answer are given the results the stage had when its stress tests ended, not those the source's own decision and answer
+added afterwards. The job fails when the submitter's question is left without an answer.
 """
 
 from __future__ import annotations
@@ -23,6 +25,39 @@ from mechanist.runner import RunConfig, Runner
 THREAD_CHECKS = ("Numbers not found",)  # objections from the stress-test threads themselves, kept as they were
 
 
+def refusal(src: Path, out: Path) -> str:
+    """Why --out cannot be written to ("" when it can). A replay reads every other stage through its source, so a
+    stage file already in the folder would be read in place of the source's, and a run would get a second ruled-out
+    stage. A replay that died part-way left none (it writes its one stage file last) and can use its folder again."""
+    if out == src:
+        return "--out must be a new folder, not the source run"
+    held = sorted(p.name for p in out.glob("*.json")) if out.is_dir() else []
+    if held:
+        return (f"--out already holds stage files ({', '.join(held[:4])}{', ...' if len(held) > 4 else ''}): "
+                f"give a new folder, a replay never writes into a run")
+    return ""
+
+
+def thread_results(ro: dict, entries=()) -> list[dict]:
+    """The stage's results as they stood when its stress tests ended: those of its threads and any a kept entry
+    cites. The source's own decision and answer added theirs after that (role threads, the answer's checks); a
+    stage that decides now does not have them yet, so a replay does not hand them to its roles either."""
+    ids = {i for q in ro.get("questions") or [] for i in q.get("result_ids") or []}
+    ids |= {i for e in entries for t in e.get("tests") or [] for i in t.get("ids") or []}
+    return [x for x in ro.get("results") or [] if x.get("id") in ids]
+
+
+def decided(decision: dict, decide_on: bool, objections: list[str]) -> str:
+    """The decision in the script's last line: the order, or in words why there is none."""
+    if decision.get("order"):
+        return "decided order: " + ", ".join(decide.names(decision).get(k, k) for k in decision["order"])
+    if decision:
+        words = decide.no_order_words(decision).rstrip(".")
+        return words[0].lower() + words[1:]
+    why = next((o.split(": ", 1)[1].rstrip(".") for o in objections if o.startswith("No decision was made: ")), "")
+    return f"no decision ({why or 'no reason was given'})" if decide_on else "no decision (switched off with --no-decide)"
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--from", dest="src", type=Path, required=True, help="a run folder with ruled_out.json")
@@ -32,8 +67,8 @@ def main() -> None:
     ap.add_argument("--no-decide", action="store_true", help="skip the decision before the answer (SPEC A)")
     a = ap.parse_args()
     src, out = a.src.resolve(), a.out.resolve()
-    if out == src:
-        raise SystemExit("--out must be a new folder, not the source run")
+    if refusal(src, out):
+        raise SystemExit(refusal(src, out))
     cfg = RunConfig.from_yaml(src / "config.yaml")
     ctx, _res = load_run(src)
     ro = ctx.get("ruled_out")
@@ -42,27 +77,34 @@ def main() -> None:
     r = Runner(cfg, out)
     r.event(stage="ruled_out", action="inputs", source=str(src), loaded=[k for k in ctx if k != "ruled_out"])
     circs, _ms = r._agenda(ctx)
-    every = {x.id: x for x in r._prior_results(ctx)}
     qs = [Question.model_validate(q) for q in ro.get("questions") or []]
-    if a.answer_only and ro.get("entries") and all("standing" in e for e in ro["entries"]):
+    kept = bool(a.answer_only and ro.get("entries") and all("standing" in e for e in ro["entries"]))
+    had = thread_results(ro, ro["entries"] if kept else ())
+    every = {x.id: x for x in r._prior_results({**ctx, "ruled_out": {**ro, "results": had}})}
+    if kept:
         entries, robjs = ro["entries"], []  # the read-out already carries a call per entry: keep it
     else:
         entries, robjs = r.readout_ruled_out(circs, ro["items"], qs, every)
     done = r.decide_and_answer(ctx, circs, entries, every, qs, decide_on=not a.no_decide)  # exactly as the stage does
     entries, decision, answers, whats_new = (done[k] for k in ("entries", "decision", "answers", "whats_new"))
     new = {**ro, "entries": entries, "decision": decision, "answers": answers, "whats_new": whats_new,
-           "results": list(ro.get("results") or []) + [c.model_dump() for c in done["results"]],
+           "results": had + [c.model_dump() for c in done["results"]],
            "objections": ([o for o in ro.get("objections") or [] if o.startswith(THREAD_CHECKS)] + robjs
                           + done["objections"])}
     (out / "ruled_out.json").write_text(json.dumps(new, indent=1, default=str))
     ctx["ruled_out"] = new
     md, _ = report.build(cfg, ctx, out)
     head, _, rest = md.partition("\n\n")
-    (out / "report.md").write_text(f"{head}\n\n> **Read-out only.** The ruled-out stage's read-out and answer were "
-                                   f"redone on the stress tests of `{src.name}`; nothing else was rerun.\n\n{rest}")
+    redone = ([] if kept else ["the read-out"]) + ([] if a.no_decide else [
+        "the decision before the answer (its roles ran new tests in the data)"]) + ["the answer and its own checks"]
+    (out / "report.md").write_text(
+        f"{head}\n\n> **A replay of the ruled-out stage.** Redone on the stress tests of `{src.name}`: "
+        f"{', '.join(redone)}. Every earlier stage is that run's, unchanged.\n\n{rest}")
     print(f"wrote {out / 'ruled_out.json'}: {len(entries)} entries, {len(answers)} answers, "
-          f"{len(whats_new)} new findings, {len(new['objections'])} objections; decided order: "
-          f"{', '.join(decide.names(decision).get(k, k) for k in decision.get('order') or []) or 'no decision'}")
+          f"{len(whats_new)} new findings, {len(new['objections'])} objections; "
+          f"{decided(decision, not a.no_decide, done['objections'])}")
+    if r._question_text(ctx) and not answers:  # said to the job as well as on the page: a run with no answer failed
+        raise SystemExit(f"{out}: the submitter's question was not answered (the objections in ruled_out.json say why)")
 
 
 if __name__ == "__main__":

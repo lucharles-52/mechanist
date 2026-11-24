@@ -2270,21 +2270,41 @@ class Runner:
         the test counts; then the pair at the top asked again, to say whether first place is firm or the top two are
         not separated (A7). A contender whose advocate left no write-up that can be used (A3) was not heard: it
         is not ranked and is named as such (A7); with fewer than two heard the decision carries no order. Returns
-        (the decision, the role threads' new results, objections). ({}, [], []) when it is switched off or fewer
-        than two mechanisms sit."""
+        (the decision, the role threads' new results, objections). ({}, [], []) when it is switched off; no decision
+        and an objection when fewer than two mechanisms sit (A2); a decision without an order when no pair was won
+        (A7)."""
         if not self.cfg.decide:
             return {}, [], []
         lab, question = self.cfg.lab_results, self._question_text(ctx)
-        seating = {}
-        if circs and decide.eligible(entries):
-            seating = agents.seat(self.llm, "decide:seat", agents.SEAT_USER.format(
+        standing, seating, sobjs = decide.eligible(entries), None, []
+        if standing:  # A2: asked whenever a mechanism still stands, also with no circuit to compare it with
+            user = agents.SEAT_USER.format(
                 question=question or "(none given)",
-                circuits="\n".join(f"{c.get('rank')}: {c.get('title', '')}. {str(c.get('summary', ''))[:800]}" for c in circs),
-                entries="\n".join(f"{e['id']}: {e['claim']} | {str(e.get('because', ''))[:400]}"
-                                  for e in decide.eligible(entries)), lab=agents.lab_text(lab)))
-        seated, unseated = decide.contenders(circs, entries, seating, self.cfg.decide_contenders, lab, question)
+                circuits="\n".join(f"{c.get('rank')}: {c.get('title', '')}. {str(c.get('summary', ''))[:800]}"
+                                   for c in circs) or "(none)",
+                entries="\n".join(f"{e['id']}: {e['claim']} | {str(e.get('because', ''))[:400]}" for e in standing),
+                lab=agents.lab_text(lab))
+            asked = max(1, self.cfg.decide_reads)
+            for n in range(asked):  # a reply that cannot be read is asked for again, a fresh draw (L4) each time
+                seating = agents.seat(self.llm, "decide:seat" + (f":draw{n + 1}" if n else ""), user, draw=n)
+                if seating is not None:
+                    break
+            gaps = decide.seating_gaps(entries, seating)
+            who = "; ".join(f'{e["id"]} ("{decide.short(e.get("claim"))}")' for e in standing if e["id"] in gaps)
+            taken = (f'{"it is" if len(gaps) == 1 else "each is"} taken as "other": not merged into a circuit, no '
+                     f"standing from the bench results or the question, not set aside as an artefact")
+            if seating is None:  # a seat given without the seating call is never silent
+                sobjs.append(f"The seating could not be read ({asked} repl{'y' if asked == 1 else 'ies'}), so the "
+                             f"standing mechanisms were placed without it: {who}; {taken}.")
+            else:
+                if n:
+                    sobjs.append(f"The seating is reply {n + 1}: the {n} before it could not be read.")
+                if gaps:
+                    sobjs.append(f"The seating reply left out {who}; {taken}.")
+        seated, unseated = decide.contenders(circs, entries, seating or {}, self.cfg.decide_contenders, lab, question)
         if len(seated) < 2:
-            return {}, [], []
+            return {}, [], sobjs + [(f"No decision was made: fewer than two mechanisms were seated ({len(seated)}), so "
+                                     f"there was nothing to compare.")]
         keys = [c["key"] for c in seated]
         by_key = {c["key"]: c for c in seated}
         table = "\n".join(f"{c['key']}: {c['title']}. {c['summary']}" for c in seated)
@@ -2302,7 +2322,7 @@ class Runner:
         n0 = len(qs)
         qs, res, tobjs = self._thread_loop(ctx, qs, list(every.values()), 1, len(seeds), "decision role", "decide",
                                            seeds, hyps=None)
-        objs = [o.text for o in tobjs]
+        objs = sobjs + [o.text for o in tobjs]
 
         # the findings stage's contrasts are data of this run too (A3): a role may cite one by its F id
         fpool = {f["id"]: ToolResult(id=f["id"], tool=decide.FINDING, args={}, ok=True,
@@ -2346,7 +2366,7 @@ class Runner:
             elif n:
                 objs.append(f"The advocate's brief for {c['key']} is write-up {n + 1}: the {n} before it could not be used.")
             briefs[c["key"]] = brief
-            objs += [f"{c['key']}: {s['step'][:80]}: {s['note']}" for s in briefs[c["key"]]["steps"] if s["note"]]
+            objs += [f"{c['key']}: {decide.short(s['step'])}: {s['note']}" for s in briefs[c["key"]]["steps"] if s["note"]]
         for rd, aspects in decide.ASPECTS.items():
             q = thread(agents.READER_MARKS[rd])
             raws = []
@@ -2378,17 +2398,19 @@ class Runner:
                 objs.append(f"The {rd} gave no reading for: {', '.join(miss)}.")
             readings += got
         phen = self.cfg.disease_phenotype or "(not given)"
+        named = decide.names({"contenders": seated})
 
         def ask(pairs, tag, challenge=None, again=0):
             """Each pair put to the PI once. `again` n is the n-th confirming asking of a pair that was already asked
             (A7): the same prompt as a fresh draw (L4), tagged with the asking it repeats."""
             def one(pair):
                 a, b = pair
+                seen = decide.as_seen(named, a, b)  # A6: no seat label; the two are "mechanism 1" and "mechanism 2"
                 user = agents.PAIR_USER.format(
                     question=question or "(none given)", phenotype=phen, lab=agents.lab_text(lab),
-                    one=decide.mechanism_text(by_key[a], briefs[a], readings),
-                    two=decide.mechanism_text(by_key[b], briefs[b], readings),
-                    challenge=("\n\nTHE CHALLENGER'S TEST (it counts): " + json.dumps(challenge, ensure_ascii=False))
+                    one=decide.in_words(decide.mechanism_text(by_key[a], briefs[a], readings), seen),
+                    two=decide.in_words(decide.mechanism_text(by_key[b], briefs[b], readings), seen),
+                    challenge=agents.PAIR_CHALLENGE.format(challenge=decide.challenge_as_seen(challenge, a, b, named))
                     if challenge else "")
                 reply = agents.decide_pair(self.llm, f"{tag}:{a}:{b}" + (f":again{again}" if again else ""), user, draw=again)
                 return decide.check_pair(reply, a, b, briefs, readings, challenge, src=user, known=pool())
@@ -2402,6 +2424,28 @@ class Runner:
                      "questions": [q.model_dump() for q in qs[n0:]]}, [r for r in res if r.id not in set(every)], objs)
         decisions = ask(decide.pair_list(heard), "decide:pair")
         t = decide.tally(heard, decisions)
+
+        def open_pairs(t):
+            return [f"{p['a']} against {p['b']}: {p['result']} (no order from this pair)" for p in t["pairs"]
+                    if p["result"] in ("split", "undecided")]
+
+        def no_order(t, challenge):
+            """A7. No pair was won: the pairs gave no order. No leader, no challenger (or, after its test, no first
+            place to ask about); what was compared is kept, and the seating order is not given as a ranking."""
+            n = len(t["pairs"])
+            objs.extend(open_pairs(t))
+            objs.append("No pair was won" + (" once the challenger's test was put to the PI" if challenge else "")
+                        + f" ({n} pair{'' if n == 1 else 's'} put to the PI, each undecided or split): no order was "
+                        f"decided. The order the mechanisms were seated in is not a ranking.")
+            self.event(stage="ruled_out", action="decision", order=[], wins=t["wins"], first={}, unheard=unheard,
+                       seated=[c.get("entry") or f"circuit {c.get('rank')}" for c in seated],
+                       challenge=challenge.get("result") or "not_run")
+            return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings,
+                     "decisions": decisions, "challenge": challenge, **t, "order": [], "unheard": unheard,
+                     "confirm": [], "first": {}, "questions": [q.model_dump() for q in qs[n0:]]},
+                    [r for r in res if r.id not in set(every)], objs)
+        if not any(t["wins"].values()):
+            return no_order(t, {})
         leader, rival = t["order"][0], t["order"][1]
         table = "\n".join(f"{c['key']}: {c['title']}. {c['summary']}" for c in seated if c["key"] in heard)  # its rivals
         n1 = len(qs)
@@ -2424,8 +2468,9 @@ class Runner:
         if challenge["counts"]:  # the leader's pair with that rival is asked again, the test in front of the PI
             decisions += ask([(leader, challenge["rival"]), (challenge["rival"], leader)], "decide:pair2", challenge)
             t = decide.tally(heard, decisions)
-        objs += [f"{p['a']} against {p['b']}: {p['result']} (no order from this pair)" for p in t["pairs"]
-                 if p["result"] in ("split", "undecided")]
+            if not any(t["wins"].values()):  # A7: asked again, the pair that had been won is won no more
+                return no_order(t, challenge)
+        objs += open_pairs(t)
         # A7: first place asked again. The pair at the top, in both seats, as it last stood: with the challenger's
         # test in front of the PI when it counts and is about that pair. The replies are kept apart from the order.
         x, y = t["order"][0], t["order"][1]
@@ -2489,14 +2534,15 @@ class Runner:
         novelty = "\n".join([f"- [{c.get('novelty')}] {c.get('claim')}" for c in nv.get("claims") or [] if isinstance(c, dict)]
                             + ([f"Publishability: {(nv.get('publishability') or {}).get('verdict')}: "
                                 f"{(nv.get('publishability') or {}).get('why')}"] if nv.get("publishability") else []))
-        dtext = decide.decision_text(decision or {})
+        # A7, Q7: the decision whole; when it is too long for its room, cut between lines and said (also below)
+        dtext, dlost = decide.fit_lines(decide.decision_text(decision or {}), 20000)
         user = agents.ANSWER_USER.format(question=question, disease=self.cfg.disease,
                                          comparators=", ".join(f'"{g}"' for g in others) or "(none)",
                                          reference=ds.reference_group or "(none)", novelty=novelty[:12000] or "(not run)",
                                          phenotype=self.cfg.disease_phenotype or "(not given)",
                                          circuits=circ[:30000] or "(none)", roles=roles[:20000] or "(none)",
                                          ruled_out=neg[:40000] or "(none)", lab=agents.lab_text(self.cfg.lab_results),
-                                         decision=agents.DECISION_BLOCK.format(decision=dtext[:20000]) if dtext else "")
+                                         decision=agents.DECISION_BLOCK.format(decision=dtext) if dtext else "")
         cited = {i for e in entries for t in e["tests"] for i in t["ids"]}
         cited |= decide.cited_ids(decision or {})  # the results the decision's roles cite; its sentences are no source
         _ds, fs, _c = self._findings(ctx, self.cfg.investigate_digest)
@@ -2510,7 +2556,9 @@ class Runner:
         if checked:  # the checks and tests the answer named, run on this data: the PI revises with their results
             rtext = "\n\n".join(f"[{r.id}] {r.tool}({json.dumps(r.args, ensure_ascii=False)}): {r.summary[:2500]}"
                                  for r in checked)
-            dblock = agents.REVISE_DECISION + agents.DECISION_BLOCK.format(decision=dtext[:20000]) if dtext else ""
+            # A7: "the order stands" is said only when an order was decided; without one the block says so itself
+            stands = agents.REVISE_DECISION if (decision or {}).get("order") else ""
+            dblock = stands + agents.DECISION_BLOCK.format(decision=dtext) if dtext else ""
             revised = agents.answer_question(self.llm, "ruled_out:answer_revise", agents.ANSWER_REVISE_USER.format(
                 first=json.dumps(first, ensure_ascii=False)[:40000], results=rtext[:60000], decision=dblock),
                 system=agents.ANSWER_REVISE_SYSTEM)
@@ -2519,6 +2567,9 @@ class Runner:
             src += " " + rtext
             known |= {r.id for r in checked if r.ok}
         answers, new, objs = inv.check_question_answers(reply, src, known)
+        if dlost:
+            cobjs = cobjs + [(f"The decision was too long for the answer's prompt: its last {dlost} line"
+                              f"{' was' if dlost == 1 else 's were'} not shown to the answer's writer.")]
         return answers, new, cobjs + objs, checked
 
     MAX_CHECKS, MAX_TESTS = 12, 6

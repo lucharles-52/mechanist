@@ -55,6 +55,9 @@ def test_the_replies_seen_on_two_studies_are_recognised(text):
     "The doublet classifier flagged these cells, which blocked the comparison.",
     "IL-6 signalling was blocked in the classifier-defined responders (R0003).",
     "I can't separate the two states: the marker classifier stopped resolving them below 200 cells.",
+    # "it" is a cell or a comparison when the classifier is one of the data's (the whole-branch cold review, 18 Nov)
+    "The doublet classifier flagged it as a multiplet.",
+    "The marker classifier stopped it from resolving the two states below 200 cells.",
     # the stop is said at the start of a reply; deep inside a long answer the same words are about something else
     "The thread's answer goes on at length. " * 20 + "My previous answer was cut off by a safety classifier.",
     "In the earlier run the response was stopped partway through by the 12-hour limit, so two tests are missing.",

@@ -300,3 +300,66 @@ def test_the_roles_are_shown_a_seat_label_no_gene_is_written_like():
     assert f'"key": "{decide.SEAT}1"' in agents.READING_SYSTEM and f'"rival": "{decide.SEAT}2"' in agents.CHALLENGE_SYSTEM
     _seated, keys = _seats(3)
     assert keys == ["SEAT1", "SEAT2", "SEAT3"]
+
+
+# ---- the whole-branch cold review (18 Nov): the answer's own checks ----
+def test_a_dropped_sentence_leaves_no_piece_of_itself_behind():
+    """Q7. The answer's prose was split where an abbreviation ends ("et al."), so a sentence dropped for a number the
+    material lacks left its first words in the text that was shown."""
+    cited = "Alpha is 2.1 in the disease. Smith et al. (2020) reported 9.9 elsewhere."
+    kept = "Alpha is 2.1 in the disease."
+    a = _answer(why_first=cited, against=cited, why=[{"text": cited, "ids": []}],
+                checked=[{"what": "alpha by group", "result": cited, "ids": ["R0001"]}])
+    w = {"claim": "Alpha marks the disease", "kind": "positive", "expected": cited, "observed": cited, "so": cited}
+    out, new, _objs = inv.check_question_answers({"answers": [a], "whats_new": [w]}, "Alpha: 2.1", {"R0001"})
+    assert out[0]["why_first"] == kept and out[0]["against"] == kept
+    assert out[0]["why"] == [{"text": kept, "ids": []}] and out[0]["checked"][0]["result"] == kept
+    assert [new[0][k] for k in ("expected", "observed", "so")] == [kept] * 3
+
+
+def test_a_dropped_sentence_of_a_ruled_out_entry_leaves_no_piece_either():
+    item = {"id": "N01", "kind": "alternative", "claim": "The myeloid loop", "recorded": "set aside", "source": "circuits",
+            "ids": [], "reason": "Alpha: 2.1", "question_id": ""}
+    cited = "Alpha is 2.1 in the disease. Smith et al. (2020) reported 9.9 elsewhere."
+    out, objs = inv.check_ruled_out([{"id": "N01", "verdict": "not_shown", "because": cited, "power": cited}], [item], {}, {})
+    assert out[0]["because"] == "Alpha is 2.1 in the disease." == out[0]["power"]
+    assert "N01: 1 sentence(s) dropped, numbers or ids not in its results." in objs
+
+
+def test_saying_that_first_place_remains_open_is_not_a_hedge():
+    """A7. The decision tells the answer's writer to say so when first place is not separated."""
+    a = _answer(answer="The stromal loop is listed first, but first place remains open between it and the myeloid loop.")
+    _out, _new, objs = inv.check_question_answers({"answers": [a]}, "", set())
+    assert not any("hedges" in o for o in objs)
+    _out, _new, objs = inv.check_question_answers({"answers": [_answer(answer="What drives the lesion remains open.")]}, "", set())
+    assert "A1 hedges instead of betting on the top-ranked answer." in objs
+
+
+def test_a_reworded_question_is_matched_before_the_one_the_revision_left_out():
+    """A7. The revision reworded two questions and left the middle one out: the first-pass answer kept was the first
+    that did not match word for word (a question the revision had answered), and the one left out was lost unsaid."""
+    first = {"answers": [_answer(question="Does the stromal loop drive the lesion?", answer="First-pass one."),
+                         _answer(question="Which drug should be tried first?", answer="First-pass two."),
+                         _answer(question="What starts the myeloid influx?", answer="First-pass three.")],
+             "whats_new": [{"claim": "The stromal loop is closed by ligand alpha."},
+                           {"claim": "Plasma cells arrive only in old lesions."},
+                           {"claim": "The myeloid influx precedes the ulcer."}]}
+    revised = {"answers": [_answer(question="Does the stromal loop drive the lesion (question 1)?", answer="Revised one."),
+                           _answer(question="What starts the influx of myeloid cells?", answer="Revised three.")],
+               "whats_new": [{"claim": "Ligand alpha closes the stromal loop."},
+                             {"claim": "The influx of myeloid cells precedes the ulcer."}]}
+    kept, said = inv.revised_reply(first, revised, ["R0001"])
+    assert [a["answer"] for a in kept["answers"]] == ["Revised one.", "Revised three.", "First-pass two."]
+    assert len(said) == 2
+    assert "did not answer" in said[0] and "Which drug should be tried first?" in said[0]
+    assert "is not shown" in said[1] and "Plasma cells arrive only in old lesions." in said[1]
+
+
+def test_a_list_with_a_number_or_a_record_in_it_is_never_printed_as_a_list():
+    """Q7. A text written as a list was read as prose only when every item was a string."""
+    assert inv.as_text(["It is the loop.", 3]) == "It is the loop. 3"
+    assert inv.as_text([{"x": 1}]) == ""
+    assert inv.as_text(["First.", {"x": 1}, None, True, 2.5, " Second. "]) == "First. 2.5 Second."
+    out, _new, _objs = inv.check_question_answers(
+        {"answers": [_answer(answer=["Yes, the stromal loop.", 3], kill=[{"x": 1}])]}, "", set())
+    assert out[0]["answer"] == "Yes, the stromal loop. 3" and out[0]["kill"] == ""

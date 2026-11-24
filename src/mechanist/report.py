@@ -832,40 +832,41 @@ def decision_section(ctx: dict) -> list[str]:
     """How the order behind the answer was decided (docs/SPEC.md, section A): the mechanisms in the decided order,
     each pair with its winner, what the choice rests on and what would flip it, and the challenger's test."""
     d = (ctx.get("ruled_out") or {}).get("decision") or {}
-    if not (d.get("order") or d.get("unheard")):
+    if not (d.get("order") or d.get("unheard") or d.get("pairs")):
         return []
     by_key = {c["key"]: c for c in d.get("contenders") or []}
 
     named = decide.names(d)
 
-    def name(k):
-        return by_key[k]["title"] if k in by_key else k
+    def name(k):  # by its title; a contender without one by the name it has everywhere else (Q8), never by nothing
+        return (by_key.get(k) or {}).get("title") or named.get(k, k)
 
     def say(t):  # Q8: a role's sentence with seat labels replaced by the mechanisms' names
         return decide.in_words(t, named)
     not_heard = ("Not heard, so not ranked (the advocate's write-up could not be used; still candidates, and their "
                  "absence from the order says nothing against them): " + "; ".join(name(k) for k in d.get("unheard") or []) + ".")
-    if not d.get("order"):  # A7: fewer than two advocates heard
-        return ["## How the order was decided", "",
-                ("No order was decided: fewer than two of the mechanisms' advocates could be heard, so no pair was "
-                 "put to the PI. The answer above was written without a decided order."), "", not_heard, ""]
-    L = ["## How the order was decided", "",
-         (("Every pair of the mechanisms that were heard" if d.get("unheard") else "Every pair of mechanisms")
-          + " was put to the PI with one question: only one can go to the bench first, which? "
-          "Each pair was asked once in each seat. An evidence basis counts only when the roles' material "
-          "carries it: a quoted bench result or paper, results of this run, or a test against the other mechanism that "
-          "had a positive control. A choice made on argument alone is marked. Last place is still a candidate."), "",
-         "| # | Mechanism | From | Pairs won | Rests on |", "|---|---|---|---|---|"]
-    for n, k in enumerate(d["order"], 1):
+    asked = (("Every pair of the mechanisms that were heard" if d.get("unheard") else "Every pair of mechanisms")
+             + " was put to the PI with one question: only one can go to the bench first, which? "
+             "Each pair was asked in both seats, so that the first seat is no advantage. An evidence basis counts only "
+             "when the roles' material carries it: a quoted bench result or paper, results of this run, or a test "
+             "against the other mechanism that had a positive control. A choice made on argument alone is marked.")
+    if not d.get("order"):  # A7: fewer than two advocates heard (no pair was asked), or no pair won
+        L = ["## How the order was decided", "",
+             (f"{asked} {decide.no_order_words(d)} What came of each pair is listed below." if d.get("pairs") else
+              f"{decide.no_order_words(d)} So no pair was put to the PI."), ""]
+    else:
+        L = ["## How the order was decided", "", f"{asked} Last place is still a candidate.", "",
+             "| # | Mechanism | From | Pairs won | Its brief carries |", "|---|---|---|---|---|"]
+    for n, k in enumerate(d.get("order") or [], 1):
         c, b = by_key.get(k) or {}, (d.get("briefs") or {}).get(k) or {}
         src = (f"circuit {c.get('rank')}" if c.get("source") == "circuit" and c.get("rank") is not None
                else f"entry {c['entry']}" if c.get("entry") else "-")
         L.append(f"| {n} | {name(k)} | {src} | {(d.get('wins') or {}).get(k, 0)} | "
                  f"{', '.join(BASIS_WORDS.get(g, g) for g in b.get('grounds') or []) or 'argument only'} |")
-    L.append("")
+    L += [""] if d.get("order") else []
     f = d.get("first") or {}
     out = d.get("unheard") or []
-    if out:  # A7: a seated mechanism was compared with nothing
+    if out and d.get("order"):  # A7: a seated mechanism was compared with nothing
         k = len(d["order"])
         lead = decide.lead_words(f, d["order"], name)  # as the askings of the top pair went
         L += [(f"**First place is open.** {k} of the {k + len(out)} seated mechanisms were compared. Not compared, "
@@ -892,9 +893,9 @@ def decision_section(ctx: dict) -> list[str]:
                    + (f" ({_times(none)} its choice rested on nothing the material carries)" if none else "") + "."
                    + (f" {_times(alone).capitalize()} it chose on argument alone, with no evidence basis." if alone else "")
                    + (f" In the pair itself the PI never named {name(a)} on a basis that counts: it is listed first by the order of the table "
-                      f"(pairs won, ties in the earlier order)." if not won.get(a) and won.get(b) else "")
+                      f"({decide.ORDER_WORDS})." if not won.get(a) and won.get(b) else "")
                    + (f" {left}" if left else "") +
-                   " The table keeps them in the order the first askings gave; the answer treats them as joint first."
+                   " The order of these two in the table decides nothing between them."
                    + (f" What the PI said would make it choose the other: {settle}" if settle else "")), ""]
     latest = decide.latest_replies(d.get("decisions"))
     for p in d.get("pairs") or []:
@@ -909,7 +910,7 @@ def decision_section(ctx: dict) -> list[str]:
         else:
             L.append(f"- {name(p['a'])} and {name(p['b'])}: " + (
                 "the two askings named different winners; no order from this pair." if p["result"] == "split"
-                else "no choice on a basis that counts; they keep their earlier order."))
+                else "no choice on a basis that counts; no order from this pair."))
     ch = d.get("challenge") or {}
     if ch.get("rival"):
         L += ["", f"**Challenge to the leader.** What would put {name(ch['rival'])} ahead of {name(ch['leader'])}: "
@@ -1017,9 +1018,9 @@ def ruled_out_section(ctx: dict) -> list[str]:
             if place_words(e.get("place")):  # A8: the verdict is this tissue's; the place is the comparison's
                 L += [(f"*In the comparison of mechanisms behind the answer, this one came {place_words(e['place'])}. "
                        f"The verdict here says only what this tissue could show.*"), ""]
-            elif (e.get("place") or {}).get("heard"):  # fewer than two advocates were heard
-                L += [("*This mechanism was seated for the comparison and was heard, but no order was decided: fewer "
-                       "than two mechanisms could be heard. That says nothing for or against it.*"), ""]
+            elif (e.get("place") or {}).get("heard"):  # fewer than two advocates were heard, or no pair was won
+                L += [("*This mechanism was seated for the comparison and was heard, but no order was decided (why is "
+                       "said under \"How the order was decided\"). That says nothing for or against it.*"), ""]
             elif e.get("place"):
                 L += [("*This mechanism was seated for the comparison and not heard, so it holds no place in the order; "
                        "that says nothing against it.*"), ""]
