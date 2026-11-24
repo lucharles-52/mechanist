@@ -494,13 +494,24 @@ def check_pair(raw, a: str, b: str, briefs: dict, readings: list[dict], challeng
     return out
 
 
+def _stays(old: dict, new: dict) -> bool:
+    """E11 (d). Whether the reply that stands keeps its place against a later reply the bench rule decided: when the
+    PI's choice in the later one kept no basis (before the rule such a reply decided nothing and replaced nothing),
+    or when the standing reply is that same choice of the PI, standing on evidence against the bench-backed
+    mechanism (what now speaks for its choice does not turn the pair over)."""
+    chose = new.get("chose") or {}
+    return bool(new.get("rule") and old.get("counts")
+                and (not chose.get("basis") or (not old.get("rule") and old.get("winner") == chose.get("winner"))))
+
+
 def latest_replies(decisions: list[dict]) -> dict:
     """(first seat, second seat) -> the reply that stands for that asking: the latest one that decides, else the
-    first one given."""
+    first one given. A reply the bench rule decided decides, with two exceptions (`_stays`, E11)."""
     out = {}
     for d in decisions or []:
-        if d.get("counts") or (d["a"], d["b"]) not in out:
-            out[(d["a"], d["b"])] = d
+        k = (d["a"], d["b"])
+        if k not in out or (d.get("counts") and not _stays(out[k], d)):
+            out[k] = d
     return out
 
 
@@ -678,10 +689,31 @@ def ruled_choice(rows: list[dict], nm, on=str) -> str:
     if not rows:
         return ""
     bases = list(dict.fromkeys(g for d in rows for g in (d.get("chose") or {}).get("basis") or []))
-    how = (("on " if len(rows) == 1 else "between them on ") + "; ".join(on(g) for g in bases) if bases
+    bare = sum(1 for d in rows if not (d.get("chose") or {}).get("basis"))  # of several askings, those with none
+    how = (("on " if len(rows) == 1 else "between them on ") + "; ".join(on(g) for g in bases)
+           + (f"; in {bare} of them on no basis the material carries" if bare else "") if bases
            else "on no basis the material carries")
     return (f"the PI chose {nm((rows[0].get('chose') or {}).get('winner'))} ({how}) and named no evidence against "
             f"{nm(rows[0].get('winner'))} that the material carries")
+
+
+def ruled_split(one: dict | None, two: dict | None, nm, on=str) -> str:
+    """E11, A6. A pair left split or undecided in which the bench rule decided an asking, one sentence per asking:
+    where it went and what the PI chose there. In such a split pair the PI chose the same mechanism twice, so "the
+    two askings named different winners" would be untrue. "" when the rule decided neither asking: the pair's line
+    then reads as before."""
+    rows = [one or {}, two or {}]
+    if not any(d.get("rule") for d in rows):
+        return ""
+
+    def went(d):
+        if d.get("rule"):
+            return f"went to {nm(d.get('winner'))} by the bench rule: {ruled_choice([d], nm, on)}"
+        if d.get("counts"):
+            return (f"stands as the PI chose it: {nm(d.get('winner'))}, on "
+                    + ("argument alone" if d.get("story_alone") else "; ".join(on(g) for g in d.get("basis") or [])))
+        return "decided nothing: no choice on a basis that counts"
+    return f"One asking {went(rows[0])}. The other {went(rows[1])}."
 
 
 def ruled_words(first: dict, rows: list[dict], nm, on=str) -> str:
@@ -716,19 +748,31 @@ def ruled_objections(decisions: list[dict], confirm: list[dict] | None = None, o
             f"{lost}, so {'that asking' if c == 1 else 'those askings'} went to {w}." for (w, lost), c in n.items()]
 
 
+FOUND = "What the clinician found in papers"  # Q9: the heading claims no response; the writer reads the passage
+
+
 def reported_lines(decision: dict, nm=str, say=str) -> list[str]:
-    """Q9. What is reported in patients, for the answer's writer: the clinician's readings that count and rest on a
-    found passage, each with that passage. A treatment "reported to work" can come from nowhere else, and the writer
-    is shown no reading otherwise. One line saying there is none when there is none; nothing for a decision saved
-    without its readings, which cannot know."""
+    """Q9. What the clinician found in papers, for the answer's writer: its readings in favour of a mechanism that
+    count and rest on a passage found in a paper, each with that passage. A treatment "reported to work" can come
+    from nowhere else, and the writer is shown no reading otherwise. Whether a passage reports patients responding
+    to a treatment is the writer's to read: a reading is for a mechanism, not for a drug. Not listed: a reading
+    against (a drug that failed is no candidate) and a passage found in the bench note (a dish is not a patient).
+    Three states are told apart: such readings; the clinician read and none is of this kind (one line); the
+    clinician gave no reading at all, so the run cannot say (one line). Nothing for a decision saved without its
+    readings, which cannot know."""
     if "readings" not in (decision or {}):
         return []
-    got = [r for r in decision.get("readings") or [] if r.get("reader") == "clinician" and r.get("counts")
-           and r.get("passage") and r.get("reading") in ("for", "against")]
+    own = [r for r in decision.get("readings") or [] if r.get("reader") == "clinician"]
+    if not own:
+        return [(f"{FOUND}: the clinician gave no reading, so this run cannot say whether a response to a treatment is "
+                 "reported.")]
+    got = [r for r in own if r.get("counts") and r.get("passage") and r.get("reading") == "for"
+           and r.get("by") in ("literature", "clinical")]
     if not got:
-        return ["Reported in patients: no reading of the clinician rests on a found passage."]
-    return (["Reported in patients (the clinician's readings that count, each with the passage found for it):"]
-            + [f"- reported {r['reading']} {nm(r.get('key'))}: {say(r.get('text'))} \"{r['passage']}\""
+        return [f"{FOUND}: no reading of the clinician for a mechanism rests on a passage found in a paper."]
+    return ([(f"{FOUND} (its readings for a mechanism that count, each with the passage found; whether a passage reports "
+              "patients with this disease responding to a treatment is read from the passage):")]
+            + [f"- for {nm(r.get('key'))}: {say(r.get('text'))} \"{r['passage']}\""
                + (f" ({', '.join(r['ids'])})" if r.get("ids") else "") for r in got])
 
 
@@ -1059,13 +1103,15 @@ def decision_text(decision: dict) -> str:
             if d.get("rule"):  # the PI's reason and its "flip" are about the mechanism it chose, and are headed so
                 lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {nm(w)} first, by the bench rule"
                              + (" in both askings of this pair" if too else "") + f": {ruled_choice([d], nm)}. "
-                             f"The PI's reason for {nm(lost)}: {why} What it said would make it choose {nm(w)}: {flip}")
+                             f"The PI's reason for {nm(lost)}: {why or 'not given.'} What it said would make it "
+                             f"choose {nm(w)}: {flip}")
                 continue
             on = "argument alone (no evidence basis was carried)" if d.get("story_alone") else ", ".join(d.get("basis") or []) or "-"
             on += f"; in the other asking of this pair by the bench rule (the PI chose {nm(lost)} there)" if too else ""
             lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {nm(w)} first, on {on}. {why} Would flip it: {flip}")
-        else:
-            lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {p['result']}")
+        else:  # E11: a split or undecided pair in which the rule decided an asking says so
+            rule = ruled_split(d, latest.get((p["b"], p["a"])), nm)
+            lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {p['result']}" + (f". {rule}" if rule else ""))
     ch = decision.get("challenge") or {}
     if ch.get("rival"):
         went, said = challenge_went(ch, nm), say(ch.get("text"))  # in words: the form's word is no text (Q8)

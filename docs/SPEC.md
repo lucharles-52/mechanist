@@ -124,15 +124,25 @@ apart everywhere, on the page as well.
     the test that would separate the two (Q2). The PI is told the rule, so that a choice against the bench-backed
     mechanism names the evidence against it. When both mechanisms carry the bench result, or neither does, the rule
     says nothing and the PI's choice decides as before.
-    Read to the letter in code, which gives three things the wording does not spell out. (a) The rule also decides
-    when the PI chose the second on no basis that code kept, while a choice OF the bench-backed mechanism with no kept
+    Read to the letter in code, which gives four things the wording does not spell out. (a) The rule also decides when
+    the PI chose the second on no basis that code kept, while a choice OF the bench-backed mechanism with no kept
     basis still decides nothing (A6): the two are not treated alike. (b) Evidence against the first lets the choice
     stand only when the PI named the basis that carries it and code kept that basis; evidence the PI did not name does
-    not. (c) A challenger's result in favour of the second, even with its control, speaks for the second and does not
-    let its choice stand; a controlled result against the first does. A reply the rule decided keeps the PI's reason
-    and its "flip" as written, carries the PI's choice and kept bases (`chose`) and the mark `rule`, and the askings
-    of first place count how many the rule decided (`ruled`). The rule's id is never shown to a model or a reader: the
-    texts say "the bench rule".
+    not. The basis is matched by its kind: code cannot tell which passage the PI meant, so a named "literature" stands
+    when any reading against the first that counts rests on a paper. (c) A challenger's result in favour of the
+    second, even with its control, speaks for the second and does not let its choice stand; a controlled result
+    against the first does. (d) When a pair is asked again (A5), a reply the rule decided does not take the place of
+    the reply that already stands for that asking in two cases: the PI's choice in it kept no basis (before the rule
+    such a reply decided nothing and replaced nothing), or the standing reply is that same choice of the PI, standing
+    on evidence against the first. Without (d) a controlled test in favour of the second, put to the PI again, would
+    turn a pair that stood for the second over to the first, and a pair the PI had itself given to the bench-backed
+    mechanism would be shown as the rule's. In every other case the rule's reply takes the place as any reply that
+    decides does. ((b)'s second sentence and (d) are from the cold review of 24 Nov.) A reply the rule decided keeps
+    the PI's reason and its "flip" as written, carries the PI's choice and kept bases (`chose`) and the mark `rule`,
+    and the askings of first place count how many the rule decided (`ruled`). Where the PI gave no reason, the texts
+    say "not given". The report's paragraph on the rule is shown only when a reply that stands, or an asking of first
+    place, was decided by it: a reply that a later asking replaced decided nothing. The rule's id is never shown to a
+    model or a reader: the texts say "the bench rule".
   - **The challenger's test (changes A5).** The test sets two mechanisms against each other, so whichever way it went
     it lowers one of them, and E2 reads it in every case: without a positive control it is kept and shown as a test
     that ran, counts for neither side, is not put to the PI again and is no basis of a choice. (Until now a result
@@ -156,8 +166,9 @@ apart everywhere, on the page as well.
   control that is a formality. (5) The definition and the wording were chosen after seeing the 24 Nov replies of p064
   and p043, which are development cases (B5).
 
-  [code: `decide.bench_backed`, `decide.check_pair`, `decide.check_challenge`, `decide.first_place`,
-  `decide.ruled_words`, `decide.ruled_objections`, `decide.decision_text`, `report.decision_section`; prompt:
+  [code: `decide.bench_backed`, `decide.check_pair`, `decide.latest_replies`, `decide.check_challenge`,
+  `decide.first_place`, `decide.ruled_words`, `decide.ruled_split`, `decide.ruled_objections`,
+  `decide.decision_text`, `report.decision_section`; prompt:
   `PAIR_SYSTEM`, `CHALLENGER_ASK`, `CHALLENGE_SYSTEM`, `DECISION_BLOCK`; `ruled_out` 22]
 
 ## D. Dry lab
@@ -327,7 +338,9 @@ committed answer (through who has which job and the form a reply must take; pers
   reply keeps the PI's choice, its bases, its reason and its "flip". Where a pair is listed, such a reply is
   headed "by the bench rule" with the PI's choice and reason under the name of the mechanism it chose, and a
   reply of the PI's own says so when the pair's other asking was the rule's. A pair whose two orders disagree is
-  split. The
+  split. A pair left split or undecided in which the rule decided an asking says so, with the mechanism the PI chose
+  in that asking: "the two askings named different winners" is untrue of a pair in which the PI chose the same
+  mechanism twice and one of the two askings went to the other by the rule. The
   roles' and the PI's free text is kept sentence by sentence: a sentence with a number that the material in front
   of that role does not hold, or with a result id the run lacks, is dropped (E10). The PI is shown no seat label:
   in each asking the two mechanisms are "mechanism 1" and "mechanism 2", also inside a role's sentence and in the
@@ -545,9 +558,21 @@ The `pi-ready` skill is the checklist for these rules.
   to "close runner-up".) This is research text on which candidate to test first, never a recommendation for a patient
   (AGENTS.md); "treatment recommendations" stays an open decision below. The passage is the clinician's (A4): the
   answer's writer was shown no reading before, so the decision's text now carries, ahead of its pairs, the clinician's
-  readings that count and rest on a found passage, each with the passage, under "Reported in patients", or one line
-  saying that there is none; a decision saved without its readings says nothing. A reading is "for" or "against" a
-  mechanism, so which treatment a passage reports is still read by the writer. [prompt: `ANSWER_SYSTEM`,
+  readings in favour of a mechanism that count and rest on a passage found in a paper, each with the passage, under
+  "What the clinician found in papers". The heading claims no response: a reading is for a mechanism, so whether a
+  passage reports patients with this disease responding to a treatment, and to which, is read by the writer from the
+  passage, and a passage saying only that a drug is used, proposed or might work reports no response. Not listed: a
+  reading against a mechanism (a drug that failed is no candidate; showing these to the writer is not built) and a
+  passage found in the bench note (a dish or a mouse is not a patient). Three states are told apart, because "none
+  found" and "not looked" are different statements: such readings are listed; the clinician gave readings and none is
+  of this kind (one line, and only on that line is the writer told to say that the run found no report of a response);
+  the clinician gave no reading at all (one line saying that the run cannot say). A decision saved without its
+  readings, or no decision, shows nothing, and the writer is then told to rank as before and to say nothing about
+  whether a response is reported. The order of the mechanisms and the first treatment candidate are separate: the
+  decided order stands, and a reported treatment is named first also when its line stands under a mechanism that is
+  not first. (The first build, 2a5977f, headed every counting reading of the clinician with a passage "Reported in
+  patients", also a reading against and a passage of the bench note, and told the writer to say "no report" also when
+  there was no decision or no reading: found by the cold review of 24 Nov.) [prompt: `ANSWER_SYSTEM`,
   `ANSWER_REVISE_SYSTEM`, `DECISION_BLOCK`; code: `decide.reported_lines` in `decide.decision_text`; no code check of
   the answer: the treatment is free text]
 

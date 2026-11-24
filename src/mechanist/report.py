@@ -873,7 +873,8 @@ def decision_section(ctx: dict) -> list[str]:
     if d.get("order") and level:
         L += [('Mechanisms marked "=" are level: the pairs between them did not order them, and their order in the '
                "table decides nothing."), ""]
-    if any(x.get("rule") for x in (d.get("decisions") or []) + (d.get("confirm") or [])):  # E11: said once, where it decided
+    # E11: said once, and only where it decided: a reply that stands, or an asking of first place
+    if any(x.get("rule") for x in list(decide.latest_replies(d.get("decisions")).values()) + decide.first_rows(d)):
         L += [("**The bench rule.** Between a mechanism that the lab's bench result supports and one that it does not, a "
                "choice of the second stands only on evidence against the first. What speaks for the second does not put "
                "it ahead: such an asking goes to the first, and the PI's own choice and reason are shown with it."), ""]
@@ -930,7 +931,7 @@ def decision_section(ctx: dict) -> list[str]:
             if x.get("rule"):  # the PI's reason and its "flip" are about the mechanism it chose, and are headed so
                 L.append(f"- **{name(p['result'])}** before {name(other)}: by the bench rule"
                          + (" in both askings of this pair" if too else "") + f": {decide.ruled_choice([x], name, basis)}. "
-                         f"*The PI's reason for {name(other)}:* {why} "
+                         f"*The PI's reason for {name(other)}:* {why or 'not given.'} "
                          f"*What it said would make it choose {name(p['result'])}:* {flip or 'not given'}")
                 continue
             L.append(f"- **{name(p['result'])}** before {name(other)}: "
@@ -938,8 +939,10 @@ def decision_section(ctx: dict) -> list[str]:
                      f"{', '.join(basis(g) for g in x.get('basis') or [])}"
                      + (f"; in the other asking of this pair by the bench rule (the PI chose {name(other)} there)" if too else "")
                      + f". {why} *Would flip it:* {flip or 'not given'}")
-        else:
+        else:  # E11: with an asking of the rule's, said per asking ("named different winners" would be untrue)
+            rule = decide.ruled_split(x, latest.get((p["b"], p["a"])), name, basis)
             L.append(f"- {name(p['a'])} and {name(p['b'])}: " + (
+                f"{rule[0].lower()}{rule[1:]} No order from this pair." if rule else
                 "the two askings named different winners; no order from this pair." if p["result"] == "split"
                 else "no choice on a basis that counts; no order from this pair."))
     ch = d.get("challenge") or {}

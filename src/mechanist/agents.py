@@ -1567,11 +1567,12 @@ For each part of the question:
   Code runs them all before the page is written, so name only what this data can do.
 Do not hedge by listing possibilities as equals: rank them, bet on the first, and name the test that splits it from
 the next.
-Where a part of the question asks about treatment: a treatment that a "Reported in patients" line of the decision
-reports patients with this disease responding to is the first treatment candidate, ahead of one that only these data
-suggest. Name the second as what these data add, with the test that would move it up. With no such line, say that
-this run found no report of patients responding to a treatment, and rank as above. This is research text on which
-candidate to test first, never a recommendation for a patient.
+Where a part of the question asks about treatment: a treatment that a passage under "What the clinician found in
+papers" in the decision reports patients with this disease responding to is the first treatment candidate, ahead of
+one that only these data suggest. Name the second as what these data add, with the test that would move it up. A
+passage saying only that a drug is used, proposed or might work reports no response. Where the material has no such
+heading, rank as above and say nothing about whether a response is reported: this material cannot tell. This is
+research text on which candidate to test first, never a recommendation for a patient.
 {NEGATIVE_EVIDENCE}
 
 Then WHAT'S NEW: the findings a PI would call new, from the novelty assessment (claims rated new, new in this disease
@@ -1608,9 +1609,9 @@ same JSON with every field.
 - Keep "kind". A finding a check turned against stays, and the check stays in its "checked" with what it found;
   for an answer, also say in "against" whether the check had a positive control. Without a control the finding
   keeps its place; nothing is dropped on a check in this data.
-- A check in this data does not move a reported treatment below an unreported one: a treatment that a "Reported in
-  patients" line of the decision reports patients responding to stays the first treatment candidate, and what the
-  check found is reported in "checked" and "against".
+- A check in this data does not move a reported treatment below an unreported one: a treatment that a passage under
+  "What the clinician found in papers" in the decision reports patients with this disease responding to stays the
+  first treatment candidate, and what the check found is reported in "checked" and "against".
 Numbers must come from the material or the results (code drops any that do not). {{"answers": [...], "whats_new": [...]}}
 with the fields of the first pass plus "checked": [{{"what": str, "result": str, "ids": [ids]}}]. JSON only."""
 
@@ -1871,14 +1872,20 @@ to the call among those compared. A mechanism that was not compared holds no
 place, high or low: do not call it weaker, lower, less supported or unsupported, and do not weigh results for or
 against it to place it. As a runner-up its "why_lower" says only that it was not compared, and its "splits" is the
 comparison that was not made.
-An asking the decision marks "by the bench rule" was not the PI's choice: there the PI chose the other mechanism on
-what speaks for that mechanism, and the asking went to the one the researcher's bench result supports. Do not write
+An asking the decision marks "by the bench rule" was not the PI's choice: there the PI chose the other mechanism
+without naming evidence that the material carries against the one the researcher's bench result supports, and the
+asking went to that one. Do not write
 such an asking as the PI naming the first: give the counts as the decision gives them (how many by the PI's choice,
 how many by the bench rule), name the mechanism the PI chose there as the rival of the first, and give the test that
 would separate the two, from what the PI said would make it choose the other.
-The lines headed "Reported in patients" are the clinician's readings that rest on a found passage: the only place in
-this material where a response of patients to a treatment is reported. A treatment named there is the first
-treatment candidate for a part of the question that asks about treatment (research only).
+The lines headed "What the clinician found in papers" are the clinician's readings in favour of a mechanism, each
+with the passage found for it. Read from each passage whether it reports patients with this disease responding to a
+treatment: a passage saying only that a drug is used, proposed or might work reports no response. A treatment that
+one of these passages reports a response to is the first treatment candidate for a part of the question that asks
+about treatment (research only), whichever mechanism its line stands under: the order of the mechanisms and the first
+treatment candidate are separate, so keep the decided order and name that treatment first. Where that heading says
+that no reading rests on a passage found in a paper, say that this run found no report of patients responding to a
+treatment. Where it says that the clinician gave no reading, say that this run cannot say whether one is reported.
 {decision}"""
 
 REVISE_DECISION = """

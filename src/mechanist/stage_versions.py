@@ -125,6 +125,16 @@ STAGE_VERSIONS: dict[str, int] = {
     # read); "first place remains open" is no hedge only where the decision left first place unsettled; a revised
     # question or finding takes a first-pass one's place only when they share half of the shorter one's words
     # (SPEC A2, A5, A7, E2, Q7, L3, 2026-11-23)
+    # 22: the bench result comes first as a rule: between a mechanism that a reader's reading supports by the lab's
+    # bench result and one that none does, the PI's choice of the second stands only on evidence against the first
+    # that the PI named and the material carries; otherwise the asking goes to the first, with the PI's choice and
+    # reason kept beside it and said in the report, the log and the answer's material. Every result of the
+    # challenger's test needs its positive control to count, whichever way it went. The answer's writer is shown
+    # what the clinician found in papers (its readings for a mechanism, each with the passage found), and a treatment
+    # that such a passage reports patients responding to is the first treatment candidate; "none found" and "the
+    # clinician gave no reading" are told apart. A reply the rule decided takes no standing reply's place on no
+    # basis, or against the same choice standing on evidence against the bench-backed mechanism
+    # (SPEC E11, A5, A6, A7, Q9, 2026-11-24; the last two sentences from the cold review of that day)
     "ruled_out": 22,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)

@@ -1060,6 +1060,48 @@ def test_the_bench_rule_gives_an_asking_to_the_bench_backed_mechanism_and_the_ru
     r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
     assert "in all 6 askings of that pair, 5 by the PI's choice and 1 by the bench rule." in seen["user"]
     assert "In 1 of the 6 askings the PI chose circuit 1 (on data_for; story)" in seen["user"]
-    assert "Reported in patients: no reading of the clinician rests on a found passage." in seen["user"]
+    # Q9: this run's clinician could not be read, so the run cannot say what is reported, and says that
+    assert ("What the clinician found in papers: the clinician gave no reading, so this run cannot say whether a "
+            "response to a treatment is reported.") in seen["user"]
+    assert "no reading of the clinician for a mechanism rests on a passage" not in seen["user"]
     md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
     assert "5 by the PI's choice and 1 by the bench rule." in md and "it named The alpha" not in md
+
+
+def test_a_clinician_that_read_and_found_no_paper_is_told_to_the_writer_as_that(projects, findings, tmp_path, monkeypatch):
+    """Q9. "None found" is said only when the clinician gave a reading and none for a mechanism rests on a passage
+    found in a paper. With no decision the writer is shown nothing about it."""
+    rep = _replay(**{"decide:reading:clinician": json.dumps({"readings": [
+        {"key": "SEAT1", "aspect": "clinical", "reading": "silent", "text": "no report found", "by": "literature", "ids": []}]})})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert [(x["key"], x["reading"], x["counts"]) for x in decision["readings"] if x["reader"] == "clinician"] == [
+        ("SEAT1", "silent", False)]
+    seen = {}
+
+    def fake(llm, tag, user, system=agents.ANSWER_SYSTEM):
+        seen["user"] = user
+        return {"answers": [], "whats_new": []}
+    monkeypatch.setattr(agents, "answer_question", fake)
+    r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
+    assert ("What the clinician found in papers: no reading of the clinician for a mechanism rests on a passage found in "
+            "a paper.") in seen["user"]
+    assert "the clinician gave no reading, so this run cannot say" not in seen["user"]  # the line, not the block's rule
+    r._answer_question(ctx, CIRCS, ENTRIES, {})
+    assert "What the clinician found in papers" not in seen["user"] and "found no report" not in seen["user"]
+
+
+def test_a_challengers_result_in_favour_of_a_mechanism_reopens_nothing_without_its_control(projects, findings, tmp_path):
+    """A5, E11. The result cites the challenger's own thread and went for the rival, or for the leader, with no
+    positive control: it is kept, the leader's pair is not put to the PI again, and the run says why."""
+    for n, result in enumerate(("for_rival", "for_leader")):
+        rep = _replay(**{"decide:challenge": json.dumps({"rival": "SEAT1", "observation": "o", "test": "t", "result": result,
+                                                         "text": "the signal is there", "ids": ["R0027"]})})
+        r, ctx = _runner(projects, tmp_path / str(n), rep)
+        decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+        ch = decision["challenge"]
+        assert (ch["result"], ch["counts"], ch["ids"], ch["control"]) == (result, False, ["R0027"], {})
+        assert len(decision["decisions"]) == 6 and decision["order"] == ["SEAT3", "SEAT1", "SEAT2"]  # no pair asked again
+        said = [o for o in objs if o.startswith("The challenge to SEAT3 does not count")]
+        assert len(said) == 1 and "lowers the other, so it needs a positive control" in said[0]
+
