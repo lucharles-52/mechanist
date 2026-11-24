@@ -877,7 +877,7 @@ def decision_section(ctx: dict) -> list[str]:
     if any(x.get("rule") for x in list(decide.latest_replies(d.get("decisions")).values()) + decide.first_rows(d)):
         L += [("**The bench rule.** Between a mechanism that the lab's bench result supports and one that it does not, a "
                "choice of the second stands only on evidence against the first. What speaks for the second does not put "
-               "it ahead: such an asking goes to the first, and the PI's own choice and reason are shown with it."), ""]
+               "it ahead: such an asking goes to the first, and the PI's own choice is shown with it."), ""]
     f = d.get("first") or {}
     out = d.get("unheard") or []
     if out and d.get("order"):  # A7: a seated mechanism was compared with nothing
@@ -931,7 +931,7 @@ def decision_section(ctx: dict) -> list[str]:
             if x.get("rule"):  # the PI's reason and its "flip" are about the mechanism it chose, and are headed so
                 L.append(f"- **{name(p['result'])}** before {name(other)}: by the bench rule"
                          + (" in both askings of this pair" if too else "") + f": {decide.ruled_choice([x], name, basis)}. "
-                         f"*The PI's reason for {name(other)}:* {why or 'not given.'} "
+                         f"*The PI's reason for {name(other)}:* {why or decide.NO_REASON} "
                          f"*What it said would make it choose {name(p['result'])}:* {flip or 'not given'}")
                 continue
             L.append(f"- **{name(p['result'])}** before {name(other)}: "

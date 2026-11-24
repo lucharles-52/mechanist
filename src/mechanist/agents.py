@@ -1570,9 +1570,10 @@ the next.
 Where a part of the question asks about treatment: a treatment that a passage under "What the clinician found in
 papers" in the decision reports patients with this disease responding to is the first treatment candidate, ahead of
 one that only these data suggest. Name the second as what these data add, with the test that would move it up. A
-passage saying only that a drug is used, proposed or might work reports no response. Where the material has no such
-heading, rank as above and say nothing about whether a response is reported: this material cannot tell. This is
-research text on which candidate to test first, never a recommendation for a patient.
+passage saying only that a drug is used, proposed or might work reports no response, and neither does one reporting
+that a treatment failed. Where the material has no such heading, rank as above and say nothing about whether a
+response is reported: this material cannot tell. This is research text on which candidate to test first, never a
+recommendation for a patient.
 {NEGATIVE_EVIDENCE}
 
 Then WHAT'S NEW: the findings a PI would call new, from the novelty assessment (claims rated new, new in this disease
@@ -1874,18 +1875,23 @@ against it to place it. As a runner-up its "why_lower" says only that it was not
 comparison that was not made.
 An asking the decision marks "by the bench rule" was not the PI's choice: there the PI chose the other mechanism
 without naming evidence that the material carries against the one the researcher's bench result supports, and the
-asking went to that one. Do not write
-such an asking as the PI naming the first: give the counts as the decision gives them (how many by the PI's choice,
-how many by the bench rule), name the mechanism the PI chose there as the rival of the first, and give the test that
-would separate the two, from what the PI said would make it choose the other.
-The lines headed "What the clinician found in papers" are the clinician's readings in favour of a mechanism, each
+asking went to that one. Do not write such an asking as the PI choosing the mechanism it went to. For the pair at the
+top, give the counts as the decision gives them (how many by the PI's choice, how many by the bench rule), name the
+mechanism the PI chose there as the rival of the first, and give the test that would separate the two, from what the
+PI said would make it choose the other. For a pair lower down, say what the decision's line says: which asking was
+the PI's choice and which went by the bench rule.
+The lines headed "What the clinician found in papers" are the clinician's readings for or against a mechanism, each
 with the passage found for it. Read from each passage whether it reports patients with this disease responding to a
-treatment: a passage saying only that a drug is used, proposed or might work reports no response. A treatment that
-one of these passages reports a response to is the first treatment candidate for a part of the question that asks
-about treatment (research only), whichever mechanism its line stands under: the order of the mechanisms and the first
-treatment candidate are separate, so keep the decided order and name that treatment first. Where that heading says
-that no reading rests on a passage found in a paper, say that this run found no report of patients responding to a
-treatment. Where it says that the clinician gave no reading, say that this run cannot say whether one is reported.
+treatment: a passage saying only that a drug is used, proposed or might work reports no response, and neither does
+one reporting that a treatment failed. A treatment that one of these passages reports a response to is the first
+treatment candidate for a part of the question that asks about treatment (research only), whichever mechanism its
+line stands under and whether the reading is for or against that mechanism: the order of the mechanisms and the first
+treatment candidate are separate, so keep the decided order and name that treatment first. Where several treatments
+are reported this way, each comes ahead of one that only these data suggest. Where passages are listed and none of
+them reports such a response, say that none does. Where that heading says that none rests on a passage found in a
+paper, say that this run's clinical reading found no report of patients responding to a treatment, unless a found
+passage elsewhere in this material reports one. Where it says that this run cannot say, say that this run cannot say
+whether one is reported.
 {decision}"""
 
 REVISE_DECISION = """

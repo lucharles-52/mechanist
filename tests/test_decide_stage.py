@@ -1061,32 +1061,39 @@ def test_the_bench_rule_gives_an_asking_to_the_bench_backed_mechanism_and_the_ru
     assert "in all 6 askings of that pair, 5 by the PI's choice and 1 by the bench rule." in seen["user"]
     assert "In 1 of the 6 askings the PI chose circuit 1 (on data_for; story)" in seen["user"]
     # Q9: this run's clinician could not be read, so the run cannot say what is reported, and says that
-    assert ("What the clinician found in papers: the clinician gave no reading, so this run cannot say whether a "
-            "response to a treatment is reported.") in seen["user"]
-    assert "no reading of the clinician for a mechanism rests on a passage" not in seen["user"]
+    assert ("What the clinician found in papers: this run cannot say whether a response to a treatment is reported: no "
+            "reading of the clinician could be used.") in seen["user"]
+    assert "none rests on a passage found in a paper." not in seen["user"]
     md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
     assert "5 by the PI's choice and 1 by the bench rule." in md and "it named The alpha" not in md
 
 
-def test_a_clinician_that_read_and_found_no_paper_is_told_to_the_writer_as_that(projects, findings, tmp_path, monkeypatch):
-    """Q9. "None found" is said only when the clinician gave a reading and none for a mechanism rests on a passage
-    found in a paper. With no decision the writer is shown nothing about it."""
-    rep = _replay(**{"decide:reading:clinician": json.dumps({"readings": [
-        {"key": "SEAT1", "aspect": "clinical", "reading": "silent", "text": "no report found", "by": "literature", "ids": []}]})})
-    r, ctx = _runner(projects, tmp_path, rep)
-    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
-    assert [(x["key"], x["reading"], x["counts"]) for x in decision["readings"] if x["reader"] == "clinician"] == [
-        ("SEAT1", "silent", False)]
+def test_a_clinician_that_read_every_mechanism_and_found_no_paper_is_told_to_the_writer_as_that(projects, findings, tmp_path,
+                                                                                            monkeypatch):
+    """Q9. "None found" is said only when the clinician gave a reading for every seated mechanism and none rests on a
+    passage found in a paper. A clinician that read one mechanism of the three leaves the run unable to say, and the
+    line says for which it gave none. With no decision the writer is shown nothing about it."""
+    none = ("What the clinician found in papers: the clinician gave a reading for every mechanism seated, and none rests "
+            "on a passage found in a paper.")
+    cannot = ("What the clinician found in papers: this run cannot say whether a response to a treatment is reported: the "
+              "clinician gave no reading for ")
     seen = {}
 
     def fake(llm, tag, user, system=agents.ANSWER_SYSTEM):
         seen["user"] = user
         return {"answers": [], "whats_new": []}
     monkeypatch.setattr(agents, "answer_question", fake)
-    r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
-    assert ("What the clinician found in papers: no reading of the clinician for a mechanism rests on a passage found in "
-            "a paper.") in seen["user"]
-    assert "the clinician gave no reading, so this run cannot say" not in seen["user"]  # the line, not the block's rule
+    for keys, said, unsaid in ((("SEAT1", "SEAT2", "SEAT3"), none, cannot), (("SEAT1",), cannot, none)):
+        rep = _replay(**{"decide:reading:clinician": json.dumps({"readings": [
+            {"key": k, "aspect": "clinical", "reading": "silent", "text": "no report found", "by": "literature", "ids": []}
+            for k in keys]})})
+        r, ctx = _runner(projects, tmp_path / str(len(keys)), rep)
+        decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+        assert [c["key"] for c in decision["contenders"]] == ["SEAT1", "SEAT2", "SEAT3"]
+        assert [(x["key"], x["reading"], x["counts"]) for x in decision["readings"] if x["reader"] == "clinician"] == [
+            (k, "silent", False) for k in keys]
+        r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
+        assert said in seen["user"] and unsaid not in seen["user"], keys
     r._answer_question(ctx, CIRCS, ENTRIES, {})
     assert "What the clinician found in papers" not in seen["user"] and "found no report" not in seen["user"]
 

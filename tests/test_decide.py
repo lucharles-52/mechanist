@@ -1505,11 +1505,12 @@ def test_a_pair_the_bench_rule_decided_is_listed_so_with_the_pis_own_choice_and_
     assert "bench rule" not in text and "bench rule" not in md
 
 
-HEAD = ("What the clinician found in papers (its readings for a mechanism that count, each with the passage found; whether "
-        "a passage reports patients with this disease responding to a treatment is read from the passage):")
-NO_PAPER = "What the clinician found in papers: no reading of the clinician for a mechanism rests on a passage found in a paper."
-NOT_READ = ("What the clinician found in papers: the clinician gave no reading, so this run cannot say whether a response "
-            "to a treatment is reported.")
+HEAD = ("What the clinician found in papers (its readings for or against a mechanism that count, each with the passage "
+        "found; whether a passage reports patients with this disease responding to a treatment is read from the passage):")
+NO_PAPER = ("What the clinician found in papers: the clinician gave a reading for every mechanism seated, and none rests "
+            "on a passage found in a paper.")
+CANNOT = "What the clinician found in papers: this run cannot say whether a response to a treatment is reported: "
+NOT_READ = CANNOT + "no reading of the clinician could be used."
 
 
 def _clin(key, reading="for", by="clinical", counts=True, passage="Twelve of fifteen patients responded to receptor blockade",
@@ -1519,15 +1520,17 @@ def _clin(key, reading="for", by="clinical", counts=True, passage="Twelve of fif
 
 
 def test_the_writer_is_shown_what_the_clinician_found_in_papers_and_the_heading_claims_no_response():
-    """Q9. A treatment that patients are reported to respond to can only come from the clinician's readings in favour
-    of a mechanism that count on a passage found in a paper, and the answer's writer was never shown them. The
-    heading claims no response: the writer reads that from the passage. A reading against (a drug that failed is no
-    candidate) and a passage of the bench note (a dish is not a patient) are not listed. The lines stand before the
-    pairs, so that a long decision cut for room (A7) keeps them."""
+    """Q9. A treatment that patients are reported to respond to can only come from the clinician's readings that
+    count on a passage found in a paper, and the answer's writer was never shown them. The heading claims no
+    response: the writer reads that from the passage. A reading against a mechanism is listed and marked as that:
+    its passage can report a response as well. A passage of the bench note (a dish is not a patient) is not listed.
+    The lines stand before the pairs, so that a long decision cut for room (A7) keeps them."""
     decision = _ruled_top()
     clin = [_clin("SEAT2"),
             _clin("SEAT1", by="literature", passage="Myeloid blockade cleared lesions in nine patients",
                   text="A myeloid drug worked in a series.", ids=["R9"]),
+            _clin("SEAT3", reading="against", by="literature", passage="One patient achieved remission on the antibody",
+                  text="The drug that worked does not act on SEAT3.", ids=["R5"]),
             {"reader": "comparator", "key": "SEAT1", "aspect": "involved", "reading": "for", "by": "literature", "counts": True,
              "text": "A paper shows the loop.", "passage": "Myeloid cells sustain the loop in culture", "ids": ["R8"]}]
     lines = decide.decision_text({**decision, "readings": decision["readings"] + clin}).split("\n")
@@ -1536,31 +1539,57 @@ def test_the_writer_is_shown_what_the_clinician_found_in_papers_and_the_heading_
                             '"Twelve of fifteen patients responded to receptor blockade" (R7)')
     assert lines[i + 2] == ('- for circuit 1: A myeloid drug worked in a series. "Myeloid blockade cleared lesions in nine '
                             'patients" (R9)')
-    assert not lines[i + 3].startswith("- for ") and NO_PAPER not in lines and NOT_READ not in lines
+    assert lines[i + 3] == ('- against "A third mechanism": The drug that worked does not act on "A third mechanism". "One '
+                            'patient achieved remission on the antibody" (R5)')
+    assert not lines[i + 4].startswith(("- for ", "- against ")) and NO_PAPER not in lines
+    assert not any(x.startswith(CANNOT) for x in lines)
     assert i < next(n for n, x in enumerate(lines) if x.startswith("- circuit 1 against "))
     text = "\n".join(lines)
     assert "Myeloid cells sustain the loop in culture" not in text  # another reader's passage is not the clinician's
     assert "Reported in patients" not in text and "- reported " not in text  # nothing is headed as a response
-    # not listed: a reading against (the drug failed), a passage found in the bench note, a reading that does not count
-    for other in (_clin("SEAT2", reading="against", by="literature", passage="Receptor blockade failed in a trial"),
-                  _clin("SEAT2", by="bench", passage="Blocking the receptor abolished the response"),
+    # not listed: a passage found in the bench note, a reading that does not count, a silent one
+    line = '- for SEAT1: A myeloid drug worked in a series. "Myeloid blockade cleared lesions in nine patients" (R9)'
+    for other in (_clin("SEAT2", by="bench", passage="Blocking the receptor abolished the response"),
                   _clin("SEAT2", counts=False, passage=""), _clin("SEAT2", reading="silent", counts=False, passage="")):
-        got = decide.reported_lines({"readings": [other]})
-        assert got == [NO_PAPER], got
-        line = '- for SEAT1: A myeloid drug worked in a series. "Myeloid blockade cleared lesions in nine patients" (R9)'
         assert decide.reported_lines({"readings": [other, clin[1]]}) == [HEAD, line]
+    # a reading against is listed whatever its passage says: a drug that failed is the writer's to read as no response
+    failed = _clin("SEAT2", reading="against", by="literature", passage="Receptor blockade failed in a trial", text="It failed.")
+    assert decide.reported_lines({"readings": [failed]}) == [
+        HEAD, '- against SEAT2: It failed. "Receptor blockade failed in a trial" (R7)']
 
 
-def test_none_found_not_read_and_not_known_are_three_different_lines_for_the_writer():
-    """Q9. "The clinician found no paper" is a statement about a search that was made. With no reading of the
-    clinician at all (its write-up could not be read) the run cannot say, and says that; a decision saved without
-    its readings, or no decision, says nothing."""
-    decision = _ruled_top()  # its readings are the comparator's: the clinician gave none
-    lines = decide.decision_text(decision).split("\n")
-    assert NOT_READ in lines and NO_PAPER not in lines and HEAD not in lines
-    silent = _clin("SEAT1", reading="silent", counts=False, passage="", text="Nothing found.", ids=[])
-    lines = decide.decision_text({**decision, "readings": decision["readings"] + [silent]}).split("\n")
-    assert NO_PAPER in lines and NOT_READ not in lines and HEAD not in lines
+def test_none_found_cannot_say_and_not_known_are_different_lines_for_the_writer():
+    """Q9. "The clinician found no paper" is a statement about a search that was made: of every seated mechanism,
+    with nothing quoted from a paper that could not be found. A clinician with no reading that could be used, one
+    that read some of the mechanisms, or one whose quoted passage was not found leaves the run unable to say, and
+    the line says which. A decision saved without its readings, or no decision, says nothing."""
+    decision = _ruled_top()  # three mechanisms sit; its readings are the comparator's: the clinician gave none
+
+    def lines(*clin):
+        return decide.decision_text({**decision, "readings": decision["readings"] + list(clin)}).split("\n")
+
+    def silent(key):
+        return _clin(key, reading="silent", by="literature", counts=False, passage="", text="Nothing found.", ids=[])
+    got = lines()
+    assert NOT_READ in got and NO_PAPER not in got and HEAD not in got
+    # every seated mechanism read and nothing quoted from a paper: none found
+    got = lines(silent("SEAT1"), silent("SEAT2"), silent("SEAT3"))
+    assert NO_PAPER in got and HEAD not in got and not any(x.startswith(CANNOT) for x in got)
+    # a passage found in the bench note is no paper, and was found: still none found
+    got = lines(silent("SEAT1"), _clin("SEAT2", by="bench", passage="Blocking the receptor abolished the response"), silent("SEAT3"))
+    assert NO_PAPER in got and not any(x.startswith(CANNOT) for x in got)
+    # one mechanism of three read: for the other two no search was made
+    got = lines(silent("SEAT1"))
+    assert CANNOT + 'the clinician gave no reading for "The alpha loop", "A third mechanism".' in got and NO_PAPER not in got
+    # all three read, and a passage it quoted from a paper was not found (the reading does not count)
+    unfound = _clin("SEAT2", by="clinical", counts=False, passage="", text="Patients responded.")
+    got = lines(silent("SEAT1"), unfound, silent("SEAT3"))
+    assert (CANNOT + 'no passage was found for what the clinician read from a paper on "The alpha loop".') in got
+    assert NO_PAPER not in got and HEAD not in got
+    # both at once
+    got = lines(unfound)
+    assert (CANNOT + 'the clinician gave no reading for circuit 1, "A third mechanism"; no passage was found for what the '
+            'clinician read from a paper on "The alpha loop".') in got
     assert decide.reported_lines({"readings": []}) == [NOT_READ] and decide.reported_lines({"readings": None}) == [NOT_READ]
     old = {k: v for k, v in decision.items() if k != "readings"}
     assert "What the clinician found" not in decide.decision_text(old)
@@ -1588,16 +1617,28 @@ def test_the_roles_and_the_writer_are_told_the_bench_rule_and_the_first_treatmen
     # Q9: "no report was found" is said only where the decision's own line says the clinician found none: the
     # system prompt, which is also read when there is no decision, never orders it
     assert "found no report" not in answer and "say nothing about whether a response is reported" in answer
-    assert "found no report of patients responding" in block and "cannot say whether one is reported" in block
+    assert "this run's clinical reading found no report of patients responding" in block
+    assert "unless a found passage elsewhere in this material reports one" in block  # an advocate's brief can carry one
+    assert "Where it says that this run cannot say, say that this run cannot say whether one is reported" in block
+    # the lines are readings for or against a mechanism; a failed treatment is no response; listed and none is said
+    assert "the clinician's readings for or against a mechanism" in block
+    assert "whether the reading is for or against that mechanism" in block
+    assert "none of them reports such a response, say that none does" in block
+    assert "Where several treatments are reported this way, each comes ahead of one that only these data suggest" in block
     # the heading claims no response, and the writer is told what a response is not
     for said in (answer, block):
-        assert "used, proposed or might work reports no response" in said
+        assert ("used, proposed or might work reports no response, and neither does one reporting that a treatment "
+                "failed") in said
     assert "Reported in patients" not in answer + revise + block and "only place in this material" not in block
     # the decided order and the first treatment candidate are two things
     assert "the order of the mechanisms and the first treatment candidate are separate" in block
     # E11: what the PI did in an asking the rule decided is said as the rule reads it (also a choice on no basis)
     assert "on what speaks for that mechanism" not in block
     assert "without naming evidence that the material carries against the one the researcher's bench result supports" in block
+    # the rival of the first is a word for the pair at the top; a pair lower down is written as its line says
+    assert "Do not write such an asking as the PI choosing the mechanism it went to" in block
+    assert "For the pair at the top, give the counts" in block and "For a pair lower down" in block
+    assert "as the PI naming the first" not in block
     for said in (pi, ask, answer, revise, block):
         assert "E11" not in said and "Q9" not in said  # a rule's id is no word for a model or a reader
 
@@ -1647,8 +1688,11 @@ def test_a_reply_the_bench_rule_decided_takes_no_standing_replys_place_on_nothin
     assert _went(stood) == ("SEAT1", ["literature"], True, False, None, None)
     nothing = _pi(*k, 1, ["clinical"], "Mechanism 1, on reflection.")  # no basis held: the rule's
     assert _went(nothing) == ("SEAT2", ["bench"], True, False, "E11", {"winner": "SEAT1", "basis": [], "story_alone": False})
+    # a basis that held, for SEAT1, and only through the challenger's test: no reading from these data speaks for SEAT1
+    bare = [r for r in PAPER2 if r not in DATA1]
     aimed = {"leader": "SEAT2", "rival": "SEAT1", "result": "for_rival", "counts": True}
-    forit = _pi(*k, 1, ["data_for"], "The challenger's test favours mechanism 1.", aimed)  # a basis held, for SEAT1
+    assert _went(_pi(*k, 1, ["data_for"], "No test.", None, bare))[5] == {"winner": "SEAT1", "basis": [], "story_alone": False}
+    forit = _pi(*k, 1, ["data_for"], "The challenger's test favours mechanism 1.", aimed, bare)
     assert _went(forit) == ("SEAT2", ["bench"], True, False, "E11", {"winner": "SEAT1", "basis": ["data_for"], "story_alone": False})
     # on nothing: the reply that stands stays, whichever it was
     assert decide.latest_replies([own, nothing])[k] is own
@@ -1662,7 +1706,7 @@ def test_a_reply_the_bench_rule_decided_takes_no_standing_replys_place_on_nothin
     assert idle["counts"] is False and decide.latest_replies([idle, nothing])[k] is nothing
     assert decide.latest_replies([nothing])[k] is nothing
     # ... or the standing reply was the rule's too and the new one kept a basis
-    again = _pi(*k, 1, ["data_for", "story"], "Again.", aimed)
+    again = _pi(*k, 1, ["data_for", "story"], "Again.", aimed, bare)
     assert decide.latest_replies([forit, again])[k] is again and decide.latest_replies([forit, nothing])[k] is forit
     # so a pair that stood for SEAT1 on a paper against SEAT2 is not turned over by the challenger's test in SEAT1's
     # favour, and the log counts no asking of the rule's where its reply does not stand
@@ -1692,11 +1736,12 @@ def test_a_split_or_undecided_pair_says_when_the_bench_rule_decided_one_of_its_a
     result, text, md = _texts([stood, ruled])
     assert result == "split"
     assert ('- circuit 1 against "The alpha loop": split. One asking stands as the PI chose it: circuit 1, on literature. '
-            'The other went to "The alpha loop" by the bench rule: the PI chose circuit 1 (on data_for) and named no '
-            'evidence against "The alpha loop" that the material carries.') in text.split("\n")
+            'The other went to "The alpha loop" by the bench rule: in that asking the PI chose circuit 1 (on data_for) and '
+            'named no evidence against "The alpha loop" that the material carries.') in text.split("\n")
     assert ("- Myeloid loop and The alpha loop: one asking stands as the PI chose it: Myeloid loop, on a published finding. "
-            "The other went to The alpha loop by the bench rule: the PI chose Myeloid loop (on these data, in its favour) "
-            "and named no evidence against The alpha loop that the material carries. No order from this pair.") in md.split("\n")
+            "The other went to The alpha loop by the bench rule: in that asking the PI chose Myeloid loop (on these data, "
+            "in its favour) and named no evidence against The alpha loop that the material carries. No order from this "
+            "pair.") in md.split("\n")
     assert "named different winners" not in md and "**The bench rule.**" in md
     # undecided: the PI chose the bench-backed mechanism on no basis in one asking (that decides nothing, A6), and
     # the other asking went to it by the rule
@@ -1705,11 +1750,12 @@ def test_a_split_or_undecided_pair_says_when_the_bench_rule_decided_one_of_its_a
     result, text, md = _texts([idle, ruled])
     assert result == "undecided"
     assert ('- circuit 1 against "The alpha loop": undecided. One asking decided nothing: no choice on a basis that '
-            'counts. The other went to "The alpha loop" by the bench rule: the PI chose circuit 1 (on data_for) and named '
-            'no evidence against "The alpha loop" that the material carries.') in text.split("\n")
+            'counts. The other went to "The alpha loop" by the bench rule: in that asking the PI chose circuit 1 (on '
+            'data_for) and named no evidence against "The alpha loop" that the material carries.') in text.split("\n")
     assert ("- Myeloid loop and The alpha loop: one asking decided nothing: no choice on a basis that counts. The other "
-            "went to The alpha loop by the bench rule: the PI chose Myeloid loop (on these data, in its favour) and named "
-            "no evidence against The alpha loop that the material carries. No order from this pair.") in md.split("\n")
+            "went to The alpha loop by the bench rule: in that asking the PI chose Myeloid loop (on these data, in its "
+            "favour) and named no evidence against The alpha loop that the material carries. No order from this "
+            "pair.") in md.split("\n")
     # a pair the PI split itself reads as before, and the report has no paragraph on a rule that decided nothing
     own = _pi("SEAT2", "SEAT1", 1, ["bench"])
     result, text, md = _texts([stood, own])
@@ -1726,20 +1772,25 @@ def test_the_reports_paragraph_on_the_bench_rule_is_shown_only_where_a_reply_of_
     kept = _pi("SEAT2", "SEAT1", 1, ["bench"], readings=BENCH2 + DATA1)
     own = _pi("SEAT1", "SEAT2", 2, ["bench"], "Asked again: the bench result.", readings=BENCH2 + DATA1)
     assert ruled["rule"] == "E11" and not own.get("rule") and own["counts"]
-    assert banner in _texts([ruled, kept], BENCH2 + DATA1)[2]
+    md = _texts([ruled, kept], BENCH2 + DATA1)[2]
+    assert banner in md and "such an asking goes to the first, and the PI's own choice is shown with it." in md
+    assert "choice and reason" not in md  # the reason is shown where the rule decided the pair, not with every asking
     result, text, md = _texts([ruled, kept, own], BENCH2 + DATA1)
     assert result == "SEAT2" and banner not in md and "bench rule" not in md and "bench rule" not in text
     assert banner in "\n".join(report.decision_section({"ruled_out": {"decision": _ruled_top()}}))  # an asking of first place
 
 
 def test_a_reply_of_the_rule_with_no_reason_of_the_pi_says_so_and_bases_of_several_askings_hide_none():
-    """E11. Where the PI gave no reason, the pair's line says "not given" instead of ending on a colon. Of several
-    askings the rule decided, the bases are given between them, and the askings in which none held are counted."""
+    """E11. Where no reason of the PI is left (it gave none, or the checks on its sentences kept none: the two cannot
+    be told apart afterwards), the pair's line says that instead of ending on a colon or saying "not given" of a
+    reason that was given. Of several askings the rule decided, the bases are given between them, and the askings in
+    which none held are counted."""
     ruled = _pi("SEAT1", "SEAT2", 1, ["data_for"], "", readings=BENCH2 + DATA1)
     kept = _pi("SEAT2", "SEAT1", 1, ["bench"], readings=BENCH2 + DATA1)
     _result, text, md = _texts([ruled, kept], BENCH2 + DATA1)
-    assert "The PI's reason for circuit 1: not given. What it said would make it choose" in text
-    assert "*The PI's reason for Myeloid loop:* not given. *What it said would make it choose The alpha loop:* f" in md
+    none = "none is left (it gave none, or the checks kept none of its sentences)."
+    assert f"The PI's reason for circuit 1: {none} What it said would make it choose" in text
+    assert f"*The PI's reason for Myeloid loop:* {none} *What it said would make it choose The alpha loop:* f" in md
     bare = _pi("SEAT1", "SEAT2", 1, ["clinical"], readings=BENCH2 + DATA1)
     assert decide.ruled_choice([ruled, bare], str) == (
         "the PI chose SEAT1 (between them on data_for; in 1 of them on no basis the material carries) and named no "

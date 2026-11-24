@@ -128,21 +128,26 @@ apart everywhere, on the page as well.
     the PI chose the second on no basis that code kept, while a choice OF the bench-backed mechanism with no kept
     basis still decides nothing (A6): the two are not treated alike. (b) Evidence against the first lets the choice
     stand only when the PI named the basis that carries it and code kept that basis; evidence the PI did not name does
-    not. The basis is matched by its kind: code cannot tell which passage the PI meant, so a named "literature" stands
-    when any reading against the first that counts rests on a paper. (c) A challenger's result in favour of the
-    second, even with its control, speaks for the second and does not let its choice stand; a controlled result
-    against the first does. (d) When a pair is asked again (A5), a reply the rule decided does not take the place of
-    the reply that already stands for that asking in two cases: the PI's choice in it kept no basis (before the rule
-    such a reply decided nothing and replaced nothing), or the standing reply is that same choice of the PI, standing
-    on evidence against the first. Without (d) a controlled test in favour of the second, put to the PI again, would
-    turn a pair that stood for the second over to the first, and a pair the PI had itself given to the bench-backed
-    mechanism would be shown as the rule's. In every other case the rule's reply takes the place as any reply that
-    decides does. ((b)'s second sentence and (d) are from the cold review of 24 Nov.) A reply the rule decided keeps
-    the PI's reason and its "flip" as written, carries the PI's choice and kept bases (`chose`) and the mark `rule`,
-    and the askings of first place count how many the rule decided (`ruled`). Where the PI gave no reason, the texts
-    say "not given". The report's paragraph on the rule is shown only when a reply that stands, or an asking of first
-    place, was decided by it: a reply that a later asking replaced decided nothing. The rule's id is never shown to a
-    model or a reader: the texts say "the bench rule".
+    not. The basis is matched by its kind, as every basis is (A6): code cannot tell which passage the PI meant, so a
+    named "literature" stands when any reading against the first that counts is of the kind literature, and a reading
+    whose passage the role labelled clinical is met by a named "clinical", not by "literature". (c) A challenger's
+    result in favour of the second, even with its control, speaks for the second and does not let its choice stand; a
+    controlled result against the first does. (d) When a pair is asked again (A5), a reply the rule decided does not
+    take the place of a reply that already decides that asking in two cases: the PI's choice in it kept no basis
+    (before the rule such a reply decided nothing and replaced nothing), or the standing reply is that same choice of
+    the PI, standing on evidence against the first. Without (d) a controlled test in favour of the second, put to the
+    PI again, would turn a pair that stood for the second over to the first, and a pair the PI had itself given to the
+    bench-backed mechanism would be shown as the rule's. In every other case the rule's reply takes the place as any
+    reply that decides does. So it does where the earlier reply decided nothing: nothing stands to be kept, and the
+    asking is read as a first one ((a)). A reply that (d) keeps out stays in the record with its mark and is in no
+    count. ((b)'s second sentence and (d) are from the first cold review of 24 Nov, their wording from the second.) A
+    reply the rule decided keeps the PI's reason and its "flip" as written, carries the PI's choice and kept bases
+    (`chose`) and the mark `rule`, and the askings of first place count how many the rule decided (`ruled`). Where no
+    reason of the PI is left, because it gave none or because the number check (E10) kept none of its sentences, the
+    texts say that. The report's paragraph on the rule is shown only when a reply that stands, or an asking of first
+    place, was decided by it: a reply that a later asking replaced decided nothing. The paragraph says that the PI's
+    own choice is shown with such an asking; the PI's reason is shown where the rule decided the pair. The rule's id
+    is never shown to a model or a reader: the texts say "the bench rule".
   - **The challenger's test (changes A5).** The test sets two mechanisms against each other, so whichever way it went
     it lowers one of them, and E2 reads it in every case: without a positive control it is kept and shown as a test
     that ran, counts for neither side, is not put to the PI again and is no basis of a choice. (Until now a result
@@ -169,7 +174,8 @@ apart everywhere, on the page as well.
   [code: `decide.bench_backed`, `decide.check_pair`, `decide.latest_replies`, `decide.check_challenge`,
   `decide.first_place`, `decide.ruled_words`, `decide.ruled_split`, `decide.ruled_objections`,
   `decide.decision_text`, `report.decision_section`; prompt:
-  `PAIR_SYSTEM`, `CHALLENGER_ASK`, `CHALLENGE_SYSTEM`, `DECISION_BLOCK`; `ruled_out` 22]
+  `PAIR_SYSTEM`, `CHALLENGER_ASK`, `CHALLENGE_SYSTEM`, `DECISION_BLOCK`; `ruled_out` 22, and 23 with
+  the second review's fixes]
 
 ## D. Dry lab
 
@@ -547,34 +553,44 @@ The `pi-ready` skill is the checklist for these rules.
   [code: `decide.SEAT`, `decide.names`, `decide.in_words`, `decide.pair_in_words`, `decide.decision_text`,
   `report.decision_section`; prompt: `DECISION_BLOCK`; no code check on the answer's own wording]
 - **Q9. The first treatment is one reported to work.** [24 Nov 2026, with E11.] Where a part of the question asks
-  about treatment, a treatment for which a found passage (E3) reports patients with this disease
-  responding is the first candidate, ahead of one that only this run's data suggest. The second is named as what these
-  data add, with the test that would move it up. A check in these data does not move a reported treatment below an
-  unreported one (E2), in the first answer or in its revision. With no such passage the answer says that no treatment
-  is reported and ranks as before. (24 Nov, p061: the passage on the JAK inhibitor, "a safe and effective salvage
-  therapy for corticosteroid-refractory paediatric DRESS", was in the clinician's reading in 3 of 3 runs. The answer
-  named a JAK inhibitor first in 1. In the other 2 it named first a drug with no found report of a response in this
-  disease, IL-36 receptor blockade and IL-17A blockade, in one of them after its revision had moved the JAK inhibitor
-  to "close runner-up".) This is research text on which candidate to test first, never a recommendation for a patient
+  about treatment, a treatment for which a found passage (E3) reports patients with this disease responding is the
+  first candidate, ahead of one that only this run's data suggest. The second is named as what these data add, with
+  the test that would move it up. A check in these data does not move a reported treatment below an unreported one
+  (E2), in the first answer or in its revision. With no such passage the answer says that this run found no treatment
+  reported and ranks as before; a run that did not look, or could not, says that instead (the four states below). (24
+  Nov, p061: the passage on the JAK inhibitor, "a safe and effective salvage therapy for corticosteroid-refractory
+  paediatric DRESS", was in the clinician's reading in 3 of 3 runs. The answer named a JAK inhibitor first in 1. In
+  the other 2 it named first a drug with no found report of a response in this disease, IL-36 receptor blockade and
+  IL-17A blockade, in one of them after its revision had moved the JAK inhibitor to "close runner-up".) This is
+  research text on which candidate to test first, never a recommendation for a patient
   (AGENTS.md); "treatment recommendations" stays an open decision below. The passage is the clinician's (A4): the
   answer's writer was shown no reading before, so the decision's text now carries, ahead of its pairs, the clinician's
-  readings in favour of a mechanism that count and rest on a passage found in a paper, each with the passage, under
-  "What the clinician found in papers". The heading claims no response: a reading is for a mechanism, so whether a
-  passage reports patients with this disease responding to a treatment, and to which, is read by the writer from the
-  passage, and a passage saying only that a drug is used, proposed or might work reports no response. Not listed: a
-  reading against a mechanism (a drug that failed is no candidate; showing these to the writer is not built) and a
-  passage found in the bench note (a dish or a mouse is not a patient). Three states are told apart, because "none
-  found" and "not looked" are different statements: such readings are listed; the clinician gave readings and none is
-  of this kind (one line, and only on that line is the writer told to say that the run found no report of a response);
-  the clinician gave no reading at all (one line saying that the run cannot say). A decision saved without its
+  readings that count and rest on a passage found in a paper, for or against a mechanism and marked as which, each
+  with the passage, under "What the clinician found in papers". The heading claims no response: a reading is about a
+  mechanism, so whether a passage reports patients with this disease responding to a treatment, and to which, is read
+  by the writer from the passage. A passage saying only that a drug is used, proposed or might work reports no
+  response, and neither does one reporting that a treatment failed. A reading against a mechanism is listed because
+  its passage can report a response as well (one saved decision has, under a reading against a mechanism, a passage on
+  a patient who "achieved remission" on a named drug). Not listed: a passage found in the bench note (a dish or a
+  mouse is not a patient). Where several treatments are reported this way, each comes ahead of one that only these
+  data suggest. Four states are told apart, because "none found" and "not looked" are different statements. (1) Such
+  readings are listed; where none of the listed passages reports a response, the writer says that none does. (2) The
+  clinician gave a reading for every seated mechanism, quoted no passage of a paper that could not be found, and no
+  reading rests on one: one line, and only on that line is the writer told to say that the run's clinical reading
+  found no report of a response, unless a found passage elsewhere in the material reports one (an advocate's brief can
+  carry one). (3) No reading of the clinician could be used, or a seated mechanism has none, or a passage it quoted
+  from a paper was not found: one line saying which, and that the run cannot say. (4) A decision saved without its
   readings, or no decision, shows nothing, and the writer is then told to rank as before and to say nothing about
   whether a response is reported. The order of the mechanisms and the first treatment candidate are separate: the
   decided order stands, and a reported treatment is named first also when its line stands under a mechanism that is
   not first. (The first build, 2a5977f, headed every counting reading of the clinician with a passage "Reported in
   patients", also a reading against and a passage of the bench note, and told the writer to say "no report" also when
-  there was no decision or no reading: found by the cold review of 24 Nov.) [prompt: `ANSWER_SYSTEM`,
-  `ANSWER_REVISE_SYSTEM`, `DECISION_BLOCK`; code: `decide.reported_lines` in `decide.decision_text`; no code check of
-  the answer: the treatment is free text]
+  there was no decision or no reading: found by the first cold review of 24 Nov. Its fix, 2e0a210, left the readings
+  against out, so that a reported response under one was hidden, and said "none found" also of a clinician that had
+  read one mechanism of several or whose quoted passage was not found: found by the second. In the 56 saved decisions
+  the clinician read every seated mechanism, and the ten with nothing listed are of state (2).) [prompt:
+  `ANSWER_SYSTEM`, `ANSWER_REVISE_SYSTEM`, `DECISION_BLOCK`; code: `decide.reported_lines` in `decide.decision_text`;
+  no code check of the answer: the treatment is free text]
 
 ## I. Inputs
 

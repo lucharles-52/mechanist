@@ -708,10 +708,10 @@ def ruled_split(one: dict | None, two: dict | None, nm, on=str) -> str:
 
     def went(d):
         if d.get("rule"):
-            return f"went to {nm(d.get('winner'))} by the bench rule: {ruled_choice([d], nm, on)}"
-        if d.get("counts"):
-            return (f"stands as the PI chose it: {nm(d.get('winner'))}, on "
-                    + ("argument alone" if d.get("story_alone") else "; ".join(on(g) for g in d.get("basis") or [])))
+            return f"went to {nm(d.get('winner'))} by the bench rule: in that asking {ruled_choice([d], nm, on)}"
+        if d.get("counts"):  # the PI's own choice beside an asking of the rule's: it stands on evidence, never on
+            # argument alone (a choice against the bench-backed mechanism on argument alone is the rule's)
+            return f"stands as the PI chose it: {nm(d.get('winner'))}, on " + "; ".join(on(g) for g in d.get("basis") or [])
         return "decided nothing: no choice on a basis that counts"
     return f"One asking {went(rows[0])}. The other {went(rows[1])}."
 
@@ -735,7 +735,9 @@ def ruled_objections(decisions: list[dict], confirm: list[dict] | None = None, o
     """E11. For the run's log, one line per pair of mechanisms: how many askings the bench rule decided, for which
     mechanism and against which choice of the PI (by key, as every objection names a mechanism). It counts what the
     decision counts: the replies that stand (`latest_replies`) and, for the pair at the top of `order`, the
-    confirming replies that are askings (`top_askings`). A reply that a later asking replaced, or a repeat, is none."""
+    confirming replies that are askings (`top_askings`). A reply that a later asking replaced, or a repeat, is none;
+    neither is a reply of the rule's that left the standing reply in its place (`_stays`): the pair is then decided
+    by the PI's own choice, and that reply stays in the record with its mark."""
     stand = list(latest_replies(decisions).values())
     rows = (top_askings(order, decisions, confirm) or {}).get("rows") or []
     n: dict[tuple, int] = {}
@@ -749,31 +751,40 @@ def ruled_objections(decisions: list[dict], confirm: list[dict] | None = None, o
 
 
 FOUND = "What the clinician found in papers"  # Q9: the heading claims no response; the writer reads the passage
+NO_REASON = "none is left (it gave none, or the checks kept none of its sentences)."  # E11: of the PI's reason
+_PAPER = ("literature", "clinical")  # a passage found in a paper; the bench note is a dish or a mouse, no patient
 
 
 def reported_lines(decision: dict, nm=str, say=str) -> list[str]:
-    """Q9. What the clinician found in papers, for the answer's writer: its readings in favour of a mechanism that
-    count and rest on a passage found in a paper, each with that passage. A treatment "reported to work" can come
-    from nowhere else, and the writer is shown no reading otherwise. Whether a passage reports patients responding
-    to a treatment is the writer's to read: a reading is for a mechanism, not for a drug. Not listed: a reading
-    against (a drug that failed is no candidate) and a passage found in the bench note (a dish is not a patient).
-    Three states are told apart: such readings; the clinician read and none is of this kind (one line); the
-    clinician gave no reading at all, so the run cannot say (one line). Nothing for a decision saved without its
-    readings, which cannot know."""
+    """Q9. What the clinician found in papers, for the answer's writer: its readings for or against a mechanism that
+    count and rest on a passage found in a paper, each marked as which and with that passage. A treatment "reported
+    to work" can come from nowhere else, and the writer is shown no reading otherwise. Whether a passage reports
+    patients responding to a treatment is the writer's to read: a reading is about a mechanism, not about a drug,
+    and a reading against one can rest on a passage that reports a response. Not listed: a passage found in the
+    bench note. With nothing to list, "none found" is said only of a search that was made: the clinician gave a
+    reading for every seated mechanism and quoted nothing from a paper that could not be found. Otherwise one line
+    says that the run cannot say, and why: no reading of the clinician could be used, a seated mechanism has none,
+    or a passage it quoted was not found. Nothing for a decision saved without its readings, which cannot know."""
     if "readings" not in (decision or {}):
         return []
     own = [r for r in decision.get("readings") or [] if r.get("reader") == "clinician"]
-    if not own:
-        return [(f"{FOUND}: the clinician gave no reading, so this run cannot say whether a response to a treatment is "
-                 "reported.")]
-    got = [r for r in own if r.get("counts") and r.get("passage") and r.get("reading") == "for"
-           and r.get("by") in ("literature", "clinical")]
-    if not got:
-        return [f"{FOUND}: no reading of the clinician for a mechanism rests on a passage found in a paper."]
-    return ([(f"{FOUND} (its readings for a mechanism that count, each with the passage found; whether a passage reports "
-              "patients with this disease responding to a treatment is read from the passage):")]
-            + [f"- for {nm(r.get('key'))}: {say(r.get('text'))} \"{r['passage']}\""
-               + (f" ({', '.join(r['ids'])})" if r.get("ids") else "") for r in got])
+    told = [r for r in own if r.get("reading") in ("for", "against") and r.get("by") in _PAPER]
+    got = [r for r in told if r.get("counts") and r.get("passage")]
+    if got:
+        return ([(f"{FOUND} (its readings for or against a mechanism that count, each with the passage found; whether a "
+                  "passage reports patients with this disease responding to a treatment is read from the passage):")]
+                + [f"- {r['reading']} {nm(r.get('key'))}: {say(r.get('text'))} \"{r['passage']}\""
+                   + (f" ({', '.join(r['ids'])})" if r.get("ids") else "") for r in got])
+    seats = [c.get("key") for c in decision.get("contenders") or []]
+    unread = [k for k in seats if all(r.get("key") != k for r in own)]
+    lost = list(dict.fromkeys(r.get("key") for r in told))  # none of these counts: its passage was not found
+    why = (["no reading of the clinician could be used"] if not own else
+           ([f"the clinician gave no reading for {', '.join(nm(k) for k in unread)}"] if unread else [])
+           + ([f"no passage was found for what the clinician read from a paper on {', '.join(nm(k) for k in lost)}"]
+              if lost else []))
+    if why:
+        return [f"{FOUND}: this run cannot say whether a response to a treatment is reported: {'; '.join(why)}."]
+    return [f"{FOUND}: the clinician gave a reading for every mechanism seated, and none rests on a passage found in a paper."]
 
 
 def cited_ids(decision: dict) -> set[str]:
@@ -1103,7 +1114,7 @@ def decision_text(decision: dict) -> str:
             if d.get("rule"):  # the PI's reason and its "flip" are about the mechanism it chose, and are headed so
                 lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {nm(w)} first, by the bench rule"
                              + (" in both askings of this pair" if too else "") + f": {ruled_choice([d], nm)}. "
-                             f"The PI's reason for {nm(lost)}: {why or 'not given.'} What it said would make it "
+                             f"The PI's reason for {nm(lost)}: {why or NO_REASON} What it said would make it "
                              f"choose {nm(w)}: {flip}")
                 continue
             on = "argument alone (no evidence basis was carried)" if d.get("story_alone") else ", ".join(d.get("basis") or []) or "-"

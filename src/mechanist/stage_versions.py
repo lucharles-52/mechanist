@@ -135,7 +135,15 @@ STAGE_VERSIONS: dict[str, int] = {
     # clinician gave no reading" are told apart. A reply the rule decided takes no standing reply's place on no
     # basis, or against the same choice standing on evidence against the bench-backed mechanism
     # (SPEC E11, A5, A6, A7, Q9, 2026-11-24; the last two sentences from the cold review of that day)
-    "ruled_out": 22,
+    # 23: what the writer is shown of the clinician's papers is its readings for or against a mechanism (a passage
+    # under a reading against can report a response), and "none found" is said only when the clinician read every
+    # seated mechanism and quoted nothing from a paper that could not be found; otherwise the run says that it
+    # cannot say, and why. The writer is told what to say when passages are listed and none reports a response, that
+    # a failed treatment is no response, and how to write an asking of the bench rule in a pair below the top. A
+    # split pair says in which asking the PI chose what, and a missing reason of the PI is said as missing, not as
+    # "not given". The fixes of the first review (2e0a210) changed what 22 produced without a new number: no run was
+    # made on 2a5977f or 2e0a210, so 22 names no saved output (SPEC E11, Q9, 2026-11-24, the second cold review)
+    "ruled_out": 23,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 
