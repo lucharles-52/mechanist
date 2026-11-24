@@ -295,9 +295,10 @@ def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: 
     """A4. A reader's readings, one per mechanism and aspect (the first is kept). A reading counts in a decision
     when it rests on a found passage (bench, literature, clinical) or on results of this run; a reading AGAINST from
     these data counts only with a valid positive control (E2). A reading that does not count is kept, with why.
-    A passage quoted under a reading of "silent" is looked up as well and kept beside the reading ("aside": the
-    passage as found, the ground it gives, or why it was not found): it moves nothing and the PI is not shown it;
-    it is for the answer's writer (Q9, `quotes`)."""
+    A passage quoted beside a reading that does not rest on it (a reading of "silent", or a reading on these data;
+    whatever ground the row names or leaves out; one text or a list) is looked up as well and kept beside the
+    reading ("aside": the passage as found, the ground it gives, or why it was not found, and the results the row
+    cited): it moves nothing and the PI is not shown it; it is for the answer's writer (Q9, `quotes`)."""
     out, seen = [], set()
     for r in _list(raw):
         key = _seat(r.get("key"), keys) if isinstance(r, dict) else ""
@@ -309,14 +310,15 @@ def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: 
         by, note, passage, control, aside = _word(r.get("by")), "", "", {}, {}
         ids = _known_ids(r.get("ids"), results)
         counts = reading != "silent"
-        if by in KNOWN:
-            if counts:
-                counts, why, passage, ground = _passage(by, r.get("passage"), ids, pool, results, lab)
-                by, note = (ground, "") if counts else (by, f"no passage found: {why}")
-            elif isinstance(r.get("passage"), str) and r["passage"].strip():
-                ok, why, stored, ground = _passage(by, r["passage"], ids, pool, results, lab)
-                aside = {"passage": stored, "by": ground if ok else by, "why": "" if ok else f"no passage found: {why}"}
-        else:
+        if by in KNOWN and counts:
+            counts, why, passage, ground = _passage(by, r.get("passage"), ids, pool, results, lab)
+            by, note = (ground, "") if counts else (by, f"no passage found: {why}")
+        elif isinstance(r.get("passage"), str | list) and inv.quoted_passage(r["passage"]):
+            said = by if by in KNOWN else "literature"  # a passage beside a reading on these data is from a paper
+            ok, why, stored, ground = _passage(said, r["passage"], ids, pool, results, lab)
+            aside = {"passage": stored, "by": ground if ok else said, "why": "" if ok else f"no passage found: {why}",
+                     "ids": list(ids)}
+        if by not in KNOWN:
             by, ids = "data", _data_ids(ids, results)
             if counts and not ids:
                 counts, note = False, "it cites no result of this run"
@@ -335,28 +337,29 @@ def quotes(draws: list[list[dict]]) -> list[dict]:
     """Q9, A4. What a reader gave as known in its write-ups, each already checked (`check_readings`), kept for the
     answer's writer before the readings are pooled for the PI (`pool_readings` keeps one reading per mechanism,
     aspect and direction, and a silent reading keeps no passage). One record for: a reading for or against given as
-    known (bench, literature, clinical), with the passage where code found it; a passage quoted under a reading of
-    "silent", likewise; a reading for or against on these data that cites no result of this run. "passage" is ""
-    and "why" says why where nothing was found. The same record from several write-ups is kept once, with the
-    write-up it first came from ("draw", counted from 1)."""
+    known (bench, literature, clinical), with the passage where code found it; a passage quoted beside a reading
+    that does not rest on it ("aside"), likewise, with the results the row cited; a reading for or against on these
+    data that cites no result of this run. A row can give two (a reading on these data that cites nothing, and the
+    passage beside it). "passage" is "" and "why" says why where nothing was found. The same record from several
+    write-ups is kept once, with the write-up it first came from ("draw", counted from 1)."""
     out, seen = [], set()
     for n, rows in enumerate(draws or [], 1):
         for r in rows or []:
-            aimed = r.get("reading") in ("for", "against")
+            aimed, a, recs = r.get("reading") in ("for", "against"), r.get("aside") or {}, []
             if aimed and r.get("by") in KNOWN:
-                by, passage, why = r["by"], (r.get("passage") or "") if r.get("counts") else "", r.get("note") or ""
+                found = (r.get("passage") or "") if r.get("counts") else ""
+                recs.append((r["by"], found, r.get("note") or "", r.get("ids")))
             elif aimed and r.get("by") == "data" and not r.get("counts") and not r.get("ids"):
-                by, passage, why = "data", "", r.get("note") or ""
-            elif r.get("aside"):
-                by, passage, why = r["aside"]["by"], r["aside"]["passage"], r["aside"]["why"]
-            else:
-                continue
-            k = (r.get("reader"), r.get("key"), r.get("reading"), by, passage, why)
-            if k not in seen:
-                seen.add(k)
-                out.append({"reader": r.get("reader"), "key": r.get("key"), "reading": r.get("reading"), "by": by,
-                            "passage": passage, "why": why, "text": r.get("text") or "", "ids": list(r.get("ids") or []),
-                            "draw": n})
+                recs.append(("data", "", r.get("note") or "", []))
+            if a:
+                recs.append((a["by"], a["passage"], a["why"], a.get("ids", r.get("ids"))))
+            for by, passage, why, ids in recs:
+                k = (r.get("reader"), r.get("key"), r.get("reading"), by, passage, why)
+                if k not in seen:
+                    seen.add(k)
+                    out.append({"reader": r.get("reader"), "key": r.get("key"), "reading": r.get("reading"), "by": by,
+                                "passage": passage, "why": why, "text": r.get("text") or "", "ids": list(ids or []),
+                                "draw": n})
     return out
 
 
@@ -736,11 +739,12 @@ def ruled_choice(rows: list[dict], nm, on=str) -> str:
             f"{nm(rows[0].get('winner'))} that the material carries")
 
 
-def ruled_split(one: dict | None, two: dict | None, nm, on=str) -> str:
+def ruled_split(one: dict | None, two: dict | None, nm, on=str, again: bool = False) -> str:
     """E11, A6. A pair left split or undecided in which the bench rule decided an asking, one sentence per asking:
     where it went and what the PI chose there. In such a split pair the PI chose the same mechanism twice, so "the
-    two askings named different winners" would be untrue. "" when the rule decided neither asking: the pair's line
-    then reads as before."""
+    two askings named different winners" would be untrue. For the pair at the top once first place counted a
+    further asking of it (`asked_again`), the two are "the first two askings of this pair". "" when the rule decided
+    neither asking: the pair's line then reads as before."""
     rows = [one or {}, two or {}]
     if not any(d.get("rule") for d in rows):
         return ""
@@ -752,7 +756,10 @@ def ruled_split(one: dict | None, two: dict | None, nm, on=str) -> str:
             # argument alone (a choice against the bench-backed mechanism on argument alone is the rule's)
             return f"stands as the PI chose it: {nm(d.get('winner'))}, on " + "; ".join(on(g) for g in d.get("basis") or [])
         return "decided nothing: no choice on a basis that counts"
-    return f"One asking {went(rows[0])}. The other {went(rows[1])}."
+    one_of, other = "One asking", "The other"
+    if again:
+        one_of, other = "One of the first two askings of this pair", "The other of the two"
+    return f"{one_of} {went(rows[0])}. {other} {went(rows[1])}."
 
 
 def ruled_words(first: dict, rows: list[dict], nm, on=str) -> str:
@@ -805,7 +812,10 @@ def reported_lines(decision: dict, nm=str, say=str) -> list[str]:
     its write-ups and code found in a paper (`quotes`), with the mechanism it was quoted under and how the clinician
     read it for that mechanism, its readings for or against before its silent ones; then each step that an advocate
     gave as a clinical response and whose passage was found in a paper. A passage is listed once: where one holds
-    another (the same sentence cut differently) the longer is listed, of two that are the same the first. Whether a
+    another (the same sentence cut differently) the longer is listed, of two that are the same the first; the line
+    listed then names every other mechanism the passage was quoted under and how it was read there ("also quoted as
+    against ...; as silent on ...; as a step of ..."), with the clinician's sentence where the reading was for or
+    against, so that one line for a passage loses no reading of it. Whether a
     passage reports patients responding to a treatment is the writer's to read: a reading or a step is about a
     mechanism, not about a drug, and a report that patients respond seldom tells two mechanisms apart, so the
     clinician reads it as silent on the mechanism. Not listed: a passage found in the bench note, a step given as
@@ -831,16 +841,26 @@ def reported_lines(decision: dict, nm=str, say=str) -> list[str]:
     def keys(ks):
         return ", ".join(nm(k) for k in dict.fromkeys(ks))
     found = [q for q in said if q.get("passage") and q.get("by") in _PAPER]
-    rows = [(q["passage"], f"- {q['reading']} {nm(q.get('key'))}: {say(q.get('text'))} \"{q['passage']}\"{cited(q)}")
-            for q in found if q.get("reading") in ("for", "against")]
-    rows += [(q["passage"], f"- silent on {nm(q.get('key'))}: {say(q.get('text'))} \"{q['passage']}\"{cited(q)}")
-             for q in found if q.get("reading") not in ("for", "against")]
-    rows += [(st["passage"], (f"- a step of {nm(k)} that its advocate gave as a clinical response: {say(st.get('step'))} "
-                              f"\"{st['passage']}\"{cited(st)}"))
+    # a row: the passage, what it stands under (how it was read, the mechanism), that in words, the words after it
+    aimed = [q for q in found if q.get("reading") in ("for", "against")]
+    rows = [(q["passage"], (q["reading"], q.get("key")), f"{q['reading']} {nm(q.get('key'))}", say(q.get("text")),
+             cited(q)) for q in aimed]
+    rows += [(q["passage"], ("silent", q.get("key")), f"silent on {nm(q.get('key'))}", say(q.get("text")), cited(q))
+             for q in found if q not in aimed]
+    rows += [(st["passage"], ("step", k), f"a step of {nm(k)} that its advocate gave as a clinical response",
+              say(st.get("step")), cited(st))
              for k, st in steps if st.get("known_by") == "clinical" and st.get("passage")]
-    plain = [f" {_plain(passage)} " for passage, _ in rows]
-    lines = [line for i, (_, line) in enumerate(rows)  # one passage, one line: the longer cut, else the first
-             if not any(j != i and plain[i] in plain[j] and (plain[i] != plain[j] or j < i) for j in range(len(rows)))]
+    plain = [f" {_plain(row[0])} " for row in rows]
+    keep = [i for i in range(len(rows))  # one passage, one line: the longer cut, else the first
+            if not any(j != i and plain[i] in plain[j] and (plain[i] != plain[j] or j < i) for j in range(len(rows)))]
+    also = {i: {} for i in keep}  # what else a listed passage was quoted under: said on its line, each once
+    for j, (_, under, head, text, _) in enumerate(rows):
+        i = next((i for i in keep if plain[j] in plain[i]), j)
+        if i != j and under != rows[i][1]:
+            sentence = text.rstrip(". ") if under[0] in ("for", "against") else ""  # a silent reading says nothing (A1)
+            also[i].setdefault(under, f"as {head}" + (f": {sentence}" if sentence else ""))
+    lines = [(f"- {rows[i][2]}: {rows[i][3]} \"{rows[i][0]}\"{rows[i][4]}"
+              + (f"; also quoted {'; '.join(also[i].values())}" if also[i] else "")) for i in keep]
     seats = [c.get("key") for c in d.get("contenders") or []]
     unread = [k for k in seats if all(r.get("key") != k for r in own)]
     unfound = [q.get("key") for q in said if q.get("by") in KNOWN and not q.get("passage")]
@@ -857,8 +877,9 @@ def reported_lines(decision: dict, nm=str, say=str) -> list[str]:
     if lines:
         return ([(f"{FOUND} (the passages the clinician quoted from a paper in any of its write-ups, each with the mechanism "
                   "it was quoted under and how the clinician read it for that mechanism, and the steps an advocate gave as a "
-                  "clinical response, each with the passage found; whether a passage reports patients with this disease "
-                  "responding to a treatment is read from the passage):")] + lines
+                  "clinical response, each with the passage found; a passage is listed once, and \"also quoted as\" "
+                  "then names every other mechanism it was quoted under and how it was read there; whether a passage "
+                  "reports patients with this disease responding to a treatment is read from the passage):")] + lines
                 + ([f"This list may be incomplete: {'; '.join(why)}."] if why else []))
     if why:
         return [f"{FOUND}: this run cannot say whether a response to a treatment is reported: {'; '.join(why)}."]
@@ -867,11 +888,14 @@ def reported_lines(decision: dict, nm=str, say=str) -> list[str]:
 
 
 def asked_again(decision: dict, a: str, b: str) -> bool:
-    """E11. Is this the pair at the top, put to the PI again for first place (A7)? Its own line then speaks of "the
-    first two askings": first place counts every asking of the pair (the two that stand, then the confirming ones),
-    the pair's line only those two."""
+    """E11. Is this the pair at the top, and did first place count a further asking of it (A7)? Its own line then
+    speaks of "the first two askings": first place counts every asking of the pair (the two that stand, then the
+    confirming ones), the pair's line only those two. Confirming replies that were no asking (unread, or a repeat
+    word for word) leave the pair's two askings the only ones, and the line says "one asking", "the other"."""
     d = decision or {}
-    return bool(d.get("confirm")) and set((d.get("first") or {}).get("pair") or []) == {a, b}
+    if set((d.get("first") or {}).get("pair") or []) != {a, b}:
+        return False
+    return bool((top_askings(d.get("order"), d.get("decisions"), d.get("confirm")) or {}).get("fresh"))
 
 
 def asking_words(again: bool) -> tuple[str, str, str, str]:
@@ -884,10 +908,12 @@ def asking_words(again: bool) -> tuple[str, str, str, str]:
 
 def cited_ids(decision: dict) -> set[str]:
     """Every result id the decision's roles cite: the briefs' steps and data, the readings and their controls, the
-    challenge."""
+    challenge, and what a write-up cited with something it quoted that the decision keeps for the answer's writer
+    (Q9: the writer is shown that passage, and its figures are then a source for the answer's number check, A7)."""
     ch = decision.get("challenge") or {}
-    rows = [x for b in (decision.get("briefs") or {}).values() for x in b["steps"] + b["data_for"]]
-    rows += list(decision.get("readings") or []) + [ch]
+    briefs = (decision.get("briefs") or {}).values()
+    rows = [x for b in briefs for x in (b.get("steps") or []) + (b.get("data_for") or [])]
+    rows += list(decision.get("readings") or []) + list(decision.get("quoted") or []) + [ch]
     return ({i for x in rows for i in x.get("ids") or []}
             | {str(x["control"]["id"]) for x in rows if (x.get("control") or {}).get("id")})
 
@@ -1223,7 +1249,7 @@ def decision_text(decision: dict) -> str:
             on += f"; in {other_asking} by the bench rule (the PI chose {nm(lost)} there)" if too else ""
             lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {nm(w)} first, on {on}. {why} Would flip it: {flip}")
         else:  # E11: a split or undecided pair in which the rule decided an asking says so
-            rule = ruled_split(d, latest.get((p["b"], p["a"])), nm)
+            rule = ruled_split(d, latest.get((p["b"], p["a"])), nm, again=asked_again(decision, p["a"], p["b"]))
             lines.append(f"- {nm(p['a'])} against {nm(p['b'])}: {p['result']}" + (f". {rule}" if rule else ""))
     ch = decision.get("challenge") or {}
     if ch.get("rival"):

@@ -926,23 +926,26 @@ def test_a_decision_too_long_for_the_answers_prompt_is_cut_between_lines_and_sai
     assert any(f"{300 - len(kept)} lines" in o and "decision" in o and "not shown" in o for o in objs)
 
 
-def test_the_decisions_room_holds_the_longest_saved_decision_with_its_listing(projects, findings, tmp_path, monkeypatch):
-    """A7 (2026-11-24). The room is 25,000 characters: a text of 22,000 (the longest saved one is 18,416 with the
-    listing of Q9, which alone is up to 5,027) is given whole."""
+def test_the_decisions_room_is_25000_characters(projects, findings, tmp_path, monkeypatch):
+    """A7 (2026-11-24). The room is 25,000 characters (the longest saved decision's text is well inside it with the
+    listing of Q9): a text of 24,999 is given whole, and one of 25,099 is cut and says so. Exact, so that the test
+    holds the room where SPEC puts it (fifth cold review: a text of 22,000 given whole pinned no room)."""
     r, ctx = _runner(projects, tmp_path, _replay())
     decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
-    text = "\n".join(f"line {n:03d} " + "x" * 90 for n in range(220))
-    assert 21500 < len(text) < 22500
-    monkeypatch.setattr(decide, "decision_text", lambda d: text)
     seen = {}
 
     def fake(llm, tag, user, system=agents.ANSWER_SYSTEM):
         seen["user"] = user
         return {"answers": [_ans("Does the loop drive it?", "The alpha loop drives it.")], "whats_new": []}
     monkeypatch.setattr(agents, "answer_question", fake)
-    _answers, _new, objs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
-    assert text in seen["user"] and "not shown here for want of room" not in seen["user"]
-    assert not any("not shown" in o for o in objs)
+    for n, whole in ((250, True), (251, False)):
+        text = "\n".join(f"line {k:03d} " + "x" * 90 for k in range(n))
+        assert len(text) == 100 * n - 1
+        monkeypatch.setattr(decide, "decision_text", lambda d, text=text: text)
+        _answers, _new, objs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
+        assert (text in seen["user"]) is whole, n
+        assert ("not shown here for want of room" in seen["user"]) is not whole, n
+        assert any("not shown" in o for o in objs) is not whole, n
 
 
 # What reviewer 2's mutations of the code slipped past: each of these fails with its mutation in place.
@@ -1159,6 +1162,66 @@ def test_a_report_the_clinician_quoted_under_a_silent_reading_reaches_the_writer
                          'inhibitor" (R0000)')
     assert "What was found in papers (the passages the clinician quoted from a paper in any of its write-ups" in seen["user"]
     assert not any(x.startswith("What was found in papers: ") for x in seen["user"].split("\n"))  # no "none quoted"
+
+
+def test_a_figure_of_a_passage_listed_from_a_write_up_not_kept_may_stand_in_the_answer(projects, findings, tmp_path,
+                                                                                       monkeypatch):
+    """A7, Q9 (fifth cold review). The writer is shown a passage that only the clinician's second write-up quoted;
+    the reading kept for the PI is the first write-up's and cites nothing. The result cited with the passage was no
+    source for the answer's number check, so the sentence of the answer that gave the passage's figures was dropped."""
+    from mechanist.records import ToolResult
+    sentence = "In an open series 37 of 41 patients cleared on the kinase inhibitor."
+    old = ToolResult(id="R0000", tool="literature_search", args={"query": "kinase inhibitor"}, ok=True,
+                     summary=f'1 paper\nPMID 1 A paper\n  "{sentence}"',
+                     data={"papers": [{"pmid": "1", "title": "A paper", "quotes": [sentence]}]})
+
+    def silent(k, **more):
+        return {"key": k, "aspect": "clinical", "reading": "silent", "text": "no report tells these apart", "by": "literature",
+                "ids": [], **more}
+    keys = ("SEAT1", "SEAT2", "SEAT3")
+    rep = _replay(**{
+        "decide:Q06": [_call("lineage_share", lineage="B cell"),
+                       _answer("A kinase inhibitor is reported to work (R0026, R0000).", ["R0026", "R0000"])],
+        "decide:reading:clinician": json.dumps({"readings": [silent(k) for k in keys]}),
+        "decide:reading:clinician:draw2": json.dumps({"readings": [
+            silent("SEAT1"), silent("SEAT3"),
+            silent("SEAT2", by="clinical", passage="37 of 41 patients cleared on the kinase inhibitor", ids=["R0000"],
+                   text="The inhibitor works whichever mechanism holds.")]})})
+    r, ctx = _runner(projects, tmp_path, rep)
+    every = {"R0000": old}
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, every, [])
+    assert [x["ids"] for x in decision["readings"] if x["reader"] == "clinician"] == [[], [], []]
+    said = "In an open series 37 of 41 patients cleared on the kinase inhibitor (R0000)."
+    seen = {}
+
+    def fake(llm, tag, user, system=agents.ANSWER_SYSTEM):
+        seen["user"] = user
+        return {"answers": [{**_ans("Does the loop drive it?", "A kinase inhibitor is the first candidate."),
+                             "why_first": "It is reported to work in patients. " + said}], "whats_new": []}
+    monkeypatch.setattr(agents, "answer_question", fake)
+    monkeypatch.setattr(r, "_run_answer_checks", lambda ctx, first, every: ([], []))
+    answers, _new, _aobjs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, every, decision)
+    assert '"37 of 41 patients cleared on the kinase inhibitor" (R0000)' in seen["user"]  # the writer is shown it
+    assert answers[0]["why_first"] == "It is reported to work in patients. " + said
+
+
+def test_a_passage_beside_a_reading_that_was_not_found_is_said_in_the_objections(projects, findings, tmp_path):
+    """A4 (fifth cold review). A passage quoted beside a reading that does not rest on it moves nothing; where code
+    could not find it, the run says so, as it does for a reading that does not count."""
+    def silent(k, **more):
+        return {"key": k, "aspect": "clinical", "reading": "silent", "text": "no report tells these apart", "by": "literature",
+                "ids": [], **more}
+    rep = _replay(**{"decide:reading:clinician": json.dumps({"readings": [
+        silent("SEAT1"), silent("SEAT3"),
+        silent("SEAT2", by="clinical", passage="A sentence that no retrieved paper contains, written from memory",
+               text="A drug is said to work.")]})})
+    r, ctx = _runner(projects, tmp_path, rep, decide_reads=1)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert [(q["key"], q["reading"], q["by"], q["passage"]) for q in decision["quoted"] if q["reader"] == "clinician"] == [
+        ("SEAT2", "silent", "clinical", "")]
+    said = [o for o in objs if o.startswith("SEAT2 clinician clinical (silent), the passage quoted beside it: no passage found: ")]
+    assert len(said) == 1, objs
+    assert not any("clinician clinical (silent) does not count" in o for o in objs)  # the reading itself moves nothing
 
 
 def test_a_challengers_result_in_favour_of_a_mechanism_reopens_nothing_without_its_control(projects, findings, tmp_path):

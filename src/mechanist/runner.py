@@ -2397,6 +2397,10 @@ class Runner:
             # A4: every reading that does not count is said, also one that pooling replaced by a reading that counts
             objs += list(dict.fromkeys(f"{x['key']} {rd} {x['aspect']} ({x['reading']}) does not count: {x['note']}"
                                        for rows in checked for x in rows if x["note"]))
+            # A4: so is a passage quoted beside a reading that does not rest on it, where code could not find it
+            objs += list(dict.fromkeys(
+                f"{x['key']} {rd} {x['aspect']} ({x['reading']}), the passage quoted beside it: {x['aside']['why']}"
+                for rows in checked for x in rows if (x.get("aside") or {}).get("why")))
             miss = decide.missing_readings(got, rd, keys)
             if raw is not None and miss:
                 objs.append(f"The {rd} gave no reading for: {', '.join(miss)}.")

@@ -945,7 +945,8 @@ def decision_section(ctx: dict) -> list[str]:
                      + (f"; in {other_asking} by the bench rule (the PI chose {name(other)} there)" if too else "")
                      + f". {why} *Would flip it:* {flip or 'not given'}")
         else:  # E11: with an asking of the rule's, said per asking ("named different winners" would be untrue)
-            rule = decide.ruled_split(x, latest.get((p["b"], p["a"])), name, basis)
+            rule = decide.ruled_split(x, latest.get((p["b"], p["a"])), name, basis,
+                                      again=decide.asked_again(d, p["a"], p["b"]))
             L.append(f"- {name(p['a'])} and {name(p['b'])}: " + (
                 f"{rule[0].lower()}{rule[1:]} No order from this pair." if rule else
                 "the two askings named different winners; no order from this pair." if p["result"] == "split"

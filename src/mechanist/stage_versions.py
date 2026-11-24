@@ -157,7 +157,13 @@ STAGE_VERSIONS: dict[str, int] = {
     # first two askings once the pair was asked again; the decision's text has 25,000 characters of room in the answer's
     # prompt, 20,000 before the listing grew (SPEC A4, A7, E11, Q9, 2026-11-24, the fourth cold review). 24 was
     # committed (fbdd15b) and never frozen or run.
-    "ruled_out": 25,
+    # 26: a passage listed once names on its line every other mechanism it was quoted under and how it was read there
+    # ("also quoted as ..."); a passage beside any reading that does not rest on it (silent, or on these data; whatever
+    # ground is named; one text or a list) is looked up, and one not found is said in the objections; what a write-up
+    # cited with a passage the decision keeps for the writer is a source for the answer's number check; a split top
+    # pair speaks of its first two askings only where first place counted a further one (SPEC A4, A7, E11, Q9,
+    # 2026-11-24, the fifth cold review). 25 was committed (b82851a) and never frozen or run.
+    "ruled_out": 26,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

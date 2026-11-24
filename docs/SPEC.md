@@ -147,7 +147,12 @@ apart everywhere, on the page as well.
     because the number check (E10) kept none of its sentences, the texts say that. A pair that the rule decided in
     one of its two askings says what the PI chose in the other (third cold review). Where that pair is the top pair
     and it was asked again for first place (A7), the line says "the first two askings": first place counts every
-    asking of the pair, the pair's own line only the two it was first given (fourth cold review). The report's paragraph on
+    asking of the pair, the pair's own line only the two it was first given (fourth cold review). So does that pair's
+    line where the pair is left split or undecided and is said asking by asking. The line says "the first two" only
+    where first place counted a further asking: confirming replies that were no asking (unread, or a repeat word
+    for word, A7) leave the pair's two askings the only ones (fifth cold review). After a challenger's test that
+    counts (A5) the two are the pair's askings with that test in front of the PI, not its very first: the words
+    stay as they are (a limit). The report's paragraph on
     the rule is shown only when a reply that stands, or an asking of first place, was decided by it: a reply that a later asking replaced decided nothing. The paragraph says that the PI's
     own choice is shown with such an asking; the PI's reason is shown where the rule decided the pair. The rule's id
     is never shown to a model or a reader: the texts say "the bench rule".
@@ -178,7 +183,7 @@ apart everywhere, on the page as well.
   `decide.first_place`, `decide.ruled_words`, `decide.ruled_split`, `decide.ruled_objections`,
   `decide.decision_text`, `report.decision_section`; prompt:
   `PAIR_SYSTEM`, `CHALLENGER_ASK`, `CHALLENGE_SYSTEM`, `DECISION_BLOCK`; `ruled_out` 22, 23 with
-  the second review's fixes, 24 with the third's, 25 with the fourth's]
+  the second review's fixes, 24 with the third's, 25 with the fourth's, 26 with the fifth's]
 
 ## D. Dry lab
 
@@ -308,9 +313,13 @@ committed answer (through who has which job and the form a reply must take; pers
   that does not count, from whichever write-up it came: pooling keeps the evidence, it hides no refusal. A reading counts on a
   found passage, or on results or findings of this run; a reading against from these data counts only with E2's positive
   control, and that control is a result, not a finding (A3). "Specific: against" (not above the comparator) is shown to the PI and can be no basis of a decision
-  (E2, E6). A passage that a reader quotes under a reading of "silent" is looked up as well and kept beside the
-  reading, apart from it: it moves nothing and the PI is not shown it; what every write-up quoted, found or not, is
-  kept with the decision for the answer's writer (Q9). [prompt; code: `decide.check_readings`,
+  (E2, E6). A passage that a reader quotes beside a reading that does not rest on it (a reading of "silent", or a
+  reading on these data), whatever ground the reading names or leaves out and whether the passage is written as one
+  text or as a list, is looked up as well and kept beside the reading, apart from it: it moves nothing and the PI is
+  not shown it; what every write-up quoted, found or not, is kept with the decision for the answer's writer (Q9), and
+  a passage beside a reading that was not found is said in the objections. Not read, so not looked up either: a
+  second row for one mechanism and aspect in one write-up (the first is kept), and a row that names no seat (limits).
+  [prompt; code: `decide.check_readings`,
   `decide.pool_readings`, `decide.quotes`]
 - **A5. The challenger aims at the leader.** It names the observation that would put a named rival first and the
   test of it in these data, and runs that test in the same thread (D1). Its result counts only when it cites a
@@ -361,79 +370,75 @@ committed answer (through who has which job and the form a reply must take; pers
   the results it cites. (Until 23 Nov the PI was handed the challenge as saved, with the seat labels of a table
   it never saw.) [code: `decide.check_pair`, `decide.bench_backed`, `decide.ruled_choice`, `decide.tally`,
   `decide.as_seen`, `decide.challenge_as_seen`; prompt: `PAIR_SYSTEM`, `PAIR_CHALLENGE`]
-- **A7. The order.** Contenders are ordered by pairs won. Those level on pairs won are ordered by the pairs they
-  won among themselves, and those then level again by the pairs won among them, until the pairs order no
-  further: of two that are level the one that won their own pair is ahead, and no mechanism is listed below one
-  it beat unless the wins among them run in a circle. What the pairs do not order (the pairs among them
-  undecided or split, or won in a circle) is level: those mechanisms hold one place between them, they are
-  listed in the earlier order (circuits by rank, then the seated mechanisms), and the decision, the answer's
-  material, the report and the entries mark them as level and say that their listed order decides nothing. The
-  two at the top are marked by the askings of first place instead (firm, or not separated; below) when those
-  askings were about exactly these two. (Until 23 Nov a tie kept the earlier order whatever the two's own pair
-  said: a mechanism named ahead of another in every asking could be listed below it. Until the second review of
-  23 Nov level mechanisms were printed with places of their own, "second", "third" and "fourth" for three the
-  pairs did not order: 13 of the 47 saved decisions had such a group below the top. With three level, a
-  mechanism could still be listed below one it beat.) When no pair was won by anyone (every pair undecided or split), the pairs gave no order: no
-  leader is named, no challenger runs, nothing is asked again, and the decision, the answer's material, the
-  report and the entries say that the mechanisms were compared and no order was decided. The same holds when the
-  pair asked again after the challenger's test leaves no pair won: the challenge is kept and shown, no order is
-  decided, and nothing is asked again to confirm a first place that does not exist. A seating order is
-  never shown as a ranking. Last place is still a candidate (E3): the decision re-ranks, it removes nothing. The answer
-  is written from this order, in its first pass and in its revision after the named checks ran: a check's result
-  is reported, and it does not reorder the decided mechanisms. When no order was decided there is none to keep:
-  the revision is shown the decision and is not told that an order stands. The writer is then told to rank the
-  mechanisms itself from the material it was given, to say in plain words that no order was decided and why, as
-  the decision gives it (the mechanisms were compared and no pair was won, or fewer than two could be heard and
-  none was compared: a comparison that never ran is not reported as one), and to present none of them as the
-  decision's winner. The revision replaces the first answer only where
-  it can be shown: both pass the same checks first. When the checks ran and the revision holds no answer that
-  passes, the first answer stands and an objection says it was written before the checks' results, naming them.
-  When the revision answers fewer questions than the first pass, each question it left out keeps its first
-  answer, and an objection names the question and says that answer predates the checks. Which question was left
-  out is read from the wording, not from its position: a revised question takes the first-pass question with the
-  same text (case and spacing aside), else the one it shares most of its words with (the words they share out of
-  all the words of the two, so a long question that merely holds more of them is not preferred), and that one
-  only when the two share at least half of the words of the shorter: a rewording keeps most of its words, and a
-  question that shares fewer is another question, which takes no first answer's place. What no revised question
-  took was left out. A new
-  finding of the first pass that the revision does not list is not shown, and an objection names it; the
-  revision's findings are matched to the first pass's the same way. (Without the floor, a revision that answered
-  one question again and a new one in place of the second lost the second's first answer without a word. Saved
-  runs, 23 Nov: 63 hold both passes. Every revised question is a first-pass one word for word, 215 of 215, so no
-  question reads differently. Of 154 reworded or new findings, 4 had no first-pass finding left to take and 143
-  share at least half of the shorter one's words with the one they took. The floor changes the other 7. In one
-  run a new finding had taken a first-pass finding away from its own revision, which was left an unrelated one
+- **A7. The order.** Contenders are ordered by pairs won. Those level on pairs won are ordered by the pairs they won
+  among themselves, and those then level again by the pairs won among them, until the pairs order no further: of two
+  that are level the one that won their own pair is ahead, and no mechanism is listed below one it beat unless the
+  wins among them run in a circle. What the pairs do not order (the pairs among them undecided or split, or won in a
+  circle) is level: those mechanisms hold one place between them, they are listed in the earlier order (circuits by
+  rank, then the seated mechanisms), and the decision, the answer's material, the report and the entries mark them as
+  level and say that their listed order decides nothing. The two at the top are marked by the askings of first place
+  instead (firm, or not separated; below) when those askings were about exactly these two. (Until 23 Nov a tie kept
+  the earlier order whatever the two's own pair said: a mechanism named ahead of another in every asking could be
+  listed below it. Until the second review of 23 Nov level mechanisms were printed with places of their own, "second",
+  "third" and "fourth" for three the pairs did not order: 13 of the 47 saved decisions had such a group below the top.
+  With three level, a mechanism could still be listed below one it beat.) When no pair was won by anyone (every pair
+  undecided or split), the pairs gave no order: no leader is named, no challenger runs, nothing is asked again, and
+  the decision, the answer's material, the report and the entries say that the mechanisms were compared and no order
+  was decided. The same holds when the pair asked again after the challenger's test leaves no pair won: the challenge
+  is kept and shown, no order is decided, and nothing is asked again to confirm a first place that does not exist. A
+  seating order is never shown as a ranking. Last place is still a candidate (E3): the decision re-ranks, it removes
+  nothing. The answer is written from this order, in its first pass and in its revision after the named checks ran: a
+  check's result is reported, and it does not reorder the decided mechanisms. When no order was decided there is none
+  to keep: the revision is shown the decision and is not told that an order stands. The writer is then told to rank
+  the mechanisms itself from the material it was given, to say in plain words that no order was decided and why, as
+  the decision gives it (the mechanisms were compared and no pair was won, or fewer than two could be heard and none
+  was compared: a comparison that never ran is not reported as one), and to present none of them as the decision's
+  winner. The revision replaces the first answer only where it can be shown: both pass the same checks first. When the
+  checks ran and the revision holds no answer that passes, the first answer stands and an objection says it was
+  written before the checks' results, naming them. When the revision answers fewer questions than the first pass, each
+  question it left out keeps its first answer, and an objection names the question and says that answer predates the
+  checks. Which question was left out is read from the wording, not from its position: a revised question takes the
+  first-pass question with the same text (case and spacing aside), else the one it shares most of its words with (the
+  words they share out of all the words of the two, so a long question that merely holds more of them is not
+  preferred), and that one only when the two share at least half of the words of the shorter: a rewording keeps most
+  of its words, and a question that shares fewer is another question, which takes no first answer's place. What no
+  revised question took was left out. A new finding of the first pass that the revision does not list is not shown,
+  and an objection names it; the revision's findings are matched to the first pass's the same way. (Without the floor,
+  a revision that answered one question again and a new one in place of the second lost the second's first answer
+  without a word. Saved runs, 23 Nov: 63 hold both passes. Every revised question is a first-pass one word for word,
+  215 of 215, so no question reads differently. Of 154 reworded or new findings, 4 had no first-pass finding left to
+  take and 143 share at least half of the shorter one's words with the one they took. The floor changes the other 7.
+  In one run a new finding had taken a first-pass finding away from its own revision, which was left an unrelated one
   (35% and 17% shared); each now takes its own. And 5 first-pass findings, in 5 runs, are now named as not in the
-  revision: each had been rewritten after the checks with a changed claim (35 to 46% shared; "complete loss of
-  one fibroblast subset" became "reduced, not lost"), so the objection names a claim the checks did not leave
-  standing, and the finding shown is the revision's, as before. Findings of one study share words whatever they
-  claim (a revised finding shares up to 55% with a first-pass finding it did not take), so no floor tells a
-  rewording from a new finding every time: at one half the mistake is an objection, not a silence.) The
-  sentences of the decision's roles are no source of numbers for the answer; the results they cite are, and so are
-  the decision's own counts (how many mechanisms were seated, compared and not heard, the places, the pairs put to
-  the PI and won, how the askings of first place went: `decide.own_counts`), which the writer is told to take from
-  it. The writer is given the
-  decision's text whole; a text longer than its room is cut between lines, never inside one, and the text and an
-  objection say how many lines are missing. Its first line is always kept and a line is never cut, so a text of
-  one line is given whole whatever its length, and what is kept may be longer than the room by its first line:
-  longer is the safe mistake (Q7). (The room is 25,000 characters; the longest line of the 47 saved decisions is
-  1,458 characters and their first lines 406 to 709, 23 Nov. It was 20,000 until the listing of Q9 took every
-  passage the clinician quoted: in the 56 saved decisions the listing is up to 5,027 characters, and the longest
-  text with it 18,416, which left too little of a room set before the listing existed, 24 Nov.) The circuits' own ranks are not changed by it. A contender whose
-  advocate left no brief that can be used (A3: every write-up unreadable, or with no version, no step and no data
-  left once checked) was not heard: the sentences about it say "could not be used", whichever it was. Its pairs
-  are not put to the PI, it holds no place in the order, and the decision, the answer's material and the report
-  name it as not heard and still a candidate. No mechanism loses a pair because its advocate was silent. While
-  a seated contender was not heard (none of its advocate's write-ups, A3), first place is open: what the
-  askings of the top pair say (firm, or not separated) holds only among the mechanisms that were compared, and
-  the sentence is written to match (one mechanism "is first only among", or two "lead only among"; where the
-  decision makes no statement about the top pair, one "is listed first only among": the order put it there and
-  nothing confirmed it). The decision, the answer's material, the report
-  and an objection say so, give how many were compared and name each one that was not; none of them calls first
-  place firm. Nothing is said about the standing of a mechanism that was not compared: it was compared with
-  nothing, so no sentence calls it weaker, lower or less supported than another. With
-  fewer than two contenders heard there is no order: no pair is asked, no challenger runs, and the answer's
-  material and the report say that no order was decided and name who was not heard.
+  revision: each had been rewritten after the checks with a changed claim (35 to 46% shared; "complete loss of one
+  fibroblast subset" became "reduced, not lost"), so the objection names a claim the checks did not leave standing,
+  and the finding shown is the revision's, as before. Findings of one study share words whatever they claim (a revised
+  finding shares up to 55% with a first-pass finding it did not take), so no floor tells a rewording from a new
+  finding every time: at one half the mistake is an objection, not a silence.) The sentences of the decision's roles
+  are no source of numbers for the answer; the results they cite are (also those cited with what a write-up quoted and
+  the decision keeps for the writer alone, Q9: the writer is shown that passage and may quote its figures), and so are
+  the decision's own counts (how many mechanisms were seated, compared and not heard, the places, the pairs put to the
+  PI and won, how the askings of first place went: `decide.own_counts`), which the writer is told to take from it. The
+  writer is given the decision's text whole; a text longer than its room is cut between lines, never inside one, and
+  the text and an objection say how many lines are missing. Its first line is always kept and a line is never cut, so
+  a text of one line is given whole whatever its length, and what is kept may be longer than the room by its first
+  line: longer is the safe mistake (Q7). (The room is 25,000 characters; the longest line of the 47 saved decisions is
+  1,458 characters and their first lines 406 to 709, 23 Nov. It was 20,000 until the listing of Q9 took every passage
+  the clinician quoted: in the 56 saved decisions the listing is up to 5,316 characters, and the longest text with it
+  18,638, which left too little of a room set before the listing existed, 24 Nov.) The circuits' own ranks are not
+  changed by it. A contender whose advocate left no brief that can be used (A3: every write-up unreadable, or with no
+  version, no step and no data left once checked) was not heard: the sentences about it say "could not be used",
+  whichever it was. Its pairs are not put to the PI, it holds no place in the order, and the decision, the answer's
+  material and the report name it as not heard and still a candidate. No mechanism loses a pair because its advocate
+  was silent. While a seated contender was not heard (none of its advocate's write-ups, A3), first place is open: what
+  the askings of the top pair say (firm, or not separated) holds only among the mechanisms that were compared, and the
+  sentence is written to match (one mechanism "is first only among", or two "lead only among"; where the decision
+  makes no statement about the top pair, one "is listed first only among": the order put it there and nothing
+  confirmed it). The decision, the answer's material, the report and an objection say so, give how many were compared
+  and name each one that was not; none of them calls first place firm. Nothing is said about the standing of a
+  mechanism that was not compared: it was compared with nothing, so no sentence calls it weaker, lower or less
+  supported than another. With fewer than two contenders heard there is no order: no pair is asked, no challenger
+  runs, and the answer's material and the report say that no order was decided and name who was not heard.
 
   First place is asked again. When the order stands (after the challenge), the pair at its top is put to the PI
   `decide_confirm` more times (default 2) in both seats, each a fresh draw (L4) on the material as it then is,
@@ -578,55 +583,72 @@ The `pi-ready` skill is the checklist for these rules.
   clinician's sentence; then each step that an advocate gave as a clinical response and whose passage was found in a
   paper (a step known by "clinical"), with the mechanism it is a step of. A passage is listed once: where one passage
   holds another (the same sentence cut differently), the longer is listed, and of two that are the same the first, the
-  clinician's readings for or against before its silent ones before the advocates' steps. The listing is taken from
-  the write-ups, not from the readings the decision keeps for the PI: A4 keeps of several write-ups one reading per
-  mechanism, aspect and direction, and a silent reading keeps no passage; but a report that patients respond to a drug
-  seldom tells two mechanisms apart, so the clinician rightly reads it as silent on the mechanism, and the passage has
-  to reach the writer all the same. What the PI is shown is unchanged. The heading claims no response: a reading or a
-  step is about a mechanism, so whether a passage reports patients with this disease responding to a treatment, and to
-  which, is read by the writer from the passage. A passage saying only that a drug is used, proposed or might work
-  reports no response, and neither does one reporting that a treatment failed. Not listed: a passage found in the
-  bench note (a dish or a mouse is not a patient); a step an advocate gave as known from the literature, which is how
-  a signal acts and not a response (an advocate that gives a reported response as literature hides it where the
-  clinician did not quote the passage: two saved decisions of one study hold such a step, on five patients who
-  improved when a JAK inhibitor was added; a limit); a passage of another reader. Where several treatments are
-  reported this way, each comes ahead of one that only these data suggest. Four states are told apart, because "none
-  quoted" and "cannot tell" are different statements. A gap is one of: the decision names no seated mechanism; no
-  reading of the clinician could be used; a seated mechanism has no reading of the clinician; in any write-up the
-  clinician gave something as known (bench, literature, clinical) and its passage was not found, or gave a reading for
-  or against as known and quoted no passage, or gave a reading for or against on these data that cites no result of
-  this run; an advocate gave a step as a clinical response and its passage was not found. (1) Lines are listed; where
-  none of the listed passages reports a response, the writer says that none does, and where there is a gap one more
-  line says that the list may be incomplete and why, which the writer says as well. (2) Nothing is listed and there is
-  no gap: one line, saying that the clinician read every seated mechanism and quoted no passage found in a paper and
-  that no advocate gave a found passage as a clinical response; only on that line is the writer told to say that this
-  run's roles quoted no report of a response, unless a found passage elsewhere in the material reports one (today
-  nothing else the writer is given holds a found passage; the clause stays so that an answer never denies a report its
-  own material carries). The line says what the roles quoted, not that a search was made: whether the clinician
-  searched is not checked. (3) Nothing is listed and there is a gap: one line saying which, and that the run cannot
-  say. (4) A decision saved without its readings or without what its readers quoted, or no decision, shows nothing,
-  and the writer is then told to rank as before and to say nothing about whether a response is reported. The order of
-  the mechanisms and the first treatment candidate are separate: the decided order stands, and a reported treatment is
-  named first also when its line stands under a mechanism that is not first. (The first build, 2a5977f, headed every
-  counting reading of the clinician with a passage "Reported in patients", also a reading against and a passage of the
-  bench note, and told the writer to say "no report" also when there was no decision or no reading: found by the first
-  cold review of 24 Nov. Its fix, 2e0a210, left the readings against out, so that a reported response under one was
-  hidden, and said "none found" also of a clinician that had read one mechanism of several or whose quoted passage was
-  not found: found by the second. The fix of that, d512bfb, said "none found" while a found passage reporting a
-  response stood in an advocate's brief, which the writer was not shown, said it also of a decision naming no seated
-  mechanism and of a reading whose passage, given as bench, was not found, and left a gap unsaid beside listed lines:
-  found by the third. The fix of that, fbdd15b, listed the clinician's readings that count and the advocates' clinical
-  steps, read from the readings the decision keeps: a passage quoted under a silent reading was never looked up, and a
-  passage in a write-up whose reading was not kept was dropped. On a saved run of the study this rule was written for,
-  all three write-ups of the clinician quoted found passages on JAK inhibition under a reading of silent, no advocate
-  gave a clinical step, and the writer would have been told that nothing was found. A clinical step whose passage was
-  not found was no gap. Found by the fourth.) On the 56 saved decisions, each rebuilt read-only from its saved
-  write-ups (the rebuilt readings of the clinician are the saved ones in 56 of 56): every one has lines listed, 1 to 8
-  (median 3): 78 that the clinician read for a mechanism, 4 against, 84 silent, 14 steps of advocates; 13 have a gap
-  as well (in 12 something the clinician gave as known was not found, in 1 the passage of a clinical step). None gives
-  state (2) or (3): those two lines are held by tests alone. The saved run named above now lists the passage on a JAK
-  inhibitor as salvage therapy. The listing is up to 5,027 characters, and no text reaches its room (A7; the longest
-  is 18,416). [prompt: `ANSWER_SYSTEM`, `ANSWER_REVISE_SYSTEM`, `DECISION_BLOCK`; code: `decide.quotes`,
+  clinician's readings for or against before its silent ones before the advocates' steps. The line that is listed then
+  names every other mechanism the passage was quoted under and how it was read there ("also quoted as against ...; as
+  silent on ...; as a step of ..."), with the clinician's sentence where the reading was for or against (a silent
+  reading says nothing about its mechanism, A1): one line for a passage loses no reading of it. The listing is taken
+  from the write-ups, not from the readings the decision keeps for the PI: A4 keeps of several write-ups one reading
+  per mechanism, aspect and direction, and a silent reading keeps no passage; but a report that patients respond to a
+  drug seldom tells two mechanisms apart, so the clinician rightly reads it as silent on the mechanism, and the
+  passage has to reach the writer all the same. What the PI is shown is unchanged. The heading claims no response: a
+  reading or a step is about a mechanism, so whether a passage reports patients with this disease responding to a
+  treatment, and to which, is read by the writer from the passage. A passage saying only that a drug is used, proposed
+  or might work reports no response, and neither does one reporting that a treatment failed. Not listed: a passage
+  found in the bench note (a dish or a mouse is not a patient); a step an advocate gave as known from the literature,
+  which is how a signal acts and not a response (an advocate that gives a reported response as literature hides it
+  where the clinician did not quote the passage: two saved decisions of one study hold such a step, on five patients
+  who improved when a JAK inhibitor was added; a limit); a passage of another reader. The result id on a line is the
+  one the role cited; the passage is looked for in everything its thread retrieved and may stand in another paper (a
+  limit). Where several treatments are reported this way, each comes ahead of one that only these data suggest. Four
+  states are told apart, because "none quoted" and "cannot tell" are different statements. A gap is one of: the
+  decision names no seated mechanism; no reading of the clinician could be used; a seated mechanism has no reading of
+  the clinician; in any write-up the clinician gave something as known (bench, literature, clinical) and its passage
+  was not found, or gave a reading for or against as known and quoted no passage, or gave a reading for or against on
+  these data that cites no result of this run; an advocate gave a step as a clinical response and its passage was not
+  found. (1) Lines are listed; where none of the listed passages reports a response, the writer says that none does,
+  and where there is a gap one more line says that the list may be incomplete and why, which the writer says as well.
+  (2) Nothing is listed and there is no gap: one line, saying that the clinician read every seated mechanism and
+  quoted no passage found in a paper and that no advocate gave a found passage as a clinical response; only on that
+  line is the writer told to say that this run's roles quoted no report of a response, unless a found passage
+  elsewhere in the material reports one (today nothing else the writer is given holds a found passage; the clause
+  stays so that an answer never denies a report its own material carries). The line says what the roles quoted, not
+  that a search was made: whether the clinician searched is not checked. A write-up of the clinician that could not be
+  read is said in the objections (A4), not to the writer, so this line can rest on one write-up of three (a limit).
+  (3) Nothing is listed and there is a gap: one line saying which, and that the run cannot say. (4) A decision saved
+  without its readings or without what its readers quoted, or no decision, shows nothing, and the writer is then told
+  to rank as before and to say nothing about whether a response is reported. The order of the mechanisms and the first
+  treatment candidate are separate: the decided order stands, and a reported treatment is named first also when its
+  line stands under a mechanism that is not first. (The first build, 2a5977f, headed every counting reading of the
+  clinician with a passage "Reported in patients", also a reading against and a passage of the bench note, and told
+  the writer to say "no report" also when there was no decision or no reading: found by the first cold review of 24
+  Nov. Its fix, 2e0a210, left the readings against out, so that a reported response under one was hidden, and said
+  "none found" also of a clinician that had read one mechanism of several or whose quoted passage was not found: found
+  by the second. The fix of that, d512bfb, said "none found" while a found passage reporting a response stood in an
+  advocate's brief, which the writer was not shown, said it also of a decision naming no seated mechanism and of a
+  reading whose passage, given as bench, was not found, and left a gap unsaid beside listed lines: found by the third.
+  The fix of that, fbdd15b, listed the clinician's readings that count and the advocates' clinical steps, read from
+  the readings the decision keeps: a passage quoted under a silent reading was never looked up, and a passage in a
+  write-up whose reading was not kept was dropped. On a saved run of the study this rule was written for, all three
+  write-ups of the clinician quoted found passages on JAK inhibition under a reading of silent, no advocate gave a
+  clinical step, and the writer would have been told that nothing was found. A clinical step whose passage was not
+  found was no gap. Found by the fourth. The fix of that, b82851a, listed a passage once and dropped, with the lines
+  it left out, the other mechanisms and readings the passage stood under; the results cited with a listed passage from
+  a write-up whose reading was not kept were no source for the answer's number check, so a figure the writer took from
+  such a passage would have been dropped from the answer; a passage beside a reading on these data, or under "silent"
+  with no ground named or written as a list, was not looked up; and a split top pair that had been asked again was
+  said asking by asking as if it had two. Found by the fifth.) On the 56 saved decisions, each rebuilt read-only from
+  its saved write-ups (the rebuilt readings of the clinician are the saved ones in 56 of 56): every one has lines
+  listed, 1 to 8 (median 3): 78 that the clinician read for a mechanism, 4 against, 84 silent, 14 steps of advocates;
+  44 of these lines, in 34 decisions, name a further mechanism their passage was quoted under (of the 254 found
+  passages of the clinician and clinical steps, 196 stand on a line under their own mechanism and reading and 58 in
+  the "also quoted as" of another; none is left unnamed); 13 have a gap as well (in 12 something the clinician gave as
+  known was not found, in 1 the passage of a clinical step). None gives state (2) or (3): those two lines are held by
+  tests alone. So is the look-up of a passage beside a reading on these data or with no ground named: of the
+  clinician's 542 saved rows, 375 quote a passage, 186 under a reading for or against given as known and 189 beside a
+  silent reading given as known; none beside a reading on these data, in a second row or in a row that names no seat,
+  so the two limits of A4 cost nothing on these decisions. The saved run named above now lists the passage on a JAK
+  inhibitor as salvage therapy. The listing is up to 5,316 characters, and no text reaches its room (A7; the longest
+  is 18,638). [prompt: `ANSWER_SYSTEM`, `ANSWER_REVISE_SYSTEM`, `DECISION_BLOCK`; code: `decide.quotes`,
   `decide.reported_lines` in `decide.decision_text`; no code check of the answer: the treatment is free text]
 
 ## I. Inputs

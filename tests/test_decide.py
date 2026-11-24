@@ -1540,8 +1540,9 @@ def test_a_pair_the_bench_rule_decided_is_listed_so_with_the_pis_own_choice_and_
 FOUND = "What was found in papers"
 HEAD = (FOUND + " (the passages the clinician quoted from a paper in any of its write-ups, each with the mechanism it was "
         "quoted under and how the clinician read it for that mechanism, and the steps an advocate gave as a clinical "
-        "response, each with the passage found; whether a passage reports patients with this disease responding to a "
-        "treatment is read from the passage):")
+        "response, each with the passage found; a passage is listed once, and \"also quoted as\" then names every other "
+        "mechanism it was quoted under and how it was read there; whether a passage reports patients with this disease "
+        "responding to a treatment is read from the passage):")
 NO_PAPER = (FOUND + ": the clinician gave a reading for every mechanism seated and quoted no passage found in a paper, and "
             "no advocate gave a found passage as a clinical response.")
 CANNOT = FOUND + ": this run cannot say whether a response to a treatment is reported: "
@@ -1630,8 +1631,10 @@ def test_the_writer_is_shown_what_was_found_in_papers_and_the_heading_claims_no_
     lines = decide.decision_text({**decision, "briefs": briefs, "quoted": clin["quoted"] + comp["quoted"],
                                   "readings": decision["readings"] + clin["readings"] + comp["readings"]}).split("\n")
     i = lines.index(HEAD)
+    # the advocate's step that gave the same passage is not listed again: its mechanism is named on this line
     assert lines[i + 1] == ('- for "The alpha loop": Patients given the receptor blocker improved; circuit 1 was not treated. '
-                            '"Twelve of fifteen patients responded to receptor blockade" (R7)')
+                            '"Twelve of fifteen patients responded to receptor blockade" (R7); also quoted as a step of '
+                            'circuit 1 that its advocate gave as a clinical response')
     assert lines[i + 2] == ('- for circuit 1: A myeloid drug worked in a series. "Myeloid blockade cleared lesions in nine '
                             'patients" (R9)')
     assert lines[i + 3] == ('- against "A third mechanism": The drug that worked does not act on "A third mechanism". "One '
@@ -1669,7 +1672,8 @@ def test_a_passage_quoted_under_a_silent_reading_or_in_a_write_up_not_kept_reach
     got = _read([_nothing("SEAT1"), KINASE])
     kept = next(r for r in got["readings"] if r["key"] == "SEAT2")
     assert (kept["reading"], kept["counts"], kept["passage"], kept["note"]) == ("silent", False, "", "")
-    assert kept["aside"] == {"passage": "Nine of ten patients cleared on the kinase inhibitor", "by": "clinical", "why": ""}
+    assert kept["aside"] == {"passage": "Nine of ten patients cleared on the kinase inhibitor", "by": "clinical", "why": "",
+                             "ids": ["R4"]}
     assert got["quoted"] == [{"reader": "clinician", "key": "SEAT2", "reading": "silent", "by": "clinical", "why": "",
                               "passage": "Nine of ten patients cleared on the kinase inhibitor", "ids": ["R4"], "draw": 1,
                               "text": "The inhibitor works whichever mechanism holds."}]
@@ -1697,14 +1701,91 @@ def test_a_passage_quoted_under_a_silent_reading_or_in_a_write_up_not_kept_reach
                   text="A series.", ids=["R4"])
     line = '- for SEAT1: A series. "Nine of ten patients cleared on the kinase inhibitor in an open series" (R4)'
     shorter = {**KINASE, "passage": "nine of ten patients cleared on the Kinase inhibitor"}
-    assert decide.reported_lines(_read([longer, shorter])) == [HEAD, line]
+    # the line that is listed names the other mechanism the passage was quoted under (fifth cold review)
+    assert decide.reported_lines(_read([longer, shorter])) == [HEAD, line + "; also quoted as silent on SEAT2"]
     assert decide.reported_lines(_read([{**longer, "reading": "silent"}, {**shorter, "reading": "for"}])) == [
-        HEAD, line.replace("- for ", "- silent on ")]
-    # an advocate's clinical step with a passage that a line of the clinician holds is not listed again
+        HEAD, line.replace("- for ", "- silent on ") + "; also quoted as for SEAT2: The inhibitor works whichever mechanism holds"]
+    # an advocate's clinical step with a passage that a line of the clinician holds is not listed again, and is named
     step = {"step": "effect: the kinase is the target", "known_by": "clinical",
             "passage": "patients cleared on the kinase inhibitor in an open series", "ids": ["R4"]}
     assert decide.reported_lines({**_read([longer, _nothing("SEAT2")]),
-                                  "briefs": {"SEAT2": {"key": "SEAT2", "steps": [step]}}}) == [HEAD, line]
+                                  "briefs": {"SEAT2": {"key": "SEAT2", "steps": [step]}}}) == [
+        HEAD, line + "; also quoted as a step of SEAT2 that its advocate gave as a clinical response"]
+
+
+def test_a_passage_listed_once_names_every_mechanism_it_was_quoted_under():
+    """Q9 (fifth cold review). One line for a passage dropped, with the lines it left out, the other mechanisms the
+    passage was quoted under and how it was read there: a response read as against one mechanism was shown as a
+    reading for another alone. The line that is listed names them, with the clinician's sentence where the reading
+    was for or against. The same mechanism and reading from several write-ups is said once."""
+    quote = "Nine of ten patients cleared on the kinase inhibitor"
+    hits = _raw("SEAT1", passage=quote, text="The drug hits SEAT1.", ids=["R4"])
+    spares = _raw("SEAT2", reading="against", passage=quote, text="The drug does not act on SEAT2.", ids=["R4"])
+    line = f'- for SEAT1: The drug hits SEAT1. "{quote}" (R4)'
+    also = "; also quoted as against SEAT2: The drug does not act on SEAT2"
+    assert decide.reported_lines(_read([hits, spares])) == [HEAD, line + also]
+    third = _raw("SEAT3", reading="silent", passage=quote, text="It says nothing on SEAT3.", ids=["R4"])
+    assert decide.reported_lines(_read([hits, spares, third], seats=SEATS + [{"key": "SEAT3"}])) == [
+        HEAD, line + also + "; as silent on SEAT3"]
+    # the same mechanism read the same way in two write-ups: one line, nothing added
+    assert decide.reported_lines(_read([hits, _nothing("SEAT2")], [{**hits, "text": "Again."}, _nothing("SEAT2")])) == [HEAD, line]
+    # the same mechanism read another way in another write-up is another reading of the passage
+    assert decide.reported_lines(_read([hits, _nothing("SEAT2")], [{**hits, "reading": "silent"}, _nothing("SEAT2")])) == [
+        HEAD, line + "; also quoted as silent on SEAT1"]
+    # in the decision's text the mechanisms are named, in the sentence as well
+    decision = _ruled_top()
+    got = _read([hits, spares], seats=decision["contenders"])
+    text = decide.decision_text({**decision, "readings": decision["readings"] + got["readings"], "quoted": got["quoted"]})
+    assert (f'- for circuit 1: The drug hits circuit 1. "{quote}" (R4); also quoted as against "The alpha loop": The drug '
+            'does not act on "The alpha loop"') in text.split("\n")
+
+
+def test_a_passage_beside_a_reading_that_does_not_rest_on_it_is_looked_up():
+    """A4, Q9 (fifth cold review). Only a passage under a reading of "silent" that named a ground of the kind
+    "known", written as one text, was looked up. A passage beside a silent reading on these data or with no ground
+    named, written as a list, or beside a reading for on these data, was not: the writer was told that the clinician
+    quoted no passage found in a paper. Each is looked up and kept beside the reading; the reading is as before."""
+    quote = "Nine of ten patients cleared on the kinase inhibitor"
+    one = _nothing("SEAT1")
+    base = _raw("SEAT2", reading="silent", passage=quote, text="Works whichever holds.", ids=["R4"])
+    line = f'- silent on SEAT2: Works whichever holds. "{quote}" (R4)'
+
+    def kept(got):
+        return next(r for r in got["readings"] if r["key"] == "SEAT2")
+    for row, ground in (({**base, "by": "data"}, "literature"), ({k: v for k, v in base.items() if k != "by"}, "literature"),
+                        ({**base, "passage": [quote]}, "clinical")):
+        got = _read([one, row])
+        assert decide.reported_lines(got) == [HEAD, line], row
+        assert (kept(got)["reading"], kept(got)["counts"], kept(got)["passage"], kept(got)["note"]) == ("silent", False, "", "")
+        assert kept(got)["aside"] == {"passage": quote, "by": ground, "why": "", "ids": ["R4"]}
+    # a reading for on these data that cites a result of this run and, beside it, quotes a paper: the reading counts
+    # on the data as before, and the passage is listed with what the clinician cited
+    got = _read([one, _raw("SEAT2", by="data", passage=quote, text="Raised in the lesion; a drug works.", ids=["R2", "R4"])])
+    assert (kept(got)["reading"], kept(got)["by"], kept(got)["counts"], kept(got)["ids"], kept(got)["passage"]) == (
+        "for", "data", True, ["R2"], "")
+    assert decide.reported_lines(got) == [HEAD, f'- for SEAT2: Raised in the lesion; a drug works. "{quote}" (R2, R4)']
+    # one that cites no result: the passage is listed, and the reading that cites nothing is still a gap
+    got = _read([one, _raw("SEAT2", by="data", passage=quote, text="A paper says patients responded.", ids=[])])
+    assert kept(got)["counts"] is False
+    assert decide.reported_lines(got) == [HEAD, f'- for SEAT2: A paper says patients responded. "{quote}"',
+                                          GAP + _no_result("SEAT2") + "."]
+    # a passage beside a silent reading on these data that no paper holds: the run cannot say
+    got = _read([one, {**base, "by": "data", "passage": MEMORY}])
+    assert kept(got)["aside"]["passage"] == "" and kept(got)["aside"]["why"].startswith("no passage found: ")
+    assert decide.reported_lines(got) == [CANNOT + _unfound("SEAT2") + "."]
+    # nothing quoted beside a reading on these data: nothing kept beside it, as before
+    got = _read([one, _raw("SEAT2", reading="against", by="data", passage="", text="Not raised.", ids=["R2"])])
+    assert "aside" not in kept(got) and got["quoted"] == []
+
+
+def test_what_a_write_up_cited_with_a_listed_passage_is_cited_by_the_decision():
+    """A7, Q9 (fifth cold review). The reading kept for the PI is the first write-up's and cites nothing; the passage
+    the writer is shown comes from the second, with the result it cited. That result is one the decision's roles
+    cite, so the answer may give the passage's figures (the stage test runs the number check itself)."""
+    got = _read([_nothing("SEAT1"), _nothing("SEAT2")], [_nothing("SEAT1"), KINASE])
+    assert [r["ids"] for r in got["readings"]] == [[], []]
+    assert decide.reported_lines(got) == [HEAD, KINASE_LINE]
+    assert decide.cited_ids(got) == {"R4"}
 
 
 def test_a_response_that_stands_only_in_an_advocates_brief_reaches_the_writer():
@@ -1869,6 +1950,9 @@ def test_the_roles_and_the_writer_are_told_the_bench_rule_and_the_first_treatmen
     # the lines are readings for or against a mechanism; a failed treatment is no response; listed and none is said
     assert "the passages the clinician quoted from a paper" in block
     assert "how the clinician read the passage for that mechanism (for it, against it, or silent on it)" in block
+    # a passage is listed once, and its line names the other mechanisms it was quoted under (fifth cold review)
+    assert ('A passage is listed once: "also quoted as" on its line names every other mechanism it was quoted under and '
+            "how it was read there.") in block
     assert "the clinician's readings for or against a mechanism" not in block
     assert "none of them reports such a response, say that none does" in block
     assert "Where several treatments are reported this way, each comes ahead of one that only these data suggest" in block
@@ -2009,6 +2093,47 @@ def test_a_split_or_undecided_pair_says_when_the_bench_rule_decided_one_of_its_a
     assert result == "split" and '- circuit 1 against "The alpha loop": split' in text.split("\n")
     assert "- Myeloid loop and The alpha loop: the two askings named different winners; no order from this pair." in md
     assert "bench rule" not in text and "bench rule" not in md
+
+
+def test_a_split_top_pair_that_was_asked_again_speaks_of_its_first_two_askings():
+    """E11 (fifth cold review). The top pair left split, with an asking of the rule's, was said asking by asking as
+    if it had two ("One asking ... The other ...") beside a first place that counts four. Its line speaks of "the
+    first two askings of this pair" once first place counted a further asking, and only then: confirming replies
+    that repeat the standing ones word for word are no asking (A7), and the pair's two are then the only ones."""
+    decision = _ruled_top()
+    paper = decision["readings"] + [{"reader": "comparator", "key": "SEAT2", "aspect": "involved", "reading": "against",
+                                     "by": "literature", "counts": True}]
+    ruled = decide.check_pair({"winner": 1, "basis": ["data_for"], "why": "These data favour mechanism 1.", "flip": "f"},
+                              "SEAT1", "SEAT2", NONE, decision["readings"])
+    own = decide.check_pair({"winner": 2, "basis": ["literature"], "why": "A paper is against mechanism 1.", "flip": "f"},
+                            "SEAT2", "SEAT1", NONE, paper)
+    assert (ruled["winner"], ruled.get("rule"), own["winner"], own.get("rule"), own["counts"]) == (
+        "SEAT2", "E11", "SEAT1", None, True)
+    ds = [ruled, own] + decision["decisions"][2:]
+
+    def said(confirm):
+        t = decide.tally(["SEAT1", "SEAT2", "SEAT3"], ds)
+        d = {**decision, "decisions": ds, **t, "confirm": confirm, "first": decide.first_place(t["order"], ds, confirm)}
+        return (d["first"]["askings"], decide.decision_text(d).split("\n"),
+                "\n".join(report.decision_section({"ruled_out": {"decision": d}})).split("\n"))
+    went = ('went to "The alpha loop" by the bench rule: in that asking the PI chose circuit 1 (on data_for) and named no '
+            'evidence against "The alpha loop" that the material carries.')
+    went_md = ("went to The alpha loop by the bench rule: in that asking the PI chose Myeloid loop (on these data, in its "
+               "favour) and named no evidence against The alpha loop that the material carries.")
+    askings, text, md = said(decision["confirm"])  # asked again twice, each a fresh asking: first place counts 4
+    assert askings == 4
+    assert (f'- circuit 1 against "The alpha loop": split. One of the first two askings of this pair {went} The other of '
+            "the two stands as the PI chose it: circuit 1, on literature.") in text
+    assert (f"- Myeloid loop and The alpha loop: one of the first two askings of this pair {went_md} The other of the two "
+            "stands as the PI chose it: Myeloid loop, on a published finding. No order from this pair.") in md
+    # not asked again, or asked again and answered word for word as before: the pair has two askings and says so
+    for confirm in ([], [dict(ruled), dict(own)]):
+        askings, text, md = said(confirm)
+        assert askings == 2
+        assert (f'- circuit 1 against "The alpha loop": split. One asking {went} The other stands as the PI chose it: '
+                "circuit 1, on literature.") in text
+        assert (f"- Myeloid loop and The alpha loop: one asking {went_md} The other stands as the PI chose it: Myeloid "
+                "loop, on a published finding. No order from this pair.") in md
 
 
 def test_the_reports_paragraph_on_the_bench_rule_is_shown_only_where_a_reply_of_the_rule_stands():

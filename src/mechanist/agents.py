@@ -1883,17 +1883,19 @@ the PI's choice and which went by the bench rule.
 The lines headed "What was found in papers" are the passages the clinician quoted from a paper in any of its
 write-ups, each with the mechanism it was quoted under and how the clinician read the passage for that mechanism (for
 it, against it, or silent on it), and the steps of a mechanism that its advocate gave as a clinical response, each
-with the passage found for it. Read from each passage whether it reports patients with this disease responding to a
-treatment: a passage saying only that a drug is used, proposed or might work reports no response, and neither does
-one reporting that a treatment failed. A treatment that one of these passages reports a response to is the first
-treatment candidate for a part of the question that asks about treatment (research only), whichever mechanism its
-line stands under and however the clinician read the passage for that mechanism: the order of the mechanisms and the
-first treatment candidate are separate, so keep the decided order and name that treatment first. Where several
-treatments are reported this way, each comes ahead of one that only these data suggest. Where passages are listed and
-none of them reports such a response, say that none does. Where a line says that the list may be incomplete, say that
-as well, with its reason. Where that heading says that the clinician quoted no passage found in a paper, say that this
-run's roles quoted no report of patients responding to a treatment, unless a found passage elsewhere in this material
-reports one. Where it says that this run cannot say, say that this run cannot say whether one is reported.
+with the passage found for it. A passage is listed once: "also quoted as" on its line names every other mechanism it
+was quoted under and how it was read there. Read from each passage whether it reports patients with this disease
+responding to a treatment: a passage saying only that a drug is used, proposed or might work reports no response, and
+neither does one reporting that a treatment failed. A treatment that one of these passages reports a response to is
+the first treatment candidate for a part of the question that asks about treatment (research only), whichever
+mechanism its line stands under and however the clinician read the passage for that mechanism: the order of the
+mechanisms and the first treatment candidate are separate, so keep the decided order and name that treatment first.
+Where several treatments are reported this way, each comes ahead of one that only these data suggest. Where passages
+are listed and none of them reports such a response, say that none does. Where a line says that the list may be
+incomplete, say that as well, with its reason. Where that heading says that the clinician quoted no passage found in a
+paper, say that this run's roles quoted no report of patients responding to a treatment, unless a found passage
+elsewhere in this material reports one. Where it says that this run cannot say, say that this run cannot say whether
+one is reported.
 {decision}"""
 
 REVISE_DECISION = """
