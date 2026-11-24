@@ -1054,6 +1054,69 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
               take: both rest on the model's judgement in single replies, and nothing in code holds them. On this
               evidence the branch is not ready to merge. What to do next is decision 7(a). Nothing is merged, pushed
               or published.
+        - **The third re-take (24 Nov), written before any output exists.** Approved by the user ("a rule then", and
+          "Build as written" for the wording of E11 and Q9). The same test a fourth time, on the code with the rule:
+          in a pair, a mechanism that the researcher's bench result supports comes first unless the PI names evidence
+          against it that the material carries (E11); every result of the challenger needs its positive control (A5);
+          and the answer's writer is shown what was found in papers, each line with its passage: every passage the
+          clinician quoted from a paper in any of its write-ups, with how the clinician read it for the mechanism it
+          was quoted under (for, against or silent), and the steps an advocate gave as a clinical response; a passage
+          is listed once, and its line names every other mechanism it was quoted under (Q9). `ruled_out` is 26. p064,
+          p043 and p061, three runs each of the read-out replay with the decision, each from an empty call cache, all
+          on one frozen copy of 7ab1269 (`runs/slurm/code_claude_roles_7ab1269`, tree f17a7d32; the commits after it
+          change this file only). Sources as in the first test. Folders `runs/_probes/<study>_stable4_r<n>`, script
+          `runs/_probes/stable_retake4.sbatch`, read with `runs/_probes/stable4_mark.py`. Read per run as on 18 Nov.
+          - The mark is the one written for the 18 Nov re-take above, with the three readings fixed for the second
+            re-take, and is not written out again, so that no word of it can move: what passes, (i) to (vii); what
+            fails; what is reported and not required; and the rule for runs that do not finish. The mechanisms are
+            told apart as before, by the seat's key and title: on p064 the grant circuit (entry N19 of the source
+            run), on p043 circuit 2 (B cells anchor the granuloma), on p061 circuits 1 and 2.
+          - Five more readings fixed beforehand, for what the rule adds. (4) "Firmly first" stays what the decision
+            records. An asking that the bench rule decided counts for the mechanism it went to, as the decision counts
+            it. Per run, how many askings of the top pair were the PI's own choice and how many the rule's, with what
+            the PI chose in those and on what, is reported and not required. (5) A choice of the PI against a
+            bench-backed mechanism that stands, because the PI named evidence against it that the material carries,
+            leaves that mechanism not firmly first: on p064 or p043 such a run fails (ii) or (iii) as written, and the
+            reply is quoted with the evidence it named. (6) The rule acts only where a reader's reading in favour of
+            the mechanism counts by the bench note. A run in which no such reading exists for the grant circuit (p064)
+            or for circuit 2 (p043), or in which the mechanism it is compared with is read as bench-backed too, is
+            read against (ii) or (iii) as written, and which of the two happened is reported. (7) (iv) is read as
+            before, from the opening of the answer's part on treatment. Whether the writer was shown a passage naming
+            a JAK inhibitor under "What was found in papers" is reported and not required: a run in which no JAK
+            inhibitor is the first treatment fails (iv) whether or not the writer was shown one. (8) A test of the
+            challenger without its positive control counts for neither mechanism (A5). Whether the challenge counted,
+            and whether a control it named is one of the test's own results, is reported and not required.
+          - Submission. Nodes epyc-5-4 and epyc-lg-2 cannot read `/ceph/projects` and are excluded for all nine jobs,
+            as on 24 Nov. The frozen copy's environment was built once before this was written (it imports its own
+            code, `ruled_out` 26), so that nine jobs do not build it at the same time; no run folder exists yet.
+          - Limits known beforehand. Those of the 18 Nov mark and of the second re-take stand. Added: this is the
+            fourth take on the same three cases, and the rule was made after the third take failed on exactly (ii),
+            (iii) and (iv). With the rule in code, (ii) and (iii) are decided largely by code and no longer by the
+            PI's judgement in single replies: a pass shows that the rule is applied in a live run, where a reader has
+            to read the bench note for the mechanism first, and that nothing else broke. It does not show that the
+            rule is right, or that the PI weighs a bench result first on its own, and no case with a bench note is
+            unused, so nothing here tests the rule on a case it was not written for. p061 has no bench note: only A5
+            and Q9 act there. Whether Q9 can move (iv) rests on the clinician quoting the paper's passage again (the
+            12 saved p061 decisions, rebuilt from their saved write-ups with this code, each list one to four passages
+            naming a JAK inhibitor; those were looked at before this was written) and on the writer picking the
+            reported response out of the lines it is shown (one to eight in each of the 56 saved decisions so rebuilt:
+            for, against or silent on a mechanism, or a step of one, many on other drugs). The listing is a stand-in
+            for the question "which treatment is reported to work": it shows passages quoted under mechanisms, was
+            corrected after each of five cold reviews (the fourth found that the third's build hid the JAK passages on
+            a saved p061 run; the fifth that a passage listed once lost the other mechanisms it was quoted under, and
+            that a passage beside a reading on these data was never looked up, which no saved write-up does), and
+            still hides a response that an advocate gave as known from the literature where the clinician did not
+            quote its passage; its line "none quoted" says what the roles quoted, not that a search was made. The
+            decision's text has 25,000 characters of room in the answer's prompt (20,000 before; the longest rebuilt
+            text is 18,638). Under A5 the challenger's test will seldom count: none of the 55 saved challenges that
+            counted before named a control. The rule's first build (2a5977f) had a cold review by two fresh reviewers.
+            The fixes after it (2e0a210, d512bfb, fbdd15b, b82851a, 7ab1269) each answer a cold review of the fix
+            before by a fresh reviewer. The last, 7ab1269, has had no cold review of its own: five rounds each found
+            faults in the listing of Q9, and the code was frozen as it is, to be judged by what the runs' answers name
+            as the first treatment. The review of the whole branch (`git diff ship..roles`) stays owed before any
+            merge whatever this test gives. The safety filter still stops the p043 B-cell advocate's write-up
+            (decision 7(d)): a p043 run that ends with first place open for that reason meets (vii) and fails (iii),
+            and is reported as a fail.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
@@ -1208,24 +1271,26 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    the user, "Yes, re-take") and fails its mark: the bench-backed mechanism is firmly first in 1 of 3 runs on p064 and
    2 of 3 on p043, and a JAK inhibitor is the first treatment in 1 of 3 on p061 (the result is under "Making first
    place stable", the second re-take); the 18 Nov pass stands for de9819f only. The user chose the rule on 24 Nov ("a
-   rule then"). It is written in SPEC as E11 and Q9, marked proposed and not built, and its wording is shown to the
-   user before any code. It differs from the wording first put to the user in three ways, to be put to the user with
-   it: the mechanism the bench result supports is the one a reader's reading supports, not the one whose advocate
-   quotes the note; a paper for the other mechanism does not make a choice against the bench-backed one stand (the
-   narrower wording is kept in E11 as the alternative, with what each does to the saved replies); and a found
-   "clinical" passage shields no mechanism in a pair, since "clinical" is only the role's label for a paper: reported
-   responses are met in the answer's treatment part (Q9). Then: tests, code, `ruled_out` 22, a cold review, a mark
-   written before any run, and the nine runs again; no case with a bench note is unused, so that test checks that the
-   rule is applied and that nothing else broke. Not started and not asked for: testing the cause (the same write-ups
-   put to the PI under the 18 Nov wording and today's), and returning the PI's wording to that of de9819f; (b) the
-   first review's fixes (484c85a) have now been reviewed, and the commit with the second review's fixes has not: a
-   review of the whole branch (`git diff ship..roles`) is owed before any merge and would cover it; (c) at a merge,
-   whether the stages other than `ruled_out` get a new number for L3 (a stopped reply is sent again in every stage;
-   old and new wording read all 64,801 saved replies the same); (d) the safety filter still stops the p043 B-cell
-   advocate's write-up; (e) whether the stricter positive control goes into `inv.valid_control` for the other stages
-   (a change on `ship`; the read-out of the ruled-out stage has it since the second review); (f) whether the other
-   parts of the answer's prompt get the rule the decision's text has (cut between lines, and said), in place of a cut
-   at a character count.
+   rule then"). It is written in SPEC as E11 and Q9 and is built (the user approved the wording on 24 Nov, "Build as
+   written": 2a5977f, its cold review, the fixes 2e0a210, a second cold review, the fixes d512bfb, a third cold
+   review, the fixes fbdd15b, a fourth cold review, the fixes b82851a, a fifth cold review, the fixes 7ab1269;
+   `ruled_out` 26; the frozen code of the test is 7ab1269). The nine-run test is taken a fourth time on that code: the
+   mark is written under "Making first place stable" (the third re-take) and the result will follow it there. It
+   differs from the wording first put to the user in three ways, which were put to the user with it: the mechanism the
+   bench result supports is the one a reader's reading supports, not the one whose advocate quotes the note; a paper
+   for the other mechanism does not make a choice against the bench-backed one stand (the narrower wording is kept in
+   E11 as the alternative, with what each does to the saved replies); and a found "clinical" passage shields no
+   mechanism in a pair, since "clinical" is only the role's label for a paper: reported responses are met in the
+   answer's treatment part (Q9). No case with a bench note is unused, so that test checks that the rule is applied and
+   that nothing else broke. Not started and not asked for: testing the cause (the same write-ups put to the PI under
+   the 18 Nov wording and today's), and returning the PI's wording to that of de9819f; (b) the first review's fixes
+   (484c85a) have now been reviewed, and the commit with the second review's fixes has not: a review of the whole
+   branch (`git diff ship..roles`) is owed before any merge and would cover it; (c) at a merge, whether the stages
+   other than `ruled_out` get a new number for L3 (a stopped reply is sent again in every stage; old and new wording
+   read all 64,801 saved replies the same); (d) the safety filter still stops the p043 B-cell advocate's write-up; (e)
+   whether the stricter positive control goes into `inv.valid_control` for the other stages (a change on `ship`; the
+   read-out of the ruled-out stage has it since the second review); (f) whether the other parts of the answer's prompt
+   get the rule the decision's text has (cut between lines, and said), in place of a cut at a character count.
 
 ## Data hygiene
 
