@@ -103,6 +103,52 @@ apart everywhere, on the page as well.
 - **E10. Never invent.** Every claim cites a Finding, a result id or a retrieved, verified PMID. Uncited factual claims
   are dropped. A labelled hypothesis is not a factual claim and is not dropped for lacking a citation. [code: citation
   checks]
+- **E11. The bench result is not outranked by what speaks for another mechanism.** [Proposed 24 Nov 2026 (the user: "a
+  rule then"); not built. The wording is shown to the user before any code, and A5 to A7 below still describe the code
+  as it runs.] The researcher's bench result is taken as true (E5) and comes first (E4). Until now that order was the
+  PI model's judgement only (A6), and on 24 Nov it did not hold: in 7 askings of 3 runs the PI put another mechanism
+  ahead of the one the bench note supports, each time on what spoke for the other mechanism (this run's tissue data in
+  all 7, a paper as well in 1) and never on evidence against the bench-backed one. The rule has three parts:
+  - **Which mechanism the bench result supports.** The one for which a reader (A4) gives a reading in its favour that
+    counts and rests on a passage found in the bench note (E3's matcher). The advocate's own quote of the note is not
+    enough: an advocate argues one side and weighs nothing (A3), and any advocate can quote the note for a step. (A
+    guard on the 56 saved decisions: 26 hold such a reading, each for exactly one mechanism, on p064 always the grant
+    circuit and on p043 always circuit 2; in 4 of the 26 another mechanism's advocate had quoted the note as well.)
+  - **In a pair (changes A6 and A7).** Between a mechanism the bench result supports and one it does not, a choice of
+    the second stands only on evidence against the first: a found passage against it in a reading that counts, a test
+    against its involvement with a positive control (E2), or a timeline reading against it that counts; never
+    "specific" (A4, E6). What speaks for the second (this run's data, a paper, a clinical response, argument) does not
+    put it ahead. A choice that does not stand is kept in the record with its bases and its reasons, and the asking
+    goes to the bench-backed mechanism on "bench". The decision, the answer's material and the report say in how many
+    askings of first place the rule decided against the PI's choice, and name the other mechanism as the rival with
+    the test that would separate the two (Q2). The PI is told the rule, so that a choice against the bench-backed
+    mechanism names the evidence against it. When both mechanisms carry the bench result, or neither does, the rule
+    says nothing and the PI's choice decides as before.
+  - **The challenger's test (changes A5).** The test sets two mechanisms against each other, so whichever way it went
+    it lowers one of them, and E2 reads it in every case: without a positive control it is kept and shown as a test
+    that ran, counts for neither side, is not put to the PI again and is no basis of a choice. (Until now a result
+    "for the leader" or "for the rival" needed no control: 55 of the 56 saved decisions counted the challenger's test,
+    none of them with a control.)
+  - **The first treatment.** Q9, in the answer.
+
+  What the rule does to the saved replies (read-only, `runs/_probes/roles_rule_20261124/rule_guard2.py`; the PI was
+  not shown the rule and a different leader meets a different challenger, so this is not what a new run would give):
+  the 7 askings are set aside; the three runs they sit in (p064 r1 and r2 and p043 r1 of 24 Nov) then read the
+  bench-backed mechanism firmly first, in 6 of 6 askings each; the other 53 decisions do not change. A narrower
+  wording, in which a paper for the other mechanism is enough for its choice to stand, sets aside 6 of the 7 and
+  leaves p064 r1 not separated.
+
+  Limits. (1) The rule is the user's judgement written down, not a finding. Where the bench note is read for one
+  mechanism, the rule and not the model decides first place, so a test on such a case shows that the rule is applied
+  and that nothing else broke, not that the rule is right. (2) Code still cannot tell whether the passage tested the
+  step (E3's weakness): the reader's reading is the only guard, and a reader can be wrong. (3) The rule orders nothing
+  among mechanisms without a bench result, so in a study with no bench note (p061, p042) only the challenger's part
+  and Q9 change anything. (4) E2's control is checked for its form (`valid_control`), so a challenger can name a
+  control that is a formality. (5) The definition and the wording were chosen after seeing the 24 Nov replies of p064
+  and p043, which are development cases (B5).
+
+  [not built. Will be code: `decide.check_pair`, `decide.check_challenge`, `decide.decision_text`,
+  `report.decision_section`; prompt: `PAIR_SYSTEM`, `CHALLENGER_ASK`, `CHALLENGE_SYSTEM`; `ruled_out` 21 to 22]
 
 ## D. Dry lab
 
@@ -464,6 +510,18 @@ The `pi-ready` skill is the checklist for these rules.
   only; the decision's text does not call it "argued against".
   [code: `decide.SEAT`, `decide.names`, `decide.in_words`, `decide.pair_in_words`, `decide.decision_text`,
   `report.decision_section`; prompt: `DECISION_BLOCK`; no code check on the answer's own wording]
+- **Q9. The first treatment is one reported to work.** [Proposed 24 Nov 2026 with E11; not built.] Where a part of the
+  question asks about treatment, a treatment for which a found passage (E3) reports patients with this disease
+  responding is the first candidate, ahead of one that only this run's data suggest. The second is named as what these
+  data add, with the test that would move it up. A check in these data does not move a reported treatment below an
+  unreported one (E2), in the first answer or in its revision. With no such passage the answer says that no treatment
+  is reported and ranks as before. (24 Nov, p061: the passage on the JAK inhibitor, "a safe and effective salvage
+  therapy for corticosteroid-refractory paediatric DRESS", was in the clinician's reading in 3 of 3 runs. The answer
+  named a JAK inhibitor first in 1. In the other 2 it named first a drug with no found report of a response in this
+  disease, IL-36 receptor blockade and IL-17A blockade, in one of them after its revision had moved the JAK inhibitor
+  to "close runner-up".) This is research text on which candidate to test first, never a recommendation for a patient
+  (AGENTS.md); "treatment recommendations" stays an open decision below. [not built. Will be prompt: `ANSWER_SYSTEM`,
+  `ANSWER_REVISE_SYSTEM`; no code check: the treatment is free text in the answer]
 
 ## I. Inputs
 

@@ -1207,20 +1207,25 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    under "Making first place stable"): (a) the nine-run test was taken again on the fixed code on 24 Nov (approved by
    the user, "Yes, re-take") and fails its mark: the bench-backed mechanism is firmly first in 1 of 3 runs on p064 and
    2 of 3 on p043, and a JAK inhibitor is the first treatment in 1 of 3 on p061 (the result is under "Making first
-   place stable", the second re-take); the 18 Nov pass stands for de9819f only. Open, for the user, and none started:
-   (1) make the order of evidence a rule in code (a challenger's test without a positive control counts for neither
-   side; a choice kept on data from the tissue alone does not win against a mechanism with a found bench or clinical
-   passage), rule first in SPEC, then test again, on cases not used so far where there are any, since a fourth take on
-   the same three cases is weak evidence either way; (2) first test the cause (the same write-ups put to the PI under
-   the 18 Nov wording and today's; new model calls); (3) return the PI's wording to that of de9819f; (b) the first
-   review's fixes (484c85a) have now been reviewed, and the commit with the second review's fixes has not: a review of
-   the whole branch (`git diff ship..roles`) is owed before any merge and would cover it; (c) at a merge, whether the
-   stages other than `ruled_out` get a new number for L3 (a stopped reply is sent again in every stage; old and new
-   wording read all 64,801 saved replies the same); (d) the safety filter still stops the p043 B-cell advocate's
-   write-up; (e) whether the stricter positive control goes into `inv.valid_control` for the other stages (a change on
-   `ship`; the read-out of the ruled-out stage has it since the second review); (f) whether the other parts of the
-   answer's prompt get the rule the decision's text has (cut between lines, and said), in place of a cut at a
-   character count.
+   place stable", the second re-take); the 18 Nov pass stands for de9819f only. The user chose the rule on 24 Nov ("a
+   rule then"). It is written in SPEC as E11 and Q9, marked proposed and not built, and its wording is shown to the
+   user before any code. It differs from the wording first put to the user in three ways, to be put to the user with
+   it: the mechanism the bench result supports is the one a reader's reading supports, not the one whose advocate
+   quotes the note; a paper for the other mechanism does not make a choice against the bench-backed one stand (the
+   narrower wording is kept in E11 as the alternative, with what each does to the saved replies); and a found
+   "clinical" passage shields no mechanism in a pair, since "clinical" is only the role's label for a paper: reported
+   responses are met in the answer's treatment part (Q9). Then: tests, code, `ruled_out` 22, a cold review, a mark
+   written before any run, and the nine runs again; no case with a bench note is unused, so that test checks that the
+   rule is applied and that nothing else broke. Not started and not asked for: testing the cause (the same write-ups
+   put to the PI under the 18 Nov wording and today's), and returning the PI's wording to that of de9819f; (b) the
+   first review's fixes (484c85a) have now been reviewed, and the commit with the second review's fixes has not: a
+   review of the whole branch (`git diff ship..roles`) is owed before any merge and would cover it; (c) at a merge,
+   whether the stages other than `ruled_out` get a new number for L3 (a stopped reply is sent again in every stage;
+   old and new wording read all 64,801 saved replies the same); (d) the safety filter still stops the p043 B-cell
+   advocate's write-up; (e) whether the stricter positive control goes into `inv.valid_control` for the other stages
+   (a change on `ship`; the read-out of the ruled-out stage has it since the second review); (f) whether the other
+   parts of the answer's prompt get the rule the decision's text has (cut between lines, and said), in place of a cut
+   at a character count.
 
 ## Data hygiene
 
