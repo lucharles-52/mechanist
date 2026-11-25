@@ -1224,6 +1224,19 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
                 fault of p061 r1 is open, and the safety filter stopped 6 replies in 3 of 9 runs.
             - What stands. 7ab1269 passes the mark. Nothing is merged, pushed or published. What comes next is
               decision 7(a).
+            - **The user on this result (25 Nov):** "p043 well...well honestly I"m not super sure about the bench
+              result either? there's some ambiguity/uncertainity with all bench results.." So (iii), and in the same
+              way (ii), measure that a bench-backed mechanism is no longer put behind another on tissue correlations.
+              They do not measure that it is the right mechanism, and p043 is not a case with a known answer. Where
+              the build is surer than the user: E5 takes a bench note as true, and by E11 only evidence against the
+              mechanism lets a choice against it stand, so what limits the note itself has nowhere to act and first
+              place comes out firm. The p043 note is "unpublished mouse data" from a "Qdot lung model", and its own
+              words are that macrophages "appear loosely recruited by TLS B cells". The readers write such limits
+              (timeline reader, r1: "The only bench result is a single end-point in mouse lung.") and nothing in the
+              decision uses them. In r3 the answer holds both at once: "The best bet is that B cells send no
+              sarcoid-specific macrophage-recruiting signal in human skin", and "that bench backing is firm first
+              place and outranks the human-skin correlations". Nothing is changed in code or in the mark; the result
+              stands as the mark was written. What to do with it is decision 7(g).
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
@@ -1405,7 +1418,11 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    each sent again; (e) whether the stricter positive control goes into `inv.valid_control` for the other stages (a
    change on `ship`; the read-out of the ruled-out stage has it since the second review); (f) whether the other parts
    of the answer's prompt get the rule the decision's text has (cut between lines, and said), in place of a cut at a
-   character count.
+   character count; (g) (25 Nov) the user is not sure of the p043 bench result and said that every bench result
+   carries some uncertainty: whether a bench note makes its mechanism lead without making first place firm (E5 and E11
+   take the note as true today), with the answer saying what the bench result does not show; and whether p043 and p064
+   are then scored on "not put behind on tissue correlations, the bench result's limits said" in place of "firmly
+   first". Not started; the rule goes into SPEC first.
 
 ## Data hygiene
 
