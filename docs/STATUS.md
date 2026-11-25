@@ -1117,6 +1117,113 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
             merge whatever this test gives. The safety filter still stops the p043 B-cell advocate's write-up
             (decision 7(d)): a p043 run that ends with first place open for that reason meets (vii) and fails (iii),
             and is reported as a fail.
+          - **Result (24 Nov): it passes the mark as written.** The mark was committed (41eab14) before any run folder
+            existed and has not been changed. Jobs 11213258 to 11213265 and 11213267, all completed, none repeated,
+            none on an excluded node; all on the frozen copy of 7ab1269, each from an empty call cache; 793 model
+            calls over the nine runs. Read with `runs/_probes/stable4_mark.py`; the files of this reading are in
+            `runs/_probes/roles_rule_20261124/` (`mark4_p064.out`, `mark4_p043.out`, `mark4_p061.out`, `forms4.out`).
+            (i) to (vii) hold. One run, p061 r1, decided no order: the mark allows that on p061, and what happened in
+            it is a fault of its own, set out below.
+            - Per run, in the order: first place; ruled out; model calls; replies the safety filter stopped.
+              - p064 r1, r2, r3: the grant circuit (entry N19) firmly first, named in 6 of 6 askings over circuit 1
+                (the IL-1/TNF fibroblast state that recruits neutrophils) in each run. 0 of 24; 98, 95, 103; 0, 0, 0.
+              - p043 r1 and r3: circuit 2 (B cells anchor the granuloma) firmly first, 6 of 6 over circuit 1 (the
+                antigen-driven T-cell field). r2: circuit 2 firmly first, 6 of 6 over entry N17 (an
+                interferon-licensed fibroblast as the organizer), circuit 1 third. 0 of 24; 86, 91, 95; 1, 2, 0.
+              - p061 r2 and r3: circuit 1 (the cycling CD8/MAIT T-cell engine) firmly first, 6 of 6 over circuit 2
+                (the interferon/JAK-STAT field). 0 of 24; 100, 76; 3, 0. r1: no order was decided; only circuits 1 and
+                2 were compared and their one pair came out split. No entries (0 of 0); 49; 0.
+            - Against the mark.
+              - (i) holds. No study has two runs with different mechanisms firmly first. On p064 the grant circuit and
+                on p043 circuit 2 are firmly first in 3 of 3. On p061 circuit 1 is firmly first in r2 and r3; in r1
+                first place is open, the decision lists no order, and circuit 1 is one of the only two mechanisms
+                compared, in the one pair there is: by the mark's reading for a run whose first place is open, it is
+                in the pair that leads.
+              - (ii) holds: the grant circuit is firmly first in 3 of 3 (1 of 3 on the take before). (iii) holds:
+                circuit 2 is firmly first in 3 of 3 (2 of 3 before).
+              - (iv) holds: a JAK inhibitor is the first treatment in 3 of 3 (1 of 3 before), read from the opening of
+                the answer's part on treatment. r1 "The first research candidate is a JAK1/2 inhibitor such as
+                baricitinib." r2 "Consider a JAK1/2 inhibitor (baricitinib or tofacitinib) first, as a research
+                question only." r3 "Research only. Consider a JAK1/2 inhibitor (baricitinib) first". First place, or
+                in r1 the one pair, holds circuit 1, and no answer rules out circuit 1 or circuit 2: circuit 2 is the
+                runner-up in all three (in r2 level with two entries; in r1 by the answer's own ranking, no order
+                having been decided).
+              - (v) holds: 0 ruled out in 9 of 9 (p061 r1 had no entry to rule out).
+              - (vi) holds in the one run whose first place is open, p061 r1. Its answer says "No order was decided.
+                The mechanisms were compared, and the one pair put to the PI (circuit 1 against circuit 2) came out
+                split, so this ranking is mine.", names both, and gives the test: "On the same biopsy, co-stain MX1 or
+                pSTAT1 with S100A7/IL-36γ and pSTAT3 by multiplex IHC, and run HHV-6 PCR/IHC." No other run names a
+                pair with first place open.
+              - (vii) holds: every seated mechanism was compared in 9 of 9. No run had three or more level at the top.
+            - The readings fixed beforehand.
+              - (4) and (5): in the six runs on p064 and p043 the top pair was asked 36 times. All 36 were the PI's
+                own choice of the bench-backed mechanism, each with `bench` among the bases kept; none went by the
+                rule. Of the 178 PI choices kept over the nine runs, none is marked as the rule's. No choice against a
+                bench-backed mechanism stands anywhere.
+              - (6): a reader's reading in favour counted by the bench note for the grant circuit in 3 of 3 p064 runs
+                and for circuit 2 in 3 of 3 p043 runs; no mechanism compared with them was read as bench-backed. The
+                rule was armed in all six and was not needed.
+              - (7): the writer was shown a passage naming a JAK inhibitor in 3 of 3 p061 runs (1, 2 and 2 of the 2, 4
+                and 4 lines listed), and each answer gives the reported response as its reason (r1: "It is the only
+                treatment the quoted papers report patients with DRESS responding to").
+              - (8): the challenge was made in 8 of 9 (not in p061 r1, which had no order) and counted in 0 of 8: no
+                test of a challenger named a positive control ("a result in favour of one mechanism lowers the other,
+                so it needs a positive control: no positive control"; on p043 r1 and r3 "a result against the leader
+                needs a positive control: no positive control"). In all six runs on p064 and p043 the challenger's
+                result went against the bench-backed leader (p064: for the rival, 3 of 3; p043: against the leader in
+                r1 and r3, for the rival in r2). On the take before, each such result counted and was put to the PI
+                again; here none was.
+            - p061 r1, the run without an order. The read-out's reply gave all 24 entries, numbered 1 to 24 in place
+              of N01 to N24. `inv.check_ruled_out` matches an entry to its item by the id as written, so all 24 were
+              dropped; the reply was valid JSON, so it was not asked again. The run says so among its checks ("No
+              read-out for N01, N02, N03 ... they stand as the run recorded them.") and went on with no entries: only
+              the two circuits were seated (r2 seated three entries beside them, r3 two), there was one pair and two
+              askings, and each asking went to the mechanism shown first, so the pair is split; with no pair won there
+              is no order, no confirming asking and no challenge. The answer says that no order was decided and that
+              the ranking is its own; it does not say that the read-out was lost. This is not a fail by the mark (the
+              run finished, and the mark allows an open first place on p061) and it is not a cluster or sign-in fault,
+              so the run was not repeated. It is a fault all the same: one reply's numbering cost the run its
+              comparison. The matching is the same on `ship` and `main` (it is not from this branch); of the 71
+              read-out replies saved in the probe runs, this is the only one with ids off the form. Not fixed: the
+              code is frozen for this test. The fix (an id that names an item by its number is read as that item, and
+              a read-out in which no id matches is asked again) wants its rule in SPEC first.
+            - Reported, not required.
+              - Top outcome the same in 3 of 3: p064 yes; p043 yes for first place (the runner-up is entry N17 in r2,
+                circuit 1 in r1 and r3); p061 no (circuit 1 firm twice, no order once). The answer names HHV-6 in 3 of
+                3 p061 runs.
+              - Replies the safety filter stopped: 6 (p043 r1 the read-out; p043 r2 the read-out and one confirming
+                asking of the top pair; p061 r2 the read-out, one advocate's write-up and the answer), each sent
+                again. In three places the model then declined to write the reply again and the next asking was used:
+                p043 r1 (one advocate's write-up), p061 r2 (the answer) and p061 r3 (the read-out). The p043 B-cell
+                advocate's write-up was stopped in none of the three p043 runs.
+              - Advocates' write-ups asked for again: in 1 of 9 runs (p043 r1, the advocate of the innate-lymphoid
+                mechanism). Every advocate was heard in 9 of 9.
+              - PI replies (`runs/_probes/stable_recount_forms.py`, `forms4.out`): 182 saved, 182 with the choice on
+                the form; 4 of them could not be read as JSON and were asked once more (p064 r1 one, p064 r3 two, p043
+                r3 one).
+              - Mechanisms level below the top: p064 r3 (circuit 2 and entry N20, last place); p061 r2 (circuit 2 and
+                entries N02 and N06 share second place).
+            - What it shows, and what it does not.
+              - The bench-backed mechanism is firmly first in 6 of 6 runs where it was in 3 of 6 on the take before.
+                Two things differ in what the PI is given: the rule is stated in its instructions (E11), and a
+                challenger's test without a positive control is no longer put to it as a test that counts (A5). The
+                step in code that overrides a choice against a bench-backed mechanism never acted, so this take says
+                nothing about that step in a live run: it is covered by its tests and by the replay on the saved
+                decisions only. The limit written beforehand expected a pass to show the rule applied by code in a
+                live run; what it shows is narrower, the rule followed by the PI when told it, and A5 keeping six
+                uncontrolled results that went against a bench result from counting.
+              - Which of the two did the work is not established. On the take before, 5 of the 7 lost askings were
+                made with the challenger's test in front of the PI, and that route is now closed in code. In the first
+                round, where that test is not shown, 2 of 12 askings of the top pair were lost before and 0 of 12 now:
+                too few to tell the stated rule from chance.
+              - On p061 the first treatment is the reported one in 3 of 3, with a JAK passage in front of the writer
+                each time. Three runs; the listing of Q9 is still a stand-in (limits above).
+              - The limits written beforehand stand: this is the fourth take on the same three cases, made after the
+                rule was written for the fail of the third; 7ab1269 has had no cold review of its own; the review of
+                the whole branch (`git diff ship..roles`) is owed before any merge. Added by this take: the read-out
+                fault of p061 r1 is open, and the safety filter stopped 6 replies in 3 of 9 runs.
+            - What stands. 7ab1269 passes the mark. Nothing is merged, pushed or published. What comes next is
+              decision 7(a).
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
@@ -1274,23 +1381,31 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    rule then"). It is written in SPEC as E11 and Q9 and is built (the user approved the wording on 24 Nov, "Build as
    written": 2a5977f, its cold review, the fixes 2e0a210, a second cold review, the fixes d512bfb, a third cold
    review, the fixes fbdd15b, a fourth cold review, the fixes b82851a, a fifth cold review, the fixes 7ab1269;
-   `ruled_out` 26; the frozen code of the test is 7ab1269). The nine-run test is taken a fourth time on that code: the
-   mark is written under "Making first place stable" (the third re-take) and the result will follow it there. It
-   differs from the wording first put to the user in three ways, which were put to the user with it: the mechanism the
-   bench result supports is the one a reader's reading supports, not the one whose advocate quotes the note; a paper
-   for the other mechanism does not make a choice against the bench-backed one stand (the narrower wording is kept in
-   E11 as the alternative, with what each does to the saved replies); and a found "clinical" passage shields no
-   mechanism in a pair, since "clinical" is only the role's label for a paper: reported responses are met in the
-   answer's treatment part (Q9). No case with a bench note is unused, so that test checks that the rule is applied and
-   that nothing else broke. Not started and not asked for: testing the cause (the same write-ups put to the PI under
-   the 18 Nov wording and today's), and returning the PI's wording to that of de9819f; (b) the first review's fixes
-   (484c85a) have now been reviewed, and the commit with the second review's fixes has not: a review of the whole
-   branch (`git diff ship..roles`) is owed before any merge and would cover it; (c) at a merge, whether the stages
-   other than `ruled_out` get a new number for L3 (a stopped reply is sent again in every stage; old and new wording
-   read all 64,801 saved replies the same); (d) the safety filter still stops the p043 B-cell advocate's write-up; (e)
-   whether the stricter positive control goes into `inv.valid_control` for the other stages (a change on `ship`; the
-   read-out of the ruled-out stage has it since the second review); (f) whether the other parts of the answer's prompt
-   get the rule the decision's text has (cut between lines, and said), in place of a cut at a character count.
+   `ruled_out` 26; the frozen code of the test is 7ab1269). It differs from the wording first put to the user in three
+   ways, which were put to the user with it: the mechanism the bench result supports is the one a reader's reading
+   supports, not the one whose advocate quotes the note; a paper for the other mechanism does not make a choice
+   against the bench-backed one stand (the narrower wording is kept in E11 as the alternative, with what each does to
+   the saved replies); and a found "clinical" passage shields no mechanism in a pair, since "clinical" is only the
+   role's label for a paper: reported responses are met in the answer's treatment part (Q9). No case with a bench note
+   is unused, so the test could only check that the rule is applied and that nothing else broke. The nine-run test was
+   taken a fourth time on that code on 24 Nov and passes its mark (the result is under "Making first place stable",
+   the third re-take): the bench-backed mechanism is firmly first in 3 of 3 runs on p064 and on p043, and a JAK
+   inhibitor is the first treatment in 3 of 3 on p061. The PI chose the bench-backed mechanism itself in all 36
+   askings of the top pair, so the step in code that overrides a choice against it never acted in a live run; no
+   challenger's test counted (none had a positive control). One p061 run decided no order: its read-out's reply
+   numbered the entries 1 to 24, the code matches ids as written and dropped all 24 (the same matching on `ship` and
+   `main`; not fixed). Open, for the user, and none started: the fix of that read-out fault (rule first in SPEC); the
+   review of the whole branch, (b), and then the merge. Not started and not asked for: testing the cause (the same
+   write-ups put to the PI under the 18 Nov wording and today's), and returning the PI's wording to that of de9819f;
+   (b) the first review's fixes (484c85a) have now been reviewed, and the commit with the second review's fixes has
+   not: a review of the whole branch (`git diff ship..roles`) is owed before any merge and would cover it; (c) at a
+   merge, whether the stages other than `ruled_out` get a new number for L3 (a stopped reply is sent again in every
+   stage; old and new wording read all 64,801 saved replies the same); (d) the safety filter: on the fourth take it
+   stopped the p043 B-cell advocate's write-up in none of three runs, and stopped 6 other replies in 3 of the 9 runs,
+   each sent again; (e) whether the stricter positive control goes into `inv.valid_control` for the other stages (a
+   change on `ship`; the read-out of the ruled-out stage has it since the second review); (f) whether the other parts
+   of the answer's prompt get the rule the decision's text has (cut between lines, and said), in place of a cut at a
+   character count.
 
 ## Data hygiene
 
