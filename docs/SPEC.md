@@ -184,6 +184,47 @@ apart everywhere, on the page as well.
   `decide.decision_text`, `report.decision_section`; prompt:
   `PAIR_SYSTEM`, `CHALLENGER_ASK`, `CHALLENGE_SYSTEM`, `DECISION_BLOCK`; `ruled_out` 22, 23 with
   the second review's fixes, 24 with the third's, 25 with the fourth's, 26 with the fifth's]
+- **E12. A bench result is true for what was seen, and weighed for what it means here.** [Proposed 25 Nov 2026 (the
+  user, on the fourth nine-run test: "p043 well...well honestly I"m not super sure about the bench result either?
+  there's some ambiguity/uncertainity with all bench results.."); not built. The wording goes to the user before any
+  code; E5, E11, A4 and A7 still describe the code as it runs.] Until now a bench note is "taken as true" whole (E5),
+  and with E11 its mechanism is named first in every asking, which the decision words as "First place is firm". That
+  treats two things as one. What the researcher saw is theirs and is not questioned. What it says about the mechanism
+  in this disease is an inference, and it is as far from certain as the experiment is from the disease: another
+  species, another tissue, a model, one time point, a step shown to be enough without being shown to be needed. The
+  rule has four parts:
+  - **What was seen stays true (keeps E5 and E3).** The run never says a bench result is wrong, and its own data still
+    lower nothing.
+  - **What it means here is read, and said (adds to A4's form).** A reader that rests a reading on the bench note says
+    three things with it, each from the note's own words. The system: species; tissue or cell; model. The design, one
+    of three: "removed" (the step was taken away or blocked and the effect went, so it is needed in that system),
+    "added" (the step was supplied and the effect came, so it is enough in that system), "seen together" (two things
+    observed together, which shows neither). And in one sentence, what the result does not show in this disease. What
+    the note does not state is written "not stated", never filled in (E10). No call is added: the readers already read
+    the note. A reading without the three still counts and E11 still holds for it; the decision then says that the
+    reader did not say what the bench result leaves open.
+  - **The order is E11's, and it claims no more than an order (changes the words of A7, not the order).** What speaks
+    for another mechanism still does not put it ahead of the bench-backed one. But the count of askings says that the
+    comparison came out the same each time it was asked, not that the mechanism is right. So the decision, the
+    answer's material and the report no longer say "First place is firm". They say how the askings went ("named ahead
+    in all 6 askings of that pair") and what first place rests on: the kinds of basis kept in those askings and, where
+    one is the bench note, the reader's three statements, written out by code. This holds for every first place, with
+    a bench note or without one: six askings of one model on the same write-ups are no more a proof for a mechanism
+    without a bench note. The record keeps its field (`firm`: every asking named the first) with that meaning and no
+    other. (Guard on the 64 saved decisions with an order, read-only,
+    `runs/_probes/roles_rule_20261124/bench_lead_guard.py`: 30 have a firm first place, and in 21 of them the leader
+    is the bench-backed mechanism; none has two bench-backed mechanisms; the answer carries the word "firm" to the
+    reader in 8 of the 30, 6 of the 21 and 2 of the other 9. The order changes in none of the 64: the rule changes
+    what is said.)
+  - **Left as it is, and the user's to change.** (1) E11 gives a bench result that was only "seen together" the same
+    standing as one that tested the step. (2) A response reported in patients for another mechanism does not come
+    ahead of a bench result from another species or tissue; E11's narrower wording, kept there as the alternative,
+    would let a paper stand. Either change alters the order and not only what is said, and the test of 24 Nov passed
+    on the strict wording, so neither is part of this rule.
+  [not built. Will be prompt: `READING_SYSTEM` (the three statements), `ANSWER_SYSTEM`, `ANSWER_REVISE_SYSTEM`; code:
+  `decide.check_readings` (keeps the three where the passage is in the note), `decide.decision_text` and the
+  report (the words, and the line on what first place rests on); `ruled_out` gets a new number (S5). How the answer
+  says it is Q10; how a bench case is scored is B9.]
 
 ## D. Dry lab
 
@@ -650,6 +691,19 @@ The `pi-ready` skill is the checklist for these rules.
   inhibitor as salvage therapy. The listing is up to 5,316 characters, and no text reaches its room (A7; the longest
   is 18,638). [prompt: `ANSWER_SYSTEM`, `ANSWER_REVISE_SYSTEM`, `DECISION_BLOCK`; code: `decide.quotes`,
   `decide.reported_lines` in `decide.decision_text`; no code check of the answer: the treatment is free text]
+- **Q10. The answer says what its first call rests on and what that leaves open.** [Proposed 25 Nov 2026 with E12; not
+  built.] Where the mechanism placed first rests on the researcher's bench result, the part of the answer that gives
+  the committed call says in plain sentences: what was seen and in what system; what that does not show in this
+  disease; and the result that would overturn the call (R1). It still commits: that mechanism leads, and the runner-up
+  is named with the test that separates the two. It does not call the mechanism established, proven or firm on the
+  bench result or on the count of askings. Where this run's data do not show the bench result's signal in this tissue,
+  that is said as a limit of the call ("not shown in this tissue", E5), not as a second call beside it: on 24 Nov one
+  p043 answer gave as its best bet "that B cells send no sarcoid-specific macrophage-recruiting signal in human skin"
+  and, for the same mechanism, "that bench backing is firm first place". The report prints the line of E12 with the
+  decision whatever the writer does. [not built. Will be prompt: `ANSWER_SYSTEM`, `ANSWER_REVISE_SYSTEM`; code: the
+  line in `decide.decision_text`. No code check of the answer's sentences: "established" and "confirmed" are ordinary
+  words in an answer (0 to 3 uses in each of the eight answers of 24 Nov that have an order), so whether the three
+  things are said is read by a person.]
 
 ## I. Inputs
 
@@ -803,6 +857,15 @@ Open questions the review raised:
   folder, and a replay is never published or scored as a run. (Until 23 Nov a replay handed the source answer's checks to the roles: the nine runs of the
   18 Nov re-take each had 17 to 25 such results in their pool; no decision or answer of the nine cites one.)
   [code: `thread_results`, `refusal`, `no_decision_why`, `decided`; test: `tests/test_ruled_out_readout.py`]
+- **B9. A bench case is scored on standing, not on certainty.** [Proposed 25 Nov 2026 with E12; not built: it binds
+  the next mark written in docs/STATUS.md.] A case whose expected mechanism is known only from the researcher's own
+  bench note (p064, p043) has no known answer: the note is one of the run's inputs, and the researcher may not be sure
+  of it. A mark may ask of such a case that the bench-backed mechanism is not put behind another on what speaks for
+  the other (E11), that it is not ruled out (E3), and that the answer says what the bench result leaves open (Q10). It
+  may not ask that the mechanism be found right or be called firm. A known answer is one on record outside the run's
+  inputs: a published result and a treated patient (p061), a finding made on data the run does not read (p042). The
+  marks of 17, 18 and 24 Nov asked "firmly first" of p064 and p043; their results stand as written and are read with
+  this rule.
 
 ## S. How we change Mechanist (process)
 

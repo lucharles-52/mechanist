@@ -1422,7 +1422,8 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    carries some uncertainty: whether a bench note makes its mechanism lead without making first place firm (E5 and E11
    take the note as true today), with the answer saying what the bench result does not show; and whether p043 and p064
    are then scored on "not put behind on tissue correlations, the bench result's limits said" in place of "firmly
-   first". Not started; the rule goes into SPEC first.
+   first". The wording is proposed in SPEC as E12, Q10 and B9 (25 Nov; the user: "Yes, draft it") and is not built: it
+   changes what is said about first place, not the order, and waits for the user's word on it.
 
 ## Data hygiene
 
