@@ -492,7 +492,7 @@ def test_first_place_says_how_many_askings_rested_on_argument_alone():
     md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
     assert "in all 4 askings of that pair (2 of the 4 on argument alone, with no evidence basis)" in md
     plain = {**decision, "first": {**first, "story_alone": 0}}
-    line = next(x for x in decide.decision_text(plain).split("\n") if x.startswith("First place is firm"))
+    line = next(x for x in decide.decision_text(plain).split("\n") if x.startswith("First place: "))
     assert "argument alone" not in line and "Left out" not in line
     # replies left out of the count are said where the count is shown
     left = {**decision, "first": {**first, "unread": 1, "repeats": 2}}
@@ -548,7 +548,7 @@ def test_a_top_pair_that_is_not_separated_is_put_to_the_answer_with_what_would_s
     # the same pair, every asking for the leader
     firm = {**decision, "confirm": again[1:], "first": decide.first_place(t["order"], ds, again[1:])}
     text = decide.decision_text(firm)
-    assert "NOT SEPARATED" not in text and 'First place is firm: "The alpha loop" was named ahead of circuit 1 in all 3 askings' in text
+    assert "NOT SEPARATED" not in text and 'First place: "The alpha loop" was named ahead of circuit 1 in all 3 askings' in text
     md = "\n".join(report.decision_section({"ruled_out": {"decision": firm}}))
     assert "not separated" not in md and "in all 3 askings of that pair" in md
     # a decision made before this rule carries no first place: nothing is said about it
@@ -750,12 +750,13 @@ def test_first_place_is_open_while_a_seated_mechanism_was_not_compared():
     assert "First place is firm" not in md and "because no write-up of its advocate could be used" in md
     assert "The alpha loop is first only among the 2 compared" in md  # the report names a mechanism by its title
     heard = {**decision, "unheard": []}
-    assert "FIRST PLACE IS OPEN" not in decide.decision_text(heard) and "First place is firm" in decide.decision_text(heard)
+    assert "FIRST PLACE IS OPEN" not in decide.decision_text(heard) and 'First place: "The alpha loop"' in decide.decision_text(heard)
     from mechanist import agents
     assert "FIRST PLACE IS OPEN" in agents.DECISION_BLOCK and "five" not in agents.DECISION_BLOCK
     block = " ".join(agents.DECISION_BLOCK.split())
     for said in ("then holds only among the mechanisms that were compared", "not a hedge: still commit to the call among those compared",
-                 "A mechanism that was not compared holds no place, high or low", "do not call first place firm"):
+                 "A mechanism that was not compared holds no place, high or low",
+                 "The decision never calls first place firm, and neither do you"):
         assert said in block, said
     assert "The pair at the top of the order was put to the PI again." not in agents.DECISION_BLOCK  # second cold review 4
 
@@ -1419,7 +1420,7 @@ def test_first_place_says_how_many_askings_the_bench_rule_decided_and_names_the_
     decision = _ruled_top()
     assert decision["first"] == _first(["SEAT2", "SEAT1"], 4, (4, 0), True, ruled=1)
     text = decide.decision_text(decision)
-    assert ('First place is firm: "The alpha loop" is ahead of circuit 1 in all 4 askings of that pair, 3 by the PI\'s '
+    assert ('First place: "The alpha loop" is ahead of circuit 1 in all 4 askings of that pair, 3 by the PI\'s '
             'choice and 1 by the bench rule.') in text
     assert ('In 1 of the 4 askings the PI chose circuit 1 (on data_for; story) and named no evidence against "The alpha '
             'loop" that the material carries. The researcher\'s bench result supports "The alpha loop" and not circuit 1, '
@@ -1429,7 +1430,7 @@ def test_first_place_says_how_many_askings_the_bench_rule_decided_and_names_the_
             'chose circuit 1: Blockade abolishes the chemokine in tissue, as "The alpha loop" predicts.') in text
     assert "was named ahead" not in text and "SEAT" not in text and "E11" not in text
     md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
-    assert ("**First place is firm.** The first two were put to the PI again: The alpha loop is ahead of Myeloid loop in "
+    assert ("**First place.** The first two were put to the PI again: The alpha loop is ahead of Myeloid loop in "
             "all 4 askings of that pair, 3 by the PI's choice and 1 by the bench rule.") in md
     assert ("In 1 of the 4 askings the PI chose Myeloid loop (on these data, in its favour; it explains the phenotype "
             "more completely) and named no evidence against The alpha loop that the material carries.") in md
@@ -2181,3 +2182,543 @@ def test_a_reply_of_the_rule_with_no_reason_of_the_pi_says_so_and_bases_of_sever
     assert decide.ruled_choice([bare, bare], str) == ("the PI chose SEAT1 (on no basis the material carries) and named no "
                                                       "evidence against SEAT2 that the material carries")
 
+
+
+NOTE = "Blocking the receptor abolished the response"  # a sentence of LAB
+SCOPE = {"system": "cultured stromal cells; three donors", "design": "Removed",  # LAB names no species: none is given
+         "not_shown": "It does not show that the loop runs in the lesion."}
+KEPT = {**SCOPE, "design": "removed"}
+NO_NUMBER, NO_RESULT = "it gives a number the lab results do not state", "it names a result this run does not have"
+OFF_FORM = "it is none of the three designs"
+NOT_FORM = "it is not written as the form asks"
+NAMES = LAB + " CD8 T cells made IL-17A; CD45 cells were sorted from 3 mice."  # digits inside names are no numbers
+
+
+def _bench(scope=None, **kw):
+    return {"key": "SEAT1", "aspect": "involved", "reading": "for", "text": "known at the bench", "by": "bench",
+            "passage": NOTE, **({} if scope is None else {"scope": scope}), **kw}
+
+
+def test_a_reading_on_the_bench_note_says_what_the_bench_result_leaves_open():
+    """E12. A reader that rests a reading on the bench note says three things with it: the system, the design
+    (removed, added or seen together) and what the result does not show in this disease. Code keeps them only where
+    the passage is in the note. A reading without them still counts, and the bench rule still holds for it."""
+    results = {"R1": _lit("R1"), "R2": _data("R2")}
+    raw = [_bench(SCOPE), _bench(None, aspect="specific"),
+           {"key": "SEAT2", "aspect": "involved", "reading": "for", "text": "a paper", "by": "literature",
+            "passage": PAPER, "ids": ["R1"], "scope": SCOPE},  # a paper is not the bench note
+           {"key": "SEAT2", "aspect": "specific", "reading": "for", "text": "raised", "by": "data", "ids": ["R2"],
+            "scope": SCOPE}]
+    got = decide.check_readings(raw, "comparator", ["SEAT1", "SEAT2"], ["R1", "R2"], results, LAB)
+    assert [(r["by"], r["counts"]) for r in got] == [("bench", True), ("bench", True), ("literature", True), ("data", True)]
+    assert got[0]["scope"] == KEPT
+    assert all("scope" not in r for r in got[1:])
+    assert decide.bench_backed("SEAT1", got[1:2])  # without the three it counts all the same (E11)
+
+    def kept(scope, lab=LAB, **kw):
+        return decide.check_readings([_bench(scope, **kw)], "comparator", ["SEAT1"], ["R1"], results, lab)[0]
+    # called bench, and the passage is in a paper: the ground is the paper, and nothing is kept
+    assert "scope" not in kept(SCOPE, passage=PAPER, ids=["R1"])
+    # called bench with a passage found nowhere: the reading does not count, and nothing is kept
+    lost = kept(SCOPE, passage="A sentence that is in no bench note and in no paper at all")
+    assert lost["counts"] is False and "scope" not in lost
+    # the design is one of three words, however it is spaced
+    assert kept({**SCOPE, "design": "seen together"})["scope"]["design"] == "seen_together"
+    assert kept({**SCOPE, "design": "Added."})["scope"]["design"] == "added"
+    # what the note does not state is "not stated", however the reader wrote that. What the result does not show is the
+    # reader's own sentence: "not stated" says nothing there, and it is not given
+    for said in ("not stated", "Not stated.", "not stated in the lab results"):
+        assert kept({"system": said, "design": said, "not_shown": said})["scope"] == {
+            "system": "not_stated", "design": "not_stated", "not_shown": ""}, said
+    # a part beside one that is not stated is kept as the reader wrote it
+    part = "not stated; cultured stromal cells; not stated"
+    assert kept({**SCOPE, "system": part})["scope"]["system"] == part
+    # the form's keys in another case are the same keys
+    assert kept({"System": SCOPE["system"], "DESIGN": "removed", "Not shown": SCOPE["not_shown"]})["scope"] == KEPT
+    # a design off the form is not kept, and the record says that it was given; the other two statements are kept
+    for off in ("knockout", "removed (blocking antibody)", "removed or added"):
+        assert kept({**SCOPE, "design": off})["scope"] == {**KEPT, "design": "", "dropped": {"design": OFF_FORM}}, off
+    # E10: a system with a number the note does not state was filled in; it is not kept, and the record says so
+    assert kept({**SCOPE, "system": "mouse, 8 weeks old; lung"})["scope"] == {
+        **KEPT, "system": "", "dropped": {"system": NO_NUMBER}}
+    # a number is a whole number: 8 is not stated by "CD8", 17 by "IL-17A", 45 by "CD45"
+    for filled in ("mouse, 8 weeks old; lung", "17 lesions", "45 percent of cells"):
+        assert kept({**SCOPE, "system": filled}, lab=NAMES)["scope"]["dropped"] == {"system": NO_NUMBER}, filled
+        got = kept({**SCOPE, "not_shown": f"It does not show this in {filled}."}, lab=NAMES)["scope"]
+        assert got["not_shown"] == "" and got["dropped"] == {"not_shown": NO_NUMBER}, filled
+    assert kept({**SCOPE, "system": "mouse; 3 mice; CD8 T cells"}, lab=NAMES)["scope"]["system"] == "mouse; 3 mice; CD8 T cells"
+    # what the result does not show is held to the note's numbers too, not to the results the reader could read: the
+    # decision prints the sentence, and the note is the source the answer's number check has for it
+    assert "2.1" in results["R2"].summary
+    assert kept({**SCOPE, "not_shown": "It does not show the 2.1 seen in the disease."}, ids=["R2"])["scope"] == {
+        **KEPT, "not_shown": "", "dropped": {"not_shown": NO_NUMBER}}
+    # a result the run does not have
+    assert kept({**SCOPE, "not_shown": "It does not show what R9 shows."})["scope"]["dropped"] == {"not_shown": NO_RESULT}
+    # nothing given is nothing kept; a statement that was given and not kept is on the record
+    for none in ({}, "", None, [], {"design": ""}, {"system": "  "}, {"not_shown": None}, {"system": []}):
+        assert "scope" not in kept(none), none
+    assert kept({"design": "knockout"})["scope"] == {"system": "", "design": "", "not_shown": "",
+                                                     "dropped": {"design": OFF_FORM}}
+    # so is what was given and is not written as the form asks: a statement that is no text, a scope that is no record
+    none = dict.fromkeys(("system", "design", "not_shown"), "")
+    assert kept({"not_shown": 3})["scope"] == {**none, "dropped": {"not_shown": NOT_FORM}}
+    assert kept({**SCOPE, "design": {"word": "removed"}})["scope"] == {**KEPT, "design": "", "dropped": {"design": NOT_FORM}}
+    assert kept({**SCOPE, "system": [{"species": "mouse"}]})["scope"] == {**KEPT, "system": "", "dropped": {"system": NOT_FORM}}
+    for off in ("removed", ["removed"], 3):
+        assert kept(off)["scope"] == {**none, "dropped": dict.fromkeys(("system", "design", "not_shown"), NOT_FORM)}, off
+    # the system written part by part is the parts in the order given; a statement written as a list is its sentences
+    parts = {"species": "not stated", "tissue or cell": "cultured stromal cells", "model": "three donors"}
+    assert kept({**SCOPE, "system": parts})["scope"]["system"] == "not stated; cultured stromal cells; three donors"
+    assert kept({**SCOPE, "system": {"species": "mouse", "age": 8}})["scope"]["dropped"] == {"system": NOT_FORM}
+    assert kept({**SCOPE, "design": ["removed"], "not_shown": ["It does not show the loop.", "Nor the cell."]})["scope"] == {
+        **KEPT, "not_shown": "It does not show the loop. Nor the cell."}
+    # the form's keys however they are joined
+    assert kept({"system": SCOPE["system"], "design": "removed", "notShown": SCOPE["not_shown"]})["scope"] == KEPT
+    assert kept({"system": SCOPE["system"], "design": "removed", "not-shown": SCOPE["not_shown"]})["scope"] == KEPT
+    # a number is the whole number: 5 is not stated by 50, nor 50 by 5
+    fifty = LAB + " The response fell in 50 cells."
+    assert kept({**SCOPE, "system": "5 cells"}, lab=fifty)["scope"]["dropped"] == {"system": NO_NUMBER}
+    assert kept({**SCOPE, "system": "50 cells"}, lab=LAB + " Seen in 5 cells.")["scope"]["dropped"] == {"system": NO_NUMBER}
+    assert kept({**SCOPE, "system": "50 cells"}, lab=fifty)["scope"]["system"] == "50 cells"
+    # a number written against its unit is that number, in the note and in the statement ("24h" states 24); a digit
+    # inside a name still states none
+    units = LAB + " Mice were 8wk old and were read at 24h; CD8 cells were counted."
+    assert kept({**SCOPE, "system": "mouse, 8 weeks old; read after 24 hours"}, lab=units)["scope"]["system"] == (
+        "mouse, 8 weeks old; read after 24 hours")
+    assert kept({**SCOPE, "system": "mouse, 8wk old"}, lab=units)["scope"]["system"] == "mouse, 8wk old"
+    assert kept({**SCOPE, "system": "mouse, 6wk old"}, lab=units)["scope"]["dropped"] == {"system": NO_NUMBER}
+    assert kept({**SCOPE, "system": "mouse, 12 weeks old"}, lab=units)["scope"]["dropped"] == {"system": NO_NUMBER}
+    assert kept({**SCOPE, "system": "CD8 cells of 8 mice"}, lab=LAB + " CD8 cells.")["scope"]["dropped"] == {"system": NO_NUMBER}
+    # a name of the note that is written like a result id (F4/80, R848) is the note's word, not a result
+    ids = LAB + " F4/80+ macrophages were treated with R848."
+    assert kept({**SCOPE, "system": "F4/80+ macrophages given R848"}, lab=ids)["scope"]["system"] == "F4/80+ macrophages given R848"
+    assert kept({**SCOPE, "system": "F4/80+ macrophages"})["scope"]["dropped"] == {"system": NO_NUMBER}  # LAB has no 80
+    assert kept({**SCOPE, "system": "R848-treated cells"})["scope"]["dropped"] == {"system": NO_RESULT}
+    # a result this run has may be named
+    assert kept({**SCOPE, "not_shown": "It does not show what R2 measures here."}, ids=["R2"])["scope"]["not_shown"] == (
+        "It does not show what R2 measures here.")
+    # a statement is kept within its length as every prose a role writes is (Q7): whole sentences while they fit, and
+    # one sentence longer than twice the length cut at a word
+    long = " ".join(f"It does not show part {w} of the loop in the lesion." for w in (
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"))
+    assert len(long) > 400 and kept({**SCOPE, "not_shown": long})["scope"]["not_shown"] == long[:long.rindex(".", 0, 400) + 1]
+    wide = "; ".join(["cultured stromal cells of the donors"] * 20)
+    cut = kept({**SCOPE, "system": wide})["scope"]["system"]
+    assert len(wide) > 600 and len(cut) <= 601 and cut.endswith("…") and wide.startswith(cut[:-1])
+    # a reading against on the bench note says them as well; a silent one rests on nothing
+    assert kept(SCOPE, reading="against")["scope"] == KEPT
+    assert "scope" not in kept(SCOPE, reading="silent")
+
+
+def test_a_reading_on_these_data_keeps_no_sentence_whose_number_is_only_in_a_paper_it_cited():
+    """A4, E10. A reading on these data rests on results of this run. A paper it cited beside them is no source of
+    its numbers: the sentence is checked against the results the reader could read and the data results it cites."""
+    results = {"R1": _lit("R1", "Raised in 42 of 50 patients."), "R2": _data("R2")}
+    row = {"key": "SEAT1", "aspect": "involved", "reading": "for", "by": "data", "ids": ["R1", "R2"],
+           "text": "Raised in 42 of 50 patients. Disease is at 2.1."}
+    got = decide.check_readings([row], "comparator", ["SEAT1"], ["R2"], results, LAB)[0]
+    assert (got["by"], got["ids"], got["counts"]) == ("data", ["R2"], True)
+    assert got["text"] == "Disease is at 2.1."
+
+
+def test_the_three_statements_are_taken_from_any_write_up_and_the_reading_kept_is_the_first():
+    """E12, A4. Pooling keeps the first reading that counts (the PI is shown that one). Where it rests on the bench
+    note and says none of the three, they are taken from the first later write-up whose reading of the same mechanism,
+    aspect and direction rests on the bench note and says them, and the reading says which write-up that was."""
+    bare = _r("SEAT1", "involved", "for", True, "bench, first write-up", by="bench", passage=NOTE)
+    said = _r("SEAT1", "involved", "for", True, "bench, second write-up", by="bench", passage=NOTE, scope=KEPT)
+    other = _r("SEAT1", "involved", "for", True, "third", by="bench", passage=NOTE, scope={**KEPT, "design": "added"})
+    got = decide.pool_readings([[bare], [said], [other]])
+    assert got == [{**bare, "draw": 1, "scope": KEPT, "scope_draw": 2}]
+    assert decide.pool_readings([[said], [other]]) == [{**said, "draw": 1}]  # its own statements stand
+    # not from a reading in the other direction, on another ground, or one that does not count
+    against = _r("SEAT1", "involved", "against", True, "x", by="bench", passage=NOTE, scope=KEPT)
+    paper = _r("SEAT1", "involved", "for", True, "x", by="literature", passage=PAPER, scope=KEPT)
+    off = _r("SEAT1", "involved", "for", False, "x", by="bench", passage="", scope=KEPT)
+    got = decide.pool_readings([[bare], [against], [paper], [off]])
+    assert [(r["reading"], r["draw"], r.get("scope")) for r in got] == [("for", 1, None), ("against", 2, KEPT)]
+    # nor from a write-up that quoted another sentence of the note: its statements describe that experiment
+    first = "Recombinant ligand alpha added to cultured stromal cells induced the chemokine within six hours in three donors"
+    elsewhere = _r("SEAT1", "involved", "for", True, "x", by="bench", passage=first, scope={**KEPT, "design": "added"})
+    assert decide.pool_readings([[bare], [elsewhere]]) == [{**bare, "draw": 1}]
+    assert decide.pool_readings([[bare], [elsewhere], [said]]) == [{**bare, "draw": 1, "scope": KEPT, "scope_draw": 3}]
+    # nor from a reading of another aspect or of another mechanism, on the same passage
+    aspect = _r("SEAT1", "specific", "for", True, "x", by="bench", passage=NOTE, scope=KEPT)
+    seat = _r("SEAT2", "involved", "for", True, "x", by="bench", passage=NOTE, scope=KEPT)
+    got = decide.pool_readings([[bare], [aspect, seat]])
+    assert [(r["key"], r["aspect"], r.get("scope")) for r in got] == [
+        ("SEAT1", "involved", None), ("SEAT1", "specific", KEPT), ("SEAT2", "involved", KEPT)]
+    # the same passage is the same sentence of the note, however a write-up copied its case, spacing and punctuation
+    for copied in (NOTE + ".", NOTE.upper(), "  " + NOTE.replace(" the ", "  the ") + " ", NOTE.replace(" ", ", ", 1)):
+        again = _r("SEAT1", "involved", "for", True, "x", by="bench", passage=copied, scope=KEPT)
+        assert decide.pool_readings([[bare], [again]]) == [{**bare, "draw": 1, "scope": KEPT, "scope_draw": 2}], copied
+    # a kept reading that rests on a paper takes nothing from a bench reading
+    lit = _r("SEAT1", "involved", "for", True, "x", by="literature", passage=NOTE)
+    assert decide.pool_readings([[lit], [said]]) == [{**lit, "draw": 1}]
+    # a reading none of whose statements was kept takes them from a write-up that kept them
+    lost = {**bare, "scope": {"system": "", "design": "", "not_shown": "", "dropped": {"design": OFF_FORM}}}
+    assert decide.pool_readings([[lost], [said]]) == [{**lost, "draw": 1, "scope": KEPT, "scope_draw": 2}]
+    assert decide.pool_readings([[lost], [elsewhere]]) == [{**lost, "draw": 1}]
+    # end to end, from what two write-ups gave: the first quoted the sentence bare, the second with its full stop
+    results = {"R1": _lit("R1")}
+    drawn = [decide.check_readings([_bench(scope, passage=passage)], "comparator", ["SEAT1"], ["R1"], results, LAB)
+             for scope, passage in ((None, NOTE), (SCOPE, NOTE + "."))]
+    assert [r["counts"] for rows in drawn for r in rows] == [True, True]
+    got = decide.pool_readings(drawn)
+    assert [(r["draw"], r["passage"], r.get("scope"), r.get("scope_draw")) for r in got] == [(1, NOTE, KEPT, 2)]
+
+
+def test_what_a_reader_said_is_written_out_whatever_the_saved_record_holds():
+    """E12. The line is written from the saved record. A design that is none of the three words is not printed as a
+    design, and a value that is no text (a record edited by hand) is written as not given: it does not stop the
+    report."""
+    assert decide.left_open({**KEPT, "design": "knockout"}) == (
+        "seen in: cultured stromal cells; three donors. Design: not given. Not shown in this disease: It does not show "
+        "that the loop runs in the lesion.")
+    assert decide.left_open({"system": ["mouse"], "design": ["removed"], "not_shown": 3}) == (
+        "seen in: not given. Design: not given. Not shown in this disease: not given.")
+    assert decide.left_open({"system": 3, "design": "removed", "dropped": {"system": NOT_FORM}}) == (
+        "seen in: not kept (it is not written as the form asks). Design: removed (the step was taken away or blocked "
+        "and the effect went, so it is needed in that system). Not shown in this disease: not given.")
+    assert decide.left_open("removed") == "seen in: not given. Design: not given. Not shown in this disease: not given."
+
+
+def test_the_readers_form_asks_what_a_bench_result_leaves_open_and_keeps_the_reading():
+    """E12. The form asks the three statements of a reading that rests on the lab results, each from their own words,
+    "not stated" for what they do not state, and says that the write-up writes them itself (the thread it writes up
+    was not asked them, and every other part is "nothing added"). It also says that they do not change the reading: a
+    reader that turned a bench reading silent because the result was seen in another system would take the bench
+    rule's ground away."""
+    from mechanist import agents
+    form = agents.READING_SYSTEM.format(reader="comparator reader", aspects="involved, specific", first="involved")
+    assert ('"scope": {"system": "species; tissue or cell; model", "design": "removed" | "added" | "seen together" | '
+            '"not stated", "not_shown": "one sentence: what the result does not show in this disease"}') in " ".join(form.split())
+    said = " ".join(form.split())
+    for words in ('"scope" goes only with a reading that rests on the researcher\'s lab results ("by": "bench")',
+                  ("It is the one part you write yourself, from the lab results in your material: the role's thread was "
+                   "not asked for it"),
+                  "It describes the experiment that the passage you copied reports, not another experiment of the lab results",
+                  ('"system": the species, the tissue or cell and the model that experiment was done in, in the lab results\' '
+                   'own words; for a part of it they do not state, write "not stated", never what is usual'),
+                  '"design": one of the three words, or "not stated" where the lab results do not say how the result was obtained',
+                  '"removed": the step was taken away or blocked and the effect went',
+                  '"added": the step was supplied and the effect came',
+                  '"seen together": two things were observed together',
+                  '"not_shown": your own sentence, always given: what the result does not show in this disease',
+                  "It names no number and no result that the lab results do not state",
+                  "The scope does not change the reading",
+                  "is still a reading for the mechanism it supports, and it counts as one",
+                  'Leave "scope" out of every other reading'):
+        assert words in said, words
+    assert "each part from the lab results' own words" not in said  # what is not shown is the reader's own sentence
+    assert "E12" not in form and "E11" not in form  # a rule's id is never shown to a model
+    # the form's design words are the ones code keeps
+    for word in ("removed", "added", "seen together"):
+        assert decide._word(word) in decide.DESIGNS
+    assert decide._UNSTATED.fullmatch("not stated")
+
+
+COUNT_SAYS = ("The count of askings says that the comparison came out the same each time it was asked, not that the "
+              "mechanism is right.")
+DESIGN = "Design: removed (the step was taken away or blocked and the effect went, so it is needed in that system)."
+
+
+def _scoped(decision, scope=KEPT, **more):
+    """`decision` with the three statements on each bench reading (`scope` None: as saved before this rule)."""
+    put = {**({} if scope is None else {"scope": scope}), **more}
+    return {**decision, "readings": [({**r, **put} if r.get("by") == "bench" else r) for r in decision["readings"]]}
+
+
+def _rests(d):
+    """The line on what first place rests on, as the decision's text and as the report print it."""
+    return (next(x for x in decide.decision_text(d).split("\n") if "first place" in x and "rests on: " in x),
+            next(x for x in report.decision_section({"ruled_out": {"decision": d}}) if "rests on.**" in x))
+
+
+OPEN = ('What the bench result leaves open, as the comparator reader gave it of the passage "Blocking the receptor '
+        'abolished the response": ')
+SAID = ("seen in: cultured stromal cells; three donors. " + DESIGN + " Not shown in this disease: It does not show that "
+        "the loop runs in the lesion.")
+
+
+def test_first_place_is_not_called_firm_and_says_what_it_rests_on():
+    """E12. The count of askings says that the comparison came out the same each time, not that the mechanism is
+    right: neither the decision's text nor the report says "First place is firm". Both say how the askings went and
+    what first place rests on: the bases kept in the askings in which the PI named it, the askings the bench rule
+    gave it (never written as the PI naming it, A7) and, where the bench note is among them, what each reader that
+    read it for the first mechanism said the bench result leaves open, written out by code with the passage."""
+    from mechanist import investigate as inv
+    decision = _scoped(_ruled_top())
+    text = decide.decision_text(decision)
+    assert "First place is firm" not in text and "place is firm" not in text.lower()
+    assert ('First place: "The alpha loop" is ahead of circuit 1 in all 4 askings of that pair, 3 by the PI\'s choice and 1 '
+            'by the bench rule.') in text
+    rests = ('What first place rests on: in the 3 of 4 askings in which the PI named "The alpha loop", the bases kept were '
+             "bench (in 3); the other went to it by the bench rule, on the researcher's bench result. " + COUNT_SAYS + " "
+             + OPEN + SAID)
+    lines = text.split("\n")
+    assert lines.index(rests) == next(i for i, x in enumerate(lines) if x.startswith("First place: ")) + 1
+    assert "firm" not in text.lower() and "SEAT" not in text and "E12" not in text
+    L = report.decision_section({"ruled_out": {"decision": decision}})
+    md = ("**What first place rests on.** In the 3 of 4 askings in which the PI named The alpha loop, the bases kept were "
+          "the lab's bench results (in 3); the other went to it by the bench rule, on the researcher's bench result. "
+          + COUNT_SAYS + " " + OPEN + SAID)
+    # the report prints it as the paragraph after the one on first place
+    assert L.index(md) == next(i for i, x in enumerate(L) if x.startswith("**First place.**")) + 2
+    assert "firm" not in "\n".join(L).lower() and "SEAT" not in "\n".join(L) and "E12" not in "\n".join(L)
+    # every number of the line is one of the decision's own counts or stated by the bench note: both are sources for
+    # the answer's number check
+    counts = set(decide.own_counts(decision).split())
+    for x in _rests(decision):
+        assert set(inv._numbers(x)) <= counts, x
+    note = LAB + " Seen in 12 mice at 96h."
+    row = decide.check_readings([_bench({**SCOPE, "system": "mouse; 12 mice; read after 96 hours"})], "comparator",
+                                ["SEAT1"], [], {}, note)[0]
+    for x in _rests(_scoped(_ruled_top(), row["scope"])):
+        assert {"12", "96"} <= decide.stated(x) and not {"12", "96"} & counts, x
+        assert decide.stated(x) <= counts | decide.stated(note), x
+    # the PI is shown the reading and not the three statements: they move no choice of its
+    seat = next(c for c in decision["contenders"] if c["key"] == "SEAT2")
+    shown = decide.mechanism_text(seat, decision["briefs"]["SEAT2"], decision["readings"])
+    assert "Blockade abolished it at the bench." in shown
+    assert "three donors" not in shown and "does not show" not in shown and "removed" not in shown
+
+    # a reading saved without the three still counts; the line says that the reader did not say. So does a saved
+    # value that is no record
+    for d in (_scoped(_ruled_top(), None), _ruled_top(), _scoped(_ruled_top(), "removed")):
+        for x in _rests(d):
+            assert x.endswith(COUNT_SAYS + " The comparator reader read the bench result for it and did not say what it "
+                              "leaves open."), x
+    # a statement the reader left out is "not given"; what it gave as not stated in the lab results is said so
+    part = {"system": "not_stated", "design": "", "not_shown": KEPT["not_shown"]}
+    for x in _rests(_scoped(_ruled_top(), part)):
+        assert "seen in: not stated in the lab results. Design: not given. Not shown in this disease: It does not show" in x, x
+    for x in _rests(_scoped(_ruled_top(), {**KEPT, "design": "not_stated", "not_shown": ""})):
+        assert "Design: not stated in the lab results. Not shown in this disease: not given." in x, x
+    for x in _rests(_scoped(_ruled_top(), {**KEPT, "design": "seen_together"})):
+        assert ("Design: seen together (two things were observed together, which shows neither that the step is needed "
+                "nor that it is enough).") in x, x
+    # a statement the reader gave and code did not keep is "not kept", with why: it is not written as left out
+    lost = {**KEPT, "system": "", "design": "", "dropped": {"system": NO_NUMBER, "design": OFF_FORM}}
+    for x in _rests(_scoped(_ruled_top(), lost)):
+        assert x.endswith(OPEN + f"seen in: not kept ({NO_NUMBER}). Design: not kept ({OFF_FORM}). Not shown in this "
+                          "disease: It does not show that the loop runs in the lesion."), x
+    only = {"system": "", "design": "", "not_shown": "", "dropped": {"not_shown": NO_RESULT}}
+    for x in _rests(_scoped(_ruled_top(), only)):
+        assert x.endswith(OPEN + f"seen in: not given. Design: not given. Not shown in this disease: not kept ({NO_RESULT})."), x
+    # a seat label inside a reader's sentence is written in words (Q8)
+    for x in _rests(_scoped(_ruled_top(), {**KEPT, "not_shown": "It does not show that SEAT2 runs in the lesion."})):
+        assert "SEAT2" not in x and "does not show that" in x
+
+
+def _reading(reader, key, aspect, reading, by="bench", counts=True, **kw):
+    return {"reader": reader, "key": key, "aspect": aspect, "reading": reading, "by": by, "counts": counts,
+            "text": "A reading.", "passage": NOTE, "ids": [], **kw}
+
+
+def test_the_line_gives_each_reader_that_read_the_bench_note_for_the_first_or_against_the_second():
+    """E12. The bench basis holds on a reading of the note for the first mechanism or against the second's
+    involvement (E3), so the line gives either: per reader one statement, a reading for the first before one against
+    the second, and of several the first that keeps a statement. A reading that does not count, one on a paper, one
+    for the second or against the first, and "shared with the comparator" are none."""
+    base = _scoped(_ruled_top())
+    for_it = "The timeline keeper read the bench result for it and did not say what it leaves open."
+    two = {**base, "readings": base["readings"] + [
+        _reading("timeline", "SEAT2", "starts", "for"),
+        _reading("clinician", "SEAT1", "clinical", "for", scope={**KEPT, "system": "zebrafish"}),  # for the second
+        _reading("clinician", "SEAT2", "clinical", "against", scope={**KEPT, "system": "hamster"})]}  # against the first
+    for x in _rests(two):
+        assert x.endswith(SAID + " " + for_it), x
+        assert "zebrafish" not in x and "hamster" not in x and "clinician" not in x
+    # a reading of the note against the second mechanism is given, and said to be that
+    for x, second in zip(_rests({**base, "readings": base["readings"] + [
+            _reading("clinician", "SEAT1", "clinical", "against", scope={**KEPT, "system": "hamster"})]}),
+            ("circuit 1", "Myeloid loop")):
+        assert x.endswith(SAID + ' What the bench result leaves open, as the clinician gave it of the passage "Blocking the '
+                          f'receptor abolished the response", which it read against {second}: seen in: hamster. ' + DESIGN
+                          + " Not shown in this disease: It does not show that the loop runs in the lesion."), x
+    for x, second in zip(_rests({**base, "readings": base["readings"] + [
+            _reading("clinician", "SEAT1", "clinical", "against")]}), ("circuit 1", "Myeloid loop")):
+        assert x.endswith(f"The clinician read the bench result against {second} and did not say what it leaves open."), x
+    # "shared with the comparator" is not against the second's involvement; a reading that does not count, and one on a
+    # paper, are no reading of the bench note
+    none = [_reading("timeline", "SEAT1", "specific", "against", scope={**KEPT, "system": "hamster"}),
+            _reading("timeline", "SEAT2", "starts", "for", counts=False, scope={**KEPT, "system": "zebrafish"}),
+            _reading("clinician", "SEAT2", "clinical", "for", by="literature", scope={**KEPT, "system": "gerbil"})]
+    for x in _rests({**base, "readings": base["readings"] + none}):
+        assert x.endswith(OPEN + SAID), x
+    # of one reader's readings: one for the first before one against the second, and the first that keeps a statement
+    said = {**KEPT, "system": "hamster"}
+    lost = {"system": "", "design": "", "not_shown": "", "dropped": {"design": OFF_FORM}}
+    for rows, want in (
+            ([_reading("timeline", "SEAT1", "starts", "against", scope=said),
+              _reading("timeline", "SEAT2", "maintains", "for", scope={**KEPT, "system": "gerbil"})], "seen in: gerbil."),
+            ([_reading("timeline", "SEAT2", "starts", "for"),
+              _reading("timeline", "SEAT2", "maintains", "for", scope=said)], "seen in: hamster."),
+            ([_reading("timeline", "SEAT2", "starts", "for", scope=lost),
+              _reading("timeline", "SEAT2", "maintains", "for", scope=said)], "seen in: hamster."),
+            ([_reading("timeline", "SEAT2", "starts", "for"),
+              _reading("timeline", "SEAT1", "maintains", "against", scope=said)], "which it read against"),
+            ([_reading("timeline", "SEAT2", "starts", "for"),
+              _reading("timeline", "SEAT2", "maintains", "for", scope=lost)], f"Design: not kept ({OFF_FORM}).")):
+        for x in _rests({**base, "readings": base["readings"] + rows}):
+            assert x.count("the timeline keeper gave it") == 1 and want in x.split("the timeline keeper gave it")[1], x
+            assert "The timeline keeper read" not in x
+
+
+def test_what_first_place_rests_on_follows_the_bases_kept_and_is_said_only_of_a_first_place():
+    """E12. Without the bench note among the bases the line gives the bases and what the count says, and nothing of a
+    bench result. With it and no reader's reading on the note, it says so. Where first place is open it speaks of
+    first place among those compared; where the top two are not separated, or nothing was confirmed, there is no
+    first place to speak of, and no line."""
+    seated, ds = _two()
+    t = decide.tally(["SEAT1", "SEAT2", "SEAT3"], ds)
+    again = [{**_d("SEAT2", "SEAT1", "SEAT2", why="again."), "flip": "f", "basis": ["bench", "literature"]},
+             {**_d("SEAT1", "SEAT2", "SEAT2", why="once more."), "flip": "g", "basis": ["data_for"]}]
+    decision = {"contenders": seated, "decisions": ds, **t, "briefs": _briefs(), "readings": DATA1, "challenge": {},
+                "unseated": [], "confirm": again, "first": decide.first_place(t["order"], ds, again)}
+    assert decision["first"]["firm"] is True and decision["first"]["askings"] == 4
+
+    def rests(d):
+        return ([x for x in decide.decision_text(d).split("\n") if x.startswith("What first place")],
+                [x for x in report.decision_section({"ruled_out": {"decision": d}}) if "rests on.**" in x])
+    text, md = rests(decision)
+    assert text == ['What first place rests on: in the 4 askings that named "The alpha loop", the bases kept were bench '
+                    "(in 3), literature (in 1), data_for (in 1). " + COUNT_SAYS + " No reader read the bench result for "
+                    "it or against circuit 1, so none said what it leaves open."]
+    assert md == ["**What first place rests on.** In the 4 askings that named The alpha loop, the bases kept were the "
+                  "lab's bench results (in 3), a published finding (in 1), these data, in its favour (in 1). " + COUNT_SAYS
+                  + " No reader read the bench result for it or against Myeloid loop, so none said what it leaves open."]
+    # a decision saved without its readings cannot know what a reader said: the line stops at the count
+    text, md = rests({k: v for k, v in decision.items() if k != "readings"})
+    assert text[0].endswith("data_for (in 1). " + COUNT_SAYS) and md[0].endswith("(in 1). " + COUNT_SAYS)
+    # no bench note among the bases: nothing is said of a bench result
+    plain = [{**d, "basis": ["data_for"]} for d in ds]
+    more = [{**d, "basis": ["story"], "story_alone": True} for d in again]
+    nobench = {**decision, "decisions": plain, "confirm": more, "readings": BENCH2 + DATA1,
+               "first": decide.first_place(t["order"], plain, more)}
+    text, md = rests(nobench)
+    assert text == ['What first place rests on: in the 4 askings that named "The alpha loop", the bases kept were '
+                    "data_for (in 2), story (in 2). " + COUNT_SAYS]
+    assert "bench result" not in md[0] and md[0].endswith(COUNT_SAYS)
+    # a count of the line that no other count of the decision gives is one of the decision's own counts: with six
+    # askings and the bench note kept in five, "5"
+    six = again + [{**_d("SEAT2", "SEAT1", "SEAT2", why=f"asking {n}."), "flip": "f", "basis": ["bench"]} for n in (3, 4)]
+    wide = {**decision, "confirm": six, "first": decide.first_place(t["order"], ds, six)}
+    assert wide["first"]["askings"] == 6 and "bench (in 5)" in rests(wide)[0][0]
+    assert "5" in decide.own_counts(wide).split() and "5" not in decide.own_counts(decision).split()
+    # first place open: among those compared
+    out = {**decision, "unheard": ["SEAT3"]}
+    text, md = rests(out)
+    assert text[0].startswith('What first place among those compared rests on: in the 4 askings that named "The alpha loop"')
+    assert md[0].startswith("**What first place among those compared rests on.** In the 4 askings")
+    assert "firm" not in decide.decision_text(out).lower()
+    # not separated, and nothing confirmed: no first place is stated, and nothing is said to rest on anything
+    split = again[:1] + [{**_d("SEAT1", "SEAT2", "SEAT1", why="the other."), "flip": "h", "basis": ["data_for"]}]
+    apart = {**decision, "confirm": split, "first": decide.first_place(t["order"], ds, split)}
+    assert apart["first"]["firm"] is False and rests(apart) == ([], [])
+    assert rests({**decision, "confirm": [], "first": {}}) == ([], [])
+    assert decide.rests_on({}) == [] and decide.rests_on(None) == []
+
+
+def test_an_asking_the_bench_rule_decided_is_not_written_as_the_pi_naming_the_first():
+    """E12, A7, E11. Where the bench rule gave every asking of the top pair to the first mechanism, the PI named it in
+    none: the line says so, gives no basis as kept by the PI, and still says what the bench result leaves open."""
+    seated, ds = _two()
+    readings = _scoped({"readings": BENCH2 + DATA1})["readings"]
+
+    def ruled(a, b, n):
+        return decide.check_pair({"winner": 1 if a == "SEAT1" else 2, "basis": ["data_for", "story"],
+                                  "why": f"These data favour it, asking {n}.", "flip": "Blockade fails in tissue."},
+                                 a, b, NONE, readings)
+    rule = [ruled("SEAT1", "SEAT2", 1), ruled("SEAT2", "SEAT1", 2)]
+    assert all(d["rule"] and d["winner"] == "SEAT2" and d["chose"]["winner"] == "SEAT1" for d in rule)
+    ds = rule + ds[2:]
+    t = decide.tally(["SEAT1", "SEAT2", "SEAT3"], ds)
+    again = [ruled("SEAT1", "SEAT2", 3), ruled("SEAT2", "SEAT1", 4)]
+    decision = {"contenders": seated, "decisions": ds, **t, "briefs": _briefs(), "readings": readings, "challenge": {},
+                "unseated": [], "confirm": again, "first": decide.first_place(t["order"], ds, again)}
+    assert decision["first"] == _first(["SEAT2", "SEAT1"], 4, (4, 0), True, ruled=4)
+    text, md = _rests(decision)
+    assert text == ('What first place rests on: the PI named "The alpha loop" in none of the 4 askings: all went to it by '
+                    "the bench rule, on the researcher's bench result. " + COUNT_SAYS + " " + OPEN + SAID)
+    assert md == ("**What first place rests on.** The PI named The alpha loop in none of the 4 askings: all went to it by "
+                  "the bench rule, on the researcher's bench result. " + COUNT_SAYS + " " + OPEN + SAID)
+    # two of four by the rule
+    half = {**decision, "confirm": [{**_d("SEAT1", "SEAT2", "SEAT2", why="Bench."), "flip": "f", "basis": ["bench", "story"]},
+                                    {**_d("SEAT2", "SEAT1", "SEAT2", why="Bench again."), "flip": "g", "basis": ["bench"]}]}
+    half["first"] = decide.first_place(t["order"], ds, half["confirm"])
+    assert half["first"] == _first(["SEAT2", "SEAT1"], 4, (4, 0), True, ruled=2)
+    assert _rests(half)[0].startswith(
+        'What first place rests on: in the 2 of 4 askings in which the PI named "The alpha loop", the bases kept were bench '
+        "(in 2), story (in 1); the other 2 went to it by the bench rule, on the researcher's bench result. " + COUNT_SAYS)
+
+
+def test_the_writer_is_told_what_a_bench_first_place_leaves_open_and_never_to_call_it_firm():
+    """Q10, E12. The answer's writer is told, in both passes, to say what a first call that rests on the bench result
+    was seen in, what it does not show in this disease and what would overturn it; to commit all the same; and not to
+    call the mechanism established, proven or firm on the bench result or on the count of askings. A signal these
+    data do not show in this tissue is a limit of that call, not a second call beside it."""
+    from mechanist import agents
+    answer, revise = " ".join(agents.ANSWER_SYSTEM.split()), " ".join(agents.ANSWER_REVISE_SYSTEM.split())
+    block = " ".join(agents.DECISION_BLOCK.split())
+    for said in (('Where your top answer rests on the researcher\'s LAB RESULTS: say in "why", as one of its three '
+                  "reasons, what was seen and in what system (the species, the tissue or cell, the model), as the lab "
+                  "results give it"),
+                 "a part of the system they do not state you give as not stated, never filled in from what is usual",
+                 'say in "against" what that result does not show in this disease',
+                 'give in "kill" the result that would overturn the call',
+                 "Still commit: that answer leads, and the runner-up is named with the test that separates the two",
+                 "A bench result is true for what was seen; what it means in this disease is your inference",
+                 "do not call the mechanism established, proven or firm on it",
+                 'say so in "against" as a limit of the call ("not shown in this tissue")',
+                 "it is not a second call beside the first"):
+        assert said in answer, said
+    for said in ("A check in this data does not make a bench result more or less true",
+                 'keep what the answer says the bench result was seen in and does not show in this disease',
+                 "A check that did not show the bench result's signal in this tissue does not lower that answer",
+                 'as a limit of the call ("not shown in this tissue"), not as a second call beside it',
+                 ("Only a check against the answer that shows a positive control can lower it, as the rule on re-ranking "
+                  "above says"),
+                 "Do not call the mechanism established, proven or firm on a bench result."):
+        assert said in revise, said
+    # the revision pass is not shown the lab results: what the first pass took from them stands
+    assert ("The researcher's LAB RESULTS are not in your material in this pass: what your first pass says a bench result "
+            'was seen in and does not show in this disease stands as you wrote it, and you do not change it to "not '
+            'stated".') in " ".join(agents.REVISE_DECISION.split())
+    assert "{lab}" not in agents.ANSWER_REVISE_USER and "{lab}" in agents.ANSWER_USER
+    assert "keep the call" not in revise  # it stood beside the rule on re-ranking and said the opposite
+    for said in ("The decision never calls first place firm, and neither do you",
+                 "The line about the pair at the top says how its askings went",
+                 ('the line after it, which begins "What first place", gives the bases kept in the askings in which the PI '
+                  "named the first mechanism; where any asking went to it by the bench rule, how many did; and, where the "
+                  "researcher's bench result is among these, what each reader said that result leaves open, with the "
+                  "passage it read"),
+                 ("The count of askings says that the comparison came out the same each time it was asked, not that the "
+                  "mechanism is right: give it as a count, never as proof or as certainty"),
+                 ('the committed call for that part says in "why", as one of its three reasons, what was seen and in what '
+                  'system, and in "against" what that does not show in this disease, in plain sentences from that line'),
+                 ('its "kill" is the result that would overturn the call, from what the decision says would make the PI '
+                  "choose the other mechanism"),
+                 "and it still commits to that mechanism ahead of its runner-up",
+                 ('Where that line gives the system or the design as "not given" or "not kept", take it from the LAB '
+                  "RESULTS where they are in your material and state it; otherwise say that it is not stated"),
+                 'One it gives as "not stated in the lab results" you give as not stated. Never fill one in',
+                 ("Where it gives no sentence on what the result does not show in this disease, that sentence is yours to "
+                  "write"),
+                 ("Where that line and the LAB RESULTS differ, or two readers do, go by the LAB RESULTS, and give both "
+                  "readers where the LAB RESULTS do not settle it"),
+                 ("Where a reader did not say what the bench result leaves open, say what was seen and in what system only "
+                  "as far as your material states it")):
+        assert said in block, said
+    # the words the writer is told to look for are the words code prints, with a mechanism unheard too
+    d = _scoped(_ruled_top())
+    for text in (decide.decision_text(d), decide.decision_text({**d, "unheard": ["SEAT3"]})):
+        assert sum(1 for x in text.split("\n") if x.startswith("What first place")) == 1
+    for word in ("not given", "not kept (", "not stated in the lab results"):
+        assert word in decide.left_open({"system": "not_stated", "design": "", "not_shown": "", "dropped": {"not_shown": "x"}})
+    # said once, for every case: the two cases that carried their own "do not call first place firm" no longer do
+    assert block.count("first place firm") == 1 and "do not call first place firm" not in block
+    for text in (agents.ANSWER_SYSTEM, agents.ANSWER_REVISE_SYSTEM, agents.DECISION_BLOCK, agents.READING_SYSTEM):
+        assert not [x for x in ("E12", "Q10", "E11", "B9") if x in text]  # a rule's id is never shown to a model
+    assert decide.COUNT_SAYS.rstrip(".") in block  # the writer is told the sentence the decision prints

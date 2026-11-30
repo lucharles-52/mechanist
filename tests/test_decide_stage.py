@@ -976,6 +976,80 @@ def test_the_decisions_own_counts_may_stand_in_the_answer(projects, findings, tm
     assert answers[0]["why_first"] == "It was first of the 4711 mechanisms compared."
 
 
+def test_a_number_from_the_researchers_lab_results_may_stand_in_the_answer(projects, findings, tmp_path, monkeypatch):
+    """Q10. The answer says what the bench result was seen in, as the lab results give it: a number the lab results
+    state is no invented number, and one they do not state is still dropped."""
+    r, ctx = _runner(projects, tmp_path, _replay(), lab_results=LAB + " The response fell by 87.5 percent.")
+    seen, made = "Blocking the receptor cut the response by 87.5 percent.", "It fell by 91.25 percent in the lesion."
+    monkeypatch.setattr(agents, "answer_question", lambda llm, tag, user, system=agents.ANSWER_SYSTEM: {
+        "answers": [{**_ans("Does the loop drive it?", "The alpha loop drives it."), "against": f"{seen} {made}",
+                     "why": [{"text": seen, "ids": []}, {"text": made, "ids": []}]}], "whats_new": []})
+    answers, _new, objs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {})
+    assert [w["text"] for w in answers[0]["why"]] == [seen] and answers[0]["against"] == seen
+    assert "A1: a reason dropped, its numbers are not in the material." in objs
+
+
+def test_digits_inside_a_name_in_the_lab_results_state_no_number_for_the_answer(projects, findings, tmp_path, monkeypatch):
+    """Q10. The lab results are a source for the numbers they state, as whole numbers: "CD45" states no 45 and
+    "IL-17A" no 17, so an answer may not rest a count on them. A number they write against its unit is one they
+    state ("96h" states 96), so an answer that writes "after 96 hours" restates them."""
+    r, ctx = _runner(projects, tmp_path, _replay(),
+                     lab_results=LAB + " CD45 cells made IL-17A. The response fell by 87.5 percent at 96h.")
+    seen, made = "Blocking the receptor cut the response by 87.5 percent after 96 hours.", "It fell by 45 percent in 17 lesions."
+    monkeypatch.setattr(agents, "answer_question", lambda llm, tag, user, system=agents.ANSWER_SYSTEM: {
+        "answers": [{**_ans("Does the loop drive it?", "The alpha loop drives it."), "against": f"{seen} {made}",
+                     "why": [{"text": seen, "ids": []}, {"text": made, "ids": []}]}], "whats_new": []})
+    answers, _new, objs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {})
+    assert [w["text"] for w in answers[0]["why"]] == [seen] and answers[0]["against"] == seen
+    assert "A1: a reason dropped, its numbers are not in the material." in objs
+
+
+def test_a_statement_on_what_a_bench_result_leaves_open_that_was_not_kept_is_said_in_the_objections(projects, findings, tmp_path):
+    """E12. A reader's statement that code did not keep (a system with a number the lab results do not state, a design
+    off the form) is said in the run's objections, as a reading that does not count is, and the decision writes it as
+    not kept: not as a statement the reader left out."""
+    rep = _replay(**{**_again(), "decide:reading:timeline": json.dumps({"readings": [
+        {"key": "SEAT3", "aspect": "starts", "reading": "for", "text": "known at the bench", "by": "bench",
+         "passage": "Blocking the receptor abolished the response",
+         "scope": {"system": "mouse, 8 weeks old", "design": "knockout", "not_shown": "It does not show the loop in the lesion."}}]})})
+    r, ctx = _runner(projects, tmp_path, rep, decide_reads=1)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    row = next(x for x in decision["readings"] if x["reader"] == "timeline" and x["key"] == "SEAT3")
+    assert row["counts"] is True and row["scope"] == {
+        "system": "", "design": "", "not_shown": "It does not show the loop in the lesion.",
+        "dropped": {"system": "it gives a number the lab results do not state", "design": "it is none of the three designs"}}
+    head = "SEAT3 timeline starts (for), what the bench result leaves open: "
+    assert [o for o in objs if o.startswith(head)] == [
+        head + "its system was not kept: it gives a number the lab results do not state.",
+        head + "its design was not kept: it is none of the three designs."]
+    assert decision["order"][0] == "SEAT3" and decision["first"]["firm"] is True
+    text = decide.decision_text(decision)
+    assert ("as the timeline keeper gave it of the passage \"Blocking the receptor abolished the response\": seen in: not kept "
+            "(it gives a number the lab results do not state). Design: not kept (it is none of the three designs). Not "
+            "shown in this disease: It does not show the loop in the lesion.") in text
+
+
+def test_a_statement_not_kept_in_a_later_write_up_is_said_though_the_reading_kept_is_the_first(projects, findings, tmp_path):
+    """E12, A4. The objections cover every write-up, not only the reading that pooling kept: the first write-up's
+    reading stands with its three statements, and the sentence the second write-up gave and code did not keep is
+    still said, named as the sentence on what the result does not show."""
+    def reading(not_shown):
+        return json.dumps({"readings": [
+            {"key": "SEAT3", "aspect": "starts", "reading": "for", "text": "known at the bench", "by": "bench",
+             "passage": "Blocking the receptor abolished the response",
+             "scope": {"system": "cultured stromal cells", "design": "removed", "not_shown": not_shown}}]})
+    rep = _replay(**{**_again(), "decide:reading:timeline": reading("It does not show the loop in the lesion."),
+                     "decide:reading:timeline:draw2": reading("It does not show the loop in 40 lesions.")})
+    r, ctx = _runner(projects, tmp_path, rep, decide_reads=2)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    row = next(x for x in decision["readings"] if x["reader"] == "timeline" and x["key"] == "SEAT3")
+    assert (row["draw"], row["scope"]) == (1, {"system": "cultured stromal cells", "design": "removed",
+                                               "not_shown": "It does not show the loop in the lesion."})
+    said = ("SEAT3 timeline starts (for), what the bench result leaves open: its sentence on what it does not show was "
+            "not kept: it gives a number the lab results do not state.")
+    assert [o for o in objs if "what the bench result leaves open" in o] == [said]
+
+
 def test_a_check_that_failed_is_no_result_the_revised_answer_may_cite(projects, findings, tmp_path, monkeypatch):
     from mechanist.records import ToolResult
     r, ctx = _runner(projects, tmp_path, _replay())

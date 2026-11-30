@@ -163,7 +163,21 @@ STAGE_VERSIONS: dict[str, int] = {
     # cited with a passage the decision keeps for the writer is a source for the answer's number check; a split top
     # pair speaks of its first two askings only where first place counted a further one (SPEC A4, A7, E11, Q9,
     # 2026-11-24, the fifth cold review). 25 was committed (b82851a) and never frozen or run.
-    "ruled_out": 26,
+    # 27: a bench result is true for what was seen and weighed for what it means here. With a reading that rests on
+    # the bench note, the reader's write-up says the system the result was seen in, its design (removed, added, seen
+    # together) and what it does not show in this disease. Code keeps them only where the passage is in the note,
+    # drops a statement with a number the note does not state (a number written against its unit is read: "24h" states
+    # 24), with a result the run lacks or not written as the form asks, and records what it dropped and why (said in
+    # the objections, for every write-up); a reading without them counts as before, and the bench rule holds for it; a
+    # reading that keeps none takes them from a later write-up of the same sentence of the note. Nothing calls first
+    # place firm: the decision and the report say how the askings went and what first place rests on (the bases kept
+    # in the askings in which the PI named the first, the askings the bench rule gave it counted apart, and, with the
+    # bench note among these, what each reader that read it for the first or against the second said it leaves open,
+    # with the passage, written out by code), and the answer's writer is told to say it and to commit all the same.
+    # The order changes nowhere; the record's "firm" keeps its one meaning, every asking went to the first. The
+    # numbers the bench note states may stand in the answer: they are a source for its number check (SPEC E12, Q10,
+    # 2026-11-25; reworked after two cold reviews, 2026-11-30).
+    "ruled_out": 27,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

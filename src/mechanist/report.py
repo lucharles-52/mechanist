@@ -898,7 +898,7 @@ def decision_section(ctx: dict) -> list[str]:
                            for k in (a, b) if k in flips)
         settle = f" What the PI said would make it choose the other: {settle}" if settle else ""
         again = (f"Among the {len(d['order'])} compared, the first two were put to the PI again: " if out else
-                 "**First place is firm.** The first two were put to the PI again: ")
+                 "**First place.** The first two were put to the PI again: ")
         if f.get("firm") and r:
             L += [(f"{again}{name(a)} is ahead of {name(b)} in all {n} askings of that pair, {n - r or 'none'} by the "
                    "PI's choice" + (f" ({alone} of them on argument alone, with no evidence basis)" if alone else "")
@@ -921,6 +921,9 @@ def decision_section(ctx: dict) -> list[str]:
                        f"({decide.ORDER_WORDS}).") if not won.get(a) and won.get(b) else "")
                    + (f" {left}" if left else "") + (f" {rule}" if rule else "") +
                    " The order of these two in the table decides nothing between them." + settle), ""]
+    rests = decide.rests_on(d, name, basis, say)  # E12: what that first place rests on, and what a bench result leaves open
+    if rests:
+        L += [f"**What first place {'among those compared ' if out else ''}rests on.** " + " ".join(rests), ""]
     latest = decide.latest_replies(d.get("decisions"))
     for p in d.get("pairs") or []:
         x = latest.get((p["a"], p["b"])) or {}

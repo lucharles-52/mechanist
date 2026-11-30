@@ -22,6 +22,19 @@ ASPECTS = {"comparator": ("involved", "specific"), "timeline": ("starts", "maint
 CHALLENGE = ("for_leader", "for_rival", "against_leader", "not_run")
 MECHANISM_KINDS = ("hypothesis", "alternative")
 SEAT = "SEAT"  # Q8: a seat label is SEAT1, SEAT2, ...; no gene, protein or cell state is written that way (K1 is a keratin)
+DESIGNS = {  # E12: the three designs of a bench result, and what each shows, as the decision and the report write it
+    "removed": "the step was taken away or blocked and the effect went, so it is needed in that system",
+    "added": "the step was supplied and the effect came, so it is enough in that system",
+    "seen_together": "two things were observed together, which shows neither that the step is needed nor that it is enough",
+}
+NOT_STATED = "not_stated"  # E12: the bench note does not state it (never filled in, E10)
+_UNSTATED = re.compile(r"\W*not[ _-]stated(?:\s+(?:in|by)\s+(?:the\s+)?(?:lab results|bench note|note))?\W*", re.IGNORECASE)
+SCOPE_PARTS = ("system", "design", "not_shown")
+SCOPE_WORDS = {"system": "system", "design": "design", "not_shown": "sentence on what it does not show"}  # in an objection
+NOT_KEPT = {"number": "it gives a number the lab results do not state",  # E12: why a statement a reader gave was not kept
+            "result": "it names a result this run does not have", "design": "it is none of the three designs",
+            "form": "it is not written as the form asks"}
+_AGAINST_UNIT = re.compile(r"(?<![\w.])(?<![A-Za-z]-)(\d+(?:\.\d+)?)(?=[A-Za-zµ])")  # "24h", "8wk": not the 8 of "CD8"
 PROSE = 200  # Q7: a limit from here up is prose and keeps whole sentences; below it a word or a label is cut at the limit
 
 
@@ -291,6 +304,62 @@ def _seat(x, keys: list[str]) -> str:
     return next((k for k in keys if _label(k) == _label(x)), "") if isinstance(x, str) else ""
 
 
+def stated(text) -> set[str]:
+    """E12, Q10. The numbers a bench note or a statement about it states, as `inv._numbers` reads them (whole numbers:
+    "CD8" states no 8 and "IL-17A" no 17), with a number written against its unit read as well: "24h" states 24 and
+    "8wk" 8, so "after 24 hours" restates a note that says "24h". Number words are not read ("three" states no 3)."""
+    return set(inv._numbers(_AGAINST_UNIT.sub(r"\1 ", str(text or ""))))
+
+
+def _scope(raw, lab: str, known) -> dict:
+    """E12. What a reader said a bench result leaves open, as it gave it: {"system": the species; the tissue or cell;
+    the model, "design": "removed" | "added" | "seen_together", "not_shown": what the result does not show in this
+    disease}. The form's keys are read in any case and however their words are joined; a statement written as a list
+    of sentences is the sentences, and a system written part by part (a record of texts) is its parts in the order
+    given. The system or the design that the reader gave as not stated ("not stated", "not stated in the lab
+    results") is "not_stated"; of its own sentence on what is not shown, "not stated" says nothing, and it is not
+    given. A statement is "" when it was not given, and when it was given and is not kept: one that is not written
+    as the form asks (no text; or the whole scope is no record), a design that is none of the three, and a system or
+    a sentence with a number the bench note does not state or a result id that neither the run has nor the note
+    writes (E10; "F4/80" and "R848" of the note are its words). The note is the source of both: the decision prints
+    them (`rests_on`), and the note's numbers are what the answer's number check then has for them (Q10, `stated`).
+    What was given and not kept is recorded with why ("dropped": {statement: why}), so that the decision does not
+    write it as a statement the reader left out. {} when nothing was given."""
+    out, dropped = dict.fromkeys(SCOPE_PARTS, ""), {}
+    if not isinstance(raw, dict):
+        return {**out, "dropped": dict.fromkeys(SCOPE_PARTS, NOT_KEPT["form"])} if raw else {}
+    raw = {_word(k).replace("_", ""): v for k, v in raw.items()}
+    numbers, ids = stated(lab), set(known) | set(inv._CITED.findall(lab or ""))
+    for part, cap in (("system", 300), ("design", 60), ("not_shown", 400)):
+        v = raw.get(part.replace("_", ""))
+        if part == "system" and isinstance(v, dict) and all(isinstance(x, str) for x in v.values()):
+            v = "; ".join(x.strip() for x in v.values() if x.strip())
+        text = _s(v, cap) if isinstance(_prose(v), str) else ""
+        if not text:
+            if v and not isinstance(v, str):  # given, and no text
+                dropped[part] = NOT_KEPT["form"]
+        elif _UNSTATED.fullmatch(text):
+            out[part] = "" if part == "not_shown" else NOT_STATED
+        elif part == "design":
+            if _word(text) in DESIGNS:
+                out[part] = _word(text)
+            else:
+                dropped[part] = NOT_KEPT["design"]
+        elif stated(text) - numbers:
+            dropped[part] = NOT_KEPT["number"]
+        elif inv.unknown_ids(text, ids):
+            dropped[part] = NOT_KEPT["result"]
+        else:
+            out[part] = text
+    return {**out, **({"dropped": dropped} if dropped else {})} if any(out.values()) or dropped else {}
+
+
+def says(scope) -> bool:
+    """E12. Whether a saved scope keeps any of the three statements: one that only records what was not kept says
+    none, and neither does anything that is no record."""
+    return isinstance(scope, dict) and any(scope.get(k) for k in SCOPE_PARTS)
+
+
 def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: str = "") -> list[dict]:
     """A4. A reader's readings, one per mechanism and aspect (the first is kept). A reading counts in a decision
     when it rests on a found passage (bench, literature, clinical) or on results of this run; a reading AGAINST from
@@ -298,7 +367,11 @@ def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: 
     A passage quoted beside a reading that does not rest on it (a reading of "silent", or a reading on these data;
     whatever ground the row names or leaves out; one text or a list) is looked up as well and kept beside the
     reading ("aside": the passage as found, the ground it gives, or why it was not found, and the results the row
-    cited): it moves nothing and the PI is not shown it; it is for the answer's writer (Q9, `quotes`)."""
+    cited): it moves nothing and the PI is not shown it; it is for the answer's writer (Q9, `quotes`).
+    E12. A reading for or against whose passage is found in the bench note keeps what the reader said the bench
+    result leaves open ("scope", `_scope`: with what it gave and code did not keep). It moves nothing either: a
+    reading without it counts all the same, and the PI is not shown it; the decision writes it out for first place
+    (`rests_on`)."""
     out, seen = [], set()
     for r in _list(raw):
         key = _seat(r.get("key"), keys) if isinstance(r, dict) else ""
@@ -307,12 +380,14 @@ def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: 
         seen.add((key, _word(r.get("aspect"))))
         reading = _word(r.get("reading"))
         reading = reading if reading in READINGS else "silent"
-        by, note, passage, control, aside = _word(r.get("by")), "", "", {}, {}
+        by, note, passage, control, aside, scope = _word(r.get("by")), "", "", {}, {}, {}
         ids = _known_ids(r.get("ids"), results)
         counts = reading != "silent"
         if by in KNOWN and counts:
             counts, why, passage, ground = _passage(by, r.get("passage"), ids, pool, results, lab)
             by, note = (ground, "") if counts else (by, f"no passage found: {why}")
+            if counts and by == "bench":  # E12: only where the passage is in the note
+                scope = _scope(r.get("scope"), lab, results)
         elif isinstance(r.get("passage"), str | list) and inv.quoted_passage(r["passage"]):
             said = by if by in KNOWN else "literature"  # a passage beside a reading on these data is from a paper
             ok, why, stored, ground = _passage(said, r["passage"], ids, pool, results, lab)
@@ -329,7 +404,7 @@ def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: 
         out.append({"reader": reader, "key": key, "aspect": _word(r.get("aspect")), "reading": reading,
                     "text": _said(r.get("text"), _hay(list(pool) + ids, results, lab), results, 800), "by": by,
                     "passage": passage, "ids": ids, "control": control, "counts": counts, "note": note,
-                    **({"aside": aside} if aside else {})})
+                    **({"aside": aside} if aside else {}), **({"scope": scope} if scope else {})})
     return out
 
 
@@ -368,15 +443,29 @@ def pool_readings(draws: list[list[dict]]) -> list[dict]:
     mechanism and aspect the readings that count are kept, one for each direction (for, against), the first found;
     when none counts, the first reading given is kept, with why it does not count. So a "silent" in one write-up
     does not displace evidence another write-up found and code checked. Each kept reading says which write-up it is
-    from ("draw", counted from 1). In the order the mechanism and aspect first came up."""
-    first, counted = {}, {}
+    from ("draw", counted from 1). In the order the mechanism and aspect first came up.
+    E12. A kept reading that rests on the bench note and keeps none of the three statements on what the bench result
+    leaves open takes them ("scope") from the first write-up whose reading of the same mechanism, aspect and
+    direction counts, rests on the same passage of the bench note and keeps one, and names that write-up
+    ("scope_draw"). The same passage, because the statements describe the experiment that passage reports: a
+    write-up that quoted another sentence of the note describes another experiment. It is the same passage whatever
+    its case, spacing and punctuation (`_plain`, as the matcher that found it reads it): each write-up copies the
+    sentence for itself. The reading itself stays the first found: the PI is shown the reading and not the scope."""
+    first, counted, said = {}, {}, {}
     for n, rows in enumerate(draws or [], 1):
         for r in rows or []:
             k = (r.get("key"), r.get("aspect"))
             first.setdefault(k, {**r, "draw": n})
             if r.get("counts"):
                 counted.setdefault(k, {}).setdefault(r.get("reading"), {**r, "draw": n})
-    return [r for k in first for r in (sorted(counted[k].values(), key=lambda r: r["draw"]) if k in counted else [first[k]])]
+                if says(r.get("scope")):  # kept only on a reading that rests on the bench note (`check_readings`)
+                    said.setdefault((*k, r.get("reading"), _plain(r.get("passage"))), (r["scope"], n))
+
+    def whole(k, r):
+        s = said.get((*k, r.get("reading"), _plain(r.get("passage"))))
+        return {**r, "scope": s[0], "scope_draw": s[1]} if s and r.get("by") == "bench" and not says(r.get("scope")) else r
+    return [r for k in first for r in ([whole(k, x) for x in sorted(counted[k].values(), key=lambda r: r["draw"])]
+                                       if k in counted else [first[k]])]
 
 
 def missing_readings(readings: list[dict], reader: str, keys: list[str]) -> list[str]:
@@ -602,8 +691,8 @@ def tally(keys: list[str], decisions: list[dict]) -> dict:
 
 def level_of(decision: dict) -> dict[str, list[str]]:
     """A7. For each mechanism the pairs did not order: the group it is level in, as listed. The two at the top are
-    left out when the askings of first place were about exactly them: what those askings say (firm, or not
-    separated) marks them. A decision saved before level groups were named has none."""
+    left out when the askings of first place were about exactly them: what those askings say (every one for the
+    first, or not separated) marks them. A decision saved before level groups were named has none."""
     d = decision or {}
     pair = set((d.get("first") or {}).get("pair") or [])
     return {k: g for g in d.get("level") or [] if set(g) != pair for k in g}
@@ -612,8 +701,9 @@ def level_of(decision: dict) -> dict[str, list[str]]:
 def first_unsettled(decision: dict) -> bool:
     """A7. Whether the decision left first place unsettled: no order was decided, a seated mechanism was not heard,
     the askings of the top two did not separate them, or the mechanisms at the top are level. Only then does an
-    answer that says "first place remains open" report the decision (the hedge check). False when first place is
-    firm, when the decision says nothing of a leader the pairs did name, and when no decision was made."""
+    answer that says "first place remains open" report the decision (the hedge check). False when every asking of
+    the top pair named the first, when the decision says nothing of a leader the pairs did name, and when no
+    decision was made."""
     d = decision or {}
     if not d:
         return False
@@ -663,7 +753,9 @@ def first_place(order: list[str], decisions: list[dict], confirm: list[dict]) ->
     basis that counts}, "firm": every asking named the first, "story_alone": the askings won on argument alone (A6),
     "ruled": the askings the bench rule decided against the PI's choice (E11; they are counted for the mechanism
     they went to), "unread", "repeats": the replies left out of the count}. A reply that chose on nothing that counts is an asking
-    nobody won, so it leaves first place not firm. {} when there is nothing to say:
+    nobody won, so "firm" is then false. "firm" means only that every asking named the first: it is a count of
+    how the comparison came out, never a statement that the mechanism is right, and no text calls first place firm
+    (E12). {} when there is nothing to say:
     fewer than two in the order, or no confirming reply that counts as an asking while the replies that stand all
     name the first (nothing was confirmed). Replies that stand and do not all name the first are "not separated"
     with or without a confirming reply. "firm" is about this pair: with a seated mechanism not heard, first place is
@@ -774,6 +866,96 @@ def ruled_words(first: dict, rows: list[dict], nm, on=str) -> str:
             f"researcher's bench result supports {w} and not {lost}, and what speaks for another mechanism does not put "
             f"it ahead of the one the bench result supports, so {'that asking' if len(ruled) == 1 else 'those askings'} "
             f"went to {w}, and {lost} is its rival.")
+
+
+READER_WORDS = {"comparator": "the comparator reader", "timeline": "the timeline keeper", "clinician": "the clinician"}
+COUNT_SAYS = ("The count of askings says that the comparison came out the same each time it was asked, not that the "
+              "mechanism is right.")  # E12
+
+
+def left_open(scope, say=str) -> str:
+    """E12. A reader's three statements about a bench result, written out: the system it was seen in, its design
+    with what that design shows (`DESIGNS`), and what it does not show in this disease. A statement the reader left
+    out is "not given"; one it gave and code did not keep is "not kept", with why (`_scope`); the system or the
+    design it gave as not stated is "not stated in the lab results". From the saved record, whatever it holds: a
+    value that is no text, and a design that is none of the three words, is written as not given."""
+    s = scope if isinstance(scope, dict) else {}
+    lost = s.get("dropped") if isinstance(s.get("dropped"), dict) else {}
+
+    def part(k):
+        v = s.get(k) if isinstance(s.get(k), str) else ""
+        if v == NOT_STATED:
+            return "not stated in the lab results"
+        v = (f"{v.replace('_', ' ')} ({DESIGNS[v]})" if v in DESIGNS else "") if k == "design" else say(v).strip().rstrip(".;, ")
+        return v or (f"not kept ({lost[k]})" if lost.get(k) else "not given")
+    return f"seen in: {part('system')}. Design: {part('design')}. Not shown in this disease: {part('not_shown')}."
+
+
+def first_named(decision: dict) -> tuple[list[dict], list[dict]]:
+    """E12, A7. The askings of a stated first place that went to the first mechanism, in two lists: those in which the
+    PI named it, and those the bench rule gave it (E11: the PI chose the other there, so such an asking is never
+    counted or written as the PI naming the first). Two empty lists where the decision states no first place."""
+    d = decision or {}
+    f = d.get("first") or {}
+    if not f.get("firm") or len(f.get("pair") or []) < 2:
+        return [], []
+    rows = [r for r in first_rows(d) if r.get("counts") and r.get("winner") == f["pair"][0]]
+    return [r for r in rows if not r.get("rule")], [r for r in rows if r.get("rule")]
+
+
+def rests_on(decision: dict, nm=str, on=str, say=str) -> list[str]:
+    """E12. What a stated first place rests on, as sentences the decision's text and the report both print (`nm`
+    names a mechanism, `on` words a basis, `say` puts a role's sentence in words). First: the bases kept in the
+    askings in which the PI named the first mechanism, each with the number of askings it was kept in, and how many
+    askings the bench rule gave it (`first_named`). Then what that count is: the comparison came out the same each
+    time it was asked, which is not the mechanism being right. Then, where the bench note is among the bases (the PI
+    kept it, or the bench rule decided an asking): for each reader with a reading that counts and rests on the note,
+    for the first mechanism or against the second's involvement (the two readings the bench basis holds on, `_has`),
+    what it said the bench result leaves open (`left_open`), with the passage the statements describe; or that it
+    did not say. Per reader one reading: one for the first before one against the second, and of several the first
+    that keeps a statement (`says`), else the first with a statement that was not kept. And that no reader read the
+    note so, when the basis came from the first's advocate's brief alone. A decision saved without its readings says
+    nothing of the readers. [] where the decision states no first place: no order, nothing confirmed, or the top two
+    not separated."""
+    d = decision or {}
+    own, ruled = first_named(d)
+    if not own and not ruled:
+        return []
+    x, y = d["first"]["pair"][:2]
+    n = len(own) + len(ruled)
+    kept = {g: sum(1 for r in own if g in (r.get("basis") or [])) for g in BASES}
+    bases = ", ".join(f"{on(g)} (in {c})" for g, c in kept.items() if c)
+    by_rule = "by the bench rule, on the researcher's bench result."
+    if not ruled:
+        out = [f"In the {n} askings that named {nm(x)}, the bases kept were {bases}."]
+    elif own:
+        out = [f"In the {len(own)} of {n} askings in which the PI named {nm(x)}, the bases kept were {bases}; the other"
+               + ("" if len(ruled) == 1 else f" {len(ruled)}") + f" went to it {by_rule}"]
+    else:
+        out = [f"The PI named {nm(x)} in none of the {n} askings: all went to it {by_rule}"]
+    out.append(COUNT_SAYS)
+    if not (kept["bench"] or ruled) or "readings" not in d:
+        return out
+    read: dict[str, list[dict]] = {}
+    live = [r for r in d.get("readings") or [] if r.get("counts") and r.get("by") == "bench"]
+    for r in ([r for r in live if r.get("key") == x and r.get("reading") == "for"]
+              + [r for r in live if r.get("key") == y and r.get("reading") == "against" and r.get("aspect") != "specific"]):
+        read.setdefault(r.get("reader") or "", []).append(r)
+    for who, rows in read.items():
+        r = next((r for r in rows if says(r.get("scope"))), None) or next(
+            (r for r in rows if isinstance(r.get("scope"), dict) and r["scope"].get("dropped")), rows[0])
+        reader = READER_WORDS.get(who, who or "a reader")
+        against = r.get("reading") == "against"
+        if isinstance(r.get("scope"), dict) and (says(r["scope"]) or r["scope"].get("dropped")):
+            out.append(f"What the bench result leaves open, as {reader} gave it"
+                       + (f" of the passage \"{r['passage']}\"" if r.get("passage") else "")
+                       + (f", which it read against {nm(y)}" if against else "") + f": {left_open(r['scope'], say)}")
+        else:
+            out.append(f"{reader[0].upper()}{reader[1:]} read the bench result "
+                       + (f"against {nm(y)}" if against else "for it") + " and did not say what it leaves open.")
+    if not read:
+        out.append(f"No reader read the bench result for it or against {nm(y)}, so none said what it leaves open.")
+    return out
 
 
 def ruled_objections(decisions: list[dict], confirm: list[dict] | None = None, order: list[str] | None = None
@@ -921,8 +1103,9 @@ def cited_ids(decision: dict) -> set[str]:
 def own_counts(decision: dict) -> str:
     """A7. The decision's own counts, as a source for the answer's number check: how many mechanisms were seated,
     compared, not heard and not seated, each place, the pairs put to the PI and won, and how the askings of first
-    place went (with those the bench rule decided, and those it did not: E11). The roles' sentences are no part of
-    it."""
+    place went (with those the bench rule decided, and those it did not: E11; of a stated first place these two are
+    the askings the rule gave the first mechanism and those in which the PI named it, and the askings each basis was
+    kept in are counted too: E12, `rests_on`). The roles' sentences are no part of it."""
     d = decision or {}
     if not (d.get("order") or d.get("unheard") or d.get("pairs")):
         return ""
@@ -932,6 +1115,9 @@ def own_counts(decision: dict) -> str:
           len(d.get("pairs") or []), *range(1, len(order) + 1), *(d.get("wins") or {}).values(), f.get("askings") or 0,
           *won, (f.get("askings") or 0) - sum(won), f.get("story_alone") or 0, f.get("unread") or 0, f.get("repeats") or 0,
           f.get("ruled") or 0, (f.get("askings") or 0) - (f.get("ruled") or 0)]
+    own, ruled = first_named(d)
+    if own or ruled:  # E12: the askings in which the PI named the first, and those each basis was kept in
+        ns += [sum(1 for r in own if g in (r.get("basis") or [])) for g in BASES]
     return " ".join(str(n) for n in sorted({n for n in ns if n >= 0}))
 
 
@@ -1202,12 +1388,12 @@ def decision_text(decision: dict) -> str:
                            for k in (x, y) if k in flips)
         settle = f" What the PI said would make it choose the other: {settle}" if settle else ""
         if f.get("firm") and r:
-            lines.append((f"Among the {len(order)} compared, " if out else "First place is firm: ")
+            lines.append((f"Among the {len(order)} compared, " if out else "First place: ")
                          + f"{nm(x)} is ahead of {nm(y)} in all {n} askings of that pair, {n - r or 'none'} by the PI's "
                          f"choice" + (f" ({alone} of them on argument alone: no evidence basis was carried)" if alone else "")
                          + f" and {r} by the bench rule." + (f" {left}" if left else "") + f" {rule}" + settle)
         elif f.get("firm"):
-            lines.append((f"Among the {len(order)} compared, " if out else "First place is firm: ")
+            lines.append((f"Among the {len(order)} compared, " if out else "First place: ")
                          + f"{nm(x)} was named ahead of {nm(y)} in all {n} askings of that pair"
                          + (f" ({alone} of the {n} on argument alone: no evidence basis was carried)" if alone else "")
                          + "." + (f" {left}" if left else ""))
@@ -1224,6 +1410,10 @@ def decision_text(decision: dict) -> str:
                              f" In the pair itself the PI never named {nm(x)} on a basis that counts: it is listed first by the order above "
                              f"({ORDER_WORDS}).") if not won.get(x) and won.get(y) else "")
                          + (f" {left}" if left else "") + (f" {rule}" if rule else "") + settle)
+    rests = rests_on(decision, nm, say=say)  # E12: what that first place rests on, and what a bench result leaves open
+    if rests:
+        lines.append(f"What first place {'among those compared ' if out else ''}rests on: {rests[0][0].lower()}{rests[0][1:]} "
+                     + " ".join(rests[1:]))
     lines += reported_lines(decision, nm, say)  # Q9: before the pairs, so that a decision cut for room keeps it
     latest = latest_replies(decision.get("decisions"))
     for p in decision.get("pairs") or []:

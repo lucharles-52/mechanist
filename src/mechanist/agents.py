@@ -1567,6 +1567,14 @@ For each part of the question:
   Code runs them all before the page is written, so name only what this data can do.
 Do not hedge by listing possibilities as equals: rank them, bet on the first, and name the test that splits it from
 the next.
+Where your top answer rests on the researcher's LAB RESULTS: say in "why", as one of its three reasons, what was seen
+and in what system (the species, the tissue or cell, the model), as the lab results give it (a part of the system they
+do not state you give as not stated, never filled in from what is usual); say in "against" what that result does not
+show in this disease; and give in "kill" the result that would overturn the call. Still commit: that answer leads, and
+the runner-up is named with the test that separates the two. A bench result is true for what was seen; what it means
+in this disease is your inference, so do not call the mechanism established, proven or firm on it. Where these data do
+not show the bench result's signal in this tissue, say so in "against" as a limit of the call ("not shown in this
+tissue"): it is not a second call beside the first, and not a "no".
 Where a part of the question asks about treatment: a treatment that a passage under "What was found in
 papers" in the decision reports patients with this disease responding to is the first treatment candidate, ahead of
 one that only these data suggest. Name the second as what these data add, with the test that would move it up. A
@@ -1613,6 +1621,12 @@ same JSON with every field.
 - A check in this data does not move a reported treatment below an unreported one: a treatment that a passage under
   "What was found in papers" in the decision reports patients with this disease responding to stays the
   first treatment candidate, and what the check found is reported in "checked" and "against".
+- A check in this data does not make a bench result more or less true. Where an answer rests on the researcher's bench
+  result, keep what the answer says the bench result was seen in and does not show in this disease. A check that did
+  not show the bench result's signal in this tissue does not lower that answer: report it in "checked" and in
+  "against" as a limit of the call ("not shown in this tissue"), not as a second call beside it. Only a check against
+  the answer that shows a positive control can lower it, as the rule on re-ranking above says. Do not call the
+  mechanism established, proven or firm on a bench result.
 Numbers must come from the material or the results (code drops any that do not). {{"answers": [...], "whats_new": [...]}}
 with the fields of the first pass plus "checked": [{{"what": str, "result": str, "ids": [ids]}}]. JSON only."""
 
@@ -1747,9 +1761,23 @@ READING_SYSTEM = ROLE_READOUT + """The role is the {reader}. Reply with JSON onl
                "text": "what was found, one or two sentences", "by": "data" | "bench" | "literature" | "clinical",
                "passage": "for bench, literature or clinical: the copied sentence", "ids": ["R0001"],
                "control": {{"id": "the result in which the same measurement detects the response where it is known",
-                           "shows": "what it detects and where", "known_by": "another result id, or bench"}}}}]}}
+                           "shows": "what it detects and where", "known_by": "another result id, or bench"}},
+               "scope": {{"system": "species; tissue or cell; model",
+                         "design": "removed" | "added" | "seen together" | "not stated",
+                         "not_shown": "one sentence: what the result does not show in this disease"}}}}]}}
 "silent" is a reading: the data or the sources say nothing either way. A reading "against" from these data needs its
-"control"; without one, code counts it as silent. Leave "control" out when there is none."""
+"control"; without one, code counts it as silent. Leave "control" out when there is none.
+"scope" goes only with a reading that rests on the researcher's lab results ("by": "bench"): it says what that result
+leaves open. It is the one part you write yourself, from the lab results in your material: the role's thread was not
+asked for it. It describes the experiment that the passage you copied reports, not another experiment of the lab
+results. "system": the species, the tissue or cell and the model that experiment was done in, in the lab results' own
+words; for a part of it they do not state, write "not stated", never what is usual. "design": one of the three words,
+or "not stated" where the lab results do not say how the result was obtained. "removed": the step was taken away or
+blocked and the effect went, so the step is needed in that system. "added": the step was supplied and the effect came,
+so it is enough in that system. "seen together": two things were observed together, which shows neither. "not_shown":
+your own sentence, always given: what the result does not show in this disease. It names no number and no result that
+the lab results do not state. The scope does not change the reading: a result seen in another species, tissue or model
+is still a reading for the mechanism it supports, and it counts as one. Leave "scope" out of every other reading."""
 CHALLENGE_SYSTEM = ROLE_READOUT + """The role is the challenger of the leading mechanism. Reply with JSON only:
 {"rival": "SEAT2", "observation": "the observation that would put the rival ahead",
  "test": "the test that was run", "result": "for_leader" | "for_rival" | "against_leader" | "not_run",
@@ -1863,16 +1891,33 @@ under both (a treatment or a next step that both support); and name the one test
 what the PI said would settle it and, where the challenge is about this pair, from the challenger's test. The
 second of the pair is the first runner-up: its "why_lower" says it is not lower, only not separated, and its
 "splits" is that separating test. Where the decision has no line about first place, it was not confirmed: write
-from the order, and do not call first place firm.
+from the order.
 Where the decision says FIRST PLACE IS OPEN, a seated mechanism was never compared: no write-up of its advocate
 could be used, so it was put against nothing. What the decision says of the pair at the top (one named ahead in
 every asking, or the two not separated) then holds only among the mechanisms that were compared: say so in plain
-words where you give the committed call, with the count the decision gives, name each mechanism that was not
-compared, and do not call first place firm. This is a statement of what was compared, not a hedge: still commit
+words where you give the committed call, with the count the decision gives, and name each mechanism that was not
+compared. This is a statement of what was compared, not a hedge: still commit
 to the call among those compared. A mechanism that was not compared holds no
 place, high or low: do not call it weaker, lower, less supported or unsupported, and do not weigh results for or
 against it to place it. As a runner-up its "why_lower" says only that it was not compared, and its "splits" is the
 comparison that was not made.
+The decision never calls first place firm, and neither do you, in any of these cases. The line about the pair at the
+top says how its askings went, and the line after it, which begins "What first place", gives the bases kept in the
+askings in which the PI named the first mechanism; where any asking went to it by the bench rule, how many did; and,
+where the researcher's bench result is among these, what each reader said that result leaves open, with the passage it
+read: the system it was seen in, its design (the step removed, the step added, or two things seen together) and what
+it does not show in this disease. The count of askings says that the comparison came out the same each time it was
+asked, not that the mechanism is right: give it as a count, never as proof or as certainty. Where first place rests on
+the bench result, the committed call for that part says in "why", as one of its three reasons, what was seen and in
+what system, and in "against" what that does not show in this disease, in plain sentences from that line; its "kill"
+is the result that would overturn the call, from what the decision says would make the PI choose the other mechanism;
+and it still commits to that mechanism ahead of its runner-up. Where that line gives the system or the design as "not
+given" or "not kept", take it from the LAB RESULTS where they are in your material and state it; otherwise say that it
+is not stated. One it gives as "not stated in the lab results" you give as not stated. Never fill one in. Where it
+gives no sentence on what the result does not show in this disease, that sentence is yours to write. Where that line
+and the LAB RESULTS differ, or two readers do, go by the LAB RESULTS, and give both readers where the LAB RESULTS do
+not settle it. Where a reader did not say what the bench result leaves open, say what was seen and in what system only
+as far as your material states it.
 An asking the decision marks "by the bench rule" was not the PI's choice: there the PI chose the other mechanism
 without naming evidence that the material carries against the one the researcher's bench result supports, and the
 asking went to that one. Do not write such an asking as the PI choosing the mechanism it went to. For the pair at the
@@ -1902,7 +1947,9 @@ REVISE_DECISION = """
 
 The order of the mechanisms was decided before your first pass (THE DECISION, below) and it stands here too: report
 what each check found, in "checked" and "against", and do not reorder the decided mechanisms on it. The rule above
-about re-ranking applies only to answers the decision does not place."""
+about re-ranking applies only to answers the decision does not place. The researcher's LAB RESULTS are not in your
+material in this pass: what your first pass says a bench result was seen in and does not show in this disease stands
+as you wrote it, and you do not change it to "not stated"."""
 
 
 def seat(llm: LoggedLLM, tag: str, user: str, draw: int = 0) -> dict | None:

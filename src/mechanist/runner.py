@@ -2267,8 +2267,8 @@ class Runner:
         read-out's standing mechanisms); one advocate thread per contender and one thread each for the comparator
         reader, the timeline keeper and the clinician; each thread written up and checked by code (decide.py); every
         pair put to the PI in both orders; the challenger's test aimed at the leader, and its pair asked again when
-        the test counts; then the pair at the top asked again, to say whether first place is firm or the top two are
-        not separated (A7). A contender whose advocate left no write-up that can be used (A3) was not heard: it
+        the test counts; then the pair at the top asked again, to say whether every asking names the first or the top
+        two are not separated (A7; nothing calls first place firm, E12). A contender whose advocate left no write-up that can be used (A3) was not heard: it
         is not ranked and is named as such (A7); with fewer than two heard the decision carries no order. Returns
         (the decision, the role threads' new results, objections). ({}, [], []) when it is switched off; no decision
         and an objection when fewer than two mechanisms sit (A2); a decision without an order when no pair was won
@@ -2401,6 +2401,11 @@ class Runner:
             objs += list(dict.fromkeys(
                 f"{x['key']} {rd} {x['aspect']} ({x['reading']}), the passage quoted beside it: {x['aside']['why']}"
                 for rows in checked for x in rows if (x.get("aside") or {}).get("why")))
+            # E12: so is a statement on what a bench result leaves open that the reader gave and code did not keep
+            objs += list(dict.fromkeys(
+                f"{x['key']} {rd} {x['aspect']} ({x['reading']}), what the bench result leaves open: its "
+                f"{decide.SCOPE_WORDS[part]} was not kept: {why}."
+                for rows in checked for x in rows for part, why in ((x.get("scope") or {}).get("dropped") or {}).items()))
             miss = decide.missing_readings(got, rd, keys)
             if raw is not None and miss:
                 objs.append(f"The {rd} gave no reading for: {', '.join(miss)}.")
@@ -2563,7 +2568,9 @@ class Runner:
         cited |= decide.cited_ids(decision or {})  # the results the decision's roles cite; their sentences are no source
         _ds, fs, _c = self._findings(ctx, self.cfg.investigate_digest)
         fby = {f.id: f for f in fs}
-        src = " ".join([circ, roles, neg, novelty, decide.own_counts(decision or {})]  # A7: its own counts are a source
+        # A7: the decision's own counts are a source; Q10: so are the numbers the researcher's bench note states, which
+        # the answer restates (its numbers as whole numbers, not its text: "CD45" states no 45, and "24h" states 24)
+        src = " ".join([circ, roles, neg, novelty, decide.own_counts(decision or {}), *sorted(decide.stated(self.cfg.lab_results))]
                        + [every[i].summary for i in cited if i in every] + [digest_line(fby[i]) for i in cited if i in fby])
         known = inv.known_ids({f.id for f in fs}, list(every.values()))
         first = agents.answer_question(self.llm, "ruled_out:answer", user)
