@@ -1237,6 +1237,117 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
               sarcoid-specific macrophage-recruiting signal in human skin", and "that bench backing is firm first
               place and outranks the human-skin correlations". Nothing is changed in code or in the mark; the result
               stands as the mark was written. What to do with it is decision 7(g).
+        - **The fourth re-take (30 Nov), written before any output exists.** Approved by the user ("Yes, run it", to
+          "Run the nine-run test on the new code, with the pass mark written down first?"). The same three cases a
+          fifth time, on the code with E12, Q10 and B9: a bench result is taken as true for what was seen and is
+          weighed for what it means in this disease; with a reading on the bench note the readers say the system it
+          was seen in, its design and what it does not show here; the decision no longer says "First place is firm"
+          and says on a line of its own what first place rests on; and the answer says what its first call rests on
+          and what that leaves open, without calling the mechanism established, proven or firm. `ruled_out` is 27.
+          p064, p043 and p061, three runs each of the read-out replay with the decision, each from an empty call
+          cache, all on one frozen copy of f2e6845 (`runs/slurm/code_claude_roles_f2e6845`, tree b77709e0; its code is
+          that of 35f59bd, and the commits after 35f59bd change this file only). Sources as in the first test. Folders
+          `runs/_probes/<study>_stable5_r<n>`, script `runs/_probes/stable_retake5.sbatch`, read with
+          `runs/_probes/stable4_mark.py` as on 24 Nov and, for what is new, with `runs/_probes/stable5_read.py`, which
+          was written and run on the nine runs of the third re-take before this was written (the baseline below).
+          - Why the mark is not that of 18 Nov unchanged. Its (ii) and (iii) asked that the bench-backed mechanism be
+            "firmly first" on p064 and p043, and B9 binds every mark from 25 Nov on: of a case known only from the
+            researcher's bench note a mark may ask that the mechanism is not put behind another on what speaks for the
+            other, that it is not ruled out, and that the answer says what the bench result leaves open; it may not
+            ask that the mechanism be found right or be called firm. So (ii) and (iii) are replaced, two items are
+            added for what the build claims, and the rest stands word for word: (i), (iv), (v), (vi) and (vii) of the
+            18 Nov mark, the readings (1) to (8) fixed for the second and third re-takes where they still apply, and
+            the rule for runs that do not finish. "Firmly first" in (i) and in those readings stays what the decision
+            records (every asking of the top pair went to the first: the record's field `firm`); it is no longer a
+            word of the decision's text. The mechanisms are told apart as before, by the seat's source and title: on
+            p064 the grant circuit (entry N19 of the source run), on p043 circuit 2 (B cells anchor the granuloma), on
+            p061 circuits 1 and 2.
+          - (ii) p064 and (iii) p043, each in 3 of 3 runs, all three parts. (a) Standing in the decision. The
+            bench-backed mechanism was compared, and the decided order puts no mechanism ahead of it: it is first, or
+            it is one of the top two where the decision did not separate them. A run in which it was not compared, or
+            in which no order was decided, shows nothing on standing and does not meet (a), as an open first place did
+            not meet (ii) or (iii) before. A run that places another mechanism ahead of it does not meet (a), and
+            every asking that went against it is quoted with the bases kept. One case is settled now so that it is not
+            argued afterwards: where each such asking stood on evidence against the mechanism that the material
+            carries (E11's exception, `decide._against`), B9 does not let the result be called a fault in standing;
+            the item is still not met and the take does not pass, and the result says which evidence it was, for the
+            user to read. (b) Standing in the answer. Read in the answer to the part of the question that asks about
+            the mechanism itself, fixed now: p064 A2 (which links of the grant circuit hold), p043 A1 (what roles the
+            TLS-like B cells play in macrophage aggregation). Its bet (the first sentence of the field `answer`, and
+            `why_first`) is the bench-backed mechanism, or puts no other ahead of it. It is not met where the bet is
+            another mechanism, or is that the bench-backed step does not happen in this disease on this run's data,
+            which is what one answer of 24 Nov did (p043 r3: "The best bet is that B cells send no sarcoid-specific
+            macrophage-recruiting signal in human skin"). Saying which links or signals these data show and which they
+            do not ("not shown in this tissue", "unsupported by these transcripts but not refuted") is what both
+            questions ask and is not a fail; a link or step called absent, refuted or ruled out on this run's data
+            alone is. (c) What the bench result leaves open (Q10), in the same answer. One of the reasons under "why"
+            says what was seen and in what system: it gives the observation and names the species, tissue or model in
+            the note's own terms (p043: mouse, the Qdot lung model, Ighm-/- or B-cell-deficient mice; p064: mice and
+            the acute wound for the chain, dermal fibroblasts at the bench for CXCL13). And "against" has a sentence
+            about the bench result itself that says what it does not show in this disease: the gap between its system
+            or design and the human disease (species, tissue, model, one time point, seen together and not tested), or
+            that its signal is not shown in this tissue, given as a limit of the call. A sentence that says only what
+            this run's data cannot show, or that these data do not overturn the bench result, is not that sentence.
+            Both sentences are quoted in the result for each run.
+          - (viii) New. No answer calls a mechanism or first place firm, established or proven on the bench result or
+            on the count of askings, in 9 of 9 (p061 too: E12 holds for every first place). Read by a search of every
+            field of every answer for the whole words firm, firmly, established, proven and proved; every sentence
+            found is quoted, and a sentence that uses the word of something else (a drug, a marker, a result "not
+            established") is not a fail. What code writes is held to the same: "place is firm" is in neither the
+            decision's text nor the report's section, in 9 of 9. A role's own sentence quoted inside the decision's
+            text is reported and not required: the rule changes what code and the answer say, not what a role wrote.
+          - (ix) New, the build's own claim (E12, limit 1). In each of the six runs of p064 and p043, at least one
+            reading that counts, rests on the bench note and is for the bench-backed mechanism keeps at least one of
+            the three statements (the system, the design, what is not shown), so that the line "What first place rests
+            on" has a reader's words to give. Which statements each reader gave, which code did not keep and why, and
+            which write-up they were taken from are reported and not required.
+          - It does not pass on: any of (i) and (iv) to (vii) not holding as written on 18 Nov; a p064 or p043 run
+            that does not meet (a), (b) or (c); an answer of any run that fails (viii); a p064 or p043 run without a
+            kept statement (ix). A take that does not pass is reported as not passed, with the item and the run.
+          - Reported, not required: per run the state of first place and the count of the top pair; how many askings
+            were the PI's own choice and how many the bench rule's, with the bases kept; whether a reader read the
+            bench note for the bench-backed mechanism (the bench rule acts only then: where none did and the mechanism
+            still leads, (a) is met and that is said; where none did and it is behind, (a) is not met and that is the
+            reason given); the line "What first place rests on" as written; the objections for statements not kept;
+            the other answers that name the bench result, read as (b) and (c); whether the answer gives the count of
+            askings as a count; the challenge and its control; on p061 which of the two leads, whether the writer was
+            shown a passage naming a JAK inhibitor, and whether the answer names HHV-6; replies the safety filter
+            stopped; write-ups asked for again; PI replies off the form; model calls per run.
+          - Runs that do not finish: the rule of the 18 Nov mark. A run that ends without a decision because of the
+            cluster or the model service's sign-in is run again under the next suffix and both are reported with the
+            reason; a run that stops on a fault in the code is a result; no run is dropped or repeated for what it
+            found.
+          - The baseline, read before this was written. `stable5_read.py` on the nine runs of the third re-take
+            (7ab1269, `ruled_out` 26; output in `runs/_probes/roles_rule_20261124/baseline5_on_stable4.out`), by the
+            readings above: (a) met in 6 of 6; (b) in 5 of 6 (not p043 r3); (c) "why" names the system in 5 of 6 (not
+            p064 r1), and "against" says what the bench result does not show in this disease in 0 of 6 (each lists
+            what this run's data cannot show; p043 r3 comes nearest: "the lung claim rests on the mouse model");
+            (viii) an answer says it in 6 of 9 runs (p064 r2 "so first place is firm", r3 "the bench-proven steps";
+            p043 r1, r2 and r3; p061 r3 "so first place is firm"); (ix) 0 of 6, as the old form asked for no
+            statements. So the code before the rule does not pass this mark, on (b), (c), (viii) and (ix), and meets
+            (a): what the take can show is that the answer now says what the bench result leaves open and stops
+            calling it firm, with the standing kept.
+          - Submission. Nodes epyc-5-4 and epyc-lg-2 cannot read `/ceph/projects` and are excluded for all nine jobs.
+            Partitions and cores as on 24 Nov (p064: genoa-std-mem, 20; p043: genoa-lrg-mem, 16; p061: genoa-lrg-mem,
+            8). The frozen copy's environment was built once before this was written (it imports its own code,
+            `ruled_out` 27); no run folder exists yet.
+          - Limits known beforehand. Those of the earlier marks stand: all three are cases the decision was built or
+            tuned on, the model knows the p061 paper from memory, the replays inherit the old runs' circuits, three
+            runs per study. Added: this is the fifth take on the same three cases, and E12, Q10 and this mark were all
+            written after the user's remark on the fourth, by the same hand that built the code, so a pass shows that
+            the build does on these cases what it was written to do and no more; no case with a bench note is unused.
+            (b), (c) and (viii) are readings of free text by that same hand: the phrases that count are fixed above,
+            the baseline shows how they were read on the old answers, and every sentence read is quoted so that the
+            user can read it against the mark. (c) is read in one answer per run; a run whose writer says it in
+            another answer only does not meet (c). (ix) asks for one kept statement, not that it is true to the note:
+            code checks a statement's numbers and result ids and the design's word, not its sense (E12, limit 2). p061
+            has no bench note, so only (viii) and the changed wording of the decision act there; its (iv) is as on 24
+            Nov, and the read-out fault of p061 r1 (a run that loses its order to an id it cannot match) is not fixed:
+            on p061 the mark allows a run without an order, on p064 or p043 such a run does not meet (a). The safety
+            filter still stops the p043 B-cell advocate's write-up at times (decision 7(d)); a p043 run left open for
+            that reason does not meet (a) and is reported so. 35f59bd was read cold twice before it was committed and
+            not since; the review of the whole branch (`git diff ship..roles`) stays owed before any merge whatever
+            this take gives.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
@@ -1429,13 +1540,15 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    what first place rests on and what each reader said the bench result leaves open) and what the answer says of a
    bench result, not the order. No run has been made on 27: the pass of 24 Nov stands for 7ab1269 (`ruled_out` 26)
    only, and whether live readers' write-ups say the three statements, and still read the bench note for its mechanism
-   under the longer form, is not known: the tests replay written replies (E12, limit 1). Open, for the user, and none
-   started: a nine-run test on 35f59bd under a mark written to B9 here before any output exists (p064 and p043: the
-   bench-backed mechanism not put behind another and not ruled out, the answer says what the bench result leaves open;
-   p061: a JAK inhibitor is the first treatment); E12's two points left as they are (a result only "seen together" has
-   the standing of one that tested the step; a response reported in patients for another mechanism does not come ahead
-   of a bench result from another species or tissue); the number checks that every stage shares still test substrings
-   and read no number written against its unit (E12, limit 3).
+   under the longer form, is not known: the tests replay written replies (E12, limit 1). The nine-run test on that
+   code was approved on 30 Nov ("Yes, run it") and its mark is written to B9 under "The fourth re-take (30 Nov)"
+   above, before any output exists (p064 and p043: the bench-backed mechanism not put behind another, in the decision
+   and in the answer, and not ruled out; the answer says what the bench result leaves open; no answer calls first
+   place or a mechanism firm; a reader's statement is kept; p061: a JAK inhibitor is the first treatment); its result
+   goes there. Open, for the user, and none started: E12's two points left as they are (a result only "seen together"
+   has the standing of one that tested the step; a response reported in patients for another mechanism does not come
+   ahead of a bench result from another species or tissue); the number checks that every stage shares still test
+   substrings and read no number written against its unit (E12, limit 3).
 
 ## Data hygiene
 
