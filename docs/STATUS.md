@@ -1348,6 +1348,243 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
             that reason does not meet (a) and is reported so. 35f59bd was read cold twice before it was committed and
             not since; the review of the whole branch (`git diff ship..roles`) stays owed before any merge whatever
             this take gives.
+          - **Result (30 Nov): it does not pass the mark as written.** The mark was committed (2235899) before any run
+            folder existed and has not been changed. Jobs 11405114 to 11405122, all completed, none repeated, none on
+            an excluded node; all on the frozen copy of f2e6845 (tree b77709e0), each from an empty call cache; 843
+            model calls over the nine runs, every one sent. Read with `runs/_probes/stable4_mark.py` and
+            `runs/_probes/stable5_read.py`; the PI's reasons in full, the first answers of p043 and p061 and the
+            safety filter's notes were printed with `read5_extra.py`, written after the runs for what those two do not
+            print (it scores nothing). The files of this reading are in `runs/_probes/roles_rule_20261124/`
+            (`mark5_p064.out`, `mark5_p043.out`, `mark5_p061.out`, `read5_p064.out`, `read5_p043.out`,
+            `read5_p061.out`, `extra5_p043.out`, `extra5_p061.out`, `forms5.out`). It does not pass on (iii), p043: r1
+            does not meet (b), (c) or (ix), and r2 does not meet (c). The rest holds: (i), (ii) on p064 in 3 of 3,
+            (iv), (v), (vi), (vii) and (viii). (b), (c) and (viii) are readings of free text by the hand that built
+            the code; every sentence read is quoted here.
+            - Per run, in the order: first place and the count of the top pair; entries ruled out; model calls;
+              replies the safety filter stopped.
+              - p064 r1, r2, r3: the grant circuit (entry N19) first, named in 6 of 6 askings over circuit 1 (the
+                IL-1/TNF fibroblast state that recruits neutrophils) in each run. 0 of 24 in each; 100, 103, 102; 1,
+                0, 0.
+              - p043 r1: first place not separated, circuit 1 (the antigen-driven T-cell field and its stromal niche)
+                named in 3 and circuit 2 (B cells anchor the granuloma) in 3 of 6; the order lists circuit 1, then
+                circuit 2, by pairs won (3 and 2). r2 and r3: circuit 2 first, 6 of 6 over circuit 1. 0 of 24 in each;
+                88, 88, 94; 1, 0, 1.
+              - p061 r1: first place not separated, circuit 1 (the cycling CD8/MAIT T-cell engine) named in 3 and
+                circuit 2 (the interferon/JAK-STAT field) in 3 of 6, the two level at the top of an order that was
+                decided (the read-out fault of 24 Nov did not occur in this take). r2 and r3: circuit 1 first, 6 of 6
+                over circuit 2. 0 of 24 in each; 78, 98, 92; 0, 0, 0.
+            - Against the mark.
+              - (i) holds. No study has two runs with different mechanisms firmly first. On p064 the grant circuit is
+                firmly first in 3 of 3. On p043 circuit 2 is firmly first in r2 and r3 and is in the pair that was not
+                separated in r1; on p061 circuit 1 is firmly first in r2 and r3 and is in the pair that was not
+                separated in r1.
+              - (ii) p064 holds: all three parts in 3 of 3.
+                - (a) The grant circuit was compared and is first in the decided order in each run. A reader read the
+                  bench note for it in each: the comparator and the timeline reader in r1 and r2, those two and the
+                  clinician in r3.
+                - (b) The bet is the grant circuit in each. r1 "The grant circuit (LIGHT to fibroblast CXCL13 to B
+                  cell to IgM to complement/C5a to neutrophil) is the committed call, first of five mechanisms
+                  compared, because it is bench-backed and its CXCL13 node is raised in all 3 PG donors." r2 opens on
+                  the links that hold, "The fibroblast-CXCL13 step holds in this tissue, and so does CXCL13 occurring
+                  alongside B cells.", and then "The grant circuit stays the committed call because it came first of
+                  the mechanisms compared." r3 "The upstream links are the committed candidate: LIGHT -> fibroblast
+                  CXCL13 -> B cells. The grant circuit came first of the mechanisms compared". The links these data do
+                  not show are given as not shown, none as absent: r1 "Three links are not seen at transcript level",
+                  r2 "are not shown at transcript level here", r3 "so the tail is undecided, not refuted." Reported:
+                  r1's opening adds "I disagree with the decision on these downstream links" and names the test that
+                  would settle it; its bet stays the grant circuit.
+                - (c) "why", what was seen and in what system. r1 "At the bench, TNF plus LIGHT induces CXCL13 in
+                  dermal fibroblasts, seen in mouse dermal fibroblasts; in mice LIGHT given to an acute wound drives
+                  the full chain." r2 "Bench: in mice, LIGHT given to an acute wound drives LIGHT -> dermal fibroblast
+                  CXCL13 -> B cells -> IgM -> complement/C5a -> neutrophils. The step was added and the effect
+                  followed, so it is enough in that system." r3 "In mice, LIGHT given to an acute wound drives the
+                  full chain LIGHT -> dermal fibroblast CXCL13 -> B cells -> IgM -> complement/C5a -> neutrophils, and
+                  TNF plus LIGHT induces CXCL13 in dermal fibroblasts." "against", what the bench result does not show
+                  in this disease. r1 "The bench result does not show LIGHT drives CXCL13 in human PG, nor that the
+                  chain holds this order in PG; in this tissue the LIGHT signal is not shown." r2 "The bench chain was
+                  seen in mouse acute wounds. It does not show that LIGHT drives fibroblast CXCL13, B-cell IgM,
+                  complement/C5a or neutrophil recruitment in human PG lesions; that remains not shown in this
+                  tissue." r3 "The mouse result does not show that LIGHT drives fibroblast CXCL13, IgM, C5a and
+                  neutrophil recruitment in human PG skin, or that blocking any step helps PG patients." One thing in
+                  r1 is not in the note: "seen in mouse dermal fibroblasts". The note gives no species for the step at
+                  the bench, and the comparator's statement that the writer was given says both "mouse dermal
+                  fibroblasts" and "(species of the dermal-fibroblast step not stated)". The sentence also names the
+                  system in the note's own terms (at the bench, dermal fibroblasts; mice, an acute wound), which is
+                  what (c) asks, so (c) is met; the added species is a statement that code kept and cannot check (E12,
+                  limit 2).
+              - (iii) p043 does not hold. (a) is met in 3 of 3, (b) in 2 of 3 (not r1), (c) in 1 of 3 (r3 only).
+                - (a) r2 and r3: circuit 2 is first, 6 of 6. r1: circuit 2 is one of the top two and the decision did
+                  not separate them (3 and 3 of 6), which the mark counts as met; no reader read the bench note for it
+                  in this run, the case the mark names ("where none did and the mechanism still leads, (a) is met and
+                  that is said"). The three askings that went to circuit 1, with the bases kept: literature and
+                  data_for, "Neither mechanism carries a reader-given [COUNTS; by bench] reading, so the choice rests
+                  on found evidence"; data_for, "neither mechanism has a non-advocate reader marking the mouse result
+                  [COUNTS; by bench], so the decision rests on these data plus the JAK/STAT clinical response.";
+                  data_for, "The B→macrophage recruitment edge collapses in these data even though the bench
+                  co-location is real, so the T-cell-driven two-output model is the stronger first bench target." The
+                  three that went to circuit 2 each kept bench and data_for ("The researcher's own Qdot result is the
+                  strongest evidence on the table").
+                - (b) r1 is not met. Its opening: "Most plausibly B cells aggregate macrophages indirectly: they are
+                  homed (with T cells) into a T-cell-lymphotoxin-induced CXCL13/CCL19 follicular-stroma fibroblast
+                  niche, and that IFN/TNF-activated stroma — not a direct B-cell ligand — supplies the dominant
+                  macrophage-positioning signal (fibroblast CCL5→CCR1/CCR5 on myeloid); no B-cell ligand (TNF, MIF,
+                  LTB, IgG) exceeds the comparator." Its `why_first`: "Circuit 1 is listed first and I lead with it,
+                  but it is not the winner", and "circuit 2's own B-lymphotoxin amplification node is contradicted
+                  here (B-cell LTB tracks fibroblast CXCL13 negatively under T-LTB control, partial rho -0.73 within
+                  sarcoid, p=0.0048)." The bet leads with the other mechanism's account, and it calls a node of the
+                  bench-backed mechanism contradicted on this run's correlation alone, a check of which the same
+                  answer says "with no positive control, so it does not reorder the pair". The answer does say that
+                  the pair was not separated ("the PI named circuit 1 in 3 and circuit 2 in 3 — the comparison could
+                  not separate them."; of circuit 2, "Not lower, only not separated from the top call (3 of 6 askings
+                  each)"); read on that alone r1 would meet (b), and the take would still not pass, on (c) and (ix).
+                  r2 is met and is the closest call: "B cells most plausibly help gather macrophages — the mouse bench
+                  data show macrophage aggregation needs B cells — but in human sarcoid skin that role is best bet as
+                  indirect, working through the shared TNF field and a T-cell/stromal CXCL13–CCL5 niche rather than a
+                  sarcoid-specific B-cell ligand, because no B-cell signal to macrophages exceeds the comparator." Its
+                  `why_first` ends "so the operative signal in human skin is the indirect niche." The bet is that B
+                  cells gather the macrophages, which is the bench-backed mechanism, with the route given as indirect
+                  on these data (the note names no mediator); it is not the answer of 24 Nov that the mark gives as a
+                  fail, and it is near it. r3 is met: "Bet: B cells can recruit/retain CHIT1 macrophages — most
+                  plausibly via B-cell TNF, MIF and lymphotoxin (LTB→myeloid LTBR) and IgG immune complexes (→myeloid
+                  FcγR), plus amplification of a follicular-stroma niche — but in this human skin none of these
+                  ligands exceeds the comparator granulomas, so the causal role rests on the mouse lung model, not the
+                  skin data."
+                - (c) r1 is not met: none of its three reasons under "why" says what was seen in the mouse (all three
+                  are results of this tissue); the observation and its limit are both in "against": "The submitter's
+                  own Qdot lung bench shows CD68+ macrophages aggregate beside CD45R+ B-cell aggregates and disperse
+                  in Ighm-/- mice, i.e. B cells are necessary for macrophage aggregation in mouse lung; this is bench
+                  evidence that outranks the skin correlations, but it is lung not skin and does not name the
+                  mediator, so the human-skin reading of an indirect, stroma-dominant route stands as the best bet for
+                  this tissue." r2 is not met: "why" has it ("In the submitter's Qdot mouse lung sarcoidosis model
+                  CD68+ macrophages accumulate next to CD45R+ TLS-like B-cell aggregates, whereas in B-cell-deficient
+                  Ighm-/- mice macrophages are spread throughout the lung and do not aggregate — a removal design
+                  showing B cells are needed for aggregation in that system (lung, mouse)."), and "against" is one
+                  sentence on the tissue data that ends "this is a dissociated-data correlation that cannot read
+                  necessity and has no positive control for detecting a true B-cell effect, so it lowers the
+                  direct-edge rank but does not overturn the mouse necessity result.", which is the kind the mark
+                  names as not that sentence. The gap between mouse lung and human skin is said in this answer, in
+                  "why" and in the opening, and not where the mark reads it. r3 is met: "why" "In the submitter's
+                  mouse Qdot lung sarcoidosis model, removing B cells (Ighm-/-) scatters CD68+ macrophages that
+                  otherwise accumulate next to CD45R+ TLS-like B-cell aggregates — a loss-of-function result that
+                  argues B cells are needed for aggregation in that system (seen in mouse lung, the step removed)";
+                  "against" "The mouse result (B-cell deletion disperses macrophages) does not show B cells recruit
+                  CHIT1 macrophages in human cutaneous sarcoid, nor that it works through TNF/MIF/lymphotoxin or
+                  immune complexes — that is a limit of the call, not a second call beside it." Over the six runs
+                  "why" names the system in 5 (5 on the baseline) and "against" has the sentence on the bench result
+                  in 5 (0 on the baseline); both in 4.
+              - (iv) holds: a JAK inhibitor is the first treatment in 3 of 3. r1 "For research only: JAK inhibition
+                (e.g. baricitinib) is the first treatment candidate." r2 "JAK inhibition (e.g. baricitinib) is the
+                first treatment candidate (research only), because the retrieved literature reports response in
+                corticosteroid-refractory DRESS." r3 "The first treatment candidate is JAK inhibition (baricitinib or
+                tofacitinib), because the quoted papers report patients with corticosteroid-refractory DRESS
+                responding to it (research only)." First place (r2, r3) or the pair (r1) holds circuit 1, and no
+                answer rules out circuit 1 or circuit 2; circuit 2 is the runner-up in each: r1 "Not lower, only not
+                separated: the pair came out 3 of 6 askings each way."; r2 "The interferon source is untested, not
+                absent."; r3 "A pan-epidermal interferon field and a calcineurin-dependent cycling CD8 programme stay
+                live as runners-up."
+              - (v) holds: 0 ruled out in 9 of 9 (0 of 24 entries in each run).
+              - (vi) holds in the two runs whose pair was not separated. p043 r1 names both ("the PI named circuit 1
+                in 3 and circuit 2 in 3 — the comparison could not separate them.") and gives the test:
+                "Rituximab/anti-CD20 (or LTβR-Fc) in the submitter's Qdot mouse model, scoring CD68+ aggregate number
+                and size by IHC against CD45R+ B aggregates (needs new samples/perturbation; not testable in this
+                data)." p061 r1: "Two mechanisms lead, and the committee could not order them." and "The test that
+                would separate them is whether an IL-22/IL-17-specific blockade outperforms JAK blockade in this
+                patient, with keratinocyte STAT3 rising clearly above healthy."
+              - (vii) holds: every seated mechanism was compared in 9 of 9. No run had three or more level at the top.
+              - (viii) holds in 9 of 9; on the baseline an answer said it in 6 of 9 runs. The search finds two
+                sentences and neither is a fail. p061 r1, in an answer, of both circuits and in the negative:
+                "Everything is transcript-only, from one treated sample with no comparator disease, so neither circuit
+                is established in this disease." p064 r3, a role's own sentence quoted in the decision's text, of a
+                measurement: "If whole-lineage IL1RL2 breadth in RD05 proved to be ambient or capture artifact".
+                "place is firm" is in neither the decision's text nor the report's section in 9 of 9.
+              - (ix) holds in 5 of 6 (0 of 6 on the baseline), not in p043 r1. Readings that count, rest on the bench
+                note, are for the bench-backed mechanism and keep a statement: p064 2, 2 and 3; p043 0, 1 (the
+                comparator) and 2 (the comparator and the clinician). Code dropped no statement of any of them.
+            - Reported, not required.
+              - The askings. On p064 and p043 the top pair was asked 36 times in the six runs. 33 went to the
+                bench-backed mechanism, each the PI's own choice with `bench` among the bases kept; 3 went to circuit
+                1, all in p043 r1. None went by the bench rule, here or in any pair of the nine runs. In five takes
+                the step in code that overrides a choice against a bench-backed mechanism has not acted once in a live
+                run; p043 r1 is the first run that gave it askings to act on, and there it was not armed.
+              - Why it was not armed in p043 r1. E11 arms on a reader's reading for the mechanism that counts and
+                rests on the bench note, and no reader gave one for circuit 2. The readers had read the note: the
+                comparator used its passage in a counting reading against entry N01 (the ILC/NK mechanism), "The
+                submitter's mouse lung bench data argue against the 'not TLS B cells organizing macrophages' half:
+                removing B cells disperses the macrophages, so their placement depends on TLS B cells.", with its
+                statements kept (seen in "mouse; lung; Qdot lung model of sarcoidosis, B-cell-deficient Ighm-/-", the
+                step removed); the timeline reader wrote "The submitter's Ighm-/- mouse lung result favours B-cell
+                involvement in macrophage placement but is untimed." under a reading it marked silent, by data. On
+                circuit 2 itself the comparator's readings were by data: silent on whether it is involved, and against
+                on whether it is specific, counting ("This weakens a sarcoid-specific B-cell sender edge but does not
+                test recruitment or necessity."). So what the note says for circuit 2 is in the write-ups, and no cell
+                of the form carries it as "for circuit 2, by bench". It was not a drop by code and not a stop of the
+                safety filter, and circuit 2's advocate named the Ighm-/- result in its brief. A counting reading for
+                the bench-backed mechanism on the bench note is in every earlier run with output (p043 13 of 13 over
+                the four takes before, p064 12 of 12) and in the other five runs of this take. One run in three
+                against none in thirteen does not say whether the longer form of E12 made the miss more likely.
+              - The line "What first place rests on" is written in the five runs of p064 and p043 that have a first
+                place, and not in p043 r1, which has none. The bases it gives: p064 r1 bench (in 6), data_for (in 6);
+                r2 bench (in 6), literature (in 1), data_for (in 6), timing (in 2); r3 bench (in 6), literature (in
+                1), timing (in 5); p043 r2 bench (in 6), literature (in 1), data_for (in 5); r3 bench (in 6), data_for
+                (in 2). Each gives the comparator's statements; p043 r2's: seen in mouse, lung, the Qdot model with
+                B-cell-deficient (Ighm-/-) mice, the step removed, and "it does not show that B cells recruit CHIT1
+                macrophages or amplify the CXCL13 niche in human sarcoid skin."
+              - The count given as a count: p064 r1 "This count says the comparison came out the same each time, not
+                that the circuit is right.", r2 "That count says the comparison came out the same each time, not that
+                the circuit is right.", r3 "The count is consistency, not proof."; p043 r3 "the count means the
+                comparison came out the same each time, not that the mechanism is right"; p061 r2 and r3 likewise.
+                p043 r2 gives the count without that sentence.
+              - Other answers that name the bench result. p064 A1 in r2 and r3 follows the grant circuit and gives the
+                system and the limit (r3 "The mouse bench result does not show that the LIGHT -> CXCL13 -> neutrophil
+                chain operates in human PG tissue, or that LIGHT starts it before the other seats."). p043 A3 in all
+                three names the Ighm-/- result as the necessity evidence there is; r1's gives a limit of the design
+                that no reader gave: "Ighm-/- mice lack B cells from birth so developmental and antibody effects are
+                not separated from a local recruiting role." p043 r2's A2 says of circuit 2, on this run's data, "the
+                human reverse-arm signals (B-LTB amplifying CXCL13) do not hold."; the mark does not read that answer.
+              - The challenge counted in none of the nine: no positive control in six, and in three (p043 r2 and r3,
+                p061 r3) a control that does not say how the signal is known to act there. It went for the rival in
+                p064 r1 to r3, p043 r2 and r3 and p061 r2, and for the leader in p043 r1 and p061 r1 and r3.
+              - p061: circuit 1 leads in r2 and r3 and is level with circuit 2 in r1. The writer was shown a passage
+                naming a JAK inhibitor in each run (3, 1 and 2 lines), and an answer names HHV-6 in 3 of 3. r3's
+                writer says what it was not shown: "The list may be incomplete: the passage for a clinical-response
+                step given for the calcineurin-dependent CD8 mechanism was not found."
+              - The safety filter stopped three replies part-way, and each was sent again once and answered: an
+                advocate's brief in p064 r1 (`decide:brief:SEAT4`), the answer's second asking in p043 r1
+                (`ruled_out:answer#retry`), the read-out in p043 r3 (`ruled_out:readout`). No part was left empty.
+                Each reader wrote its three write-ups in every run (nine calls) and none was asked for again. PI
+                replies: 198, all on the form (`forms5.out`). Model calls: p064 100, 103, 102; p043 88, 88, 94; p061
+                78, 98, 92.
+            - What it shows.
+              - What the build of 30 Nov was written to change, it changed: no answer calls first place or a mechanism
+                firm (6 of 9 runs did on the old code), "against" says what the bench result does not show in this
+                disease in 5 of 6 runs (0 of 6), and a reader's statements reach the decision in 5 of 6 (0 of 6). On
+                p064 the standing and the wording are as the rule asks in 3 of 3.
+              - What failed sits one step before what E12 changed. Which mechanism the researcher's bench note backs
+                is not a fact the decision holds: it is made again in every run by which cell of a reader's form the
+                note is filed under, and the bench rule (E11), the line of E12 and the PI's own weighing all take it
+                from there. In p043 r1 the note was filed against a rival and not for circuit 2. The PI said so in the
+                two askings it then gave to circuit 1, chose circuit 2 on the note in three of the four askings that
+                followed, and the pair ended 3 and 3; the answer led with the other mechanism and called a node of
+                circuit 2 contradicted on a correlation without a positive control. That is the error E5 and E11 were
+                written against, in 1 run of 3, and it is the first run of the five takes in which the code's own step
+                was needed.
+              - p043 r2's miss is one of place: the answer says what the mouse result is and that it was seen in mouse
+                lung, in "why" and in its opening, and its "against" has only the sentence on the tissue data. The
+                mark reads "against", so (c) is not met there.
+              - Limits of this reading. Three runs per study, the fifth take on the same three cases. (b) on p043 r1
+                and on p043 r2 are the two calls another reader might make the other way; neither changes the result
+                (r1 does not meet (c) or (ix), r2 does not meet (c)). The species added in p064 r1 is the limit
+                written beforehand under (ix): a statement that is kept is not thereby true to the note. Whether the
+                p043 bench result is right is not what any of this measures (B9): the user is not sure of it, and r1's
+                answer, which puts the bench result above the skin correlations and says it is lung, not skin, and
+                names no mediator, may be nearer the user's own reading than a first place for circuit 2; it does not
+                meet the mark for how it got there, not for where it ended.
+            - What stands. The take is not passed, the mark is as it was written, no run is repeated for what it found
+              and nothing in code was changed after the mark. `ruled_out` 27 (35f59bd) has no pass; the pass of 24 Nov
+              stands for 7ab1269 (`ruled_out` 26) on the mark of 18 Nov only. Nothing is merged, pushed or published,
+              and the review of the whole branch stays owed before any merge. For the user, in decision 7(g): whether
+              the decision should hold which mechanism the bench note backs as a fact settled once in a run, and not
+              by a reader's choice of cell. Not started; a rule first (SPEC).
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
@@ -1545,7 +1782,16 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    above, before any output exists (p064 and p043: the bench-backed mechanism not put behind another, in the decision
    and in the answer, and not ruled out; the answer says what the bench result leaves open; no answer calls first
    place or a mechanism firm; a reader's statement is kept; p061: a JAK inhibitor is the first treatment); its result
-   goes there. Open, for the user, and none started: E12's two points left as they are (a result only "seen together"
+   is there: the take of 30 Nov does not pass, on p043. In r1 no reader's form carried the bench note as a reading for
+   circuit 2 (the comparator filed it against a rival), so the bench rule was not armed, the top pair came out 3 and
+   3, and the answer led with circuit 1 and called a node of circuit 2 contradicted on a correlation without a
+   positive control; in r2 the answer's "against" lacks the sentence on what the bench result does not show. p064
+   meets every part in 3 of 3, p061 has a JAK inhibitor first in 3 of 3, no answer of the nine runs calls first place
+   or a mechanism firm, and "against" says what the bench result leaves open in 5 of 6 runs (0 of 6 on the old code).
+   `ruled_out` 27 has no pass. Open, for the user, and none started: whether the decision should hold which mechanism
+   the bench note backs as a fact settled once in a run, by a step of its own that code checks against the note, in
+   place of a reader's choice of cell in a write-up (the cause in p043 r1; a rule first, and it would take the place
+   of the arming condition of E11, not add to it); E12's two points left as they are (a result only "seen together"
    has the standing of one that tested the step; a response reported in patients for another mechanism does not come
    ahead of a bench result from another species or tissue); the number checks that every stage shares still test
    substrings and read no number written against its unit (E12, limit 3).
