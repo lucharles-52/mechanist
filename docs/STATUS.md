@@ -1422,8 +1422,20 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    carries some uncertainty: whether a bench note makes its mechanism lead without making first place firm (E5 and E11
    take the note as true today), with the answer saying what the bench result does not show; and whether p043 and p064
    are then scored on "not put behind on tissue correlations, the bench result's limits said" in place of "firmly
-   first". The wording is proposed in SPEC as E12, Q10 and B9 (25 Nov; the user: "Yes, draft it") and is not built: it
-   changes what is said about first place, not the order, and waits for the user's word on it.
+   first". The wording was drafted in SPEC as E12, Q10 and B9 (f34169b; the user: "Yes, draft it"), approved the same
+   day ("Build as written") and built on 30 Nov: 35f59bd, `ruled_out` 27, read cold twice before the commit, each
+   finding fixed or declined with its reason in that commit's message. It changes what is said about first place (the
+   decision, the answer's material and the report no longer say "First place is firm"; a line written by code says
+   what first place rests on and what each reader said the bench result leaves open) and what the answer says of a
+   bench result, not the order. No run has been made on 27: the pass of 24 Nov stands for 7ab1269 (`ruled_out` 26)
+   only, and whether live readers' write-ups say the three statements, and still read the bench note for its mechanism
+   under the longer form, is not known: the tests replay written replies (E12, limit 1). Open, for the user, and none
+   started: a nine-run test on 35f59bd under a mark written to B9 here before any output exists (p064 and p043: the
+   bench-backed mechanism not put behind another and not ruled out, the answer says what the bench result leaves open;
+   p061: a JAK inhibitor is the first treatment); E12's two points left as they are (a result only "seen together" has
+   the standing of one that tested the step; a response reported in patients for another mechanism does not come ahead
+   of a bench result from another species or tissue); the number checks that every stage shares still test substrings
+   and read no number written against its unit (E12, limit 3).
 
 ## Data hygiene
 
