@@ -1788,13 +1788,21 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    positive control; in r2 the answer's "against" lacks the sentence on what the bench result does not show. p064
    meets every part in 3 of 3, p061 has a JAK inhibitor first in 3 of 3, no answer of the nine runs calls first place
    or a mechanism firm, and "against" says what the bench result leaves open in 5 of 6 runs (0 of 6 on the old code).
-   `ruled_out` 27 has no pass. Open, for the user, and none started: whether the decision should hold which mechanism
-   the bench note backs as a fact settled once in a run, by a step of its own that code checks against the note, in
-   place of a reader's choice of cell in a write-up (the cause in p043 r1; a rule first, and it would take the place
-   of the arming condition of E11, not add to it); E12's two points left as they are (a result only "seen together"
-   has the standing of one that tested the step; a response reported in patients for another mechanism does not come
-   ahead of a bench result from another species or tissue); the number checks that every stage shares still test
-   substrings and read no number written against its unit (E12, limit 3).
+   `ruled_out` 27 has no pass. For the cause in p043 r1 a rule is drafted (30 Nov, the user: "Yes, draft it") and not
+   built: SPEC E11, "Proposed, not built: the bench note is tied to its mechanism once, at seating". The seating call
+   says which mechanism each result of the bench note supports, a circuit included, and a merged mechanism passes that
+   to its circuit; that tie or, as now, a reader's reading arms the bench rule; the PI is told in words; E12's line
+   prints a reader's statements on the tied sentence wherever the reader wrote them. It takes the place of E11's first
+   part and adds no rule. Read-only guards on the 38 saved decisions of p064 and p043
+   (`runs/_probes/roles_rule_20261124/bench_tie_guard.py`, `bench_tie_guard2.py`): the seating reply, saved for 31,
+   names the right mechanism in 30 and never another; the readers in 37 of 38; one or the other in every one; applied
+   to the PI's saved replies it changes one decision, p043 r1 of 30 Nov, where circuit 2 is then named in 6 of 6 (3 by
+   the rule). No model was asked and no run made; the seating was never yet asked about a circuit itself, so the build
+   would need its own nine-run take with a mark written first. It waits for the user's approval of the wording. Open,
+   for the user, and none started: E12's two points left as they are (a result only "seen together" has the standing
+   of one that tested the step; a response reported in patients for another mechanism does not come ahead of a bench
+   result from another species or tissue); the number checks that every stage shares still test substrings and read no
+   number written against its unit (E12, limit 3).
 
 ## Data hygiene
 

@@ -115,6 +115,8 @@ apart everywhere, on the page as well.
     enough: an advocate argues one side and weighs nothing (A3), and any advocate can quote the note for a step. (A
     guard on the 56 saved decisions: 26 hold such a reading, each for exactly one mechanism, on p064 always the grant
     circuit and on p043 always circuit 2; in 4 of the 26 another mechanism's advocate had quoted the note as well.)
+    (A proposal of 30 Nov 2026, at the end of this rule and not built, would take the place of this part: the bench
+    note tied to its mechanism once, at seating.)
   - **In a pair (changes A6 and A7).** Between a mechanism the bench result supports and one it does not, a choice of
     the second stands only on evidence against the first: a found passage against it in a reading that counts, a test
     against its involvement with a positive control (E2), or a timeline reading against it that counts; never
@@ -185,6 +187,96 @@ apart everywhere, on the page as well.
   `decide.decision_text`, `report.decision_section`; prompt:
   `PAIR_SYSTEM`, `CHALLENGER_ASK`, `CHALLENGE_SYSTEM`, `DECISION_BLOCK`; `ruled_out` 22, 23 with
   the second review's fixes, 24 with the third's, 25 with the fourth's, 26 with the fifth's]
+
+  **Proposed, not built: the bench note is tied to its mechanism once, at seating.** [Proposed 30 Nov 2026, after the
+  nine-run test on `ruled_out` 27 did not pass, on p043 (STATUS, decision 7(g) and the result of 30 Nov); the user:
+  "Yes, draft it". Not built: no code and no prompt holds any of it, the wording goes to the user before any code, and
+  the parts above, A2, A6 and E12 still describe the code as it runs. It would take the place of the first part above
+  and add no rule.] Which mechanism the researcher's bench result is about is a fact of the note and of the mechanisms
+  that sit. The decision as built does not hold that fact. Every run makes it again from the row of a reader's form
+  that the note is written under, and the bench rule, E12's line and the PI's own weighing all take it from there. In
+  p043 run 1 of 30 Nov (`p043_stable5_r1`) the comparator reader wrote the note's sentence as a reading against
+  another mechanism, and no reader gave circuit 2 a reading on the note that counts. So the rule was not armed, the
+  top pair came out 3 and 3, and the answer led with circuit 1. The seating call of that run had said that the note
+  supports the mechanism it merged into circuit 2, with a sentence found in the note; code dropped that, as it does
+  for every merged mechanism (A2). The proposal has four parts:
+  - **Said once, before any role (changes A2).** The seating call already reads the lab results and argues for no
+    mechanism. It says, for each result the bench note reports, which one mechanism that result shows a step of: a
+    circuit, by its rank, or a mechanism that still stands, by its id; or none. It copies the sentence word for word.
+    This is asked apart from what a standing mechanism "rests on". A mechanism that the question proposes and the
+    bench note supports is both, and as built the reply has one word for the two (in one saved run "question" took the
+    place of "bench"). "Rests on" keeps question, literature, other and artifact; for the order of seating a standing
+    mechanism rests on the bench results when a result is tied to it, and it then sits past the number of seats, as
+    now. Code makes a tie only when the sentence is found in the note (E3's matcher) and the mechanism named is a
+    circuit of the run or a standing mechanism that is not set aside as an artifact; a tie it does not make is said in
+    an objection. A standing mechanism that is the same as a circuit passes its tie to the circuit. The call is made
+    whenever the run has a bench note, also when no mechanism of the read-out still stands (as built it is made only
+    when one does).
+  - **Which mechanism the bench result supports (takes the place of the first part above).** One that the seating tied
+    to the note; or, as built, one for which a reader gives a reading in its favour that counts and rests on a passage
+    found in the note. Either is enough, and neither takes the other away: a reader that writes the note under another
+    mechanism, or does not read it, no longer disarms the rule. The advocate's own quote is still not enough. The rest
+    of E11 stands as written: what lets a choice of the other mechanism stand, the case of both or neither (the rule
+    says nothing), the challenger's test, Q9.
+  - **Kept with the decision, and said in words (changes the PI's material, A6).** The decision keeps, for each seated
+    mechanism, the sentences of the note tied to it and who tied them (the seating, a reader). In an asking the PI's
+    material says under such a mechanism, in a line code writes, that the researcher's bench result supports it, with
+    the sentence; the PI's prompt says that a mechanism is bench-backed when its text says so, where it now tells the
+    PI to look for a mark on a reader's row. (In p043 run 1 the PI wrote, in two of the askings it gave to circuit 1,
+    that neither mechanism had a reader's reading marked as resting on the bench note.) The decision's text, the
+    answer's material and the report say the same in one sentence: which mechanism the bench result supports, on which
+    sentence, and whether a reader read the note for it too.
+  - **E12's line (adds one reading to the order it prints).** Per reader the line prints one reading on the note that
+    counts: one for the first mechanism, then one against the second, as built; then, new, one that rests on a
+    sentence the seating tied to the first mechanism, or on a part of that sentence, whichever mechanism the reader
+    wrote it under, with that mechanism named. The three statements describe the experiment the sentence reports, so
+    they hold wherever the reading was written. (In p043 run 1 the comparator reader's statements were kept, on a part
+    of the tied sentence, with its reading against another mechanism; without this part the line would say there that
+    no reader said what the result leaves open.)
+
+  What the saved decisions say (read-only, no model asked: `bench_tie_guard.py` and `bench_tie_guard2.py` in
+  `runs/_probes/roles_rule_20261124/`, each with its `.out`). Of the 38 saved decisions of p064 and p043, 19 each, a
+  reader's reading names the mechanism the lab's result is about (p064: the grant circuit; p043: circuit 2), and no
+  other, in 37, and none in 1 (p043 run 1 of 30 Nov). The seating reply is saved for 31 of them: it marks that
+  mechanism (on p043 the standing mechanism that it merged into circuit 2) "bench" with a sentence found in the note,
+  and no other mechanism, in 30, and none in 1 (`p043_stable3_r3`: "question" in place of "bench"). The two misses are
+  in different runs: one or the other names the right mechanism in 31 of 31, and neither ever names another. An
+  advocate's brief quotes the note for another mechanism in 9 of the 38, in 1 of them not for the right one, and for
+  none in 1: the advocate stays out. With the bench rule applied again to the PI's replies as saved, the definition as
+  built gives back the saved order in 35 of the 38 and, in the three runs of 24 Nov saved before the rule, sets aside
+  the 7 askings named above. "Either" changes one decision more, p043 run 1 of 30 Nov: none of the 3 askings that went
+  to circuit 1 kept a basis against circuit 2, all 3 go to circuit 2 by the rule, and it is named in 6 of 6 (3 by the
+  PI, 3 by the rule). The seating alone gives the same orders as "either" in the 31 where its reply is saved. In the
+  18 saved decisions of p061, which has no bench note, no mechanism is tied under any definition, and no saved
+  decision has two tied mechanisms. For E12's line: the p064 note has two sentences for its one mechanism, and in 15
+  of the 16 decisions with a seating reply a reader's reading that counts rests on the one the seating did not copy
+  (in p064 run 2 of 30 Nov both readers that kept statements). So the tie is to the mechanism and not to the sentence,
+  and a reading written for the first mechanism is printed whatever sentence of the note it rests on. This says what
+  the definition does to those replies, not what a new run would give: the PI was not shown the tie.
+
+  Left to the user. (1) "Either", as proposed, or the seating alone. The seating alone is the plainer rule: one
+  source, and no reader in it. But the one time the seating missed, nothing else would have armed the rule, and no run
+  shows that asking apart from "rests on" ends that miss. With "either", both have to miss in the same run. (2)
+  Whether the readers are told the tie. Not proposed: a reader told which mechanism the note supports would write the
+  note there more often, and its reading would no longer be a second source of its own.
+
+  Limits. (1) Nothing of this ran. The guard reads replies given to the prompts as built, in which the seating was
+  asked about the mechanisms of the read-out only: never about a circuit itself, and never result by result. Whether
+  it ties a result to a circuit when asked, and to one mechanism only, is what the next nine-run take has to show,
+  with its mark written first (B9); `ruled_out` would go to 28 and has no pass until then. (2) The tie is the seating
+  call's judgement, as the merge is (A2): code checks that the sentence is in the note, not that it shows a step of
+  the mechanism (limit 2 above). One call would carry what three readers carry now, which is why a reader's reading
+  still counts. (3) How the note is cut into results is the call's own, and a result that shows a step two seated
+  mechanisms share goes to one of them. Neither case is in the saved runs: each note there is about one mechanism. (4)
+  It does not touch what else the take of 30 Nov showed: the answer of p043 run 2, whose "against" lacks the sentence
+  on what the bench result does not show (Q10), and the species a reader added in p064 run 1 (E12, limit 2). (5) It
+  makes the bench rule apply in every run that has a tie; it does not change how strong the rule is. Whether a result
+  that was only "seen together", or one from another species, should lead at all is E12's "left as it is", still the
+  user's. (6) p064 and p043 are development cases (B5), and the proposal was written after seeing their replies.
+
+  [would change: prompt `SEAT_SYSTEM`, `SEAT_USER`, `PAIR_SYSTEM`; code `decide.contenders`, `decide.bench_backed`,
+  `decide.mechanism_text`, `decide.rests_on`, `decide.decision_text`, `report.decision_section`, `runner._decide`;
+  `ruled_out` 28]
 - **E12. A bench result is true for what was seen, and weighed for what it means here.** (The user, 25 Nov 2026, on
   the fourth nine-run test: "p043 well...well honestly I"m not super sure about the bench result either? there's some
   ambiguity/uncertainity with all bench results.."; the wording was put to them before any code and approved the same
@@ -373,6 +465,8 @@ committed answer (through who has which job and the form a reply must take; pers
   circuit is never silent. (A guard: the 35 saved seating replies gave a "same as" in 69 of 213 rows, every one a
   plain number, and each of the 65 in a run with a saved decision named a circuit that sat, 23 Nov.) With fewer
   than two seated no decision is made, and an objection says so.
+  (A proposal of 30 Nov 2026, in E11 and not built: the seating call would also say which mechanism each result of the
+  bench note supports, a circuit included, and a mechanism merged into a circuit would pass that on to it.)
   [code: `decide.contenders`, `decide.seating_gaps`, `decide.seating_unread`, `runner._decide`; the seating call says which mechanism is the
   same as a circuit and what it rests on. Not checked by code: the merge itself and the label "artifact" are the
   seating call's judgement, so a bench-backed mechanism it merges into a circuit is argued by that circuit's
