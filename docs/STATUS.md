@@ -1584,7 +1584,8 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
               stands for 7ab1269 (`ruled_out` 26) on the mark of 18 Nov only. Nothing is merged, pushed or published,
               and the review of the whole branch stays owed before any merge. For the user, in decision 7(g): whether
               the decision should hold which mechanism the bench note backs as a fact settled once in a run, and not
-              by a reader's choice of cell. Not started; a rule first (SPEC).
+              by a reader's choice of cell. A rule for it was drafted, approved and built the same day (a298866,
+              `ruled_out` 28; no run made on it): decision 7(g).
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
@@ -1788,21 +1789,33 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    positive control; in r2 the answer's "against" lacks the sentence on what the bench result does not show. p064
    meets every part in 3 of 3, p061 has a JAK inhibitor first in 3 of 3, no answer of the nine runs calls first place
    or a mechanism firm, and "against" says what the bench result leaves open in 5 of 6 runs (0 of 6 on the old code).
-   `ruled_out` 27 has no pass. For the cause in p043 r1 a rule is drafted (30 Nov, the user: "Yes, draft it") and not
-   built: SPEC E11, "Proposed, not built: the bench note is tied to its mechanism once, at seating". The seating call
+   `ruled_out` 27 has no pass. For the cause in p043 r1 a rule was drafted (30 Nov, the user: "Yes, draft it";
+   124c6cb), approved the same day ("Build as written": the "either" definition, not the seating alone) and built:
+   a298866, `ruled_out` 28, SPEC E11, "The bench note is tied to its mechanism once, at seating". The seating call
    says which mechanism each result of the bench note supports, a circuit included, and a merged mechanism passes that
-   to its circuit; that tie or, as now, a reader's reading arms the bench rule; the PI is told in words; E12's line
-   prints a reader's statements on the tied sentence wherever the reader wrote them. It takes the place of E11's first
-   part and adds no rule. Read-only guards on the 38 saved decisions of p064 and p043
-   (`runs/_probes/roles_rule_20261124/bench_tie_guard.py`, `bench_tie_guard2.py`): the seating reply, saved for 31,
-   names the right mechanism in 30 and never another; the readers in 37 of 38; one or the other in every one; applied
-   to the PI's saved replies it changes one decision, p043 r1 of 30 Nov, where circuit 2 is then named in 6 of 6 (3 by
-   the rule). No model was asked and no run made; the seating was never yet asked about a circuit itself, so the build
-   would need its own nine-run take with a mark written first. It waits for the user's approval of the wording. Open,
-   for the user, and none started: E12's two points left as they are (a result only "seen together" has the standing
-   of one that tested the step; a response reported in patients for another mechanism does not come ahead of a bench
-   result from another species or tissue); the number checks that every stage shares still test substrings and read no
-   number written against its unit (E12, limit 3).
+   to its circuit; that tie or, as before, a reader's reading arms the bench rule; the PI is told in a line that code
+   writes ("Bench-backed:"); the decision's text and the report say which mechanism the bench result supports and on
+   which sentence; E12's line prints a reader's statements on the tied sentence wherever the reader wrote them. It
+   takes the place of E11's first part and adds no rule. Rule first and test first (16 new tests seen to fail before
+   the code; nine older stage tests of A7 given a seating reply with no tie, their assertions unchanged), read cold
+   twice before the commit, each finding fixed or declined with its reason in that commit's message (among the fixes:
+   the tie keeps the note's own words, one result is tied to one mechanism, a reply without its seats is asked for
+   again); 685 tests pass. Read-only guards on the saved decisions of p064 and p043
+   (`runs/_probes/roles_rule_20261124/bench_tie_guard.py`, `bench_tie_guard2.py` and, on the built code,
+   `bench_tie_guard3.py`): the seating reply, saved for 31 of the 38, names the right mechanism in 30 and never
+   another; the readers in 37 of 38; one or the other in every one; the built code makes the tie in 30 of the 31 and
+   refuses none, and applied to the PI's saved replies it changes first place in 4 of the 31: the three runs of 24 Nov
+   saved before the bench rule, and p043 r1 of 30 Nov, where circuit 2 is then named in 6 of 6 (3 by the rule). No
+   model was asked and no run was made on 28. All 31 saved replies are in the earlier form, so that the seating fills
+   the new list and ties a result to one mechanism, a circuit included, and that the PI reads the line, is shown by
+   tests on written replies alone. `ruled_out` 28 has no pass: its nine-run take needs the user's yes, with a mark
+   written first (B9). One choice that the reviews raised is the user's, and is built as "either" says: a reader's
+   reading that counts FOR another mechanism on the note makes both bench-backed, and the rule then says nothing for
+   that pair (SPEC E11, the tie's second part, (c)); the other way, in which the tie wins, would make a wrong tie
+   decisive; no saved decision has the case. Open, for the user, and none started: E12's two points left as they are
+   (a result only "seen together" has the standing of one that tested the step; a response reported in patients for
+   another mechanism does not come ahead of a bench result from another species or tissue); the number checks that
+   every stage shares still test substrings and read no number written against its unit (E12, limit 3).
 
 ## Data hygiene
 
