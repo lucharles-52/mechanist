@@ -305,6 +305,36 @@ def quoted_passage(quote, cap: int = 800) -> str:
     return " ... ".join(_quote_parts(quote))[:cap]
 
 
+def found_passages(quote, text, cap: int = 800) -> list[str]:
+    """The passages a quote holds (`_quote_parts`), each in the words of the TEXT it is found in: the text's own
+    words from the first the passage touches to the last, without the quote marks around them or the punctuation
+    that closes them. A model copies a passage in its own case and spelling ("TNF-alpha" for "TNF-α") and the
+    matcher reads past punctuation ("25-fold" is found in "2.5-fold"), so what is printed as the source's words is
+    taken from the source. The parts are looked for in order, as `basis_quote` does; [] when one is not there. A
+    passage longer than `cap` characters is cut at a word."""
+    src = html.unescape(str(text or ""))
+    at_src = [i for i, c in enumerate(src) for _ in _squash(c)]  # for each character compared, where it stands in src
+    body = "".join(_squash(c) for c in src)
+    if body != _squash(src):  # the text does not fold character by character: no position can be trusted
+        return []
+    out, at = [], 0
+    for part in _quote_parts(quote):
+        want = _squash(part)
+        at = body.find(want, at) if want else -1
+        if at < 0:
+            return []
+        a, b = at_src[at], at_src[at + len(want) - 1]
+        at += len(want)
+        while a > 0 and not src[a - 1].isspace():
+            a -= 1
+        while b + 1 < len(src) and not src[b + 1].isspace():
+            b += 1
+        s = " ".join(src[a:b + 1].split()).strip("\"'“”‘’").rstrip(".,;:").rstrip("\"'”’")
+        head = s[:cap + 1]
+        out.append(s if len(s) <= cap else head.rsplit(" ", 1)[0] if " " in head else head[:cap])
+    return out
+
+
 def _paper_bodies(result_ids, results: dict) -> list[str]:
     """The abstract sentences of each paper the literature results hold, one text per paper. The search's own text is
     not used: its header carries the model's query and the hit count, and a title is not a finding."""

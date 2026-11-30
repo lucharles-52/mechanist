@@ -164,25 +164,134 @@ def seating_unread(entries: list[dict], seating, circs: list[dict]) -> list[tupl
     out = []
     for e in eligible(entries):
         v = (got.get(_id(e["id"])) or {}).get("same_as")
-        if v is None or v is False or (isinstance(v, int | float) and not isinstance(v, bool) and v == 0):
-            continue
-        if isinstance(v, str) and v.strip().lower() in _NO_SAME:
-            continue
-        if _circuit(v) not in ranks:
+        if not _none(v) and _circuit(v) not in ranks:
             out.append((e["id"], short(v, 60)))
     return out
 
 
-def contenders(circs: list[dict], entries: list[dict], seating: dict, cap: int, lab: str = "", question: str = ""
-               ) -> tuple[list[dict], list[dict]]:
+def _none(v) -> bool:
+    """A2. "No circuit" or "no mechanism" as a reply writes it: nothing, 0, false, "none", "n/a"."""
+    if v is None or v is False or (isinstance(v, int | float) and not isinstance(v, bool) and v == 0):
+        return True
+    return isinstance(v, str) and v.strip().lower() in _NO_SAME
+
+
+def _bare(passage) -> str:
+    """A sentence as it is written between quote marks: without the full stop that ends it."""
+    return str(passage or "").strip().rstrip(".").rstrip()
+
+
+def _once(passages) -> list[str]:
+    """Each passage once, by its words (`_plain`), in the order given; one with no word is left out."""
+    seen, out = set(), []
+    for x in passages:
+        k = _plain(x)
+        if k and k not in seen:
+            seen.add(k)
+            out.append(x)
+    return out
+
+
+_NO_TIE = re.compile(r"(?:none|neither|no\s+(?:mechanism|circuit))\b", re.IGNORECASE)
+_MARKS = "\"'\u201c\u201d\u2018\u2019"
+
+
+def _supports(v):
+    """E11. The mechanism a tie names, as loosely as a reply spells it: a list of one is its item, quote marks and
+    a closing full stop are dropped, and so is "mechanism" or "entry" before an id. None for "none" as a reply
+    writes it, also in a sentence ("none of them", "neither", "no mechanism") and as an empty list. Anything else
+    is given back as written, for `bench_ties` to read as a rank or an id or to refuse."""
+    if isinstance(v, list) and len(v) <= 1:
+        v = v[0] if v else None
+    if not isinstance(v, str):
+        return None if _none(v) else v
+    t = re.sub(r"^(?:mechanism|entry)\s+", "", v.strip().strip(_MARKS).rstrip(".,;:!").strip(_MARKS).strip(),
+               flags=re.IGNORECASE)
+    return None if _none(t) or _NO_TIE.match(t) else t
+
+
+def bench_ties(said, seating, circs: list[dict], entries: list[dict], lab: str = "") -> tuple[dict, list[str]]:
+    """E11, A2. The bench note tied to its mechanism once, at seating, before any role argues. `said` is the seating
+    reply's own list: for each result of the note the sentence that reports it and the ONE mechanism it shows a step
+    of (a circuit by its rank, a standing mechanism by its id, or none; `_supports` reads what was written). Code
+    makes a tie when the sentence is found in the note (E3) and the mechanism is a circuit of the run or a standing
+    mechanism the seating did not set aside as an artefact. The sentence kept is the note's own words
+    (`inv.found_passages`), each part of a quote joined by "..." as a sentence of its own. One result is tied to one
+    mechanism, and the first tie stands: a sentence that is one already tied to another mechanism, a part of it, or
+    a longer passage that holds it (`_rests_on_one`) is that result again, and its tie is not made (a circuit and a
+    mechanism the seating merged into it are one mechanism here). For the same mechanism a part of a sentence it
+    holds adds nothing. A reply in the earlier form, where a standing mechanism's own row says that it rests on
+    "bench" with a passage found in the note, is read as a tie of that passage to that mechanism, after the reply's
+    own list (so the list decides where the two disagree). Returns (the sentences tied, by circuit rank or entry
+    id; one sentence for each tie that was given and not made, with why). "None" is no tie, and nothing is said of
+    it; a result given with no "supports" at all is said."""
+    ranks = {_circuit(c.get("rank")) for c in circs or []} - {None}
+    stand = {_id(e["id"]): e["id"] for e in eligible(entries)}
+    rows = _seating(seating)
+    given = [x for x in (said if isinstance(said, list) else []) if isinstance(x, dict)]
+    given += [{"sentence": rows[i].get("passage"), "supports": i} for i in stand
+              if i in rows and _word(rows[i].get("rests_on")) == "bench" and _in_text(rows[i].get("passage"), lab)]
+    ties, notes, taken = {}, [], []  # taken: each sentence tied, with the mechanism that holds it
+
+    def label(target):
+        return f"circuit {target}" if isinstance(target, int) else target
+
+    def home(target):  # the circuit a standing mechanism was merged into (as `contenders` merges it), else itself
+        n = None if isinstance(target, int) else _circuit((rows.get(_id(target)) or {}).get("same_as"))
+        return n if n in ranks else target
+    for x in given:
+        quote = f' ("{short(x.get("sentence"))}")'
+        if "supports" not in x:
+            if _plain(x.get("sentence")):
+                notes.append(f"The seating reply gave a result of the lab results{quote} without saying which mechanism "
+                             "it supports, so it was tied to none.")
+            continue
+        to = _supports(x["supports"])
+        if to is None:
+            continue
+        n = _circuit(to)
+        target = n if n in ranks else stand.get(_id(to))
+        if target is None:
+            notes.append(f'The seating tied a result of the lab results{quote} to "{short(to, 60)}", and that tie was '
+                         "not made: it names no circuit of the run and no mechanism that still stands.")
+            continue
+        head = f"The seating tied a result of the lab results to {label(target)}, and that tie was not made: "
+        ok, why = inv.basis_quote("bench", x.get("sentence"), [], {}, lab)
+        if not ok:
+            notes.append(f"{head}{why if (lab or '').strip() else 'the researcher gave no lab results'}{quote}.")
+            continue
+        if isinstance(target, str) and _word((rows.get(_id(target)) or {}).get("rests_on")) in ARTIFACT_WORDS:
+            notes.append(f"{head}the same reply has {target} set aside as an artefact{quote}.")
+            continue
+        for s in inv.found_passages(x.get("sentence"), lab) or [_bare(inv.quoted_passage(x.get("sentence")))]:
+            other = next((h for t, h in taken if h != home(target) and _rests_on_one(s, [t])), None)
+            if other is not None:
+                notes.append(f"{head}that result is already tied to {label(other)}, and one result is tied to one "
+                             f'mechanism ("{short(s)}").')
+            elif not any(h == home(target) and _plain(t) != _plain(s) and f" {_plain(s)} " in f" {_plain(t)} "
+                         for t, h in taken):  # a part of a sentence this mechanism already holds adds nothing
+                taken.append((s, home(target)))
+                ties[target] = _once(ties.get(target, []) + [s])
+    return ties, notes
+
+
+def contenders(circs: list[dict], entries: list[dict], seating: dict, cap: int, lab: str = "", question: str = "",
+               ties: dict | None = None) -> tuple[list[dict], list[dict]]:
     """A2. Every circuit sits, in rank order; then the standing mechanisms that are not one of the circuits, those
     resting on the bench results first, then those the question proposed, then the literature's, then the rest, in
     the seats left up to `cap`; a mechanism resting on the bench results sits even past it. The seating reply says
     which circuit a mechanism repeats (a number, or "circuit 2"; nothing else is read as one) and what it rests on;
-    "bench" and "question" count only with a passage found in that text. A mechanism the reply leaves out sits as
-    "other". An explanation that is not biology ("artifact") does not sit. Returns (seated, not seated)."""
+    "question" counts only with a passage found in the question. A mechanism rests on the bench results when the
+    seating tied a result of the bench note to it (`ties`, from `bench_ties`; E11), whatever else its row says, and
+    also when the reply gave it no row. A mechanism the reply leaves out sits as "other" otherwise. An explanation
+    that is not biology ("artifact") does not sit. Every seated mechanism keeps the sentences tied to it ("tied"; a
+    circuit also those of the mechanisms merged into it). Called without `ties`, the seating rows are read for them
+    (a reply in the earlier form). Returns (seated, not seated)."""
+    if ties is None:
+        ties = bench_ties([], seating, circs, entries, lab)[0]
     seated = [{"key": "", "source": "circuit", "rank": c.get("rank"), "entry": "", "title": _s(c.get("title"), 300),
-               "summary": _s(c.get("summary"), 1500), "rests_on": "", "entries": []} for c in circs or []]
+               "summary": _s(c.get("summary"), 1500), "rests_on": "", "entries": [],
+               "tied": list(ties.get(_circuit(c.get("rank"))) or [])} for c in circs or []]
     by_rank = {_circuit(c["rank"]): c for c in seated}
     by_id, extra, out = _seating(seating), [], []
     for e in eligible(entries):
@@ -191,19 +300,21 @@ def contenders(circs: list[dict], entries: list[dict], seating: dict, cap: int, 
         same = by_rank.get(n) if n is not None else None
         rests = _word(s.get("rests_on"))
         rests = ARTIFACT if rests in ARTIFACT_WORDS else rests
-        if rests == "bench" and not _in_text(s.get("passage"), lab):
-            rests = "other"
         if rests == "question" and not _in_text(s.get("passage"), question):
             rests = "other"
-        rests = rests if rests in RESTS or rests == ARTIFACT else "other"
+        # "bench" is no word of the form: a tie gives that standing, and a row that says it without one gives none
+        rests = rests if rests in RESTS[1:] or rests == ARTIFACT else "other"
         if rests == ARTIFACT:
             out.append({"entry": e["id"], "claim": _s(e.get("claim"), 300), "rests_on": ARTIFACT})
             continue
+        mine = list(ties.get(e["id"]) or [])
         if same is not None:
             same["entries"].append(e["id"])
+            same["tied"] = _once(same["tied"] + mine)  # a merged mechanism passes its tie to its circuit
             continue
         extra.append({"key": "", "source": "readout", "rank": None, "entry": e["id"], "title": _s(e.get("claim"), 300),
-                      "summary": _s(e.get("because"), 1500), "rests_on": rests, "entries": [e["id"]]})
+                      "summary": _s(e.get("because"), 1500), "rests_on": "bench" if mine else rests,
+                      "entries": [e["id"]], "tied": mine})
     extra.sort(key=lambda c: RESTS.index(c["rests_on"]))
     room = max(0, cap - len(seated))
     sit = [c for n, c in enumerate(extra) if n < room or c["rests_on"] == "bench"]
@@ -504,8 +615,10 @@ def check_challenge(raw, leader: str, keys: list[str], pool, results: dict, lab:
             "note": note}
 
 
-def _has(basis: str, winner: str, loser: str, briefs: dict, readings: list[dict], challenge: dict | None) -> str:
-    """"" when the winner may rest on this basis, else why not."""
+def _has(basis: str, winner: str, loser: str, briefs: dict, readings: list[dict], challenge: dict | None,
+         tied: dict | None = None) -> str:
+    """"" when the winner may rest on this basis, else why not. "bench" holds also for a winner the seating tied a
+    result of the bench note to (`tied`, E11): the PI is told that such a mechanism is bench-backed."""
     won = set((briefs.get(winner) or {}).get("grounds") or [])
     live = [r for r in readings or [] if r.get("counts")]
     ch = challenge if challenge and challenge.get("counts") else {}
@@ -513,10 +626,11 @@ def _has(basis: str, winner: str, loser: str, briefs: dict, readings: list[dict]
         return ""
     if basis in KNOWN:  # a found passage of that kind: for the winner, or against the loser's involvement (E3);
         # "shared with the comparator" (against, on "specific") is not against it, whatever the reading rests on (E6)
-        if basis in won or any(r.get("by") == basis and ((r["key"] == winner and r["reading"] == "for")
-                                                         or (r["key"] == loser and r["reading"] == "against"
-                                                             and r.get("aspect") != "specific"))
-                               for r in live):
+        if basis in won or (basis == "bench" and (tied or {}).get(winner)) or any(
+                r.get("by") == basis and ((r["key"] == winner and r["reading"] == "for")
+                                          or (r["key"] == loser and r["reading"] == "against"
+                                              and r.get("aspect") != "specific"))
+                for r in live):
             return ""
         return f"no found passage of that kind for {winner} or against {loser} (shared with the comparator is not against it)"
     if basis == "data_for":
@@ -544,12 +658,26 @@ def _has(basis: str, winner: str, loser: str, briefs: dict, readings: list[dict]
 RULED = "E11"  # the mark of a reply whose asking the bench rule decided; a rule's id is never shown to a model or a reader
 
 
-def bench_backed(key: str, readings) -> bool:
-    """E11. Whether the researcher's bench result supports this mechanism: a reader (A4) gave a reading in its favour
-    that counts and rests on a passage found in the bench note. Its advocate's own quote of the note is not enough:
-    an advocate argues one side and weighs nothing (A3)."""
-    return any(r.get("counts") and r.get("key") == key and r.get("reading") == "for" and r.get("by") == "bench"
-               for r in readings or [])
+def tied(contenders) -> dict[str, list[str]]:
+    """E11. The sentences of the bench note that the seating tied to each seated mechanism, by seat: those with one.
+    Empty for a decision saved before the seating tied the note."""
+    return {c["key"]: list(c["tied"]) for c in contenders or [] if isinstance(c, dict) and c.get("key") and c.get("tied")}
+
+
+def backing(key: str, readings, tied: dict | None = None) -> list[dict]:
+    """E11. What makes the researcher's bench result support this mechanism, in order: each sentence of the note the
+    seating tied to it ("by": "seating"), then each reading in its favour by a reader (A4) that counts and rests on
+    a passage found in the note ("by": the reader), with that passage. Either is enough. Its advocate's own quote of
+    the note is neither: an advocate argues one side and weighs nothing (A3)."""
+    out = [{"sentence": _bare(s), "by": "seating"} for s in (tied or {}).get(key) or []]
+    return out + [{"sentence": _bare(r.get("passage")), "by": r.get("reader") or ""} for r in readings or []
+                  if r.get("counts") and r.get("key") == key and r.get("reading") == "for" and r.get("by") == "bench"]
+
+
+def bench_backed(key: str, readings, tied: dict | None = None) -> bool:
+    """E11. Whether the researcher's bench result supports this mechanism (`backing`): the seating tied a result of
+    the bench note to it, or a reader gave a reading in its favour that counts and rests on the note."""
+    return bool(backing(key, readings, tied))
 
 
 def _against(key: str, readings, challenge: dict | None) -> set[str]:
@@ -586,12 +714,13 @@ def choice(x) -> str:
 
 
 def check_pair(raw, a: str, b: str, briefs: dict, readings: list[dict], challenge: dict | None = None,
-               src: str | None = None, known=()) -> dict:
+               src: str | None = None, known=(), tied: dict | None = None) -> dict:
     """A6. One pair as the PI decided it, a in the first seat: the winner, and the bases that hold. A reply with no
     winner, or with no basis left, decides nothing. With `src` (what the PI was shown), the PI's own sentences keep
     only numbers found there and result ids the run has (E10).
 
-    E11. When the bench result supports one of the two and not the other (`bench_backed`), a choice of the other
+    E11. When the bench result supports one of the two and not the other (`bench_backed`; `tied` holds the seating's
+    ties by seat), a choice of the other
     stands only when one of its bases that hold carries evidence against the bench-backed one (`_against`). Otherwise
     the asking goes to the bench-backed mechanism on "bench", marked "rule", and "chose" keeps what the PI chose and
     the bases that held; its "why", "flip" and dropped bases stay as the PI gave them, so they argue for the
@@ -608,14 +737,14 @@ def check_pair(raw, a: str, b: str, briefs: dict, readings: list[dict], challeng
     for x in dict.fromkeys(_word(x) for x in named if x):
         if x not in BASES or not winner:
             continue
-        why = _has(x, winner, loser, briefs, readings, challenge)
+        why = _has(x, winner, loser, briefs, readings, challenge, tied)
         if why:
             dropped.append({"basis": x, "why": why})
         else:
             kept.append(x)
     out = {"a": a, "b": b, "winner": winner, "basis": kept, "dropped": dropped, "why": said(raw.get("why"), 800),
            "flip": said(raw.get("flip"), 600), "counts": bool(winner and kept), "story_alone": kept == ["story"]}
-    if (winner and bench_backed(loser, readings) and not bench_backed(winner, readings)
+    if (winner and bench_backed(loser, readings, tied) and not bench_backed(winner, readings, tied)
             and not set(kept) & _against(loser, readings, challenge)):
         out.update(winner=loser, basis=["bench"], counts=True, story_alone=False, rule=RULED,
                    chose={"winner": winner, "basis": kept, "story_alone": kept == ["story"]})
@@ -873,6 +1002,48 @@ COUNT_SAYS = ("The count of askings says that the comparison came out the same e
               "mechanism is right.")  # E12
 
 
+def backed_words(decision: dict, nm=str) -> list[str]:
+    """E11. One sentence for each seated mechanism the researcher's bench result supports (`backing`): which
+    mechanism, on which sentence of the note, whether the result was tied to it at seating, and which readers gave a
+    reading of the note for it that counts, or that none did. For the decision's text (the answer's material) and
+    for the report, so in the reader's words: nobody outside the build knows what "the seating" is. [] for a
+    decision saved before the note was tied at seating (no contender keeps a "tied"): what was not recorded is not
+    said."""
+    d = decision if isinstance(decision, dict) else {}
+    cs = [c for c in d.get("contenders") or [] if isinstance(c, dict)]
+    if not any("tied" in c for c in cs):
+        return []
+    held, out = tied(cs), []
+
+    def quoted(sentences):
+        return "; ".join(f'"{s}"' for s in _once(sentences))
+    for c in cs:
+        rows = backing(c.get("key"), d.get("readings"), held)
+        if not rows:
+            continue
+        seat, read = [r["sentence"] for r in rows if r["by"] == "seating"], [r for r in rows if r["by"] != "seating"]
+        who = list(dict.fromkeys(READER_WORDS.get(r["by"], r["by"] or "a reader") for r in read))
+        who = " and ".join(x for x in (", ".join(who[:-1]), who[-1] if who else "") if x)
+        head = f"The researcher's bench result supports {nm(c.get('key'))}: "
+        if seat:
+            out.append(f"{head}it was tied to that mechanism when the mechanisms were seated, before any role argued, "
+                       f"on {quoted(seat)}"
+                       + (f"; {who} read the lab results for it too." if read else
+                          "; no reader gave a reading of the lab results for it that counts." if "readings" in d else "."))
+        else:
+            on = quoted(r["sentence"] for r in read)
+            out.append(f"{head}{who} read the lab results for it" + (f", on {on}" if on else "")
+                       + "; no result was tied to it when the mechanisms were seated.")
+    return out
+
+
+def _rests_on_one(passage, sentences) -> bool:
+    """E12. Whether a passage rests on one of these sentences: the same words, a part of it, or a longer passage
+    that holds it (whole words in a row, by `_plain`)."""
+    p = _plain(passage)
+    return bool(p) and any(t and (f" {p} " in f" {t} " or f" {t} " in f" {p} ") for t in (_plain(s) for s in sentences))
+
+
 def left_open(scope, say=str) -> str:
     """E12. A reader's three statements about a bench result, written out: the system it was seen in, its design
     with what that design shows (`DESIGNS`), and what it does not show in this disease. A statement the reader left
@@ -912,10 +1083,14 @@ def rests_on(decision: dict, nm=str, on=str, say=str) -> list[str]:
     kept it, or the bench rule decided an asking): for each reader with a reading that counts and rests on the note,
     for the first mechanism or against the second's involvement (the two readings the bench basis holds on, `_has`),
     what it said the bench result leaves open (`left_open`), with the passage the statements describe; or that it
-    did not say. Per reader one reading: one for the first before one against the second, and of several the first
-    that keeps a statement (`says`), else the first with a statement that was not kept. And that no reader read the
-    note so, when the basis came from the first's advocate's brief alone. A decision saved without its readings says
-    nothing of the readers. [] where the decision states no first place: no order, nothing confirmed, or the top two
+    did not say. Then (E11) a reading that rests on a sentence tied to the first mechanism at seating, on a part of
+    it or on a longer passage that holds it, whichever mechanism and aspect the reader wrote it under: its statements
+    describe the same experiment, so they are given, with that mechanism named and how the reader read the passage
+    there ("against" on what is specific to the disease is written as shared with the comparator, which it is, and
+    not as against the mechanism: A4, E6). Per reader one reading: one for the first before one against the second
+    before one of the third kind, and of several the first that keeps a statement (`says`), else the first with a
+    statement that was not kept. And that no reader read the note so, when the basis came from the tie at seating or
+    from the first's advocate's brief alone. A decision saved without its readings says nothing of the readers. [] where the decision states no first place: no order, nothing confirmed, or the top two
     not separated."""
     d = decision or {}
     own, ruled = first_named(d)
@@ -938,14 +1113,31 @@ def rests_on(decision: dict, nm=str, on=str, say=str) -> list[str]:
         return out
     read: dict[str, list[dict]] = {}
     live = [r for r in d.get("readings") or [] if r.get("counts") and r.get("by") == "bench"]
-    for r in ([r for r in live if r.get("key") == x and r.get("reading") == "for"]
-              + [r for r in live if r.get("key") == y and r.get("reading") == "against" and r.get("aspect") != "specific"]):
+    two = ([r for r in live if r.get("key") == x and r.get("reading") == "for"]
+           + [r for r in live if r.get("key") == y and r.get("reading") == "against" and r.get("aspect") != "specific"])
+    held = tied(d.get("contenders")).get(x) or []  # E11: the sentences tied to the first mechanism at seating
+    seated = f"the result tied to {nm(x)} when the mechanisms were seated"
+    other = [r for r in live if not any(r is q for q in two) and _rests_on_one(r.get("passage"), held)]
+    for r in two + other:
         read.setdefault(r.get("reader") or "", []).append(r)
     for who, rows in read.items():
         r = next((r for r in rows if says(r.get("scope"))), None) or next(
             (r for r in rows if isinstance(r.get("scope"), dict) and r["scope"].get("dropped")), rows[0])
         reader = READER_WORDS.get(who, who or "a reader")
         against = r.get("reading") == "against"
+        if any(r is q for q in other):  # written under another mechanism or aspect: said, with how it was read there
+            # a reading that counts is for or against; "against" on "specific" is shared with the comparator
+            how = (f"under {nm(r.get('key'))} as shared with the comparator, not against its involvement"
+                   if against and r.get("aspect") == "specific" else
+                   f"{'against' if against else 'for'} {nm(r.get('key'))}")
+            if isinstance(r.get("scope"), dict) and (says(r["scope"]) or r["scope"].get("dropped")):
+                out.append(f"What the bench result leaves open, as {reader} gave it"
+                           + (f" of the passage \"{r['passage']}\"" if r.get("passage") else "")
+                           + f", from {seated}, which it read {how}: {left_open(r['scope'], say)}")
+            else:
+                out.append(f"{reader[0].upper()}{reader[1:]} read the bench result {how}, on a passage from {seated}, "
+                           "and did not say what it leaves open.")
+            continue
         if isinstance(r.get("scope"), dict) and (says(r["scope"]) or r["scope"].get("dropped")):
             out.append(f"What the bench result leaves open, as {reader} gave it"
                        + (f" of the passage \"{r['passage']}\"" if r.get("passage") else "")
@@ -1122,10 +1314,18 @@ def own_counts(decision: dict) -> str:
 
 
 def mechanism_text(c: dict, brief: dict, readings: list[dict]) -> str:
-    """One mechanism as the PI sees it in a pair: its advocate's brief (each step FOUND or argued) and the readers'
-    readings (each COUNTS or not, with why not)."""
+    """One mechanism as the PI sees it in a pair: whether the bench result supports it (a line that begins
+    "Bench-backed:", E11), its advocate's brief (each step FOUND or argued) and the readers' readings (each COUNTS or
+    not, with why not)."""
     brief = brief or {}
-    L = [f"{c.get('title', '')}", c.get("summary") or "", f"Strongest version: {brief.get('version') or '(no brief)'}"]
+    # E11: code says which mechanism the bench result supports, so that the PI does not have to work it out from the
+    # readers' rows: the sentences the seating tied to it and those a reader read for it, each once
+    backed = backing(c.get("key"), readings, {c.get("key"): c.get("tied") or []})
+    on = "; ".join(f'"{s}"' for s in _once(r["sentence"] for r in backed))
+    L = [f"{c.get('title', '')}", c.get("summary") or "",
+         ("Bench-backed: the researcher's bench result supports this mechanism" + (f", on {on}" if on else "") + ".")
+         if backed else "",
+         f"Strongest version: {brief.get('version') or '(no brief)'}"]
     for s in brief.get("steps") or []:
         tag = (f"FOUND, {s['known_by']}: \"{s['passage']}\"" if s["known_by"] in KNOWN else
                "argued" + (f" ({s['note']})" if s.get("note") else ""))
@@ -1371,6 +1571,7 @@ def decision_text(decision: dict) -> str:
                      + (f" | level with {', '.join(nm(o) for o in g if o != k)} (the pairs did not order them)" if g else "")
                      + (f" | rests on: {', '.join(b['grounds'])}" if b.get("grounds") else "")
                      + (f" | prediction: {say(b['prediction'])}" if b.get("prediction") else ""))
+    lines += backed_words(decision, nm)  # E11: which mechanism the bench result supports, and who tied it to it
     f = decision.get("first") or {}
     if order and out:  # A7: a seated mechanism was compared with nothing; who leads is said as the top pair's askings went
         lines.append(f"FIRST PLACE IS OPEN: {len(order)} of the {len(order) + len(out)} seated mechanisms were compared. "

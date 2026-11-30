@@ -177,7 +177,18 @@ STAGE_VERSIONS: dict[str, int] = {
     # The order changes nowhere; the record's "firm" keeps its one meaning, every asking went to the first. The
     # numbers the bench note states may stand in the answer: they are a source for its number check (SPEC E12, Q10,
     # 2026-11-25; reworked after two cold reviews, 2026-11-30).
-    "ruled_out": 27,
+    # the bench note is tied to its mechanism once, at seating, before any role argues: the seating call says for each
+    # result of the note which one mechanism it shows a step of (a circuit, a standing mechanism, or none), word for
+    # word, and is made whenever the run has a bench note and two circuits sit, also with no standing mechanism. Code
+    # makes a tie only where the sentence is in the note and the mechanism sits or still stands, one sentence to one
+    # mechanism, and says each tie it did not make and when none was made. A mechanism is bench-backed when the seating
+    # tied a result to it or a reader read the note for it (either; until now a reader alone), so a reader that files
+    # the note under another mechanism no longer disarms the bench rule. The decision keeps the ties with each seated
+    # mechanism; the PI's material says "Bench-backed:" in a line code writes; the decision's text, the answer's
+    # material and the report say which mechanism the bench result supports and who tied it; "What first place rests
+    # on" also gives a reader's statements kept on a tied sentence under another mechanism (SPEC E11, A2, E12;
+    # 2026-11-30).
+    "ruled_out": 28,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

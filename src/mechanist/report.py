@@ -873,6 +873,9 @@ def decision_section(ctx: dict) -> list[str]:
     if d.get("order") and level:
         L += [('Mechanisms marked "=" are level: the pairs between them did not order them, and their order in the '
                "table decides nothing."), ""]
+    backed = decide.backed_words(d, name)  # E11: which mechanism the bench result supports, and who tied it to it
+    if backed:
+        L += ([] if L[-1] == "" else [""]) + ["**The bench result.** " + " ".join(backed), ""]
     # E11: said once, and only where it decided: a reply that stands, or an asking of first place
     if any(x.get("rule") for x in list(decide.latest_replies(d.get("decisions")).values()) + decide.first_rows(d)):
         L += [("**The bench rule.** Between a mechanism that the lab's bench result supports and one that it does not, a "

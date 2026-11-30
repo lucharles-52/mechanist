@@ -2277,34 +2277,59 @@ class Runner:
             return {}, [], []
         lab, question = self.cfg.lab_results, self._question_text(ctx)
         standing, seating, sobjs = decide.eligible(entries), None, []
-        if standing:  # A2: asked whenever a mechanism still stands, also with no circuit to compare it with
+        has_note, said, called = bool((lab or "").strip()), [], False
+        # A2: asked whenever a mechanism still stands, also with no circuit to compare it with; and (E11) whenever the
+        # run has a bench note and two circuits sit, to say which mechanism each result of the note shows a step of
+        if standing or (has_note and len(circs) >= 2):
+            called = True
             user = agents.SEAT_USER.format(
                 question=question or "(none given)",
                 circuits="\n".join(f"{c.get('rank')}: {c.get('title', '')}. {str(c.get('summary', ''))[:800]}"
                                    for c in circs) or "(none)",
-                entries="\n".join(f"{e['id']}: {e['claim']} | {str(e.get('because', ''))[:400]}" for e in standing),
+                entries="\n".join(f"{e['id']}: {e['claim']} | {str(e.get('because', ''))[:400]}"
+                                  for e in standing) or "(none)",
                 lab=agents.lab_text(lab))
             asked = max(1, self.cfg.decide_reads)
             for n in range(asked):  # a reply that cannot be read is asked for again, a fresh draw (L4) each time
-                seating = agents.seat(self.llm, "decide:seat" + (f":draw{n + 1}" if n else ""), user, draw=n)
-                if seating is not None:
+                reply = agents.seat(self.llm, "decide:seat" + (f":draw{n + 1}" if n else ""), user, draw=n,
+                                    seats=bool(standing))
+                if reply is not None:
+                    seating, said = reply["seats"], reply["bench"]
                     break
+        # E11: the bench note tied to its mechanism once, here, before any role argues; code makes each tie
+        ties, notes = decide.bench_ties(said, seating or {}, circs, entries, lab)
+        if called:
+            def named(ids):
+                return "; ".join(f'{e["id"]} ("{decide.short(e.get("claim"))}")' for e in standing if e["id"] in ids)
+
+            def taken(n):
+                return (f'{"it is" if n == 1 else "each is"} taken as "other": not merged into a circuit, no standing '
+                        "from the bench results or the question, not set aside as an artefact")
             gaps = decide.seating_gaps(entries, seating)
-            who = "; ".join(f'{e["id"]} ("{decide.short(e.get("claim"))}")' for e in standing if e["id"] in gaps)
-            taken = (f'{"it is" if len(gaps) == 1 else "each is"} taken as "other": not merged into a circuit, no '
-                     f"standing from the bench results or the question, not set aside as an artefact")
             if seating is None:  # a seat given without the seating call is never silent
-                sobjs.append(f"The seating could not be read ({asked} draw{'' if asked == 1 else 's'}), so the "
-                             f"standing mechanisms were placed without it: {who}; {taken}.")
+                sobjs.append(f"The seating could not be read ({asked} draw{'' if asked == 1 else 's'})"
+                             + (f", so the standing mechanisms were placed without it: {named(gaps)}; "
+                                f"{taken(len(gaps))}." if standing else "."))
             else:
                 if n:  # draws, not replies: each draw has the JSON helper's one retry
                     sobjs.append(f"The seating is draw {n + 1}: the {n} before it could not be read.")
-                if gaps:
-                    sobjs.append(f"The seating reply left out {who}; {taken}.")
+                bare = [i for i in gaps if not ties.get(i)]
+                held = [i for i in gaps if ties.get(i)]  # left out of the seats, and a result tied to it: it keeps it
+                if bare:
+                    sobjs.append(f"The seating reply left out {named(bare)}; {taken(len(bare))}.")
+                if held:
+                    sobjs.append(f"The seating reply left out {named(held)} of its seats and tied a result of the lab "
+                                 f"results to {'it: it sits' if len(held) == 1 else 'each: each sits'} on that result, "
+                                 "not merged into a circuit.")
                 sobjs += [(f'The seating reply\'s "same as" for {eid} ("{wrote}") names no seated circuit, so it was '
                            "not merged into one and is placed as a mechanism of its own.")
                           for eid, wrote in decide.seating_unread(entries, seating, circs)]
-        seated, unseated = decide.contenders(circs, entries, seating or {}, self.cfg.decide_contenders, lab, question)
+            sobjs += notes
+            if has_note and not ties:  # said, so that a rule that is not armed by the seating is never silent
+                sobjs.append("No result of the lab results was tied to a mechanism at seating, so the bench rule holds "
+                             "only for a mechanism that a reader reads the lab results for.")
+        seated, unseated = decide.contenders(circs, entries, seating or {}, self.cfg.decide_contenders, lab, question,
+                                             ties=ties)
         if len(seated) < 2:
             return {}, [], sobjs + [(f"No decision was made: fewer than two mechanisms were seated ({len(seated)}), so "
                                      f"there was nothing to compare.")]
@@ -2426,7 +2451,8 @@ class Runner:
                     challenge=agents.PAIR_CHALLENGE.format(challenge=decide.challenge_as_seen(challenge, a, b, named))
                     if challenge else "")
                 reply = agents.decide_pair(self.llm, f"{tag}:{a}:{b}" + (f":again{again}" if again else ""), user, draw=again)
-                return decide.check_pair(reply, a, b, briefs, readings, challenge, src=user, known=pool())
+                return decide.check_pair(reply, a, b, briefs, readings, challenge, src=user, known=pool(),
+                                         tied=decide.tied(seated))
             with ThreadPoolExecutor(max_workers=max(1, self.cfg.thread_workers)) as ex:
                 return list(ex.map(one, pairs))
         heard = [k for k in keys if k not in unheard]

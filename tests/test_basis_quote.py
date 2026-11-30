@@ -202,3 +202,24 @@ def test_the_ledger_check_without_the_results_lets_no_paper_contradict():
             "quote": "Blocking X in dermal fibroblasts did not change Y secretion."}]
     inv.check_accounting(acc, ["L1"], {"R0001", "R0002"}, {"R0002"})
     assert acc[0]["verdict"] == "set_aside"
+
+
+def test_a_found_passage_is_given_in_the_words_of_the_text_it_was_found_in():
+    """E3, E11. `basis_quote` finds a passage whatever its case, spacing, punctuation and Greek spelling. What is
+    then printed as the source's words is the source's: the words of the text from the first the passage touches to
+    the last. A part that is not in the text gives nothing."""
+    note = "We added TNF-&alpha; (10 ng/ml) to   fibroblasts; CXCL13 rose 2.5-fold in 1,250 cells. Anti-CD20 removed it."
+    assert inv.found_passages("added tnf-alpha (10 ng/mL) to fibroblasts", note) == ["added TNF-α (10 ng/ml) to fibroblasts"]
+    assert inv.found_passages("CXCL13 rose 25-fold in 1250 cells", note) == ["CXCL13 rose 2.5-fold in 1,250 cells"]
+    assert inv.found_passages("XCL13 rose 2.5-fold in 1,250 cell", note) == ["CXCL13 rose 2.5-fold in 1,250 cells"]
+    assert inv.found_passages("We added TNF-α ... antiCD20 removed it", note) == ["We added TNF-α", "Anti-CD20 removed it"]
+    assert inv.found_passages('R0001: "CXCL13 rose 2.5-fold in 1,250 cells." (PMID 1)', note) == [
+        "CXCL13 rose 2.5-fold in 1,250 cells"]
+    assert inv.found_passages("CXCL13 fell 2.5-fold in 1,250 cells", note) == []
+    assert inv.found_passages("Anti-CD20 removed it ... We added TNF-α", note) == []  # the parts follow each other
+    assert inv.found_passages("", note) == [] and inv.found_passages("CXCL13 rose", "") == [] and inv.found_passages(None, None) == []
+    # within the cap a passage is cut at a word
+    long = " ".join(f"word{n}" for n in range(300))
+    got = inv.found_passages(long, long, cap=40)
+    assert got == ["word0 word1 word2 word3 word4 word5"]
+    assert inv.found_passages(long, long) == [" ".join(f"word{n}" for n in range(113))]  # 793 characters; one more is 801

@@ -1666,16 +1666,26 @@ def answer_question(llm: LoggedLLM, tag: str, user: str, system: str = ANSWER_SY
     return _ask(llm, tag, system, user, parse) or {"answers": [], "whats_new": []}
 
 # ---- the decision before the answer (docs/SPEC.md, section A): one job per role, checked by decide.py -------------
-SEAT_SYSTEM = """You seat mechanisms for a decision. You get the circuits (rank: title, summary) and the mechanisms the
-run argued against that still stand. For each of those mechanisms say:
+SEAT_SYSTEM = """You seat mechanisms for a decision, before any role argues. You argue for no mechanism. You get the
+circuits (rank: title, summary), the mechanisms the run argued against that still stand, and the researcher's lab
+results when there are any.
+For each mechanism that still stands say:
 - "same_as": the rank of the circuit that is the same mechanism (the same cells and signals in the same direction), or
   0 when it is a different explanation.
-- "rests_on": "bench" (the researcher's lab results show a step of it), "question" (the submitter's question proposes
-  it), "literature" (an established mechanism for this disease or this step), "other", or "artifact" (not biology: an
-  explanation by site, batch, depth or capture; it is not seated).
-- "passage": for "bench" or "question", one sentence copied word for word from the lab results or from the question.
-  Code looks for it; without it the mechanism is seated as "other".
-Reply with JSON only: {"seats": [{"id": "N01", "same_as": 0, "rests_on": "other", "passage": ""}]}"""
+- "rests_on": "question" (the submitter's question proposes it), "literature" (an established mechanism for this
+  disease or this step), "other", or "artifact" (not biology: an explanation by site, batch, depth or capture; it is
+  not seated).
+- "passage": for "question", one sentence copied word for word from the question. Code looks for it; without it the
+  mechanism is seated as "other".
+Then, under "bench", go through the lab results one result at a time. For each result give the sentence that reports
+it, copied word for word from the lab results, and under "supports" the ONE mechanism that this result shows a step
+of: the rank of a circuit (its number), the id of a mechanism that still stands (as "N01"), or "none". Where two
+mechanisms share the step, name the one whose step the result shows most directly; one result is tied to one
+mechanism. Write "none" when the result shows a step of none of them. Code looks for the sentence in the lab results
+and keeps the tie only when it is there. With no lab results, "bench" is an empty list.
+Reply with JSON only:
+{"seats": [{"id": "N01", "same_as": 0, "rests_on": "other", "passage": ""}],
+ "bench": [{"sentence": "<copied word for word from the lab results>", "supports": "<a rank, an id or none>"}]}"""
 
 SEAT_USER = """THE SUBMITTER'S QUESTION:
 {question}
@@ -1822,9 +1832,10 @@ responses) together with what these data show. Suggestive data for a known mecha
 A test in these data against a mechanism weighs only where a reading is marked COUNTS (it had a positive control).
 Being raised in the comparator disease too does not make a mechanism less involved. A cell that arrives late can
 maintain what it did not start.
-The researcher's bench result comes first, and code applies this as a rule. A mechanism is bench-backed when a
-reader (the comparator reader, the timeline keeper or the clinician, not its advocate) gives a reading for it marked
-[COUNTS; by bench]. When one of the two is bench-backed and the other is not, choose the other only on evidence
+The researcher's bench result comes first, and code applies this as a rule. A mechanism is bench-backed when its
+text below says so in a line that begins "Bench-backed:". Code writes that line: the result was tied to the mechanism
+before any role argued, or a reader (the comparator reader, the timeline keeper or the clinician, not its advocate)
+read the lab results for it. When one of the two is bench-backed and the other is not, choose the other only on evidence
 AGAINST the bench-backed one: a found passage against it in a reading that COUNTS, a test against its involvement
 that COUNTS, or a timeline reading against it that COUNTS (a reading that it is shared with the comparator is not
 against it), and name the basis that carries it. What speaks for the other mechanism (its own data, its own papers,
@@ -1837,7 +1848,7 @@ Reply with JSON only:
  "why": "two sentences", "flip": "the one observation that would make you choose the other"}
 basis: "bench", "literature", "clinical" = a FOUND passage of that kind for the winner, or one against the loser in
 a reading that COUNTS (a reading that the loser is shared with the comparator is not against it, on any basis);
-"data_for" = results of this run for the winner; "data_against" = a test against the loser's
+"bench" also for a winner whose text has the "Bench-backed:" line; "data_for" = results of this run for the winner; "data_against" = a test against the loser's
 involvement that COUNTS (a reading that it is shared with the comparator is not one); "timing" = a timeline reading
 that COUNTS, for the winner or against the loser; "story" = it explains the phenotype more completely. Code drops a
 basis the material does not carry; a choice left with "story" alone is reported as made on argument alone, and one
@@ -1952,13 +1963,26 @@ material in this pass: what your first pass says a bench result was seen in and 
 as you wrote it, and you do not change it to "not stated"."""
 
 
-def seat(llm: LoggedLLM, tag: str, user: str, draw: int = 0) -> dict | None:
-    """The seating reply by entry id; None when it cannot be read (A2: it is then asked for again, `draw` a fresh
-    draw of the same request, L4). A reply that seats nobody is a reply: {}."""
+def seat(llm: LoggedLLM, tag: str, user: str, draw: int = 0, seats: bool = True) -> dict | None:
+    """The seating reply: {"seats": its rows by entry id, "bench": its ties of the bench note's results to a
+    mechanism, as written (E11; code makes them, `decide.bench_ties`)}. None when it cannot be read (A2: it is then
+    asked for again, `draw` a fresh draw of the same request, L4). "seats" must be a list while a mechanism still
+    stands (`seats`, the caller's word): a reply without it seats nobody and is no seating. With none standing it
+    may be missing, and the ties alone are a reply. "bench" may be missing (a reply in the earlier form) and is then
+    empty. Either one given as anything but a list is no reply: its rows would be lost unsaid."""
     def parse(d):
-        if not isinstance(d, dict) or not isinstance(d.get("seats"), list):
-            raise TypeError("expected {seats: [...]}")
-        return {str(x.get("id")): x for x in d["seats"] if isinstance(x, dict)}
+        if not isinstance(d, dict):
+            raise TypeError("expected {seats: [...], bench: [...]}")
+        got = {k: d.get(k) for k in ("seats", "bench")}
+        if seats and got["seats"] is None:
+            raise TypeError('expected {seats: [...], bench: [...]}: "seats" is missing')
+        if not seats and got["seats"] is None and got["bench"] is None:
+            raise TypeError("expected {seats: [...], bench: [...]}")
+        for k, v in got.items():
+            if v is not None and not isinstance(v, list):
+                raise TypeError(f'expected {{seats: [...], bench: [...]}}: "{k}" is not a list')
+        return {"seats": {str(x.get("id")): x for x in got["seats"] or [] if isinstance(x, dict)},
+                "bench": [x for x in got["bench"] or [] if isinstance(x, dict)]}
     return _ask(llm, tag, SEAT_SYSTEM, user, parse, draw=draw)
 
 

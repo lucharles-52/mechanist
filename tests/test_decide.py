@@ -2722,3 +2722,378 @@ def test_the_writer_is_told_what_a_bench_first_place_leaves_open_and_never_to_ca
     for text in (agents.ANSWER_SYSTEM, agents.ANSWER_REVISE_SYSTEM, agents.DECISION_BLOCK, agents.READING_SYSTEM):
         assert not [x for x in ("E12", "Q10", "E11", "B9") if x in text]  # a rule's id is never shown to a model
     assert decide.COUNT_SAYS.rstrip(".") in block  # the writer is told the sentence the decision prints
+
+
+# ---- E11, the tie at seating (30 Nov): the bench note is tied to its mechanism once, before any role argues ----
+
+ADDED = "Recombinant ligand alpha added to cultured stromal cells induced the chemokine within six hours in three donors"
+NOT_MADE = "and that tie was not made: "
+
+
+def _ties(said, seating=None, lab=LAB):
+    return decide.bench_ties(said, seating or {}, _circs(), _entries(), lab)
+
+
+def test_the_seating_ties_each_result_of_the_bench_note_to_one_mechanism():
+    """E11, A2. The seating reply says, for each result of the bench note, which one mechanism it shows a step of: a
+    circuit by its rank or a standing mechanism by its id, with the sentence. Code makes the tie when the sentence
+    is in the note and the mechanism is one of the run's; "none" is no tie, and nothing is said of it."""
+    ties, notes = _ties([{"sentence": ADDED, "supports": 2}, {"sentence": NOTE, "supports": "N03"}])
+    assert ties == {2: [ADDED], "N03": [NOTE]} and notes == []
+    # the circuit and the id are read as loosely as a "same as" and a seat's id are (A2)
+    for supports, key in (("circuit 2", 2), ("rank 1", 1), (2.0, 2), ("#1", 1), ("n03", "N03"), (" N06 ", "N06")):
+        assert _ties([{"sentence": NOTE, "supports": supports}]) == ({key: [NOTE]}, []), supports
+    for supports in ("none", "None", 0, "0", "", None, False, "n/a"):  # no mechanism: no tie, and no objection
+        assert _ties([{"sentence": NOTE, "supports": supports}]) == ({}, []), supports
+    # a result given with no "supports" at all names no mechanism and does not say "none": no tie, and it is said
+    assert _ties([{"sentence": NOTE}]) == ({}, [
+        (f'The seating reply gave a result of the lab results ("{NOTE}") without saying which mechanism it supports, so '
+         "it was tied to none.")])
+    assert _ties([{}, {"sentence": ""}, {"sentence": None}]) == ({}, [])  # a row with no result in it is no row
+    for said in (None, [], "N03", [None, "x", 3]):  # no reply, or one that is no list of rows: nothing is tied
+        assert _ties(said) == ({}, [])
+    # the same tie given twice is one tie; two results for one mechanism are both kept, in the reply's order
+    assert _ties([{"sentence": NOTE, "supports": 2}, {"sentence": NOTE.upper() + ".", "supports": "circuit 2"},
+                  {"sentence": ADDED, "supports": 2}]) == ({2: [NOTE, ADDED]}, [])
+
+
+def test_a_tie_that_code_does_not_make_is_said():
+    """E11, A2. A tie is made only on a sentence found in the note, to a circuit of the run or a standing mechanism
+    the seating did not set aside as an artefact, and one sentence is tied to one mechanism. Each tie that is not
+    made is said, with the mechanism as the reply named it and why."""
+    absent = "Ligand alpha drives the lesion in every patient we studied"
+    ties, notes = _ties([{"sentence": absent, "supports": 2}])
+    assert ties == {} and len(notes) == 1
+    assert notes[0].startswith("The seating tied a result of the lab results to circuit 2, " + NOT_MADE)
+    assert "not in the bench note" in notes[0] and absent in notes[0]
+    # a term is no passage, and no lab results hold no sentence
+    assert "a few words" in _ties([{"sentence": "abolished the response", "supports": "N03"}])[1][0]
+    ties, notes = _ties([{"sentence": NOTE, "supports": 2}], lab="")
+    assert ties == {} and len(notes) == 1 and NOT_MADE in notes[0]
+    # the mechanism named is none of the run's: a circuit that does not sit, a role, a mechanism set aside, a sentence
+    for supports in (7, "N01", "N05", "N99", "the alpha loop", [1, 2], True, "circuit 2 (T cell loop)", {"id": "N03"},
+                     "N03 or N06"):
+        ties, notes = _ties([{"sentence": NOTE, "supports": supports}])
+        assert ties == {} and len(notes) == 1, supports
+        assert "names no circuit of the run and no mechanism that still stands" in notes[0] and NOTE in notes[0]
+    # an artefact explanation is not biology: the bench note is tied to none
+    ties, notes = _ties([{"sentence": NOTE, "supports": "N02"}], {"N02": {"rests_on": "Artefact."}})
+    assert ties == {} and len(notes) == 1 and "N02" in notes[0] and "set aside as an artefact" in notes[0]
+    # one sentence, one mechanism: the first tie stands and the second is said, whatever the case and punctuation
+    ties, notes = _ties([{"sentence": NOTE, "supports": 2}, {"sentence": NOTE.lower() + ".", "supports": "N03"},
+                         {"sentence": ADDED, "supports": "N03"}])
+    assert ties == {2: [NOTE], "N03": [ADDED]} and len(notes) == 1
+    assert "N03" in notes[0] and "already tied to circuit 2" in notes[0] and NOT_MADE in notes[0]
+    assert all("SEAT" not in x and "E11" not in x for x in notes)
+
+
+def test_a_seating_row_that_says_bench_is_still_read_as_a_tie_after_the_replys_own_list():
+    """E11 (read to the letter, c). A reply written to the earlier form: a standing mechanism's own row says that it
+    rests on "bench", with a passage. Found in the note, that is a tie of the passage to the mechanism; not found,
+    it is nothing, as before. It is read after the reply's own list, so the list decides where the two disagree."""
+    row = {"N03": {"same_as": 0, "rests_on": "bench", "passage": NOTE},
+           "N07": {"same_as": 0, "rests_on": "bench", "passage": "this passage is in no bench note at all, anywhere"},
+           "N01": {"rests_on": "bench", "passage": ADDED}}  # a role is no mechanism: its row ties nothing
+    assert _ties([], row) == ({"N03": [NOTE]}, [])
+    assert _ties([{"sentence": NOTE, "supports": "N03"}], row) == ({"N03": [NOTE]}, [])  # said twice: one tie
+    ties, notes = _ties([{"sentence": NOTE, "supports": 1}], row)
+    assert ties == {1: [NOTE]} and len(notes) == 1 and "N03" in notes[0] and "already tied to circuit 1" in notes[0]
+
+
+def test_a_tied_mechanism_rests_on_the_bench_results_and_a_merged_one_passes_its_tie_to_its_circuit():
+    """E11, A2. What a standing mechanism "rests on" is asked apart from the tie: the question may propose a
+    mechanism that the bench note supports. A tied mechanism sits on the bench results (first, and past the number
+    of seats); one merged into a circuit passes its tie to the circuit; every seated mechanism keeps its sentences."""
+    seating = {"N03": {"same_as": 0, "rests_on": "question", "passage": "the alpha to stroma to chemokine loop that our grant proposes"},
+               "N04": {"same_as": 2, "rests_on": "other"}, "N06": {"same_as": 0, "rests_on": "literature"},
+               "N02": {"same_as": 0, "rests_on": "other"}, "N07": {"same_as": 1, "rests_on": "other"}}
+    said = [{"sentence": NOTE, "supports": "N03"}, {"sentence": ADDED, "supports": "N04"}]
+    ties, notes = _ties(said, seating)
+    assert ties == {"N03": [NOTE], "N04": [ADDED]} and notes == []
+    seated, unseated = decide.contenders(_circs(), _entries(), seating, cap=3, lab=LAB, question=QUESTION, ties=ties)
+    assert [(c["key"], c.get("entry") or c["rank"], c["rests_on"], c["tied"]) for c in seated] == [
+        ("SEAT1", 1, "", []), ("SEAT2", 2, "", [ADDED]), ("SEAT3", "N03", "bench", [NOTE])]
+    assert seated[1]["entries"] == ["N04"] and [u["entry"] for u in unseated] == ["N06", "N02"]
+    assert decide.tied(seated) == {"SEAT2": [ADDED], "SEAT3": [NOTE]}
+    assert decide.tied([]) == {} and decide.tied(None) == {} and decide.tied([{"key": "SEAT1"}]) == {}
+    # a tie straight to the circuit and one through a mechanism merged into it are both the circuit's, each once
+    both, _n = _ties(said + [{"sentence": NOTE, "supports": 2}], seating)
+    assert both == {"N03": [NOTE], "N04": [ADDED]}  # the sentence was tied to N03 first: one sentence, one mechanism
+    both, _n = _ties([{"sentence": NOTE, "supports": 2}, {"sentence": ADDED, "supports": "N04"}], seating)
+    seated, _un = decide.contenders(_circs(), _entries(), seating, cap=3, lab=LAB, question=QUESTION, ties=both)
+    assert seated[1]["tied"] == [NOTE, ADDED] and [c.get("entry") for c in seated[2:]] == ["N03"]
+    assert seated[2]["rests_on"] == "question" and seated[2]["tied"] == []
+    # a circuit and a mechanism merged into it are one mechanism: the same sentence tied to both is one tie, in
+    # either order, and nothing is said of it; tied to another mechanism after that, the first is named as the circuit
+    for pair in ([2, "N04"], ["N04", 2]):
+        ties, notes = _ties([{"sentence": NOTE, "supports": x} for x in pair], seating)
+        assert notes == [] and set(ties) == {2, "N04"}, pair
+        seated, _un = decide.contenders(_circs(), _entries(), seating, cap=3, lab=LAB, question=QUESTION, ties=ties)
+        assert seated[1]["tied"] == [NOTE], pair
+    ties, notes = _ties([{"sentence": NOTE, "supports": "N04"}, {"sentence": NOTE, "supports": "N03"},
+                         {"sentence": NOTE, "supports": "N07"}], seating)  # N07 is merged into circuit 1
+    assert ties == {"N04": [NOTE]} and len(notes) == 2 and all("already tied to circuit 2" in x for x in notes)
+    # with no tie, the row's word "bench" gives no standing: the form no longer offers it (a passage not found)
+    seated, _un = decide.contenders(_circs(), _entries(), {"N07": {"rests_on": "bench", "passage": "not in the note at all, anywhere"}},
+                                    cap=7, lab=LAB)
+    assert next(c for c in seated if c.get("entry") == "N07")["rests_on"] == "other"
+    # called without the ties, the seating rows are read for them (the earlier form): as before this rule
+    seated, _un = decide.contenders(_circs(), _entries(), {"N03": {"rests_on": "bench", "passage": NOTE}}, cap=2, lab=LAB)
+    assert [(c.get("entry"), c["rests_on"], c["tied"]) for c in seated[2:]] == [("N03", "bench", [NOTE])]
+
+
+def test_a_tied_mechanism_the_reply_left_out_of_its_seats_keeps_the_tie():
+    """E11 (read to the letter, d). The reply ties a result to N06 and gives N06 no row: it sits on that result."""
+    ties, notes = _ties([{"sentence": NOTE, "supports": "N06"}], {"N02": {"rests_on": "literature"}})
+    assert ties == {"N06": [NOTE]} and notes == []
+    seated, _out = decide.contenders(_circs(), _entries(), {"N02": {"rests_on": "literature"}}, cap=2, lab=LAB, ties=ties)
+    assert [(c.get("entry"), c["rests_on"], c["tied"]) for c in seated[2:]] == [("N06", "bench", [NOTE])]
+    assert "N06" in decide.seating_gaps(_entries(), {"N02": {}})  # and it is still named as left out
+
+
+TIED2 = {"SEAT2": [NOTE]}
+
+
+def test_a_seating_tie_makes_the_mechanism_bench_backed_whatever_the_readers_wrote():
+    """E11. The bench result supports a mechanism the seating tied a result to, or one a reader reads the note for:
+    either is enough. A reader that wrote the note under another mechanism, or did not read it, does not disarm the
+    rule. The advocate's own quote is still not enough."""
+    assert decide.bench_backed("SEAT2", [], TIED2) and not decide.bench_backed("SEAT1", [], TIED2)
+    assert decide.bench_backed("SEAT2", BENCH2) and decide.bench_backed("SEAT2", BENCH2, {})  # a reader alone, as before
+    assert not decide.bench_backed("SEAT2", None, None) and not decide.bench_backed("SEAT2", [], {"SEAT2": []})
+    assert decide.backing("SEAT2", BENCH2, TIED2) == [{"sentence": NOTE, "by": "seating"}, {"sentence": NOTE, "by": "comparator"}]
+    assert decide.backing("SEAT2", BENCH2) == [{"sentence": NOTE, "by": "comparator"}]
+    assert decide.backing("SEAT1", BENCH2, TIED2) == [] and decide.backing("SEAT2", None, None) == []
+    # the reader wrote the note's sentence as a reading against SEAT1 and gave SEAT2 none; the PI chose SEAT1 on what
+    # speaks for SEAT1: without the tie the rule is not armed, with it the asking goes to SEAT2
+    elsewhere = [{**BENCH2[0], "key": "SEAT1", "reading": "against", "aspect": "specific"}] + DATA1
+    raw = {"winner": 1, "basis": ["data_for", "story"], "why": "These data favour mechanism 1.", "flip": "f"}
+    own = ("SEAT1", ["data_for", "story"], True, False, None, None)
+    assert _went(decide.check_pair(raw, "SEAT1", "SEAT2", NONE, elsewhere)) == own
+    ruled = ("SEAT2", ["bench"], True, False, "E11", {"winner": "SEAT1", "basis": ["data_for", "story"], "story_alone": False})
+    assert _went(decide.check_pair(raw, "SEAT1", "SEAT2", NONE, elsewhere, tied=TIED2)) == ruled
+    assert _went(decide.check_pair({**raw, "winner": 2}, "SEAT2", "SEAT1", NONE, DATA1, tied=TIED2)) == ruled
+    # evidence against the tied mechanism still lets the other choice stand, as the rule has it
+    against = DATA1 + [{"reader": "comparator", "key": "SEAT2", "aspect": "involved", "reading": "against", "by": "data",
+                        "counts": True}]
+    d = decide.check_pair({**raw, "basis": ["data_against"]}, "SEAT1", "SEAT2", NONE, against, tied=TIED2)
+    assert _went(d) == ("SEAT1", ["data_against"], True, False, None, None)
+    # both tied (different sentences), or one tied and the other read for by a reader: the rule says nothing
+    assert _went(decide.check_pair(raw, "SEAT1", "SEAT2", NONE, DATA1, tied={**TIED2, "SEAT1": [ADDED]})) == own
+    assert _went(decide.check_pair(raw, "SEAT1", "SEAT2", NONE, DATA1 + [{**BENCH2[0], "key": "SEAT1"}], tied=TIED2)) == own
+    # the advocate's quote of the note ties nothing: only SEAT2's advocate quoted it, and the rule is not armed
+    assert _went(decide.check_pair(raw, "SEAT1", "SEAT2", _briefs(), [])) == own
+
+
+def test_the_basis_bench_is_carried_for_a_winner_the_seating_tied_a_result_to():
+    """E11 (read to the letter, a), A6. The PI is told a tied mechanism is bench-backed. Its choice of that
+    mechanism "on bench" holds on the tie, as it does on a reader's reading for it: without this the choice would be
+    left with no basis, and decide nothing."""
+    raw = {"winner": 2, "basis": ["bench"], "why": "w", "flip": "f"}
+    d = decide.check_pair(raw, "SEAT1", "SEAT2", NONE, DATA1)
+    assert d["counts"] is False and [x["basis"] for x in d["dropped"]] == ["bench"]
+    d = decide.check_pair(raw, "SEAT1", "SEAT2", NONE, DATA1, tied=TIED2)
+    assert _went(d) == ("SEAT2", ["bench"], True, False, None, None) and d["dropped"] == []
+    d = decide.check_pair({**raw, "winner": 1}, "SEAT1", "SEAT2", NONE, DATA1, tied={"SEAT1": [], "SEAT2": [NOTE]})
+    assert [x["basis"] for x in d["dropped"]] == ["bench"]  # the tie is the other mechanism's: it carries nothing here
+
+
+def test_the_pi_is_shown_which_mechanism_the_bench_result_supports_in_a_line_code_writes():
+    """E11, A6. Under a mechanism the bench result supports, the PI's material says so in a line that begins
+    "Bench-backed:", with the sentences, each once: those the seating tied and those a reader read for it. No seat
+    label and no rule's id; no such line under a mechanism it does not support. The PI's prompt points at the line."""
+    from mechanist import agents
+    c1 = {"key": "SEAT1", "title": "Myeloid loop", "summary": "myeloid cells feed themselves", "tied": []}
+    c2 = {"key": "SEAT2", "title": "The alpha loop", "summary": "alpha acts on stroma", "tied": [ADDED]}
+    line = [x for x in decide.mechanism_text(c2, {}, BENCH2 + DATA1).split("\n") if x.startswith("Bench-backed:")]
+    assert line == [f"Bench-backed: the researcher's bench result supports this mechanism, on \"{ADDED}\"; \"{NOTE}\"."]
+    text = decide.mechanism_text(c2, {}, DATA1)  # no reader read the note for it: the tie alone
+    assert f"Bench-backed: the researcher's bench result supports this mechanism, on \"{ADDED}\"." in text.split("\n")
+    assert "SEAT" not in text and "E11" not in text
+    same = decide.mechanism_text({**c2, "tied": [NOTE]}, {}, BENCH2)  # the seating and a reader on one sentence: once
+    assert f"Bench-backed: the researcher's bench result supports this mechanism, on \"{NOTE}\"." in same.split("\n")
+    assert "Bench-backed" not in decide.mechanism_text(c1, _briefs()["SEAT1"], BENCH2 + DATA1)
+    assert "Bench-backed" not in decide.mechanism_text({k: v for k, v in c2.items() if k != "tied"}, {}, DATA1)
+    # a reader alone, on a contender saved before this build
+    old = decide.mechanism_text({k: v for k, v in c2.items() if k != "tied"}, {}, BENCH2)
+    assert f"Bench-backed: the researcher's bench result supports this mechanism, on \"{NOTE}\"." in old.split("\n")
+    pi = " ".join(agents.PAIR_SYSTEM.split())
+    assert 'A mechanism is bench-backed when its text below says so in a line that begins "Bench-backed:"' in pi
+    assert "[COUNTS; by bench]" not in pi  # it no longer has to find a mark on a reader's row
+    assert "choose the other only on evidence AGAINST the bench-backed one" in pi and "not its advocate" in pi
+    assert "E11" not in pi and "SEAT" not in pi
+    seat = " ".join(agents.SEAT_SYSTEM.split())
+    for said in ('"rests_on": "question"', '"bench": [{"sentence":', '"supports":', "You argue for no mechanism",
+                 "ONE mechanism", "word for word", '"none"'):
+        assert said in seat, said
+    assert '"rests_on": "bench"' not in seat and "E11" not in seat and "A2" not in seat
+    # the PI may name "bench" for a mechanism the line marks: the list of bases says so too
+    assert '"bench" also for a winner whose text has the "Bench-backed:" line' in pi
+    # the seating is told what to tie and to what, and nothing on how to judge an experiment; its example names no rank
+    assert "A result shows a step of a mechanism when" not in seat and "makes that step happen or stops it" not in seat
+    assert '"supports": 2' not in seat and "the rank of a circuit (2)" not in seat
+    assert "the rank of a circuit (its number)" in seat and '"supports": "<a rank, an id or none>"' in seat
+
+
+def _tied_top(tied=(NOTE,), readings=None):
+    """`_ruled_top` as a decision of this build: the contenders keep the seating's ties, SEAT2 its sentence."""
+    d = _ruled_top()
+    cs = [{**c, "tied": list(tied) if c["key"] == "SEAT2" else []} for c in d["contenders"]]
+    return {**d, "contenders": cs, **({} if readings is None else {"readings": readings})}
+
+
+def test_the_decision_and_the_report_say_which_mechanism_the_bench_result_supports_and_who_tied_it():
+    """E11. One sentence per mechanism the bench result supports: which mechanism, on which sentence, whether the
+    seating tied it, and which readers read the note for it or that none did. In the decision's text (the answer's
+    material) and in the report. A decision saved before this build keeps no ties and is given no such sentence."""
+    seated = ("The researcher's bench result supports {m}: it was tied to that mechanism when the mechanisms were seated, "
+              f'before any role argued, on "{NOTE}"')
+    both = seated + "; the comparator reader read the lab results for it too."
+    d = _tied_top()
+    assert decide.backed_words(d) == [both.format(m="SEAT2")]
+    text, md = decide.decision_text(d).split("\n"), report.decision_section({"ruled_out": {"decision": d}})
+    assert both.format(m='"The alpha loop"') in text and "**The bench result.** " + both.format(m="The alpha loop") in md
+    # it stands after the order and before first place; in the report before the paragraph on the bench rule
+    at = text.index(both.format(m='"The alpha loop"'))
+    assert text[at - 1].startswith("3. ") and text[at + 1].startswith("First place: ")
+    assert md.index("**The bench result.** " + both.format(m="The alpha loop")) < next(
+        i for i, x in enumerate(md) if x.startswith("**The bench rule.**"))
+    # the seating alone: no reader read the note for it
+    none = seated.format(m="SEAT2") + "; no reader gave a reading of the lab results for it that counts."
+    assert decide.backed_words(_tied_top(readings=DATA1)) == [none]
+    assert decide.backed_words(_tied_top(readings=[])) == [none]
+    # a reader read the note for it and that reading does not count: still none that counts
+    assert decide.backed_words(_tied_top(readings=[{**BENCH2[0], "counts": False}])) == [none]
+    # a decision saved without its readings says nothing of the readers
+    assert decide.backed_words({k: v for k, v in _tied_top().items() if k != "readings"}) == [seated.format(m="SEAT2") + "."]
+    # a reader alone, and two readers: no result was tied to it at seating
+    reader = _tied_top(tied=(), readings=BENCH2 + [_reading("timeline", "SEAT2", "starts", "for", passage=ADDED)] + DATA1)
+    assert decide.backed_words(reader) == [
+        ("The researcher's bench result supports SEAT2: the comparator reader and the timeline keeper read the lab "
+         f'results for it, on "{NOTE}"; "{ADDED}"; no result was tied to it when the mechanisms were seated.')]
+    # nothing supports any mechanism: no sentence. And none for a decision saved before this build
+    assert decide.backed_words(_tied_top(tied=(), readings=DATA1)) == []
+    old = _ruled_top()
+    assert decide.backed_words(old) == [] and decide.backed_words({}) == [] and decide.backed_words(None) == []
+    assert "The researcher's bench result supports" not in decide.decision_text(old).replace(
+        "The researcher's bench result supports \"The alpha loop\" and not", "")
+    assert not [x for x in report.decision_section({"ruled_out": {"decision": old}}) if x.startswith("**The bench result.**")]
+    for x in text + md:
+        assert "SEAT" not in x and "E11" not in x and "the seating" not in x  # no word of the build in what is read
+
+
+def test_the_line_gives_a_statement_kept_on_the_tied_sentence_under_another_mechanism():
+    """E12, E11. A reader wrote the sentence the seating tied to the first mechanism as a reading under another
+    mechanism, and kept its three statements there. They describe the experiment the sentence reports, so the line
+    prints them, with the mechanism the reader wrote them under and how it read the passage there; also on a part of
+    the tied sentence, or on a longer passage that holds it. A reading for the first or against the second comes
+    first, as before; a decision saved before this build is written as before."""
+    part = "Blocking the receptor abolished"  # whole words in a row of the tied sentence
+    hamster = {**KEPT, "system": "hamster"}
+    gone = "No reader read the bench result for it or against"
+
+    def top(rows, tied=(NOTE,)):
+        return _tied_top(tied, DATA1 + rows)
+    for passage in (NOTE, part, LAB):
+        x_text, x_md = _rests(top([_reading("comparator", "SEAT3", "specific", "against", passage=passage, scope=hamster)]))
+        for x, first, other in ((x_text, '"The alpha loop"', '"A third mechanism"'), (x_md, "The alpha loop", "A third mechanism")):
+            # "against" on what is specific to the disease is "shared with the comparator", never against the mechanism
+            assert x.endswith(f'What the bench result leaves open, as the comparator reader gave it of the passage "{passage}", '
+                              f"from the result tied to {first} when the mechanisms were seated, which it read under "
+                              f"{other} as shared with the comparator, not against its involvement: seen in: hamster. "
+                              + DESIGN + " Not shown in this disease: It does not show that the loop runs in the lesion."), x
+            assert gone not in x and f"read against {other}" not in x
+    # read against a third mechanism's involvement, or against the first mechanism itself: said as against it
+    for key, names in (("SEAT3", ('"A third mechanism"', "A third mechanism")), ("SEAT2", ('"The alpha loop"', "The alpha loop"))):
+        got = _rests(top([_reading("timeline", key, "involved", "against", scope=hamster)]))
+        for x, first, other in zip(got, ('"The alpha loop"', "The alpha loop"), names):
+            assert (f"from the result tied to {first} when the mechanisms were seated, which it read against {other}: "
+                    "seen in: hamster.") in x, x
+    # read for the second mechanism, and with no statement: said as that
+    for x, first, second in zip(_rests(top([_reading("clinician", "SEAT1", "clinical", "for")])),
+                                ('"The alpha loop"', "The alpha loop"), ("circuit 1", "Myeloid loop")):
+        assert x.endswith(f"The clinician read the bench result for {second}, on a passage from the result tied to {first} "
+                          "when the mechanisms were seated, and did not say what it leaves open."), x
+    # read as shared with the comparator under the second mechanism, with no statement: not written as against it
+    for x, first, second in zip(_rests(top([_reading("comparator", "SEAT1", "specific", "against")])),
+                                ('"The alpha loop"', "The alpha loop"), ("circuit 1", "Myeloid loop")):
+        assert x.endswith(f"The comparator reader read the bench result under {second} as shared with the comparator, not "
+                          f"against its involvement, on a passage from the result tied to {first} when the mechanisms were "
+                          "seated, and did not say what it leaves open."), x
+    # a reading for the first comes before it, and one against the second: per reader one, as before
+    rows = [_reading("comparator", "SEAT3", "specific", "against", scope=hamster),
+            _reading("comparator", "SEAT2", "involved", "for", scope={**KEPT, "system": "gerbil"})]
+    for x in _rests(top(rows)):
+        assert "seen in: gerbil." in x and "hamster" not in x and "from the result tied to" not in x
+    # of one reader's readings the first that keeps a statement, whichever of the three it is
+    rows = [_reading("comparator", "SEAT2", "involved", "for"),
+            _reading("comparator", "SEAT3", "specific", "against", scope=hamster)]
+    for x in _rests(top(rows)):
+        assert "seen in: hamster." in x and "from the result tied to" in x and "did not say" not in x
+        assert "the seating" not in x and "as silent on" not in x
+    # another sentence of the note, a passage that only shares words, a reading that does not count: none of them
+    for row in (_reading("comparator", "SEAT3", "specific", "against", passage=ADDED, scope=hamster),
+                _reading("comparator", "SEAT3", "specific", "against", passage="the receptor abolished the respons", scope=hamster),
+                _reading("comparator", "SEAT3", "specific", "against", counts=False, scope=hamster),
+                _reading("comparator", "SEAT3", "specific", "against", by="literature", scope=hamster)):
+        for x in _rests(top([row])):
+            assert gone in x and "hamster" not in x, x
+    # no tie to the first mechanism (a reader's reading alone backs it), and a decision saved before this build
+    for d in (top([_reading("comparator", "SEAT3", "specific", "against", scope=hamster)], tied=()),
+              {**_ruled_top(), "readings": DATA1 + [_reading("comparator", "SEAT3", "specific", "against", scope=hamster)]}):
+        for x in _rests(d):
+            assert gone in x and "hamster" not in x, x
+
+
+def test_a_tie_keeps_the_result_in_the_notes_own_words():
+    """E11 (read to the letter, a). The sentence kept for a tie is printed as the researcher's bench result, to the
+    PI and in the report, so it is the note's own words: from the first word of the note the copied sentence touches
+    to the last, whatever the reply's case, spacing and spelling, and where it cut a word. The parts of a quote
+    joined by "..." are each a sentence of their own."""
+    for wrote in ("blocking  the RECEPTOR abolished the response!", "locking the receptor abolished the respons",
+                  f'The second result: "{NOTE}."', NOTE.upper() + "."):
+        assert _ties([{"sentence": wrote, "supports": 2}]) == ({2: [NOTE]}, []), wrote
+    # a number or a Greek letter the reply re-spelled is never printed as the researcher's: "25-fold" is no result
+    lab = "Adding TNF-α raised the chemokine 2.5-fold in 1,250 cells (n = 3). Blocking the receptor abolished the response."
+    ties, notes = _ties([{"sentence": "adding TNF-alpha raised the chemokine 25-fold in 1250 cells", "supports": 2}], lab=lab)
+    assert ties == {2: ["Adding TNF-α raised the chemokine 2.5-fold in 1,250 cells"]} and notes == []
+    head = "Recombinant ligand alpha added to cultured stromal cells"
+    ties, notes = _ties([{"sentence": f"{head.lower()} ... {NOTE}", "supports": 2}])
+    assert ties == {2: [head, NOTE]} and notes == []
+    # a row of the earlier form too
+    assert _ties([], {"N03": {"rests_on": "bench", "passage": NOTE.upper()}}) == ({"N03": [NOTE]}, [])
+
+
+def test_one_result_is_tied_to_one_mechanism_however_the_reply_cut_it():
+    """E11 (read to the letter, a). One result, one mechanism, by what the sentences hold and not by how they were
+    cut: a sentence that is a part of one already tied to another mechanism, or that holds one, is that result
+    again, and the tie is refused and said. For the same mechanism a part adds nothing and nothing is said."""
+    whole = LAB.rstrip(".")
+    for first, second, kept, to in (((LAB, 2), (NOTE, "N03"), {2: [whole]}, "circuit 2"),
+                                    ((NOTE, "N03"), (LAB, 2), {"N03": [NOTE]}, "N03"),
+                                    ((NOTE, 1), ("the receptor abolished the response", 2), {1: [NOTE]}, "circuit 1")):
+        ties, notes = _ties([{"sentence": s, "supports": m} for s, m in (first, second)])
+        assert ties == kept and len(notes) == 1, (first, second)
+        assert f"already tied to {to}" in notes[0] and NOT_MADE in notes[0] and "one result is tied to one mechanism" in notes[0]
+    # two parts of one quote: the part another mechanism holds is refused, the other is tied
+    ties, notes = _ties([{"sentence": NOTE, "supports": "N03"}, {"sentence": f"{ADDED} ... {NOTE}", "supports": 2}])
+    assert ties == {"N03": [NOTE], 2: [ADDED]} and len(notes) == 1 and "already tied to N03" in notes[0]
+    # the same mechanism: a part of what it holds adds nothing; a longer passage that holds it is kept beside it
+    assert _ties([{"sentence": LAB, "supports": 2}, {"sentence": NOTE, "supports": 2}]) == ({2: [whole]}, [])
+    assert _ties([{"sentence": NOTE, "supports": 2}, {"sentence": LAB, "supports": 2}]) == ({2: [NOTE, whole]}, [])
+    # a circuit and a mechanism merged into it are one mechanism here too
+    merged = {"N04": {"same_as": 2, "rests_on": "other"}}
+    assert _ties([{"sentence": LAB, "supports": 2}, {"sentence": NOTE, "supports": "N04"}], merged) == ({2: [whole]}, [])
+    # sentences that only share words are two results
+    assert _ties([{"sentence": NOTE, "supports": 1}, {"sentence": ADDED, "supports": 2}]) == ({1: [NOTE], 2: [ADDED]}, [])
+
+
+def test_the_mechanism_a_tie_names_is_read_as_loosely_as_a_reply_writes_it():
+    """E11 (read to the letter, b). Quote marks, a closing full stop, "mechanism" or "entry" before an id and a list
+    of one are spelling: the tie is made. "None" in a sentence is still none, and nothing is said of it. What names
+    two mechanisms, or adds words of its own, is not read (the test above): it is said."""
+    for supports, key in (('"N03"', "N03"), ("N03.", "N03"), ("mechanism N03", "N03"), ("Entry n03", "N03"),
+                          (["N03"], "N03"), ([2], 2), ("Circuit 2.", 2), ("'circuit 1'", 1), ("mechanism 2", 2)):
+        assert _ties([{"sentence": NOTE, "supports": supports}]) == ({key: [NOTE]}, []), supports
+    for supports in ("None.", "none of them", "Neither", "neither mechanism", "no mechanism", ["none"], [], [None]):
+        assert _ties([{"sentence": NOTE, "supports": supports}]) == ({}, []), supports

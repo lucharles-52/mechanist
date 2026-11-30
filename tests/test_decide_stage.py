@@ -8,7 +8,7 @@ from conftest import make_cells
 from test_runner import _cfg
 
 from mechanist import agents, decide, report
-from mechanist.llm import Replay
+from mechanist.llm import LoggedLLM, Replay
 from mechanist.present import load_run
 from mechanist.runner import Runner
 
@@ -50,6 +50,17 @@ def _again(tag="decide:pair", first="SEAT3", second="SEAT1", basis=("bench",)):
 # E11 (changes A5): a challenger's result counts only with its positive control, whichever way it went
 CONTROL = {"id": "R0027", "shows": "the same measurement detects the response in the positive tissue", "known_by": "bench"}
 FIRST = {"story_alone": 0, "ruled": 0, "unread": 0, "repeats": 0}
+
+
+# A seating reply of this build that ties no result of the bench note to a mechanism: N02 sits as a mechanism of its
+# own, and the bench rule (E11) is then armed only by a reader's reading, which this fixture has none of. For the
+# tests of A7's counting, in which the PI names SEAT1 over SEAT3 in some asking and that choice has to stand as its
+# own. (The default reply below is in the earlier form, which code reads as a tie of the note to N02.)
+UNTIED = json.dumps({"seats": [{"id": "N02", "same_as": 0, "rests_on": "other", "passage": ""}], "bench": []})
+
+
+def _untied(**over):
+    return _replay(**{"decide:seat": UNTIED, **over})
 
 
 def _replay(**over):
@@ -114,7 +125,7 @@ def test_roles_run_pairs_are_decided_and_the_bench_backed_mechanism_leads(projec
 
 
 def test_a_challenge_that_counts_reopens_only_the_leaders_pair(projects, findings, tmp_path):
-    rep = _replay(**{
+    rep = _untied(**{
         "decide:challenge": json.dumps({"rival": "SEAT1", "observation": "o", "test": "t", "result": "for_rival",
                                         "text": "the rival's signal is there", "ids": ["R0027"], "control": CONTROL}),
         "decide:pair2:SEAT3:SEAT1": _pair(2, ["data_for"]), "decide:pair2:SEAT1:SEAT3": _pair(1, ["data_for"])})
@@ -440,7 +451,7 @@ def test_one_asking_the_other_way_leaves_the_top_two_not_separated_and_the_answe
                                                                                          monkeypatch):
     """A7. The PI chose in every asking; code declares the close call, and the order is left as the first askings
     gave it."""
-    rep = _replay(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": _pair(1, ["data_for"])})
+    rep = _untied(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": _pair(1, ["data_for"])})
     r, ctx = _runner(projects, tmp_path, rep)
     decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
     assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 6, "won": {"SEAT3": 5, "SEAT1": 1}, "firm": False, **FIRST}
@@ -458,7 +469,7 @@ def test_one_asking_the_other_way_leaves_the_top_two_not_separated_and_the_answe
 
 
 def test_the_confirming_askings_see_the_challengers_test_when_it_is_about_that_pair(projects, findings, tmp_path, monkeypatch):
-    rep = _replay(**{
+    rep = _untied(**{
         "decide:challenge": json.dumps({"rival": "SEAT1", "observation": "o", "test": "t", "result": "for_rival",
                                         "text": "the rival's signal is there", "ids": ["R0027"], "control": CONTROL}),
         "decide:pair2:SEAT3:SEAT1": _pair(2, ["data_for"]), "decide:pair2:SEAT1:SEAT3": _pair(1, ["data_for"]),
@@ -557,7 +568,7 @@ def test_a_pi_that_names_the_rival_off_the_form_is_counted(projects, findings, t
     """A7, fourth cold review 1b. "Mechanism 1" in the asking with SEAT1 in the first seat names SEAT1, the leader's
     rival: it is an asking the rival won, so first place is not separated (it was dropped, and came out firm)."""
     off = json.dumps({"winner": "Mechanism 1", "basis": ["story"], "why": "It explains the lesion more completely.", "flip": "x"})
-    rep = _replay(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": off})
+    rep = _untied(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": off})
     r, ctx = _runner(projects, tmp_path, rep)
     decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
     assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 6, "won": {"SEAT3": 5, "SEAT1": 1}, "firm": False,
@@ -630,7 +641,7 @@ def test_open_and_nothing_confirmed_lists_the_first_and_does_not_call_it_first(p
 
 def test_open_and_not_separated_together_name_no_single_first(projects, findings, tmp_path):
     """A7, third cold review 7.1. SEAT2 never heard, and the pair that was compared split when asked again."""
-    rep = _replay(**{**_again(first="SEAT1", second="SEAT3"), "decide:brief:SEAT2": "not json",
+    rep = _untied(**{**_again(first="SEAT1", second="SEAT3"), "decide:brief:SEAT2": "not json",
                      "decide:brief:SEAT2#retry": "still not json"})
     r, ctx = _runner(projects, tmp_path, rep)
     decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
@@ -655,7 +666,7 @@ def test_the_objections_about_first_place_are_written_from_the_counts(projects, 
     r1, ctx1 = _runner(projects, tmp_path / "one", one)
     _d1, _res, objs1 = r1._decide(ctx1, CIRCS, ENTRIES, {}, [])
     assert any(o.startswith("1 reply about SEAT3 and SEAT1 was left out of the count of first place: 1 gave no choice (unreadable, or naming neither of the two).") for o in objs1)
-    story = _replay(**_again(first="SEAT1", second="SEAT3", basis=("story",)))
+    story = _untied(**_again(first="SEAT1", second="SEAT3", basis=("story",)))
     r2, ctx2 = _runner(projects, tmp_path / "story", story)
     d2, _res, objs2 = r2._decide(ctx2, CIRCS, ENTRIES, {}, [])
     assert d2["first"]["won"] == {"SEAT3": 2, "SEAT1": 4} and d2["first"]["story_alone"] == 4
@@ -749,7 +760,7 @@ def test_first_place_remains_open_is_a_hedge_unless_the_decision_left_it_open(pr
             "whats_new": []}
     monkeypatch.setattr(agents, "answer_question", lambda llm, tag, user, system=agents.ANSWER_SYSTEM: said)
     hedges = "A1 hedges instead of betting on the top-ranked answer."
-    rep = _replay(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": _pair(1, ["data_for"])})
+    rep = _untied(**{**_again(), "decide:pair:SEAT1:SEAT3:again2": _pair(1, ["data_for"])})
     r, ctx = _runner(projects, tmp_path, rep)
     decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
     assert decision["first"]["firm"] is False  # the top two were not separated
@@ -823,7 +834,7 @@ def test_when_no_pair_is_won_no_order_is_decided_and_nothing_follows(projects, f
 def test_three_level_at_the_top_are_not_asked_again_and_no_first_place_is_stated(projects, findings, tmp_path):
     """A7 (second review, 1.1). A circle: each of the three won one pair. Asking the first two of the list again
     could call first place "firm" between two of three that the pairs did not order."""
-    rep = _replay(**{"decide:pair:SEAT1:SEAT3": _pair(2, ["bench"]), "decide:pair:SEAT3:SEAT1": _pair(1, ["bench"]),
+    rep = _untied(**{"decide:pair:SEAT1:SEAT3": _pair(2, ["bench"]), "decide:pair:SEAT3:SEAT1": _pair(1, ["bench"]),
                      "decide:pair:SEAT2:SEAT3": _pair(1, ["story"]), "decide:pair:SEAT3:SEAT2": _pair(2, ["story"]),
                      "decide:challenge": json.dumps({"rival": "SEAT2", "observation": "o", "test": "t", "result": "not_run",
                                                      "text": "", "ids": []})})
@@ -842,7 +853,7 @@ def test_three_level_at_the_top_are_not_asked_again_and_no_first_place_is_stated
 def test_when_the_challenge_leaves_no_pair_won_no_order_is_decided_either(projects, findings, tmp_path):
     """A7 (review, finding 6). One pair was won, the challenger's test counted, and asked again that pair split:
     no pair is won any more. The challenge is kept and shown; no first place is asked about."""
-    rep = _no_choice(_replay(**{
+    rep = _no_choice(_untied(**{
         "decide:challenge": json.dumps({"rival": "SEAT1", "observation": "o", "test": "t", "result": "for_rival",
                                         "text": "the rival's signal is there", "ids": ["R0027"], "control": CONTROL}),
         "decide:pair2:SEAT3:SEAT1": _pair(1, ["bench"]), "decide:pair2:SEAT1:SEAT3": _pair(1, ["data_for"])}),
@@ -1312,3 +1323,204 @@ def test_a_challengers_result_in_favour_of_a_mechanism_reopens_nothing_without_i
         said = [o for o in objs if o.startswith("The challenge to SEAT3 does not count")]
         assert len(said) == 1 and "lowers the other, so it needs a positive control" in said[0]
 
+
+
+# ---- E11, the tie at seating (30 Nov): the bench note is tied to its mechanism once, before any role argues ----
+NOTE = "Blocking the receptor abolished the response"
+ADDED = "Recombinant ligand alpha added to cultured stromal cells induced the chemokine within six hours in three donors"
+NO_TIE = ("No result of the lab results was tied to a mechanism at seating, so the bench rule holds only for a mechanism "
+          "that a reader reads the lab results for.")
+BACKED = "Bench-backed: the researcher's bench result supports this mechanism, on "
+
+
+def _seat(bench, seats=({"id": "N02", "same_as": 0, "rests_on": "other", "passage": ""},)):
+    return json.dumps({"seats": list(seats), "bench": bench})
+
+
+def test_the_seating_ties_the_bench_result_to_a_circuit_and_the_bench_rule_holds_on_that_tie(projects, findings, tmp_path,
+                                                                                            monkeypatch):
+    """E11. The seating says that one sentence of the bench note shows a step of circuit 2 and the other a step of
+    no mechanism. No reader reads the note for circuit 2 (the comparator reads data, the timeline keeper nothing,
+    the clinician cannot be read), and the PI chooses another mechanism over it each time without evidence against
+    it. Before this rule nothing armed the bench rule in such a run. Now each of those askings goes to circuit 2,
+    the PI is shown the tie in a line under the mechanism, and the decision says who tied the result."""
+    seen = _spy_pairs(monkeypatch)
+    rep = _replay(**{"decide:seat": _seat([{"sentence": NOTE + ".", "supports": 2}, {"sentence": ADDED + ".", "supports": "none"}]),
+                     **_again(first="SEAT3", second="SEAT2")})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert [(c["key"], c["rests_on"], c["tied"]) for c in decision["contenders"]] == [
+        ("SEAT1", "", []), ("SEAT2", "", [NOTE]), ("SEAT3", "other", [])]
+    tied = decide.tied(decision["contenders"])
+    assert tied == {"SEAT2": [NOTE]}
+    assert not decide.bench_backed("SEAT2", decision["readings"]) and decide.bench_backed("SEAT2", decision["readings"], tied)
+    for a, b in (("SEAT1", "SEAT2"), ("SEAT2", "SEAT1")):  # the PI chose circuit 1 on what speaks for circuit 1
+        d = next(x for x in decision["decisions"] if (x["a"], x["b"]) == (a, b))
+        assert (d["winner"], d["basis"], d["counts"], d["rule"]) == ("SEAT2", ["bench"], True, "E11")
+        assert (d["chose"]["winner"], d["chose"]["basis"]) == ("SEAT1", ["data_for"])
+    # SEAT3's advocate quoted the same sentence for SEAT3, and the PI chose SEAT3 "on bench": an advocate's quote
+    # ties nothing, so that asking goes to the mechanism the seating tied the sentence to
+    d = next(x for x in decision["decisions"] if (x["a"], x["b"]) == ("SEAT2", "SEAT3"))
+    assert (d["winner"], d["rule"], d["chose"]["winner"], d["chose"]["basis"]) == ("SEAT2", "E11", "SEAT3", ["bench"])
+    assert decision["order"] == ["SEAT2", "SEAT3", "SEAT1"]
+    assert (decision["first"]["pair"], decision["first"]["won"], decision["first"]["ruled"]) == (
+        ["SEAT2", "SEAT3"], {"SEAT2": 6, "SEAT3": 0}, 6)
+    line = BACKED + f'"{NOTE}".'
+    one = seen["decide:pair:SEAT1:SEAT2"]
+    assert one.count("Bench-backed:") == 1 and line in one.split("\n") and one.index("MECHANISM 2") < one.index(line)
+    assert "Bench-backed:" not in seen["decide:pair:SEAT1:SEAT3"]  # neither of the two is tied: no such line
+    assert ("The researcher's bench result supports circuit 2: it was tied to that mechanism when the mechanisms were "
+            f'seated, before any role argued, on "{NOTE}"; no reader gave a reading of the lab results for it that '
+            "counts.") in decide.decision_text(decision).split("\n")
+    assert NO_TIE not in objs and not any("that tie was not made" in o for o in objs)
+    assert len([o for o in objs if "bench rule" in o]) == 2  # one for each pair the rule decided askings of
+
+
+def test_a_seating_reply_in_the_earlier_form_is_read_as_a_tie(projects, findings, tmp_path, monkeypatch):
+    """E11 (read to the letter, c). The earlier form: N02's own row says that it rests on "bench", with a passage
+    of the note. That is a tie: N02 sits on the bench result, the PI is shown the line, and the PI's own choices of
+    it stand as its own."""
+    seen = _spy_pairs(monkeypatch)
+    r, ctx = _runner(projects, tmp_path, _replay())
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    part = "Recombinant ligand alpha added to cultured stromal cells induced the chemokine"
+    assert [(c["rests_on"], c["tied"]) for c in decision["contenders"]] == [("", []), ("", []), ("bench", [part])]
+    assert BACKED + f'"{part}".' in seen["decide:pair:SEAT1:SEAT3"].split("\n") and NO_TIE not in objs
+    assert not any(d.get("rule") for d in decision["decisions"]) and decision["order"][0] == "SEAT3"
+
+
+def test_with_a_bench_note_the_seating_is_asked_though_no_mechanism_stands_when_two_circuits_sit(projects, findings, tmp_path):
+    """E11 (read to the letter, e). With no standing mechanism the seating has nothing to seat, and the bench note
+    still has to be tied to one of the circuits. The call is made only with a bench note and two circuits or more:
+    one circuit is compared with nothing (the test above gives no reply for the call), and no note is nothing to tie."""
+    rep = _replay(**{"decide:seat": _seat([{"sentence": NOTE, "supports": "circuit 2"}], seats=())})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES[:1], {}, [])
+    assert "decide:seat" in _tags(tmp_path)
+    assert [(c["key"], c["tied"]) for c in decision["contenders"]] == [("SEAT1", []), ("SEAT2", [NOTE])]
+    assert decision["order"][0] == "SEAT2" and [d.get("rule") for d in decision["decisions"]] == ["E11", "E11"]
+    assert NO_TIE not in objs and not any("seating could not be read" in o or "seating reply left out" in o for o in objs)
+    r2, ctx2 = _runner(projects, tmp_path / "none", rep, lab_results="")
+    d2, _res, objs2 = r2._decide(ctx2, CIRCS, ENTRIES[:1], {}, [])
+    assert "decide:seat" not in _tags(tmp_path / "none")
+    assert [c["tied"] for c in d2["contenders"]] == [[], []] and d2["order"][0] == "SEAT1" and NO_TIE not in objs2
+
+
+def test_a_seating_that_ties_no_result_of_the_bench_note_is_said(projects, findings, tmp_path):
+    """E11 (read to the letter, f). With a bench note and no tie, only a reader's reading arms the bench rule, and
+    the run says so, once: when the reply gave no tie, when the tie it gave was not made (said too, with why), and
+    when the seating could not be read. Nothing is said when a tie is made, or when the run has no bench note."""
+    absent = "Ligand alpha drives the lesion in every patient we studied"
+    for name, seat, unmade in (("none", _seat([]), 0), ("no_mechanism", _seat([{"sentence": NOTE, "supports": "none"}]), 0),
+                               ("absent", _seat([{"sentence": absent, "supports": 2}]), 1),
+                               ("unread", "not json", 0)):
+        r, ctx = _runner(projects, tmp_path / name, _replay(**{"decide:seat": seat, "decide:seat#retry": "still not json"}))
+        decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+        assert objs.count(NO_TIE) == 1 and decide.tied(decision["contenders"]) == {}, name
+        made = [o for o in objs if "that tie was not made" in o]
+        assert len(made) == unmade and all("circuit 2" in o and absent in o and "not in the bench note" in o for o in made), name
+    r, ctx = _runner(projects, tmp_path / "tied", _replay())
+    assert NO_TIE not in r._decide(ctx, CIRCS, ENTRIES, {}, [])[2]
+    r, ctx = _runner(projects, tmp_path / "no_note", _replay(), lab_results="")
+    assert NO_TIE not in r._decide(ctx, CIRCS, ENTRIES, {}, [])[2]
+
+
+def test_a_mechanism_the_reply_tied_a_result_to_and_gave_no_seat_sits_on_that_result(projects, findings, tmp_path):
+    """E11 (read to the letter, d), A2. The reply ties a result to N02 and gives no row for N02 or N03. N02 sits on
+    the result (past the number of seats); N03 is taken as "other", as before. Each is said, as what it is."""
+    rep = _replay(**{"decide:seat": _seat([{"sentence": NOTE, "supports": "n02"}], seats=())})
+    r, ctx = _runner(projects, tmp_path, rep, decide_contenders=2)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES + [THIRD], {}, [])
+    assert [(c.get("entry"), c["rests_on"], c["tied"]) for c in decision["contenders"][2:]] == [("N02", "bench", [NOTE])]
+    assert [u["entry"] for u in decision["unseated"]] == ["N03"]
+    assert [o for o in objs if "seating reply left out" in o] == [
+        ('The seating reply left out N03 ("A nerve to mast cell relay"); it is taken as "other": not merged into a circuit, '
+         "no standing from the bench results or the question, not set aside as an artefact."),
+        ('The seating reply left out N02 ("The alpha to stroma to chemokine loop") of its seats and tied a result of the '
+         "lab results to it: it sits on that result, not merged into a circuit.")]
+
+
+def test_the_seating_reply_is_read_with_its_ties_and_without(tmp_path):
+    """A2. The reply holds the seats and, under "bench", the ties. The seats are a list whenever a mechanism still
+    stands, as before this rule: a reply without them is asked for again. With no standing mechanism there is
+    nobody to seat, and the ties alone are a reply. "bench" may be missing (a reply in the earlier form) and is then
+    empty; given as anything but a list it is asked for again, since a tie would otherwise be lost unsaid. A row
+    that is no row is left out."""
+    def seat(reply, seats=True, **more):
+        d = tmp_path / f"s{len(list(tmp_path.iterdir()))}"
+        d.mkdir()
+        return agents.seat(LoggedLLM(Replay({"s": reply, **more}), d), "s", "user", seats=seats)
+    row = {"id": "N02", "same_as": 0, "rests_on": "other"}
+    tie = {"sentence": NOTE, "supports": 2}
+    good = {"seats": {"N02": row}, "bench": [tie]}
+    assert seat(json.dumps({"seats": [row, "x"], "bench": [tie, 7]})) == good
+    assert seat(json.dumps({"seats": [row]})) == {"seats": {"N02": row}, "bench": []}
+    assert seat(json.dumps({"seats": [row], "bench": None})) == {"seats": {"N02": row}, "bench": []}
+    assert seat(json.dumps({"seats": [], "bench": []})) == {"seats": {}, "bench": []}  # it seats nobody: still a reply
+    # a mechanism stands and the reply gives no seats: asked again, and then no reply
+    again = {"s#retry": json.dumps({"seats": [row], "bench": [tie]})}
+    for bad in ({"bench": [tie]}, {"seats": "none", "bench": [tie]}, {"seats": None, "bench": [tie]},
+                {"seats": [row], "bench": "none"}, {"seats": [row], "bench": {"sentence": NOTE, "supports": 2}}, {"answer": 1}):
+        assert seat(json.dumps(bad), **again) == good, bad
+        assert seat(json.dumps(bad), **{"s#retry": json.dumps(bad)}) is None, bad
+    # no mechanism stands: the ties alone are a reply; seats given as no list are still not one
+    assert seat(json.dumps({"bench": [tie]}), seats=False) == {"seats": {}, "bench": [tie]}
+    assert seat(json.dumps({"seats": [], "bench": [tie]}), seats=False) == {"seats": {}, "bench": [tie]}
+    assert seat(json.dumps({"seats": None, "bench": [tie]}), seats=False) == {"seats": {}, "bench": [tie]}
+    assert seat(json.dumps({"seats": "none", "bench": [tie]}), seats=False, **{"s#retry": json.dumps([1])}) is None
+    assert seat(json.dumps({"bench": "none"}), seats=False, **{"s#retry": json.dumps({"bench": "none"})}) is None
+    assert seat(json.dumps({}), seats=False, **{"s#retry": json.dumps({"answer": 1})}) is None  # neither list: no reply
+
+
+def test_a_merged_mechanism_passes_the_bench_result_to_its_circuit_and_the_rule_decides(projects, findings, tmp_path,
+                                                                                       monkeypatch):
+    """E11, the case the rule was written for. The seating merges the standing mechanism into circuit 2 and ties
+    the bench result to that mechanism. Circuit 2 is then the bench-backed one: the PI is shown the line under it,
+    chooses circuit 1 each time on what speaks for circuit 1, and every asking goes to circuit 2 by the bench rule.
+    No reader read the note for circuit 2. The roles that argue and read are not shown the tie: it would hand each
+    of them the answer."""
+    seen, roles, real = _spy_pairs(monkeypatch), {}, agents.role_readout
+
+    def spy(llm, tag, system, user, *a, **k):  # the write-ups of the advocates, the readers and the challenger
+        roles[tag] = system + "\n" + user
+        return real(llm, tag, system, user, *a, **k)
+    monkeypatch.setattr(agents, "role_readout", spy)
+    rep = _replay(**{"decide:seat": _seat([{"sentence": "blocking the receptor abolished the response.", "supports": "N02"}],
+                                          seats=[{"id": "N02", "same_as": 2, "rests_on": "other", "passage": ""}]),
+                     **_again(first="SEAT1", second="SEAT2", basis=("data_for",))})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert [(c["key"], c["entries"], c["tied"]) for c in decision["contenders"]] == [("SEAT1", [], []), ("SEAT2", ["N02"], [NOTE])]
+    assert not [x for x in decision["readings"] if x.get("by") == "bench"]  # no reader read the note at all
+    assert [(d["winner"], d["rule"], d["chose"]["winner"]) for d in decision["decisions"]] == [("SEAT2", "E11", "SEAT1")] * 2
+    assert decision["order"] == ["SEAT2", "SEAT1"]
+    assert (decision["first"]["won"], decision["first"]["ruled"]) == ({"SEAT2": 6, "SEAT1": 0}, 6)
+    for tag in ("decide:pair:SEAT1:SEAT2", "decide:pair:SEAT2:SEAT1"):
+        assert seen[tag].count("Bench-backed:") == 1 and BACKED + f'"{NOTE}".' in seen[tag].split("\n"), tag
+    assert {"decide:brief:SEAT2", "decide:reading:comparator", "decide:challenge"} <= set(roles)
+    assert not [tag for tag, text in roles.items() if "bench-backed" in text.lower()]
+    said = ("The researcher's bench result supports circuit 2: it was tied to that mechanism when the mechanisms were "
+            f'seated, before any role argued, on "{NOTE}"; no reader gave a reading of the lab results for it that counts.')
+    assert said in decide.decision_text(decision).split("\n")
+    md = report.decision_section({"ruled_out": {"decision": decision}})
+    at = next(i for i, x in enumerate(md) if x.startswith("**The bench result.** "))
+    assert md[at] == "**The bench result.** " + said.replace("circuit 2", "T cell loop")
+    assert at < next(i for i, x in enumerate(md) if x.startswith("**The bench rule.**"))
+    assert NO_TIE not in objs and not any("that tie was not made" in o or "left out" in o for o in objs)
+
+
+def test_a_seating_reply_without_its_seats_is_asked_for_again_when_a_mechanism_stands(projects, findings, tmp_path):
+    """A2. With a standing mechanism, a reply that holds only the ties is no seating: it is asked for again, a
+    fresh draw each time, as a reply that cannot be read is. When none can be used the run says so, and that no
+    result was tied."""
+    only = json.dumps({"bench": [{"sentence": NOTE, "supports": 2}]})
+    full = _seat([{"sentence": NOTE, "supports": 2}])
+    retry = {"decide:seat": only, "decide:seat#retry": only}  # the first draw and its one retry
+    r, ctx = _runner(projects, tmp_path / "second", _replay(**retry, **{"decide:seat:draw2": full}))
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decide.tied(decision["contenders"]) == {"SEAT2": [NOTE]}
+    assert "The seating is draw 2: the 1 before it could not be read." in objs and NO_TIE not in objs
+    r, ctx = _runner(projects, tmp_path / "never", _replay(**retry))
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decide.tied(decision["contenders"]) == {} and objs.count(NO_TIE) == 1
+    assert any(o.startswith("The seating could not be read (3 draws)") for o in objs)
