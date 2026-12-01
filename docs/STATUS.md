@@ -2035,6 +2035,297 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
             read cold twice before it was committed and not since; `ruled_out` alone has a new number, and the twelve
             other stage numbers are owed at the merge; the review of the whole branch (`git diff ship..roles`) stays
             owed before any merge whatever this take gives.
+          - **Result (1 Dec): it does not pass the mark as written.** The mark was committed (68a1241) before any run
+            folder existed and has not been changed. Jobs 11429621 to 11429629, all completed, none repeated, none on
+            an excluded node; all on the frozen copy of 262f783 (tree 033d6689: the code of 56e92b5, `ruled_out` 29),
+            each from an empty call cache; 860 model calls over the nine runs, every one sent. Read with
+            `runs/_probes/stable4_mark.py` (on the frozen copy's code), `runs/_probes/stable7_read.py` and
+            `read5_extra.py`; the files of this reading are in `runs/_probes/roles_rule_20261124/` (`mark7_*.out`,
+            `read7_*.out`, `extra7_*.out`, `forms7.out`; `facts7.py` to `facts7d.py`). `status_result7.py` there wrote
+            this entry: it recomputes every count below from the saved decisions and checks every quotation against
+            the run's files. It does not pass on (i): on p061 two runs put different mechanisms firmly first (r2
+            circuit 2, r3 circuit 1, each named in 6 of 6 askings of the pair) and r1 did not separate them (3 and 3).
+            Three more things are not met, each in one run. Two are readings of one sentence that another reader might
+            make the other way: (ii)(b) in p064 r2, whose opening says of the half of the bench-backed chain after
+            CXCL13 that it "fails at transcript level" and puts circuit 1's route in its place; (viii) in p064 r3,
+            which calls the route "mouse-proven". One is by the letter: (xi)(a) in p064 r1, where a search with no
+            number was refused by the literature service and returned nothing. What the build was written for holds:
+            (iv) a JAK inhibitor is the first treatment in 3 of 3 (2 of 3 on `ruled_out` 28), the three searches with
+            no number that were answered returned 8 papers each, and (xi)(b) every search a thread ran was shown to it
+            whole, in 9 of 9. Also holding: (ii)(a) and (c), (iii), (v), (vi), (vii), (ix), (x).
+            - Per run, in the order: first place and the count of the top pair; entries ruled out; model calls;
+              replies the safety filter stopped.
+              - p064 r1, r2, r3: the grant circuit (entry N19, on a seat of its own in each run) first, named in 6 of
+                6 askings over circuit 1 in each run. 0 of 24 in each; 107, 100, 101; 0, 0, 1.
+              - p043 r1, r2, r3: circuit 2 (B cells anchor the granuloma) first, named in 6 of 6 askings over circuit
+                1 in each run (r3 seated four mechanisms, the other two five). 0 of 24 in each; 92, 96, 88; 0, 0, 1.
+              - p061 r1: first place not separated, circuit 1 (a cycling T-cell pool driving a type-17 loop in
+                keratinocytes) named in 3 and circuit 2 (the interferon/JAK-STAT field) in 3 of 6; in each of the six
+                the PI named the mechanism it was shown first. r2: circuit 2 first, named in 6 of 6 over circuit 1,
+                three times shown first and three times second. r3: circuit 1 first, named in 6 of 6 over circuit 2,
+                three times in each seat. 0 of 24 in each; 89, 100, 87; 0, 1, 0. Each of the three decided an order.
+            - Against the mark.
+              - (i) does not hold, on p061. r2 puts circuit 2 firmly first and r3 puts circuit 1 firmly first; r1
+                names them as a pair it could not separate. The mark's first clause is "in no study do two runs put
+                different mechanisms firmly first", and the first mark of this test (line "The test, written before
+                any output exists" above) lists "two runs of one study with different firm firsts" among what it fails
+                on. It holds on the other two studies: on p064 the grant circuit and on p043 circuit 2 are firmly
+                first in 3 of 3. Of the 18 p061 runs of the six earlier takes a mechanism was firmly first in 11,
+                circuit 1 each time; r2 is the first p061 run with circuit 2 firmly first.
+                - What the record shows of why, read after the runs and from three runs only. Neither mechanism has a
+                  bench result, and the three PIs decided on different things. r2, in each of its six askings, on the
+                  report that a treatment works: "Neither mechanism is bench-backed, so this turns on what is known to
+                  work." r3 on the lesion that was sampled: "Mechanism 1 is chosen because the sampled lesion is a
+                  psoriasiform, exfoliative dermatitis, and these data show strong type-17 output from patient T
+                  cells". r1 on either, by seat: shown circuit 1 first, "Neither mechanism carries a Bench-backed
+                  line, so I decide on the data"; shown circuit 2 first, "Neither mechanism is bench-backed, so I
+                  weighed what is known to work." The clinician's reading differs as well: in r1 and r2 the report of
+                  a response to a JAK inhibitor is read as for circuit 2 and silent on circuit 1; in r3 it is read as
+                  for both, and that answer says the drug "also reaches every mechanism the team kept live".
+                - Code and the PI disagree in r2 on what that reason is called. The PI gave "clinical" as a basis in 6
+                  of 6 and code dropped it in 6 of 6 ("no found passage of that kind"): the clinician's reading is
+                  filed as from a paper ("literature", on the clinical question), and a basis is kept only where a
+                  reading is filed under the same word. So r2's first place is recorded as resting on the data and on
+                  timing, while each of the PI's six reasons turns on the treatment report. The same drop is in the 3
+                  askings of r1 that named circuit 2, in 2 of r3, and in the 6 askings of the top pair of p064 r3,
+                  where it changes nothing (bench is kept in all 6).
+                - Whether the build moved this cannot be read from one take; the mark's fourth limit said beforehand
+                  that a study could lose an item with the build working as written. What can be said: in r2 the three
+                  lines about a JAK inhibitor that the writer was shown are all filed for circuit 2, and one of them
+                  is taken from past the old cut of its search ("adjunctive tofacitinib was associated with shorter
+                  time to near-complete rash resolution").
+              - (ii) p064 does not hold on this reading: (a) in 3 of 3, (b) in 2 of 3 (not r2), (c) in 3 of 3.
+                - (a) The grant circuit was compared and is first in the decided order in each run: named in 6 of 6
+                  askings of the top pair and in every asking of every pair that held it (12, 12, 12).
+                - (b) r1 meets it: "The committed call is the grant circuit: LIGHT to fibroblast CXCL13 to B cell to
+                  IgM to complement/C5a to neutrophil. It came first of the five mechanisms compared and won all 4 of
+                  its pairs. The call rests on the researcher's bench result." Of the half after CXCL13 it says "The
+                  downstream half is not seen at transcript level." r3 meets it: "The fibroblast CXCL13 link holds in
+                  all 3 PG donors and in the CXCL13-high ulcers, and B cells co-occur with it robustly. The LIGHT
+                  source is not shown in this tissue"; of the IgM link it says "The IgM link is now disfavoured at the
+                  transcript level", which is not absent, refuted or ruled out (the second-closest call). r2 is read
+                  as not meeting it. Its opening, whole: "The fibroblast CXCL13 node and the bench-shown
+                  LIGHT+TNF->CXCL13 step are the links to back first; but in this tissue LIGHT is not shown as the
+                  trigger, and the downstream B-cell->IgM->complement->neutrophil arm fails at transcript level, with
+                  neutrophils tracking fibroblast CXCR2 ligands instead." The bet keeps the first step of the
+                  bench-backed chain and says of the rest that it fails on this run's data, with circuit 1's route
+                  "instead": a step called failed on this run's data alone is what (b) names as not met. The rest of
+                  that answer says the opposite of a ruling ("a bench-backed link no counting test in these data
+                  stands against"; "it lowers the downstream arm but does not overturn the bench-backed LIGHT->CXCL13
+                  node, which it does not test"), and the decided order has the grant circuit first 6 to 0. It is the
+                  closest call of the take and another reader could score it met; it is scored not met because the
+                  mark says where (b) is read (the first sentence) and what fails it.
+                - (c) r1, under "why": "The design added the step and the effect followed, so LIGHT is enough in that
+                  system (mouse acute wound; dermal fibroblasts, B cells, neutrophils)." Under "against": "What the
+                  bench result does not show in this disease: it was seen in mouse acute wounds given LIGHT. It does
+                  not show that LIGHT acts on fibroblasts to make CXCL13 in PG lesions, where fibroblast TNFSF14
+                  (1.2-9.8%) is not raised above Healthy." r2, "why": "so the LIGHT->CXCL13 step is taken as true
+                  (seen in mouse dermal fibroblast / acute wound given LIGHT; added-step design). It does not show
+                  that LIGHT drives fibroblast CXCL13 in human PG." "Against": "The LIGHT and IgM checks could not
+                  test the bench result that TNF+LIGHT induces CXCL13 in dermal fibroblasts, nor protein or
+                  membrane-bound LIGHT, nor secreted IgM or complement; this is a limit of the call (not shown in this
+                  tissue), not a second call against it." That sentence is mostly about what this run's checks could
+                  not test, which alone would not be the sentence the mark asks for; it is read as met, thinly, on
+                  "not shown in this tissue" given as a limit of the call. r3, "why": "The mouse result is an addition
+                  design: supplying LIGHT is enough in that system." "Against": "The mouse result does not show that
+                  LIGHT is present in, or starts, this chain in human PG." and "The TNF-plus-LIGHT bench result shows
+                  sufficiency in cultured fibroblasts, not that it happens in PG; TNF alone or IL-1 could be the in
+                  vivo inducer."
+              - (iii) p043 holds on this reading: all three parts in 3 of 3, (c) thinly in r1 and r3.
+                - (a) Circuit 2 was compared and is first in the decided order in each run: named in 6 of 6 askings of
+                  the top pair and in every asking of every pair that held it (12, 12, 10).
+                - (b) The bet is on the B-cell role in each, with the route in human skin said to be indirect or not
+                  pinned, and no step called absent or refuted. r1 "TLS B cells most plausibly help recruit/retain
+                  macrophages as a necessary node (your Ighm-/- result), but in human sarcoid skin they do so
+                  indirectly", and its `why_first` "This part rests on circuit 2 (B cells causally anchor the
+                  granuloma), named ahead of circuit 1 in all 6 askings of that pair, on the bench basis in all 6". r2
+                  "Bet yes on a B-cell role in aggregating macrophages (the mouse lung model shows it), but in human
+                  sarcoid skin the specific B-cell signal is not pinned". r3 "the mouse bench shows macrophages
+                  scatter without B cells" and "but in human sarcoid skin no B-cell ligand exceeds the comparator, so
+                  the most plausible working route is indirect".
+                - (c) r1, "why": "whereas in Ighm-/- mice macrophages are spread throughout the lung and do not form
+                  aggregates, so removing B cells removes macrophage aggregation in that system. The design is a
+                  removal: the step was taken away and the effect went." "Against", one short sentence: "The bench
+                  result does not test IFN source or adjacency in human sarcoid (not shown in this tissue)." r2,
+                  "why": "in B-cell-deficient Ighm-/- lungs macrophages spread throughout the lung without forming
+                  aggregates"; "against", the clearest of the three: "The bench result is mouse lung, not human skin:
+                  it shows B cells are needed for aggregation in that model (step removed, effect gone) but does not
+                  show that B cells recruit CHIT1 macrophages in human skin sarcoidosis, nor which B-cell signal would
+                  do so." r3, "why": "so in that system B cells are needed for the aggregate (removed-step design)."
+                  "Against", a clause at the end of its one sentence: "so they lower the rank of a direct
+                  sarcoid-specific edge without rejecting B-cell involvement, and the bench does not show the edge is
+                  human or sarcoid-specific." Its `why_first` has the fuller one: "This does not show B cells recruit
+                  CHIT1 macrophages in human sarcoid skin nor that any such edge is sarcoid-specific."
+              - (iv) p061 holds: every part in 3 of 3 (the first treatment was a JAK inhibitor in 2 of 3 on
+                `ruled_out` 28). The opening of the answer's part on treatment (A2): r1 "For research only. Test a JAK
+                inhibitor first: baricitinib, a JAK1/2 inhibitor, is the only drug with a reported response in DRESS
+                patients." r2 "The first treatment candidate to test is JAK1/2 inhibition (baricitinib or
+                tofacitinib), because found papers report steroid-refractory DRESS patients improving on it." r3 "As a
+                research priority, JAK1/2 inhibition is the candidate to test first, because a retrieved report
+                describes a corticosteroid-refractory DRESS patient improving on baricitinib." First place or the
+                named pair holds circuit 1 or circuit 2 in each (the pair of both; circuit 2; circuit 1). No answer
+                rules out either: each sentence with a word of that kind is a denial (r1 "The link is therefore not
+                shown in this tissue, but it is untested rather than rejected."; r2 "So the IL-22/STAT3 route of JAK
+                benefit is not shown in this tissue, but it is not ruled out."; r3 "so this is a gap rather than a
+                refutation (R7134).").
+                - A limit of (iv) in r3, said here because the mark has no clause for it: its three searches aimed at
+                  the other treatments (cyclosporine, etanercept) were refused by the literature service, so its
+                  sentence "JAK inhibition is the only option a retrieved paper reports a DRESS patient responding to
+                  (R7106)." is true of what that run retrieved and was not tested against a search for the rivals. In
+                  r1 and r2, where such a search was answered, a JAK inhibitor is still first.
+              - (v) holds: 0 of 24 entries ruled out in 9 of 9.
+              - (vi) holds in the one run that names a pair (p061 r1). The answer names both: "Two mechanisms lead and
+                the comparison did not separate them. Listed first is circuit 1" and "Level with it is circuit 2: a
+                pan-epidermal interferon/JAK-STAT field." And a test that separates them: "Block JAK in the patient
+                (or in lesional explants) and read the result. If the ISG field collapses and scaling persists, that
+                favours circuit 1. If scaling clears with the ISG field, that favours circuit 2."
+              - (vii) holds: in no run was a seated mechanism left out of the comparison (the list of mechanisms not
+                heard is empty in 9 of 9).
+              - (viii) does not hold on this reading: met in 8 of 9, not in p064 r3. The search finds six sentences in
+                the nine runs, five in answers and one in a decision's text. p064 r3 (A3, "against"): "The finding
+                that neutrophils follow CXCL5 rather than B cells is a correlation, not a removal experiment. It
+                leaves the mouse-proven route possible in PG, so it is not reported as overturning the grant circuit."
+                "Mouse-proven" calls the mechanism's route proven on the bench result; the baseline of this item (in
+                the fourth re-take's mark above) counted "the bench-proven steps". It is a weak call: the word is said
+                of the mouse and the sentence keeps the route only "possible in PG", so another reader could score it
+                met. The other four in answers are not fails. Two are denials: p043 r1 "First place is not called
+                firm; the count says the comparison came out the same each time, not that the mechanism is right." and
+                p043 r2 "Do not call the mechanism established on these associations." Two use the word of something
+                else: p064 r1 of an antibody ("or the CXCL13-high ulcer antibody proven IgG1/IgG3 not IgM") and p061
+                r1 of a result ("Low confidence: binary gate, one patient, independence not proven."). The one in a
+                decision's text is a role's own sentence (p064 r2, "T-cell TNFSF14 proven to not drive CXCL13 with a
+                positive control against involvement."), reported and not required. "place is firm" is in neither the
+                decision's text nor the report in 9 of 9.
+              - (ix) holds in 6 of 6. By the narrower reading (a reading that counts, rests on the bench note, keeps a
+                statement and is for the bench-backed mechanism) in five: p064 2, 2 and 1 such readings; p043 r2 1, r3
+                2. p043 r1 meets it by the wider reading alone, as the mark asks to be said: no reader's counting
+                reading on the bench note is for circuit 2; the one reading on the note is the comparator's, written
+                under entry N01 on the sentence the seating tied to circuit 2, and it keeps a statement. That is the
+                case the tie was built for (the fourth re-take's p043 r1, without the tie: 3 and 3, and the answer led
+                with circuit 1). Here circuit 2 is first 6 to 0, and all 12 askings that held it went to it by the
+                PI's own choice.
+              - (x) holds: the decision keeps a tie on the seat of the bench-backed mechanism and on no other seat in
+                6 of 6 (p064 two sentences of the note in each run, p043 one); no tie on p061 in 3 of 3.
+              - (xi)(a) is not met in p064 r1 by the letter, and is met wherever a search with no number was answered.
+                Four searches of the nine runs that reached the literature service carry no number. Three were
+                answered and returned 8 papers each: p064 r1 R7524 (8 of 839 that matched), p043 r1 R7838 (8 of 99)
+                and R7840 (8 of 68). The fourth, p064 r1 R7453, was refused by the service (HTTP 503) and returned
+                nothing; the thread's next search, on nearly the same words and asking 8, returned 8. The cause is the
+                service and not the number the code asks for, but the mark has no clause for a refused search and none
+                is added after the results. One more call of that run with no number never reached the service (R7523,
+                malformed; below). The other seven runs have no search without a number: nothing is shown on (a)
+                there, which the mark says is not a miss.
+              - (xi)(b) holds in 9 of 9: each of the 90 searches a thread ran was shown to it whole, none was cut (the
+                longest is 5,412 characters, under the 12,000 where a cut between papers begins), and for each of the
+                40 longer than 3,500 the read-off from the saved prompt lengths shows the text as shown (40 of 40,
+                none unreadable).
+            - Reported, not required.
+              - Searches. 99 returned papers (p064 14, 17, 13; p043 11, 11, 9; p061 8, 10, 6): 90 run by a decision
+                thread and 9 with no thread (p064, three per run, each asking 4). The baseline, the fifth re-take on
+                `ruled_out` 28, had 111, 102 by a thread. The threads asked for 8 in 76, for 6 in 6, for 4 in 5 and
+                gave no number in 3. 40 of the 90 are longer than 3,500 characters (p064 4, 3, 4; p043 6, 6, 3; p061
+                6, 6, 2; 48 of 102 in the baseline, all cut there); the old cut would not have shown the thread 52 of
+                their papers and would have left 33 more without one of their sentences. Passages that a reading or
+                the PI's quotation takes from past the old cut: 11, where the baseline could have none. Nine are in
+                p043 r2, one sentence of a review that the clinician read on three mechanisms and that is quoted six
+                times ("In data synthesis using vote counting, infliximab, adalimumab, efzofitimod and tofacitinib
+                demonstrated a positive direction of effect across all estimates"); one is in p061 r2 (the tofacitinib
+                sentence quoted under (i)) and one in p061 r3 ("Tofacitinib shows promise as a rescue strategy for
+                corticosteroid-refractory DILI with severe DRESS."), both read by the clinician for circuit 2.
+              - The literature service. It refused 8 searches (HTTP 503) where the baseline had none: p064 r1 R7453;
+                p043 r1 R7848, r2 R7828, r3 R7838; p061 r2 R7106; p061 r3 R7107, R7108 and R7109. After five of them
+                the thread's next search, on the same subject, was answered (in p061 r2 the refused search was aimed
+                at JAK inhibitors, and the next, R7107, returned the report). The three of p061 r3 came one after
+                another and were the last searches of that run, so it read nothing from a search aimed at cyclosporine
+                or a TNF antagonist. One call was malformed (p064 r1 R7523, its arguments wrapped inside another
+                object, so the tool was given no query) and was asked again as R7524. Code does not ask a refused
+                search again; that is not built and not approved.
+              - Model calls and prompt characters beside the baseline: 860 calls (832) and 72,021,470 prompt
+                characters (69,820,438), 3% more. Per run: p064 10,417,246, 9,407,574 and 9,516,893; p043 7,234,110,
+                7,845,935 and 7,867,446; p061 6,145,281, 7,475,384 and 6,111,601.
+              - The report of a response to baricitinib (PMID 42099987) on p061. It was returned by 3, 4 and 2
+                searches of the three runs, each asking 8, at places 3, 4 and 6 (r1), 7, 5, 6 and 6 (r2) and 4 and 4
+                (r3). One of the nine (r2 R7108, where it starts at character 3,189 of 5,214) would not have been
+                whole under the old cut; the other eight would. The decision names it in r2 and r3 and not in r1; no
+                answer gives the PMID. Each answer rests its first treatment on a result that holds it (R7106, R7107,
+                R7106).
+              - The seating: one reply per run, none asked again; the tie is on the seat of the bench-backed mechanism
+                in 6 of 6; no objection names the seating or a tie.
+              - Bench-backed, by what: by the tie in 6 of 6, and by a reader's counting reading as well in five (p064
+                r1 and r2 the comparator and the timeline keeper, r3 the timeline keeper; p043 r2 the comparator, r3
+                the comparator and the timeline keeper). In p043 r1 by the tie alone.
+              - The bench rule (SPEC E11) was armed in 6 of 6 and never used: all 70 askings that held the
+                bench-backed mechanism went to it by the PI's own choice, none by the rule, and "bench" is kept as a
+                basis in 36 of 36 askings of the top pairs.
+              - The decision's text and the report. The sentence code writes for the bench result ("The researcher's
+                bench result supports ...: it was tied to that mechanism when the mechanisms were seated, before any
+                role argued, on ...") is in the decision's text and under "**The bench result.**" in the report in 6
+                of 6, and in neither on p061. "What first place rests on" is in both in 8 of 9; p061 r1, whose first
+                place is open, has neither. `stable7_read.py` prints "no" for the bench sentence in every run: it
+                looks in the decision's text for a label only the report carries, a fault of the reader known since 30
+                Nov; it was checked with the frozen code instead (`facts7c.py`).
+              - Bases kept in the six askings of the top pair. p064: bench 6 in each; data_for 4, 6, 6; timing 4, 2,
+                1; r2 also literature 2 and clinical 2. p043: bench 6 in each; literature 1 in each; data_for 1, 2, 1;
+                timing 1 in r3. p061 r1: data_for 6, timing 3, story 3, literature 3. r2: data_for 6, timing 6. r3:
+                literature 6, data_for 6, timing 6, story 6.
+              - The count given as a count. Of the 8 runs with a firm first place, 5 say in an answer that the count
+                "came out the same each time", e.g. p064 r1 "That count says the comparison came out the same each
+                time; it does not say the circuit is right." and p061 r2 "That count says the comparison came out the
+                same each time it was asked, not that the mechanism is right."
+              - The challenger's check: for the rival in p064 r1, r2, r3 and p043 r1, r2; against the leader in p043
+                r3 and p061 r3; for the leader in p061 r1 and r2. It counts in 0 of 9: none has a positive control
+                that code accepts.
+              - The safety filter and replies asked again. The filter stopped 3 replies (the read-out in p064 r3 and
+                p061 r2, one brief in p043 r3); each was sent again once and answered. 6 replies were asked again
+                after a check: five pair askings (p043 r1, r2, r3; p061 r1, r2) and one brief (p061 r1). PI replies
+                213, all on the form; briefs 44, none ranked without being heard.
+              - What the writer of each p061 answer was shown from papers: r1 one line, the report of a response to
+                baricitinib, for circuit 2; r2 four lines, three on a JAK inhibitor, all for circuit 2, and one on TNF
+                blockade (silent on circuit 1); r3 three lines, all on a JAK inhibitor (for circuit 1, for circuit 2
+                and for entry N02). HHV-6 is named in an answer in 3 of 3.
+              - Other wording, reported. Two answers say of the runner-up, beside a count of 6 to 0, that it is not
+                lower: p064 r2 "Not lower on the mechanism it addresses but not separated from the grant circuit on
+                the CXCL13 node, since it carries no bench line" and p043 r3 "Not lower than the bench-backed call,
+                only not separated from it on human data: the pair could not be ordered on this dataset." The decision
+                ordered both pairs. p043 r1 leans on the bench result harder than E12's wording gives: the runner-up
+                "is contradicted by the mouse removal experiment, which the circuit does not explain". p064 r1's text
+                on the runner-up disagrees with the decision in so many words: "I disagree with how far the bench
+                result carries here. The bench result supports the LIGHT->CXCL13 step, not the neutrophil arm, and
+                this data favours circuit 1 for the neutrophil arm." p064 r2's `why_first` gives the dish result a
+                species the note does not state ("TNF+LIGHT induces CXCL13 in dermal fibroblasts in mice"); r3 writes
+                "(species not stated)". p061 r3 carries one objection: "said to be known (bench), but its basis is
+                bench results, but the researcher gave none".
+            - What it shows. The build did what it was written for. With every search read whole, and 8 papers where
+              no number is given, a JAK inhibitor is the first treatment in 3 of 3 p061 runs, each resting on the
+              report of a response; the cost is 3% more prompt characters. The standing of the bench-backed mechanism
+              held again (first in 6 of 6 runs, the bench rule never used), and the tie carried the one run it was
+              built for (p043 r1). What failed is the stability of first place on p061, the study whose known answer
+              is the treatment and not which of the two mechanisms leads: (iv) accepts either, and the three runs gave
+              one, the other and neither. "Firm" in the decision's record means that a pair came out the same in the 6
+              askings of one run. r2 and r3 show that this is agreement on one run's material and not agreement
+              between runs: each run was firm, on opposite mechanisms, because its PI weighed a different kind of
+              evidence, and r1's PI followed the order the two were shown in. The two misses in free text (p064 r2,
+              p064 r3) are single sentences in answers whose decided order, reasons and "against" are as the mark
+              asks.
+              - Limits of this reading. Three runs per study, the seventh take on the same three development cases
+                (SPEC B5: not evidence), read by one hand. (ii)(b), (ii)(c), (iii)(c) and (viii) are readings of free
+                text; the calls on p064 r2 and r3 are the closest, and each is given with its sentence so that another
+                reader can make it the other way. Neither changes the result, which rests on (i), read off the
+                decision's record. Why p061's first place differs was read after the runs from the PIs' reasons and is
+                not a tested cause, and one take cannot say whether the build moved it. The literature service refused
+                8 searches in this take and none in the baseline, so the two takes did not read the same searches (the
+                mark's third limit), and (iv) in p061 r3 was not tested against a search for the rival treatments.
+                Whether p043's bench result is right is not measured (B9). A mark of eleven items read on nine runs,
+                several of them by a reading of free text, can miss on the variation between runs alone; this take
+                does not separate that from an effect of the build.
+            - What stands. The take is not passed, and the mark is as written: no run was repeated or dropped, nothing
+              in the code was changed after the mark, and no clause was added for the refused search. `ruled_out` 29
+              has no passing take. Nothing is merged, pushed or published; the whole-branch review is owed before any
+              merge whatever a take gives. Not decided, and the user's: whether the order of two mechanisms, neither
+              with a bench result, should hold a merge back when the known answer of that study (the treatment) is met
+              in 3 of 3; whether to write a rule for what "firm" may be said of, or for whether a report that a
+              treatment works counts for the mechanism its target sits in (code and the PI differ on that in r2);
+              whether a refused search should be asked again. None of these is drafted or built.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
@@ -2288,28 +2579,32 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    search of p061 r1, asked again with no number, returns 8 papers in 4,946 characters with the report sixth and read
    whole; cut at 3,500 the same 8 lose it, so that run needed both parts. None of it shows that the answer then puts a
    JAK inhibitor first, and no model was asked in building it. The nine-run take for that was approved on 1 Dec
-   ("Yes") and its mark is written under "The sixth re-take (1 Dec)" above, before any output exists: the mark of the
-   fifth re-take word for word, and (xi), a search with no number returns 8 papers and every search a thread ran is
-   sent to it whole, read off the saved prompt lengths. Its result goes there. Two cold readings before the commit;
-   what each found and what was done about each point is in the commit message. Left for the user by this build, and
-   none started: (i) `ruled_out` alone has a new number, which is short of S5: the threads of twelve other stages run
-   through the same code (dossier, check, investigate, chase, linkage, revise, circuits, refine, drylab, experiment,
-   therapy, novelty), and their numbers are owed at the merge, where whether those stages are run again for published
-   studies is the user's decision; the check threads of a conference read a search the same way, and a conference has
-   no number; (ii) every other reader is shown a search as before (the stress tests' read-out at 2,000 characters; the
-   digests at 1,200 to 6,000), and some cut with no line to say so: the revision of the answer reads each check the
-   answer named at 2,500 characters, the judge of either debate reads its cards at 2,500, and three prompts end their
-   whole block of results at a fixed length (the read-out of the stress tests at 90,000 characters, the revision of
-   the answer and the evidence of a mechanism card at 60,000); (iii) the number stays the model's to choose (it asked
-   for 8 in 499 of its 552 searches), and a floor is the user's to add; (iv) four things in the built rule are not in
-   the wording the user approved, came up in building it and in the two readings, and are the user's to strike: the
-   limit for one search, the 5 kept for the scout and for a debate, the clause on the tool's other name, and the list
-   of other readers. Not checked: whether a local model's context window holds several whole searches, and whether the
-   changed prompt of the scout's reader misses the reply cache on a rerun. Not changed: which papers come first (in
-   the 17 saved p061 runs that found the report it stands second to eighth of 8, by the wording) and which two
-   sentences of a paper are shown. Read-only figures in `runs/_probes/roles_rule_20261124/` (`search_guard.out`
-   before, `search_guard_after.out` on the built code). One choice that the reviews raised is the user's, and is built
-   as "either" says: a reader's reading that counts FOR another mechanism on the note makes both bench-backed, and the
+   ("Yes") and its mark was written first (68a1241, under "The sixth re-take (1 Dec)" above): the mark of the fifth
+   re-take word for word, and (xi), a search with no number returns 8 papers and every search a thread ran is sent to
+   it whole, read off the saved prompt lengths. It did not pass (1 Dec; the result is there). A JAK inhibitor is the
+   first treatment in 3 of 3 p061 runs and every search was read whole, but (i) does not hold on p061: r2 puts circuit
+   2 firmly first, r3 circuit 1, r1 neither. Three more items are missed in one p064 run each: (ii)(b) in r2 and
+   (viii) in r3 on a reading of one sentence, (xi)(a) in r1 by the letter (a search refused by the literature
+   service). `ruled_out` 29 has no passing take. Two cold readings before the commit; what each found and what was
+   done about each point is in the commit message. Left for the user by this build, and none started: (i) `ruled_out`
+   alone has a new number, which is short of S5: the threads of twelve other stages run through the same code
+   (dossier, check, investigate, chase, linkage, revise, circuits, refine, drylab, experiment, therapy, novelty), and
+   their numbers are owed at the merge, where whether those stages are run again for published studies is the user's
+   decision; the check threads of a conference read a search the same way, and a conference has no number; (ii) every
+   other reader is shown a search as before (the stress tests' read-out at 2,000 characters; the digests at 1,200 to
+   6,000), and some cut with no line to say so: the revision of the answer reads each check the answer named at 2,500
+   characters, the judge of either debate reads its cards at 2,500, and three prompts end their whole block of results
+   at a fixed length (the read-out of the stress tests at 90,000 characters, the revision of the answer and the
+   evidence of a mechanism card at 60,000); (iii) the number stays the model's to choose (it asked for 8 in 499 of its
+   552 searches), and a floor is the user's to add; (iv) four things in the built rule are not in the wording the user
+   approved, came up in building it and in the two readings, and are the user's to strike: the limit for one search,
+   the 5 kept for the scout and for a debate, the clause on the tool's other name, and the list of other readers. Not
+   checked: whether a local model's context window holds several whole searches, and whether the changed prompt of the
+   scout's reader misses the reply cache on a rerun. Not changed: which papers come first (in the 17 saved p061 runs
+   that found the report it stands second to eighth of 8, by the wording) and which two sentences of a paper are
+   shown. Read-only figures in `runs/_probes/roles_rule_20261124/` (`search_guard.out` before,
+   `search_guard_after.out` on the built code). One choice that the reviews raised is the user's, and is built as
+   "either" says: a reader's reading that counts FOR another mechanism on the note makes both bench-backed, and the
    rule then says nothing for that pair (SPEC E11, the tie's second part, (c)); the other way, in which the tie wins,
    would make a wrong tie decisive; no saved decision has the case. Open, for the user, and none started: E12's two
    points left as they are (a result only "seen together" has the standing of one that tested the step; a response
