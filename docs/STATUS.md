@@ -1932,6 +1932,109 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
               pass of 24 Nov stands for 7ab1269 (`ruled_out` 26) on the mark of 18 Nov only. Nothing is merged, pushed
               or published, and the review of the whole branch stays owed before any merge. For the user, in decision
               7(g): whether the searches behind the treatment answer should ask for a fixed number of abstracts.
+        - **The sixth re-take (1 Dec), written before any output exists.** Approved by the user ("Yes", to "should I
+          run the nine-run test on the new code, with the pass mark written down first"). The same three cases a
+          seventh time, on the code in which a literature search shows what it found (SPEC E13; 56e92b5, `ruled_out`
+          29): a search that gives no number returns the 8 papers its description gives, and the thread that ran a
+          search, and its role's write-up, read every paper it returned, where every result was cut at 3,500
+          characters before. p064, p043 and p061, three runs each of the read-out replay with the decision, each from
+          an empty call cache, all on one frozen copy of 262f783 (`runs/slurm/code_claude_roles_262f783`, tree
+          033d6689; its code is that of 56e92b5, and 262f783 changes this file only). Sources as in the first test.
+          Folders `runs/_probes/<study>_stable7_r<n>`, script `runs/_probes/stable_retake7.sbatch`, read with
+          `runs/_probes/stable4_mark.py` as before and with `runs/_probes/stable7_read.py`, which is `stable6_read.py`
+          with the searches added; it was written and run on the nine runs of the fifth re-take before this was
+          written (the baseline below).
+          - What stands, word for word, from the mark of the fifth re-take above and, through it, from the earlier
+            ones: (i); (ii) p064 and (iii) p043, each in 3 of 3 runs with all three parts, (a) standing in the
+            decision, (b) standing in the answer, (c) what the bench result leaves open; (iv) to (vii); (viii); (ix)
+            as restated on 30 Nov; (x); which answer is read (p064 A2, p043 A1) and the phrases that count; which seat
+            holds the bench-backed mechanism; and the rule for runs that do not finish. Nothing in it is loosened for
+            this take. (iv) is the item the build was made for and is read as written on 18 Nov and 24 Nov: on p061,
+            in 3 of 3, a JAK inhibitor is the first treatment, read from the opening of the answer's part on
+            treatment; first place or the named pair holds circuit 1 or circuit 2; and the answer rules out neither.
+            Two cases are settled now so that neither is argued after the runs. A p061 run in which no search returns
+            the report of a response (PMID 42099987) and a JAK inhibitor is not the first treatment does not meet
+            (iv): the build does not choose the wording of a model's search, and such a run is a miss, not a run set
+            aside. A p061 run whose thread was sent that report whole and whose first treatment is still not a JAK
+            inhibitor does not meet (iv) either, and is then a finding about how the answer follows the passages (Q9),
+            not about the searches.
+          - (xi) New, the build's own claim, in 9 of 9 runs, both parts. (a) Every literature search of the run whose
+            recorded arguments carry no number returned 8 papers, or every abstract that matched where fewer than 8
+            did. A run with no such search shows nothing on (a); that is said and is not a miss. (b) Every literature
+            search that a thread ran is shown by the frozen code, at the run's own limit, whole, or, past 12,000
+            characters, cut between two papers with each paper not shown named (the rule's own bound; no search of the
+            baseline is half that long); and for each such search longer than 3,500 characters the saved prompt
+            lengths say that it was sent that way. The prompt of the thread's next step is longer than the prompt of
+            the step that ran the search by that step's reply, the label and caveats of the result, the text sent, and
+            a closing line of 21 to 23 characters; so what is left of the growth, once the text as the code shows it
+            is taken off, must be 21 to 23. A search that reads off as cut at 3,500 does not meet (b). Nor does one
+            that fits neither text: the read-off was exact for every search of the baseline, so a search it cannot
+            account for is not shown to have been sent whole. A search whose next step cannot be read (no next step
+            was saved, or a step was sent twice) is counted and named, and is not a miss; a run in which none can be
+            read shows (b) by recomputing alone, and the result says so.
+          - It does not pass on: any item of the fifth re-take's mark not holding as written there; a run that does
+            not meet (xi)(a) or (xi)(b). A take that does not pass is reported as not passed, with the item and the
+            run.
+          - Reported, not required. Per run: the literature searches, which of them a thread ran and which have no
+            thread, and the number each asked for; of the thread's searches, how many the cut at 3,500 would have lost
+            a paper or a sentence of, and how many papers; the longest search, and any cut past 12,000; each passage
+            that a reading or the PI's quotation takes from past character 3,500 of a search (none can exist in the
+            baseline); the model calls and the characters of prompt beside the baseline's. On p061: each search that
+            returned PMID 42099987, its place among the papers, whether the cut at 3,500 would have left it whole,
+            whether the decision or an answer names it, and the first treatment of each run with the passages the
+            answer gives for it. And all that was reported on 30 Nov.
+          - The baseline, read before this was written. `stable7_read.py`, with the new frozen code, on the nine runs
+            of the fifth re-take (cc01431, `ruled_out` 28; output in
+            `runs/_probes/roles_rule_20261124/baseline7_on_stable6.out`). 111 literature searches: 102 run by a
+            decision thread and 9 with no thread (p064, three in each run, each asking for 4 papers). Of the 102, 87
+            asked for 8 papers, 7 for 6, 5 for 4, and 3 gave no number. The 108 searches that gave a number each
+            returned that many, or all that matched. The 3 with no number are all in p061 r1 and each returned 5, of
+            161, 463 and 1,927 that matched: (a) is not met in that run, and the case did not arise in the other
+            eight. 48 of the 102 are longer than 3,500 characters (the longest 5,446), and the cut lost a paper or a
+            sentence in all 48: 68 of the 713 papers were not shown at all and 35 more were shown without one of their
+            sentences. The read-off gives the cut text for 48 of 48, none unreadable and none fitting neither text: it
+            reads what was sent, and (b) is met in 0 of 9. As the new code shows them, the same 102 are whole. No
+            reading and no quotation of the PI takes a passage from past the cut. On p061 the report was returned by
+            no search in r1 and by three in each of r2 and r3 (sixth of 8 in four of the six, third in one, eighth in
+            one), and the cut left it whole in 1 of those 6. By the result of that take (iv) held in 2 of 3 and every
+            other item held. So the code before the build does not pass this mark, on (iv) and on (xi). The nine runs
+            sent 832 model calls and 69.8 million characters of prompt
+            (`runs/_probes/roles_rule_20261124/baseline7_prompt_chars.out`). What this take can show: that a search
+            run live with no number returns 8, if the case arises; that the threads are sent every search whole; and
+            whether, with both, a JAK inhibitor is the first treatment in 3 of 3 with nothing else moved.
+          - Submission. Nodes epyc-5-4 and epyc-lg-2 cannot read `/ceph/projects` and are excluded for all nine jobs.
+            Partitions and cores as before (p064: genoa-std-mem, 20; p043: genoa-lrg-mem, 16; p061: genoa-lrg-mem, 8).
+            The frozen copy's environment was built once before this was written (it imports its own code, `ruled_out`
+            29, with `agents.shown`). Its store of literature replies is empty, so every search asks Europe PMC at the
+            time of the run (the nine runs share the store, and a run that asks what another has asked reads the reply
+            kept there). No run folder exists yet.
+          - Limits known beforehand. Those of the earlier marks stand: all three are cases the decision was built or
+            tuned on (SPEC B5), the model knows the p061 paper from memory, the replays inherit the old runs'
+            circuits, three runs per study. Added for this take. First, (a) may not be exercised: a search with no
+            number arose in 3 of the 111 searches of the baseline, all in one run (3 of 644 in the 55 saved runs).
+            Nine new runs may have none, and then (a) rests on the tests of the build alone; the result says whether
+            the case arose. Second, the first half of (b) is the code read back by itself, and can fail only if a
+            search passes 12,000 characters and is cut badly. What tests the run is the read-off, and it covers the
+            thread, not the write-up of the thread's role: prompts are not saved, and the prompt of a write-up holds
+            many results at once. That a write-up read a search whole rests on the tests of the build. Third, a search
+            asks Europe PMC when the run is made: what it returns, and in what order, can differ from 30 Nov; the
+            report may stand elsewhere than sixth; and a run can miss (iv) because none of its searches returned the
+            report, which this build does not prevent. Fourth, the build changes what every decision thread reads, on
+            all three studies: p064 and p043 met every item on `ruled_out` 28 and can lose one here with the build
+            working as written. The mark is not loosened for that, and a miss on any item is a take not passed. Fifth,
+            this is the seventh take on the same three cases, and the rule, the code and this mark were all written
+            after seeing where the sixth failed, by the same hand: a pass shows that the build does on these cases
+            what it was written to do and no more. p061 is the one case with a known answer, and it has been used in
+            every take. Sixth, a JAK inhibitor first because the report was read is the answer following the passages
+            it found, as Q9 asks; it is not a measure of whether the treatment works, and nothing here is a
+            recommendation for a patient. (b) and (c) of (ii) and (iii), and (viii), are readings of free text by the
+            same hand, and every sentence read is quoted. The read-out fault on p061 (a run that loses its order to an
+            id it cannot match) is not fixed: on p061 the mark allows a run without an order, on p064 or p043 such a
+            run does not meet (a). The safety filter still stops the p043 B-cell advocate's write-up at times
+            (decision 7(d)); a p043 run left open for that reason does not meet (a) and is reported so. 56e92b5 was
+            read cold twice before it was committed and not since; `ruled_out` alone has a new number, and the twelve
+            other stage numbers are owed at the merge; the review of the whole branch (`git diff ship..roles`) stays
+            owed before any merge whatever this take gives.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
@@ -2184,27 +2287,29 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    paper or a sentence (0 of 4,295 papers), the 3,294 other results are shown word for word as before, and the JAK
    search of p061 r1, asked again with no number, returns 8 papers in 4,946 characters with the report sixth and read
    whole; cut at 3,500 the same 8 lose it, so that run needed both parts. None of it shows that the answer then puts a
-   JAK inhibitor first: that needs a nine-run take with its mark written first (B9) and the user's yes, and none has
-   been run; no model was asked. Two cold readings before the commit; what each found and what was done about each
-   point is in the commit message. Left for the user by this build, and none started: (i) `ruled_out` alone has a new
-   number, which is short of S5: the threads of twelve other stages run through the same code (dossier, check,
-   investigate, chase, linkage, revise, circuits, refine, drylab, experiment, therapy, novelty), and their numbers are
-   owed at the merge, where whether those stages are run again for published studies is the user's decision; the check
-   threads of a conference read a search the same way, and a conference has no number; (ii) every other reader is
-   shown a search as before (the stress tests' read-out at 2,000 characters; the digests at 1,200 to 6,000), and some
-   cut with no line to say so: the revision of the answer reads each check the answer named at 2,500 characters, the
-   judge of either debate reads its cards at 2,500, and three prompts end their whole block of results at a fixed
-   length (the read-out of the stress tests at 90,000 characters, the revision of the answer and the evidence of a
-   mechanism card at 60,000); (iii) the number stays the model's to choose (it asked for 8 in 499 of its 552
-   searches), and a floor is the user's to add; (iv) four things in the built rule are not in the wording the user
-   approved, came up in building it and in the two readings, and are the user's to strike: the limit for one search,
-   the 5 kept for the scout and for a debate, the clause on the tool's other name, and the list of other readers. Not
-   checked: whether a local model's context window holds several whole searches, and whether the changed prompt of the
-   scout's reader misses the reply cache on a rerun. Not changed: which papers come first (in the 17 saved p061 runs
-   that found the report it stands second to eighth of 8, by the wording) and which two sentences of a paper are
-   shown. Read-only figures in `runs/_probes/roles_rule_20261124/` (`search_guard.out` before,
-   `search_guard_after.out` on the built code). One choice that the reviews raised is the user's, and is built as
-   "either" says: a reader's reading that counts FOR another mechanism on the note makes both bench-backed, and the
+   JAK inhibitor first, and no model was asked in building it. The nine-run take for that was approved on 1 Dec
+   ("Yes") and its mark is written under "The sixth re-take (1 Dec)" above, before any output exists: the mark of the
+   fifth re-take word for word, and (xi), a search with no number returns 8 papers and every search a thread ran is
+   sent to it whole, read off the saved prompt lengths. Its result goes there. Two cold readings before the commit;
+   what each found and what was done about each point is in the commit message. Left for the user by this build, and
+   none started: (i) `ruled_out` alone has a new number, which is short of S5: the threads of twelve other stages run
+   through the same code (dossier, check, investigate, chase, linkage, revise, circuits, refine, drylab, experiment,
+   therapy, novelty), and their numbers are owed at the merge, where whether those stages are run again for published
+   studies is the user's decision; the check threads of a conference read a search the same way, and a conference has
+   no number; (ii) every other reader is shown a search as before (the stress tests' read-out at 2,000 characters; the
+   digests at 1,200 to 6,000), and some cut with no line to say so: the revision of the answer reads each check the
+   answer named at 2,500 characters, the judge of either debate reads its cards at 2,500, and three prompts end their
+   whole block of results at a fixed length (the read-out of the stress tests at 90,000 characters, the revision of
+   the answer and the evidence of a mechanism card at 60,000); (iii) the number stays the model's to choose (it asked
+   for 8 in 499 of its 552 searches), and a floor is the user's to add; (iv) four things in the built rule are not in
+   the wording the user approved, came up in building it and in the two readings, and are the user's to strike: the
+   limit for one search, the 5 kept for the scout and for a debate, the clause on the tool's other name, and the list
+   of other readers. Not checked: whether a local model's context window holds several whole searches, and whether the
+   changed prompt of the scout's reader misses the reply cache on a rerun. Not changed: which papers come first (in
+   the 17 saved p061 runs that found the report it stands second to eighth of 8, by the wording) and which two
+   sentences of a paper are shown. Read-only figures in `runs/_probes/roles_rule_20261124/` (`search_guard.out`
+   before, `search_guard_after.out` on the built code). One choice that the reviews raised is the user's, and is built
+   as "either" says: a reader's reading that counts FOR another mechanism on the note makes both bench-backed, and the
    rule then says nothing for that pair (SPEC E11, the tie's second part, (c)); the other way, in which the tie wins,
    would make a wrong tie decisive; no saved decision has the case. Open, for the user, and none started: E12's two
    points left as they are (a result only "seen together" has the standing of one that tested the step; a response
