@@ -2162,15 +2162,26 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    PI chose the bench-backed mechanism itself in all 70). The cause on p061, read after the runs: the search for JAK
    inhibitors in DRESS showed 5 abstracts in r1 (the tool's default; the call gave no number) and 8 in r2 and r3, and
    the one report of patients responding is sixth; since Q9 the first treatment follows the passages found (a JAK
-   inhibitor first in the 8 of 9 runs shown the report). For the user, and not started: whether the searches behind
-   the treatment answer should ask for a fixed number of abstracts. One choice that the reviews raised is the user's,
-   and is built as "either" says: a reader's reading that counts FOR another mechanism on the note makes both
-   bench-backed, and the rule then says nothing for that pair (SPEC E11, the tie's second part, (c)); the other way,
-   in which the tie wins, would make a wrong tie decisive; no saved decision has the case. Open, for the user, and
-   none started: E12's two points left as they are (a result only "seen together" has the standing of one that tested
-   the step; a response reported in patients for another mechanism does not come ahead of a bench result from another
-   species or tissue); the number checks that every stage shares still test substrings and read no number written
-   against its unit (E12, limit 3).
+   inhibitor first in the 8 of 9 runs shown the report). For it a rule is drafted (30 Nov, the user: "Yes, draft it")
+   and not built: SPEC E13, "A literature search shows what it found". Reading for the draft found two limits between
+   what a search finds and what a role reads, and the cause in p061 r1 is the first: (1) the tool's description tells
+   the model that a search with no number returns 8 papers and code returns 5 (since the first commit, on `main` and
+   `ship` too); the three searches of p061 r1 that gave no number are the only 3 of 644 in the 55 saved runs; (2)
+   every result is cut at 3,500 characters before a thread or a write-up reads it, and a search of 8 papers runs to
+   more: 278 of 644 searches lost a paper or a sentence (412 of 4,295 papers not shown at all), and in p061 r2 the
+   sentence on the response ended at character 3,372. E13: with no number a search returns the 8 its description
+   gives, and the text of a search is shown whole. The number stays the model's to choose (it asked for 8 in 499 of
+   its 552 searches); fixing it, or a floor, is left to the user. Not changed by it: which papers come first (in the
+   17 saved p061 runs that found the report it stands second to eighth of 8, by the wording) and which two sentences
+   of a paper are shown. Read-only figures in `runs/_probes/roles_rule_20261124/search_guard.out`; no model was asked
+   and no run made. It waits for the user's approval of the wording; built, it would need its own nine-run take with a
+   mark written first. One choice that the reviews raised is the user's, and is built as "either" says: a reader's
+   reading that counts FOR another mechanism on the note makes both bench-backed, and the rule then says nothing for
+   that pair (SPEC E11, the tie's second part, (c)); the other way, in which the tie wins, would make a wrong tie
+   decisive; no saved decision has the case. Open, for the user, and none started: E12's two points left as they are
+   (a result only "seen together" has the standing of one that tested the step; a response reported in patients for
+   another mechanism does not come ahead of a bench result from another species or tissue); the number checks that
+   every stage shares still test substrings and read no number written against its unit (E12, limit 3).
 
 ## Data hygiene
 

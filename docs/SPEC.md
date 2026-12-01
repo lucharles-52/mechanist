@@ -483,6 +483,67 @@ apart everywhere, on the page as well.
   every stage shares (in `investigate.py`, and `decide._said`) still pass a number whose digits occur inside a longer
   one in their source ("7" beside "87.5"), and read no number written against its unit: that is older than this rule
   and is not changed by it. How the answer says it is Q10; how a bench case is scored is B9.]
+- **E13. A literature search shows what it found.** [Proposed 30 Nov 2026, not built. The user: "Yes, draft it", after
+  the nine-run test on `ruled_out` 28 did not pass, on p061 (STATUS, the result of the fifth re-take). No code and no
+  prompt holds any of it; the wording goes to the user before any code.] What a role may quote (E3), and so which
+  treatment the answer may put first (Q9), is what a search showed it. Two limits stand between what a search finds
+  and what the role reads. Neither was decided by anyone, and the model is told of neither truly:
+  - **The number.** The tool's description tells the model that a search with no number returns 8 papers
+    (`literature_search`: "query, n=8, since=None"). Code returns 5. It has done so since the first commit (19 Oct),
+    on `main` and `ship` too. Of the 644 searches in the decisions and read-outs of the 55 saved runs, 3 gave no
+    number: the three the clinician's thread wrote at its first step in p061 run 1 of 30 Nov. Its search for JAK
+    inhibitors in DRESS matched 161 abstracts and showed 5; the one report of patients with DRESS responding (PMID
+    42099987) is sixth for that query (asked again for 8 on 30 Nov: sixth of 8). The answer put two other treatments
+    first, which is what Q9 asks on what it was shown.
+  - **The cut.** Every result is cut at 3,500 characters before the thread that ran it reads it (`thread_result_cap`),
+    and the role's write-up is shown no more (A3). The limit was written for tables. The text of a search that returns
+    8 papers runs to more (median 3,902 characters, 265 of 420 over the limit; the longest saved, 10 papers, 6,918).
+    In the saved runs 278 of 644 searches lost a paper or a sentence to the cut: 412 of 4,295 papers were not shown at
+    all and 198 more were shown without one of their sentences. Of 8 papers returned, a thread read 7 whole (median).
+    The cut is said in a line, but the line is the one for tables ("query fewer genes to see it"), and the tool has no
+    way to show the rest of the same search. In p061 run 2 of 30 Nov the sentence on the response ended at character
+    3,372 of the 3,500.
+
+  The rule has two parts, and both make the search do what the model is already told it does:
+  - **(a) With no number, a search returns the number its description gives: 8.** One number, in the description and
+    in code. A test reads the description of every tool and fails where a default it states is not the default of the
+    function behind it (read on 30 Nov: of 27 tools, this one alone). A search that code writes with no number (the
+    circuits' sweep) is given the 5 it gets now, written out, so that nothing changes there.
+  - **(b) Every paper a search returned is shown.** The text of a literature search is not cut at the limit for other
+    results: the thread reads all of it, and the role's write-up, which is shown a result as far as its thread was
+    (A3), is shown all of it too. Its length is bounded by the tool itself (at most 12 papers, two sentences of each).
+    Other results are cut as now and say so. Where a write-up's material has no room left for a result, the result is
+    counted in a line that says so, as now (A3).
+
+  Not in the rule, and said so that it is not read as more than it is:
+  - **The number stays the model's to choose** (up to 12), and is not fixed. The question put to the user was whether
+    to fix it. What the saved runs show is that the model's choice is not what failed: of the 552 searches a model
+    wrote, 499 asked for 8, 45 for 6, 4 for 10, 1 for 5, and the 3 that gave no number were given 5 while told 8 (the
+    other 92 are the review search that code writes, which asks for 4). The first line of every result says how many
+    matched and how many are shown ("161 matching abstracts in all; 5 shown"). A floor (never fewer than 8) would be
+    one more line of code and has no saved case that it alone would have changed; it is left out, and is the user's to
+    add.
+  - **Which papers come first is Europe PMC's ranking of the model's wording.** In the 17 saved p061 runs where a
+    search returned that report it stands anywhere from second to eighth of 8, by the wording of the query. The rule
+    makes the answer rest on the 8 asked for, read whole, and not on fewer by accident; it does not make the first
+    treatment independent of one search finding one paper. A search that code writes for each treatment named would be
+    a different and larger rule.
+  - **Which sentences of a paper are shown is unchanged** (E3, limit 2): the two with the most words of the query, the
+    earlier of equals. Among the five papers p061 run 1 was shown was a case series of JAK inhibitors in drug
+    eruptions (PMID 43005069) whose abstract reports the response (new lesions stopped within 48 hours in seven of
+    seven; "rapid control of new-lesion formation"); the two sentences kept were its background and its methods.
+    Showing a paper's conclusion as well would be a rule of its own and is not proposed here.
+
+  If built: the rule first, then tests seen red (the description test; a search with no number returns 8; a thread and
+  a write-up given a search of 6,000 characters read its last paper, and a table of the same length is still cut and
+  says so), then code, in one commit, read cold before it lands. (b) acts where every stage's threads read a result
+  and (a) in the tool, so any thread that searches reads more than before: about 4,700 characters of search text a run
+  (median over the 55; at most 9,910). `ruled_out` gets a new number (29). The stages before it are not run again by
+  the nine-run test and keep their numbers until the merge, where it is the user's decision whether they are run again
+  (as for L3). What no test of this kind shows is that the answer follows once the report is shown: since Q9 a JAK
+  inhibitor was first in all 8 of the saved runs that were shown it, and that is 8 runs. It needs a nine-run take with
+  its mark written first (B9) and the user's yes. [Read-only figures:
+  `runs/_probes/roles_rule_20261124/search_guard.py`, `search_guard.out`; no model was asked and no run made.]
 
 ## D. Dry lab
 
