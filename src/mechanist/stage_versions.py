@@ -188,7 +188,15 @@ STAGE_VERSIONS: dict[str, int] = {
     # material and the report say which mechanism the bench result supports and who tied it; "What first place rests
     # on" also gives a reader's statements kept on a tied sentence under another mechanism (SPEC E11, A2, E12;
     # 2026-11-30).
-    "ruled_out": 28,
+    # 29: a literature search shows what it found. With no number it returns the 8 its description gives (5 until
+    # now, while the description said 8); the text of a search is not cut at the limit for other results (3,500
+    # characters), in the thread that ran it and in its role's write-up, so every paper it returned is read (SPEC E13,
+    # A3, 2026-11-30); past 12,000 characters a search is cut between two papers and the rest are named. The threads of
+    # twelve other stages run through the same code (dossier, check, investigate, chase, linkage, revise, circuits,
+    # refine, drylab, experiment, therapy, novelty): their numbers do not move here, short of S5 and said so in E13,
+    # and are owed at the merge (the user's decision there). A conference's check threads read a search the same way
+    # and have no number. The scout and the debates are shown the papers they were shown before.
+    "ruled_out": 29,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

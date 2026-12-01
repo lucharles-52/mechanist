@@ -47,7 +47,7 @@ def _thread(backend, run_dir, **kw):
 
     def execute(tool, args):
         calls.append((tool, args))
-        return types.SimpleNamespace(id=f"R{len(calls)}", ok=True, summary="(1, 2)", caveats=[])
+        return types.SimpleNamespace(id=f"R{len(calls)}", tool=tool, ok=True, summary="(1, 2)", caveats=[])
     return agents.run_thread(LoggedLLM(backend, run_dir), TAG, "sys", "user", execute, max_steps=4,
                              refusal_ends_thread=True, **kw)
 
@@ -173,7 +173,7 @@ def test_by_default_a_refusal_the_retry_does_not_clear_stops_the_run(tmp_path):
     # a stage whose output is one thread (dossier, circuits, experiment, refine, therapy, novelty) would otherwise be
     # saved complete and empty, and later runs would skip it
     b = Backend([CALL_WITH_MARKUP, RefusalError(CLI_REFUSAL), RefusalError(CLI_REFUSAL)])
-    execute = lambda tool, args: types.SimpleNamespace(id="R1", ok=True, summary="(1, 2)", caveats=[])
+    execute = lambda tool, args: types.SimpleNamespace(id="R1", tool=tool, ok=True, summary="(1, 2)", caveats=[])
     with pytest.raises(RefusalError, match="safeguards flagged"):
         agents.run_thread(LoggedLLM(b, tmp_path), TAG, "sys", "user", execute, max_steps=4)
     assert len(b.seen) == 3  # the retry without the markup was still sent

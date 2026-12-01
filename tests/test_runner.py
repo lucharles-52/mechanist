@@ -1,5 +1,6 @@
 import json
 
+import pytest
 from conftest import fid, make_cells
 
 from mechanist.cli import main
@@ -198,6 +199,8 @@ def test_literature_scout_checks_citations_and_adds_hypotheses(projects, finding
     sc = _json.loads((run_dir / "scout.json").read_text())
     assert [r["ok"] for r in sc["results"]] == [True, False, True]
     assert "study identifiers" in sc["results"][1]["summary"] and len(queries) == 1  # sample code never sent
+    # the plan is not shown the tool's description: its search with no number keeps the 5 papers it has had (E13 a)
+    assert sc["results"][0]["args"] == {"query": "CXCL13 fibroblast lymphotoxin", "n": 5} and "pageSize=5" in queries[0]
     assert "RELB" in sc["results"][2]["summary"]
     good, bad = sc["assessments"]
     assert good["verified"] and good["pmids"] == ["12345678"]
@@ -338,6 +341,44 @@ def test_review_turn_flags_unbacked_verdicts_and_the_thread_can_revise(projects,
     assert ans["candidates"][0]["verdict"] == "untested" and steps[1].get("review")
     # an answer whose verdicts are backed (or that has none) gets no review
     assert runner._review({"candidates": [{"ligand": "OSM", "verdict": "rejected"}]}, q, own, None, tb) is None
+    # with a literature tool the review searches each supported link itself. Code writes that search: it names its
+    # number (4), and the thread is shown 1,500 characters of it, as before (SPEC E13: another reader)
+    asked = []
+
+    def execute(tool, args):
+        asked.append((tool, args))
+        return ToolResult(id="R0002", tool=tool, ok=True, args=args, summary="Europe PMC, 4 shown:\n" + "\n".join(
+            f"line {i:02d} " + "x" * 92 for i in range(40)))  # 4,000 characters in lines of 100
+    lit = type("TB", (), {"tools": {"literature_search": None}})()
+    note = runner._review(json.loads(first)["answer"], q, own, execute, lit)
+    assert asked == [("literature_search", {"query": "OSM CXCL5 Fibroblast", "n": 4})]
+    assert "Literature for OSM -> CXCL5 in Fibroblast: [R0002] Europe PMC, 4 shown:" in note
+    assert "line 13 " in note and "line 14 " not in note and "TRUNCATED" in note  # cut at a line, and said
+
+
+def test_a_stage_with_a_fixed_list_of_tools_refuses_another_name_for_one(projects, tmp_path):
+    """A stage that offers its threads a fixed list of tools takes a tool by the name on the list: the toolbox's
+    other name for a search ("pubmed") is refused there, and said, not run (SPEC E13 b, as before)."""
+    from mechanist.records import ToolResult
+    ran = []
+
+    class TB:
+        def __init__(self):
+            self.tools = {"literature_search": None, "gene_profile": None}
+
+        def catalog_text(self, staged=False):
+            return "- literature_search(query, n=8, since=None): papers\n- gene_profile(gene): a table"
+
+        def run(self, call, rid):
+            ran.append(call.tool)
+            return ToolResult(id=rid, tool=call.tool, args=call.args, ok=True, summary="found")
+    results = []
+    runner = Runner(_cfg(projects), tmp_path / "r", llm_backend=Replay({}))
+    execute, catalog = runner._restricted(TB(), {"literature_search"}, results, 7)
+    assert catalog == "- literature_search(query, n=8, since=None): papers"
+    r = execute("pubmed", {"query": "alpha"})
+    assert not r.ok and r.id == "R0007" and "pubmed is not available in this stage" in r.summary and ran == []
+    assert execute("literature_search", {"query": "alpha"}).ok and ran == ["literature_search"]
 
 
 def test_pi_rounds_review_chase_and_sign_off(projects, findings, tmp_path):
@@ -357,7 +398,8 @@ def test_pi_rounds_review_chase_and_sign_off(projects, findings, tmp_path):
     assert "## PI review rounds" in report and "| 2 | plausible | yes |" in report and "Depth" in report
 
 
-def test_staged_workflow_gates_every_stage(projects, findings, tmp_path):
+@pytest.mark.parametrize("sweep", [0, 1])  # the circuits' sweep off (the default) and on
+def test_staged_workflow_gates_every_stage(projects, findings, tmp_path, sweep):
     base = _thread_replay(findings)
     call = lambda tool, purpose="look", **args: json.dumps({"purpose": purpose, "tool": tool, "args": args})
     answer = lambda **a: json.dumps({"purpose": "enough", "answer": a})
@@ -454,6 +496,8 @@ def test_staged_workflow_gates_every_stage(projects, findings, tmp_path):
                             {"rank": 2, "title": "One link only", "edges": [
                                 {"source": "Fibroblast", "target": "B cell", "via": "CXCL13", "status": "likely"}]}],
                                ranking="a spatial map would")],
+        "circuits:sweep": json.dumps({"queries": [{"query": "CXCL13 fibroblast ulcer", "kind": "effector",
+                                                   "why": "the first link is unproven"}]}),
         "circuits:gate1": gate("pass"),
         "cards:c1": json.dumps({"cards": [{"step": 1, "sender": "Fibroblast", "signal": "CXCL13", "receiver": "B cell",
                                            "receptor": "CXCR5", "effect": "Draws B cells in.", "follows": "",
@@ -464,7 +508,7 @@ def test_staged_workflow_gates_every_stage(projects, findings, tmp_path):
     cfg = _cfg(projects).model_copy(update={"investigation": "threads", "thread_rounds": 1, "threads_per_round": 1,
                                             "thread_steps": 3, "thread_workers": 1, "critic_questions": 1,
                                             "workflow": "staged", "circuit_attempts": 1, "check_threads": 1, "dossier_steps": 3,
-                                            "experiment_steps": 2})
+                                            "experiment_steps": 2, "circuit_sweep": sweep})
     cfg.knowledge, cfg.literature, cfg.kb_dir = True, True, str(_kb(tmp_path))
     run_dir = tmp_path / "runs" / "staged"
     def ot(query, v):  # Open Targets, offline: every target exists; CXCL13 has one approved inhibitor
@@ -516,7 +560,8 @@ def test_staged_workflow_gates_every_stage(projects, findings, tmp_path):
     assert dl["changes"][0]["to"] == "observed" and dl["circuits"][0]["edges"][0]["status"] == "observed"
     assert ex["experiments"] is not None  # later stages ran on the regraded circuits
     nv = json.loads((run_dir / "novelty.json").read_text())
-    assert nv["results"][0]["args"]["query"] == "CXCL13 PG" and nv["reviews"][-1]["closed_by"] == "pass"
+    assert nv["results"][0]["args"] == {"query": "CXCL13 PG", "n": 5}  # the novelty sweep names its number (E13)
+    assert nv["reviews"][-1]["closed_by"] == "pass"
     assert nv["pieces"][0]["status"] == "not_found" and nv["pieces"][0]["searches"] == [nv["results"][0]["id"]]
     assert nv["claims"][0]["experiments"] == ["E1"] and any("E77" in o for o in nv["objections"])
     assert any(d["why"] == "no such piece" for d in nv["dropped"])
@@ -525,6 +570,10 @@ def test_staged_workflow_gates_every_stage(projects, findings, tmp_path):
     assert ci["circuits"][0]["edges"][0]["status"] == "likely"  # observed without a valid id
     assert any("makes no prediction" in o["text"] for o in ci["objections"])  # circuit 2
     assert "DIFFERENCE ACCOUNT" in ci["differences"]
+    assert len(ci["sweep"]) == sweep
+    if sweep:  # the search code writes for the draft: its number is written out (SPEC E13 a)
+        swept = {r["id"]: r for r in ci["results"]}[ci["sweep"][0]["result_id"]]
+        assert swept["args"] == {"query": "CXCL13 fibroblast ulcer", "n": 5}
     rev = json.loads((run_dir / "revise.json").read_text())
     fr = rev["final_reviews"]
     assert [r["no_progress"] for r in fr] == [1, 2, 3] and fr[-1]["closed_by"] == "no progress"

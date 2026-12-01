@@ -785,8 +785,11 @@ def table_text(es: list[dict]) -> str:
 
 def _args(tool: str, args: dict) -> dict:
     """The argument forms agents send, put in the tool's form: a comma list where a gene list is meant, and covary
-    given gene and lineage separately."""
+    given gene and lineage separately. A member is shown the tools' names and not their descriptions, so its search
+    with no number keeps the 5 papers it has had (SPEC E13 a)."""
     a = dict(args or {})
+    if tool == "literature_search":
+        a.setdefault("n", 5)
     for key in ("genes_a", "genes_b", "genes"):
         if isinstance(a.get(key), str) and "," in a[key]:
             a[key] = [g.strip() for g in a[key].split(",") if g.strip()]

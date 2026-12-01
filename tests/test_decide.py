@@ -581,6 +581,23 @@ def test_entries_of_a_top_pair_that_is_not_separated_say_so():
     assert [e["place"] for e in firm] == [{"place": 1, "of": 3}, {"place": 2, "of": 3}, {"place": 3, "of": 3}]
 
 
+def test_a_write_up_is_shown_every_paper_of_a_literature_search():
+    """E13 (b), A3. A write-up is shown a result as far as its thread was: a literature search whole, any other result
+    to the cap. A search the write-up has no room for is still counted in a line, never cut."""
+    from mechanist import agents
+    search = "12 shown:\n" + "\n".join(
+        f'PMID {1000 + i} (2024) Paper {i}\n  "{"Alpha was measured in the stroma of every patient. " * 8}"\n'
+        f'  "Outcome {i}: the patients responded."' for i in range(12))
+    assert 5500 < len(search) < 7000
+    text = agents.role_results([("R1", "literature_search", search)], cap=3500)
+    assert text.startswith("[R1] literature_search: 12 shown:") and "TRUNCATED" not in text
+    assert "Outcome 11: the patients responded." in text
+    cut = agents.role_results([("R1", "gene_profile", search)], cap=3500)
+    assert "Outcome 11" not in cut and "TRUNCATED" in cut
+    two = agents.role_results([("R1", "literature_search", search), ("R2", "literature_search", search)], cap=3500, room=9000)
+    assert "Outcome 11: the patients responded." in two and "1 more result is not shown here for want of room: R2" in two
+
+
 def test_results_a_write_up_has_no_room_for_are_counted_not_cut_in_silence():
     """A3. Each result as far as the thread saw it; what does not fit is named."""
     from mechanist import agents

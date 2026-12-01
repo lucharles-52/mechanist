@@ -213,7 +213,7 @@ class RunConfig(BaseModel):
     threads_per_round: int = 4
     thread_steps: int = 8  # tool calls per thread
     thread_workers: int = 4  # threads run in parallel against the same model server
-    thread_result_cap: int = 3500  # characters of each tool result shown to the thread
+    thread_result_cap: int = 3500  # characters of a tool result shown to its thread (a literature search: E13 b)
     chase_thread_rounds: int = 1  # after the critique: its questions as threads, then planner rounds
     pi_rounds: int = 1  # PI review rounds: critique -> chase its demands -> re-synthesise -> next review
     investigate_rounds: int = 8  # rounds protocol: the last round only answers
@@ -531,8 +531,10 @@ class Runner:
             for p in plan:
                 tool = str(p.get("tool", ""))
                 if tool in SCOUT_TOOLS and tool in tb.tools:
-                    results.append(tb.run(ToolCall(tool=tool, args=dict(p.get("args") or {})),
-                                          f"R{len(results) + 1:04d}"))
+                    args = dict(p.get("args") or {})
+                    if tool == "literature_search":
+                        args.setdefault("n", 5)  # the plan is not shown the tool's description: 5 as before (E13 a)
+                    results.append(tb.run(ToolCall(tool=tool, args=args), f"R{len(results) + 1:04d}"))
             ok = {r.id: r for r in results if r.ok}
             read = agents.scout_read(self.llm, hyps, list(ok.values()), self.cfg.scout_new_hypotheses)
             assessments = [self._check_assessment(a, ok) for a in read["assessments"]]
@@ -1700,7 +1702,7 @@ class Runner:
                                              self.cfg.circuit_sweep)
                     parts = []
                     for q in plan:
-                        r = execute("literature_search", {"query": q["query"]})
+                        r = execute("literature_search", {"query": q["query"], "n": 5})  # 5 as before (E13 a)
                         st["sweep"].append({**q, "result_id": r.id, "ok": r.ok})
                         parts.append(f"[{r.id}] ({q['kind']}) {q['query']}: {q['why']}\n{agents.clip(r.summary, 2500)}")
                     st["sweep_text"] = ("\nTARGETED LITERATURE (searched for your first draft's unproven steps; weigh "

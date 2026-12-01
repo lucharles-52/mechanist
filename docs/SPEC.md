@@ -483,37 +483,67 @@ apart everywhere, on the page as well.
   every stage shares (in `investigate.py`, and `decide._said`) still pass a number whose digits occur inside a longer
   one in their source ("7" beside "87.5"), and read no number written against its unit: that is older than this rule
   and is not changed by it. How the answer says it is Q10; how a bench case is scored is B9.]
-- **E13. A literature search shows what it found.** [Proposed 30 Nov 2026, not built. The user: "Yes, draft it", after
-  the nine-run test on `ruled_out` 28 did not pass, on p061 (STATUS, the result of the fifth re-take). No code and no
-  prompt holds any of it; the wording goes to the user before any code.] What a role may quote (E3), and so which
-  treatment the answer may put first (Q9), is what a search showed it. Two limits stand between what a search finds
-  and what the role reads. Neither was decided by anyone, and the model is told of neither truly:
-  - **The number.** The tool's description tells the model that a search with no number returns 8 papers
-    (`literature_search`: "query, n=8, since=None"). Code returns 5. It has done so since the first commit (19 Oct),
-    on `main` and `ship` too. Of the 644 searches in the decisions and read-outs of the 55 saved runs, 3 gave no
-    number: the three the clinician's thread wrote at its first step in p061 run 1 of 30 Nov. Its search for JAK
-    inhibitors in DRESS matched 161 abstracts and showed 5; the one report of patients with DRESS responding (PMID
-    42099987) is sixth for that query (asked again for 8 on 30 Nov: sixth of 8). The answer put two other treatments
-    first, which is what Q9 asks on what it was shown.
-  - **The cut.** Every result is cut at 3,500 characters before the thread that ran it reads it (`thread_result_cap`),
-    and the role's write-up is shown no more (A3). The limit was written for tables. The text of a search that returns
-    8 papers runs to more (median 3,902 characters, 265 of 420 over the limit; the longest saved, 10 papers, 6,918).
-    In the saved runs 278 of 644 searches lost a paper or a sentence to the cut: 412 of 4,295 papers were not shown at
-    all and 198 more were shown without one of their sentences. Of 8 papers returned, a thread read 7 whole (median).
-    The cut is said in a line, but the line is the one for tables ("query fewer genes to see it"), and the tool has no
-    way to show the rest of the same search. In p061 run 2 of 30 Nov the sentence on the response ended at character
-    3,372 of the 3,500.
+- **E13. A literature search shows what it found.** [Built 30 Nov 2026. The user: "Yes, draft it", after the nine-run
+  test on `ruled_out` 28 did not pass, on p061 (STATUS, the result of the fifth re-take), then "Build as written".]
+  What a role may quote (E3), and so which treatment the answer may put first (Q9), is what a search showed it. Until
+  this rule two limits stood between what a search found and what the role read. Neither was decided by anyone, and
+  the model was told of neither truly:
+  - **The number.** The tool's description told the model that a search with no number returns 8 papers
+    (`literature_search`: "query, n=8, since=None"). Code returned 5, from the first commit (19 Oct); `main` and
+    `ship` still do. Of the 644 searches in the decisions and read-outs of the 55 saved runs, 3 gave no number: the
+    three the clinician's thread wrote at its first step in p061 run 1 of 30 Nov. Its search for JAK inhibitors in
+    DRESS matched 161 abstracts and showed 5; the one report of patients with DRESS responding (PMID 42099987) is
+    sixth for that query (asked again for 8 on 30 Nov: sixth of 8). The answer put two other treatments first, which
+    is what Q9 asks on what it was shown.
+  - **The cut.** Every result was cut at 3,500 characters before the thread that ran it read it (`thread_result_cap`),
+    and the role's write-up was shown no more (A3). The limit was written for tables. The text of a search that
+    returns 8 papers runs to more (median 3,902 characters, 265 of 420 over the limit; the longest saved, 10 papers,
+    6,918). In the saved runs 278 of 644 searches lost a paper or a sentence to the cut: 412 of 4,295 papers were not
+    shown at all and 198 more were shown without one of their sentences. Of 8 papers returned, a thread read 7 whole
+    (median). The cut was said in a line, but the line is the one for tables ("query fewer genes to see it"), and the
+    tool has no way to show the rest of the same search. In p061 run 2 of 30 Nov the sentence on the response ended at
+    character 3,372 of the 3,500.
 
   The rule has two parts, and both make the search do what the model is already told it does:
   - **(a) With no number, a search returns the number its description gives: 8.** One number, in the description and
-    in code. A test reads the description of every tool and fails where a default it states is not the default of the
-    function behind it (read on 30 Nov: of 27 tools, this one alone). A search that code writes with no number (the
-    circuits' sweep) is given the 5 it gets now, written out, so that nothing changes there.
+    in code (the function under the tool, `Literature.search`, no longer has a default of its own). A test reads the
+    argument line of every tool's description (29 tools) and fails where it names an argument the function behind it
+    does not take, or states a default that is not the function's; on 30 Nov this tool alone failed it. The 8 is for
+    the model that reads the description. A search that code writes (the circuits' sweep, which runs only where a run
+    turns it on), or that a model plans without being shown the description (the literature scout's plan; a member of
+    a debate, who is shown the tools' names only), is given the 5 it got, written out, so that it is shown the papers
+    it was shown before. The scout's search and the sweep's now carry that number in their recorded arguments, and so
+    wherever those are printed (the prompt of the scout's reader, the report, the page). A search with no number is a
+    new request to Europe PMC: saved replies are kept by the number asked for. [code: `tools.literature_search`,
+    `knowledge.Literature.search`, `runner._s_scout`, `runner._s_circuits`, `explain._args`; tests
+    `test_a_tool_given_no_value_does_what_its_description_says`,
+    `test_a_literature_search_given_no_number_shows_eight_papers`,
+    `test_literature_scout_checks_citations_and_adds_hypotheses`,
+    `test_a_search_a_debate_member_asks_for_keeps_five_papers`, and the sweep's search in
+    `test_staged_workflow_gates_every_stage`]
   - **(b) Every paper a search returned is shown.** The text of a literature search is not cut at the limit for other
     results: the thread reads all of it, and the role's write-up, which is shown a result as far as its thread was
-    (A3), is shown all of it too. Its length is bounded by the tool itself (at most 12 papers, two sentences of each).
-    Other results are cut as now and say so. Where a write-up's material has no room left for a result, the result is
-    counted in a line that says so, as now (A3).
+    (A3), is shown all of it too. That holds for every search among a role's results: also one its thread cites from
+    an earlier stage, and the search that the review of a thread writes, of which the thread itself reads 1,500
+    characters. Whether a result is a search is what the result says ran, so a search asked for under another name the
+    toolbox takes (`pubmed`) is read whole as well (a stage that offers its threads a fixed list of tools refuses the
+    other name, as before). One limit remains. The tool bounds how many papers a search returns (12) and how many
+    sentences of each (2), not how long a sentence is: an abstract with no full stop is one sentence. Past 12,000
+    characters (`agents.SEARCH_CAP`: 12 papers at 1,000 each; the longest saved search is 6,918) a search is cut
+    between two papers, and a line names the papers not shown and says they were found. The papers shown are the first
+    the search returned, in its order: the cut stops at the first paper that does not fit, and a paper longer than the
+    limit by itself is named and not shown. Where a run lets its threads read more than 12,000 characters of every
+    result (`thread_result_cap`; no config does), a search is read as far. No saved search reaches the limit. Other
+    results are cut as before and say so. Where a write-up's material has no room left for a result, the result is
+    counted in a line that says so, as before (A3). [code: `agents.shown`, in `run_thread` and `role_results`; tests
+    `test_a_thread_reads_every_paper_of_a_literature_search`,
+    `test_a_write_up_is_shown_every_paper_of_a_literature_search`,
+    `test_a_readers_write_up_is_shown_every_paper_of_a_search`,
+    `test_a_search_too_long_to_read_whole_is_cut_between_papers_and_names_the_rest`,
+    `test_the_limit_for_one_search_at_its_edges`,
+    `test_a_run_that_reads_more_of_every_result_reads_as_much_of_a_search`,
+    `test_a_long_search_as_the_tool_writes_it_is_cut_between_its_papers` (the tool's own text through the cut),
+    `test_a_stage_with_a_fixed_list_of_tools_refuses_another_name_for_one`]
 
   Not in the rule, and said so that it is not read as more than it is:
   - **The number stays the model's to choose** (up to 12), and is not fixed. The question put to the user was whether
@@ -532,18 +562,46 @@ apart everywhere, on the page as well.
     earlier of equals. Among the five papers p061 run 1 was shown was a case series of JAK inhibitors in drug
     eruptions (PMID 43005069) whose abstract reports the response (new lesions stopped within 48 hours in seven of
     seven; "rapid control of new-lesion formation"); the two sentences kept were its background and its methods.
-    Showing a paper's conclusion as well would be a rule of its own and is not proposed here.
+    Showing a paper's conclusion as well would be a rule of its own and is not part of this one.
+  - **Another reader is shown a search as before.** The rule covers the thread that ran a search and its role's
+    write-up. Where code fills a prompt for another reader, a search is still cut at that reader's own length. Most
+    say so, in the line for tables: the read-out of the stress tests (2,000 characters); the digests of `results_text`
+    (a conference analyst 1,200, a synthesis 1,500, the literature scout's read 4,000, the plan of the next round
+    6,000); the search that the review of a thread writes (1,500, of 4 papers); the circuits' sweep (2,500, of 5
+    papers); the cards of a conference and of a debate (1,500 and 6,000). The mechanism cards read the results a
+    circuit cites whole, a search among them, as before. Some cut with no line to say so: the revision of the answer
+    reads the results of the checks the answer named at 2,500 characters each; the judge of either debate reads its
+    cards at 2,500; and three prompts end their whole block of results at a fixed length (the read-out of the stress
+    tests at 90,000 characters, the revision of the answer and the evidence of a mechanism card at 60,000). Tests hold
+    the digest, the review's search (4 papers, 1,500 characters) and the 5 of the novelty sweep as they are
+    (`test_a_digest_for_a_second_reader_cuts_a_search_as_before`,
+    `test_review_turn_flags_unbacked_verdicts_and_the_thread_can_revise`, `test_staged_workflow_gates_every_stage`);
+    the other lengths are held by no test. Whether any of these readers should read a search whole, and whether the
+    silent cuts should say what they cut, was not asked and is the user's to decide.
 
-  If built: the rule first, then tests seen red (the description test; a search with no number returns 8; a thread and
-  a write-up given a search of 6,000 characters read its last paper, and a table of the same length is still cut and
-  says so), then code, in one commit, read cold before it lands. (b) acts where every stage's threads read a result
-  and (a) in the tool, so any thread that searches reads more than before: about 4,700 characters of search text a run
-  (median over the 55; at most 9,910). `ruled_out` gets a new number (29). The stages before it are not run again by
-  the nine-run test and keep their numbers until the merge, where it is the user's decision whether they are run again
-  (as for L3). What no test of this kind shows is that the answer follows once the report is shown: since Q9 a JAK
-  inhibitor was first in all 8 of the saved runs that were shown it, and that is 8 runs. It needs a nine-run take with
-  its mark written first (B9) and the user's yes. [Read-only figures:
-  `runs/_probes/roles_rule_20261124/search_guard.py`, `search_guard.out`; no model was asked and no run made.]
+  Built in one commit: the rule first, then twelve tests seen red, then code; further tests hold what stays as it was,
+  each seen to fail when that is broken. It was read cold twice before it landed (what each reading found, and what
+  was done about each point, is in the commit message). Four things here are not in the wording the user approved;
+  they came up in building it and in the readings: the limit for one search, the 5 kept for the scout and for a
+  debate, the clause on the tool's other name, and the list of other readers. They are the user's to strike.
+  `ruled_out` is 29, and it alone moves. That is short of S5 and is said here. The threads of twelve other stages run
+  through the same code (the dossier, the checks, the investigation and its chase, the linkage, the revision, the
+  circuits and their refinement, the dry lab, the experiments, the therapy and the novelty stage): from this commit a
+  search of theirs is read whole and one with no number returns 8, and their numbers do not move. The check threads of
+  a conference read a search the same way (a conference is run from the command line on a finished run and has no
+  stage number). The nine-run test runs none of these again, and what a new number does to a published study is
+  decided at the merge (S5): the numbers are owed there (STATUS, decision 7), and whether those stages are run again
+  is the user's decision. In the decision and its read-outs, the only threads the saved runs were read for, a run
+  reads about 4,700 characters more of search text than before (median over the 55 saved runs; at most 9,910). Read
+  with the new code, the 644 saved searches lose no paper and no sentence (none reaches the limit for one search), and
+  the 3,294 other saved results are shown exactly as before (1,290 of them cut, and saying so). The JAK search of p061
+  run 1, asked again with no number, returns 8 papers in 4,946 characters, the report sixth and read whole; it took
+  both parts, for the same 8 papers cut at 3,500 characters end before it (5 read whole). What no test of this kind
+  shows is that the answer follows once the report is shown: since Q9 a JAK inhibitor was first in all 8 of the saved
+  runs that were shown it, and that is 8 runs. It needs a nine-run take with its mark written first (B9) and the
+  user's yes; none has been run. [Read-only figures, kept outside this checkout in the main checkout's
+  `runs/_probes/roles_rule_20261124/`: `search_guard.py` and `search_guard.out` (before), `search_guard_after.py` and
+  `search_guard_after.out` (the new code); no model was asked and no run made.]
 
 ## D. Dry lab
 
@@ -645,34 +703,33 @@ committed answer (through who has which job and the form a reply must take; pers
   the merge itself and the label "artifact" are the seating call's judgement, so a bench-backed mechanism it merges
   into a circuit is argued by that circuit's advocate and has no seat of its own; a result tied to it goes to the
   circuit]
-- **A3. The advocate (C3 in the pipeline).** Each contender gets its strongest version from one thread with the
-  full toolset: per step, what the bench results, the literature or a clinical response establish (with the
-  passage); what these data show for it; the inferred bridge for a missing step; one distinctive prediction; the
-  cheapest test. The advocate does not weigh evidence against: that is another role's job. A step said to be known
-  from bench or a paper needs its passage found by E3's matcher; otherwise it is kept as "argued" and cannot be
-  the basis of a decision. The ground a found passage gives is the source it was found in, whatever the label
-  said: the bench note gives "bench"; a retrieved paper gives "literature", or "clinical" when the role reports it
-  as a clinical response. Data for the mechanism cite a result or a finding of this run (the findings stage's
-  contrasts are data of this run; a retrieved paper is not). A role's material is its own thread's results and
-  the earlier results and findings its answer cites. The write-up is shown each of those results as far as its
-  thread was shown it (`thread_result_cap`), so a figure the thread read is in front of the write-up. Results the
-  write-up's prompt has no room for are counted in a line that says so, never cut in silence; a later result that
-  still fits is shown. (Until 17 Nov the
-  write-up saw 900 characters of a result its thread had read 3,500 of; on p061 readings came back "silent"
-  because the rows they needed lay past the cut.) A finding is shown to the role as its digest line, which
-  carries the finding's flags (ambient, spillover and the like), so a flagged contrast is read as flagged. A
-  finding is data for a reading and never a positive control: E2's control is a test that was run (a result).
-  The control itself is a test that ran in these data: a call that failed is no control, and neither is a
-  retrieved paper (a paper may say how we know the signal acts there; it is not the same measurement).
-  An advocate's write-up that cannot be used is asked for again: a fresh draw (L4) of the same request, one at a
-  time, up to `decide_reads` write-ups in all. A write-up cannot be used when it cannot be read, or when nothing
-  is left of it once code has checked it (no version, no step and no data: a version whose every sentence carries
-  a number its sources lack is nothing, A7; so is a step whose wording was dropped for the same reason, unless a
-  passage of it was found). The first one that can be used is the brief; when it was not the
-  first write-up, an objection says which it was. (Until 17 Nov the advocate was written up once. In one p043 replay
-  the safety filter stopped that one write-up, for the mechanism the lab's bench result backs: it was never
-  compared, and the decision called another mechanism firmly first.)
-  [code: `decide.check_brief`, `decide._tests`, `runner._decide` (`material`, the advocates' write-ups)]
+- **A3. The advocate (C3 in the pipeline).** Each contender gets its strongest version from one thread with the full
+  toolset: per step, what the bench results, the literature or a clinical response establish (with the passage); what
+  these data show for it; the inferred bridge for a missing step; one distinctive prediction; the cheapest test. The
+  advocate does not weigh evidence against: that is another role's job. A step said to be known from bench or a paper
+  needs its passage found by E3's matcher; otherwise it is kept as "argued" and cannot be the basis of a decision. The
+  ground a found passage gives is the source it was found in, whatever the label said: the bench note gives "bench"; a
+  retrieved paper gives "literature", or "clinical" when the role reports it as a clinical response. Data for the
+  mechanism cite a result or a finding of this run (the findings stage's contrasts are data of this run; a retrieved
+  paper is not). A role's material is its own thread's results and the earlier results and findings its answer cites.
+  The write-up is shown each of those results as far as its thread was shown it (`thread_result_cap`; a literature
+  search whole, E13, also the search that the review of its thread wrote, of which the thread read 1,500 characters),
+  so a figure the thread read is in front of the write-up. Results the write-up's prompt has no room for are counted
+  in a line that says so, never cut in silence; a later result that still fits is shown. (Until 17 Nov the write-up
+  saw 900 characters of a result its thread had read 3,500 of; on p061 readings came back "silent" because the rows
+  they needed lay past the cut.) A finding is shown to the role as its digest line, which carries the finding's flags
+  (ambient, spillover and the like), so a flagged contrast is read as flagged. A finding is data for a reading and
+  never a positive control: E2's control is a test that was run (a result). The control itself is a test that ran in
+  these data: a call that failed is no control, and neither is a retrieved paper (a paper may say how we know the
+  signal acts there; it is not the same measurement). An advocate's write-up that cannot be used is asked for again: a
+  fresh draw (L4) of the same request, one at a time, up to `decide_reads` write-ups in all. A write-up cannot be used
+  when it cannot be read, or when nothing is left of it once code has checked it (no version, no step and no data: a
+  version whose every sentence carries a number its sources lack is nothing, A7; so is a step whose wording was
+  dropped for the same reason, unless a passage of it was found). The first one that can be used is the brief; when it
+  was not the first write-up, an objection says which it was. (Until 17 Nov the advocate was written up once. In one
+  p043 replay the safety filter stopped that one write-up, for the mechanism the lab's bench result backs: it was
+  never compared, and the decision called another mechanism firmly first.) [code: `decide.check_brief`,
+  `decide._tests`, `runner._decide` (`material`, the advocates' write-ups), `agents.role_results`, `agents.shown`]
 - **A4. Three readers, each over every contender.** The comparator reader gives two separate verdicts, involved
   and specific, against the comparator and normal tissue. The timeline keeper says what starts the process, what
   maintains it, and which timing is established (C1). The clinician reads drug response, medication exposure,

@@ -383,6 +383,31 @@ def test_a_roles_write_up_is_shown_each_result_as_far_as_its_thread_was(projects
         assert "row 100: donor value 100.5" in seen[tag] and "TRUNCATED" not in seen[tag]
 
 
+def test_a_readers_write_up_is_shown_every_paper_of_a_search(projects, findings, tmp_path, monkeypatch):
+    """E13 (b). A search of twelve papers runs past the 3,500 characters other results are cut at; the clinician's
+    write-up is shown its last paper. On p061 the one report of patients responding was the sixth paper of eight."""
+    from mechanist.records import ToolResult
+    search = "12 shown:\n" + "\n".join(
+        f'PMID {1000 + i} (2024) Paper {i}\n  "{"Alpha was measured in the stroma of every patient. " * 8}"\n'
+        f'  "Outcome {i}: the patients responded."' for i in range(12))
+    assert 5500 < len(search) < 7000
+    old = ToolResult(id="R0000", tool="literature_search", args={"query": "kinase inhibitor"}, ok=True, summary=search,
+                     data={"papers": []})
+    rep = _replay(**{"decide:Q06": [_call("lineage_share", lineage="B cell"),
+                                    _answer("A kinase inhibitor is reported to work (R0026, R0000).", ["R0026", "R0000"])]})
+    r, ctx = _runner(projects, tmp_path, rep)
+    seen, real = {}, agents.role_readout
+
+    def spy(llm, tag, system, user, key=None, **kw):
+        seen.setdefault(tag, user)
+        return real(llm, tag, system, user, key, **kw)
+    monkeypatch.setattr(agents, "role_readout", spy)
+    r._decide(ctx, CIRCS, ENTRIES, {"R0000": old}, [])
+    shown = seen["decide:reading:clinician"]
+    assert "[R0000] literature_search: 12 shown:" in shown and "Outcome 11: the patients responded." in shown
+    assert "TRUNCATED" not in shown
+
+
 def test_each_reader_is_written_up_three_times_and_found_evidence_is_kept(projects, findings, tmp_path):
     """A4. The first write-up was silent on SEAT2; the second found it in the data, and code checked it."""
     rep = _replay(**{"decide:reading:comparator:draw2": json.dumps({"readings": [

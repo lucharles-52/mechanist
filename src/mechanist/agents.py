@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from mechanist.decide import choice
 from mechanist.findings import digest_line
-from mechanist.investigate import normalize_id
+from mechanist.investigate import LITERATURE_TOOLS, normalize_id
 from mechanist.llm import LoggedLLM, RefusalError, parse_json, stopped_reply
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
@@ -397,6 +397,33 @@ def thread_log(qs, cap: int = 500) -> str:
     return "\n".join(lines) or "(nothing yet)"
 
 
+SEARCH_CAP = 12000  # characters of one literature search a reader is shown whole: 12 papers at 1,000 each (E13 b)
+
+
+def shown(tool: str, text: str, cap: int) -> str:
+    """A result as the thread that ran it, and its role's write-up, read it (SPEC E13 b): the text of a literature
+    search whole, every paper it returned; any other result cut at `cap`, and said (clip). The tool bounds how many
+    papers a search returns and how many sentences of each, not how long a sentence is: past SEARCH_CAP (or `cap`,
+    where a run sets that higher) a search is cut between two papers, and the papers not shown are named as found."""
+    if tool not in LITERATURE_TOOLS:
+        return clip(text, cap)
+    room = max(cap, SEARCH_CAP)
+    head, *papers = re.split(r"\n(?=PMID \d)", text)
+    if len(text) <= room or not papers:
+        return clip(text, room)
+    kept, size = [], len(head)
+    for p in papers:
+        if size + len(p) + 1 > room:
+            break  # not the next one that fits: the papers shown are the first the search returned, in its order
+        kept.append(p)
+        size += len(p) + 1
+    rest = [f"PMID {p.split()[1]}" for p in papers[len(kept):]]
+    return "\n".join([head, *kept]) + (
+        f"\n[NOT SHOWN for want of room: {len(rest)} of the {len(papers)} papers this search returned "
+        f"({', '.join(rest)}). Each was found: do not treat it as absent; search again with narrower wording to read "
+        "it.]")
+
+
 def clip(text: str, cap: int) -> str:
     """Shorten at a line boundary and SAY what was cut, so a missing gene is never mistaken for an absent one."""
     if len(text) <= cap:
@@ -601,7 +628,7 @@ def run_thread(llm: LoggedLLM, tag: str, system: str, user: str, execute, max_st
         calls += 1
         seen[key] = r.id
         steps.append({"thought": thought, "tool": tool, "args": args, "result_id": r.id})
-        body = (clip(r.summary, result_cap) if r.ok else f"FAILED {r.summary[:400]}") + (
+        body = (shown(r.tool, r.summary, result_cap) if r.ok else f"FAILED {r.summary[:400]}") + (
             f"\n  caveats: {'; '.join(r.caveats)}" if r.caveats else "")
         left = max_steps - calls
         messages.append({"role": "user", "content": f"[{r.id}] {tool}({json.dumps(args)}): {body}\n\n"
@@ -1809,19 +1836,20 @@ ROLE_ROOM = 120_000  # characters of results one role's write-up has room for
 
 def role_results(rows, cap: int, room: int = ROLE_ROOM) -> str:
     """A3. A role's results as its write-up reads them, from (id, tool, summary) rows: each shown as far as the thread
-    was shown it (`cap`), and the ones there is no room for counted in a line that names them, never cut in silence."""
-    shown, left, size = [], [], 0
+    was shown it (`shown`: a literature search whole, any other result to `cap`), and the ones there is no room for
+    counted in a line that names them, never cut in silence."""
+    lines, left, size = [], [], 0
     for rid, tool, summary in rows:
-        line = f"[{rid}] {tool}: " + clip(str(summary or ""), cap)
+        line = f"[{rid}] {tool}: " + shown(str(tool), str(summary or ""), cap)
         if size + len(line) + 1 > room:  # this one does not fit; a later, shorter one still may
             left.append(str(rid))
             continue
-        shown.append(line)
+        lines.append(line)
         size += len(line) + 1
     if left:
-        shown.append(f"[{len(left)} more result{' is' if len(left) == 1 else 's are'} not shown here for want of room: "
+        lines.append(f"[{len(left)} more result{' is' if len(left) == 1 else 's are'} not shown here for want of room: "
                      f"{', '.join(left)}]")
-    return "\n".join(shown) or "(none)"
+    return "\n".join(lines) or "(none)"
 
 PAIR_SYSTEM = """You are the PI, and here you only decide. Two mechanisms are in front of you, each with its
 advocate's brief and what the comparator reader, the timeline keeper and the clinician found. Only one can go to the
