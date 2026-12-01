@@ -1586,6 +1586,103 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
               the decision should hold which mechanism the bench note backs as a fact settled once in a run, and not
               by a reader's choice of cell. A rule for it was drafted, approved and built the same day (a298866,
               `ruled_out` 28; no run made on it): decision 7(g).
+        - **The fifth re-take (30 Nov), written before any output exists.** Approved by the user ("Yes, run it", to
+          "Run the nine-run test on the new code, with the pass mark written down first?"). The same three cases a
+          sixth time, on the code that ties the bench note to its mechanism once, at seating (SPEC E11; a298866,
+          `ruled_out` 28): the seating call says which mechanism each result of the bench note supports; that tie or,
+          as before, a reader's reading makes the mechanism bench-backed; the PI is told so in a line that code
+          writes; the decision's text and the report say which mechanism the bench result supports and on which
+          sentence; and E12's line gives a reader's statements on the tied sentence wherever the reader wrote them.
+          p064, p043 and p061, three runs each of the read-out replay with the decision, each from an empty call
+          cache, all on one frozen copy of cc01431 (`runs/slurm/code_claude_roles_cc01431`, tree de820821; its code is
+          that of a298866, and cc01431 changes this file only). Sources as in the first test. Folders
+          `runs/_probes/<study>_stable6_r<n>`, script `runs/_probes/stable_retake6.sbatch`, read with
+          `runs/_probes/stable4_mark.py` as before and with `runs/_probes/stable6_read.py`, which is `stable5_read.py`
+          brought to the new code with the seating reply and the tie added; it was written and run on the nine runs of
+          the fourth re-take before this was written (the baseline below).
+          - What stands, word for word, from the mark of the fourth re-take above: (i); (ii) p064 and (iii) p043, each
+            in 3 of 3 runs with all three parts, (a) standing in the decision, (b) standing in the answer, (c) what
+            the bench result leaves open; (iv) to (vii); (viii); which answer is read (p064 A2, p043 A1) and the
+            phrases that count; and the rule for runs that do not finish. Nothing in it is loosened for this take. (c)
+            in particular is still read in "against" as written there, though this build does not touch it (limits,
+            below). One case that the earlier marks left unsaid is settled now, because the tie makes it matter: the
+            bench-backed mechanism of a run is the seat that holds it. On p043 that is circuit 2. On p064 it is the
+            seat of entry N19, its own seat in every run so far; if a seating merges N19 into a circuit, that circuit
+            is read as the bench-backed mechanism in (a), (ix) and (x), and the result says so.
+          - (ix), restated, and wider than on 30 Nov: said here so that it is not taken for the same item. On 30 Nov
+            it asked for a reading that counts, rests on the bench note, is for the bench-backed mechanism and keeps
+            at least one of the three statements (the system, the design, what is not shown), so that the line "What
+            first place rests on" has a reader's words to give. The build that the user approved changed what that
+            line can give: a reader is not told the tie and may still write the note under another mechanism, and the
+            line now prints that reader's statements when the passage read is a sentence tied to the bench-backed
+            mechanism (a part of it, or a longer passage that holds it). So, for this take: in each of the six runs of
+            p064 and p043, at least one reading that counts, rests on the bench note and keeps at least one of the
+            three statements is for the bench-backed mechanism, or rests on a sentence tied to it under whichever
+            mechanism the reader wrote it. The count by the reading of 30 Nov (for the mechanism only) is given beside
+            it for each run, and the result says of every run that meets (ix) by the wider reading alone that it does.
+          - (x) New, the build's own claim. In each of the six runs of p064 and p043 the decision keeps a tie on the
+            seat of the bench-backed mechanism (the field `tied` of that seat holds at least one sentence of the bench
+            note), and no other seat holds one. It is not met where that seat has no tie, also where a reader's
+            reading makes the mechanism bench-backed all the same: that is then reported as what the readers did. A
+            sentence tied to another seat does not meet (x), and the sentence and the seat are quoted for the user to
+            read (p064's note has two sentences, both steps of the grant circuit; p043's has one). On p061, whose
+            source has no bench note, no seat holds a tie, in 3 of 3.
+          - It does not pass on: any item of the fourth re-take's mark not holding as written there; a p064 or p043
+            run that does not meet (ix) as restated; a p064 or p043 run that does not meet (x), or a p061 run with a
+            tie. A take that does not pass is reported as not passed, with the item and the run.
+          - Reported, not required. The seating reply as the run saved it: whether it gives its ties as a list, each
+            sentence and what it was said to support, whether the reply was asked for again, and the run's objections
+            that name the seating or a tie. For the bench-backed mechanism, whether it is so by the tie, by a reader
+            or by both; and every other mechanism the bench rule holds for (a reader's reading that counts for a
+            second mechanism on the note makes both bench-backed and the rule silent for that pair, which is the
+            user's open choice in SPEC E11: any such pair is named with its askings). The line "Bench-backed:" as code
+            writes it for the PI from the saved decision: the prompts are not saved, so the line is written again from
+            the record and is not read off what was sent. Of the askings of a pair that holds the bench-backed
+            mechanism, how many went to it by the PI's own choice, how many by the bench rule (with what the PI chose
+            and why) and how many to the other mechanism. The sentence "The bench result." in the decision's text and
+            in the report's section. And all that was reported on 30 Nov.
+          - The baseline, read before this was written. `stable6_read.py`, with the new frozen code, on the nine runs
+            of the fourth re-take (f2e6845, `ruled_out` 27; output in
+            `runs/_probes/roles_rule_20261124/baseline6_on_stable5.out`): every seating reply is in the earlier form,
+            with no list of ties, and no decision keeps a tie, so (x) is met in 0 of 6; (ix) as restated in 5 of 6,
+            the same as by the reading of 30 Nov (p064: 2, 2 and 3 readings; p043: 0, 1 and 2), since without a tie
+            there is no tied sentence to rest on. The bench rule held for the bench-backed mechanism by a reader's
+            reading in 5 of 6 (not p043 r1), and no asking went by the rule: on p064 12 of 12 askings by the PI's own
+            choice in each run; on p043 r1 7 of 10 with 3 to the other mechanism, r2 10 of 10, r3 12 of 12. By the
+            result of that take: (a) in 6 of 6, (b) in 5 of 6, (c) in 4 of 6, (viii) in 9 of 9. So the code before the
+            build does not pass this mark, on (iii) parts (b) and (c), on (ix) and on (x). What this take can show:
+            that live seating calls fill the list and tie the note to the mechanism it backs and to no other; that
+            where a reader files the note elsewhere, as in p043 r1, the mechanism is still not put behind another, if
+            a run has that case; and that nothing else moved.
+          - Submission. Nodes epyc-5-4 and epyc-lg-2 cannot read `/ceph/projects` and are excluded for all nine jobs.
+            Partitions and cores as before (p064: genoa-std-mem, 20; p043: genoa-lrg-mem, 16; p061: genoa-lrg-mem, 8).
+            The frozen copy's environment was built once before this was written (it imports its own code, `ruled_out`
+            28, with `decide.bench_ties`); no run folder exists yet.
+          - Limits known beforehand. Those of the earlier marks stand: all three are cases the decision was built or
+            tuned on (SPEC B5), the model knows the p061 paper from memory, the replays inherit the old runs'
+            circuits, three runs per study. Added for this take. First, the build does not touch (c): p043 r2's miss
+            of 30 Nov was an answer whose "against" lacks the sentence on what the bench result does not show (Q10;
+            SPEC E11, limit 4), and on `ruled_out` 27 (c) was met in 4 of 6 runs. So this take can fail on (c) again
+            with the tie working as written; the mark is not loosened for that, the result is then given item by item,
+            and a miss on (c) alone is still a take not passed. Second, the case the tie was built for (no reader
+            files the note for the bench-backed mechanism) arose in one run, p043 r1 of 30 Nov, of the 38 saved
+            decisions of p064 and p043; three new runs per study may not have it, and then the take shows that the tie
+            is made and that nothing else moved, not that the tie carried a run. The result says whether the case
+            arose. Third, this is the sixth take on the same three cases, and the rule, the code and this mark were
+            all written after seeing where the fifth take failed, by the same hand: a pass shows that the build does
+            on these cases what it was written to do and no more, and no case with a bench note is unused. Fourth, the
+            tie is the seating call's judgement: code checks that the sentence is in the note and that one result goes
+            to one mechanism, not that the mechanism is the right one, and (x) holds it to the mechanism this mark
+            names, which is this hand's reading of the two notes. Whether the p043 bench result is right is not what
+            any of this measures (B9). Fifth, (ix) asks for a kept statement, not a true one (E12, limit 2: the
+            species a reader added in p064 r1 on 30 Nov). (b), (c) and (viii) are readings of free text by the same
+            hand, and every sentence read is quoted. p061 has no bench note, so only (iv), (viii) and the p061 part of
+            (x) act there, and its read-out fault (a run that loses its order to an id it cannot match) is not fixed:
+            on p061 the mark allows a run without an order, on p064 or p043 such a run does not meet (a). The safety
+            filter still stops the p043 B-cell advocate's write-up at times (decision 7(d)); a p043 run left open for
+            that reason does not meet (a) and is reported so. a298866 was read cold twice before it was committed and
+            not since; the review of the whole branch (`git diff ship..roles`) stays owed before any merge whatever
+            this take gives.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
@@ -1808,14 +1905,18 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    saved before the bench rule, and p043 r1 of 30 Nov, where circuit 2 is then named in 6 of 6 (3 by the rule). No
    model was asked and no run was made on 28. All 31 saved replies are in the earlier form, so that the seating fills
    the new list and ties a result to one mechanism, a circuit included, and that the PI reads the line, is shown by
-   tests on written replies alone. `ruled_out` 28 has no pass: its nine-run take needs the user's yes, with a mark
-   written first (B9). One choice that the reviews raised is the user's, and is built as "either" says: a reader's
-   reading that counts FOR another mechanism on the note makes both bench-backed, and the rule then says nothing for
-   that pair (SPEC E11, the tie's second part, (c)); the other way, in which the tie wins, would make a wrong tie
-   decisive; no saved decision has the case. Open, for the user, and none started: E12's two points left as they are
-   (a result only "seen together" has the standing of one that tested the step; a response reported in patients for
-   another mechanism does not come ahead of a bench result from another species or tissue); the number checks that
-   every stage shares still test substrings and read no number written against its unit (E12, limit 3).
+   tests on written replies alone. `ruled_out` 28 has no pass yet: its nine-run take was approved on 30 Nov ("Yes, run
+   it") and its mark is written under "The fifth re-take (30 Nov)" above, before any output exists: the mark of the
+   fourth re-take word for word; (ix) restated for what E12's line now prints (a reader's statement on the tied
+   sentence, wherever the reader wrote it); and (x), the decision keeps a tie on the seat of the bench-backed
+   mechanism and on no other. Its result goes there. One choice that the reviews raised is the user's, and is built as
+   "either" says: a reader's reading that counts FOR another mechanism on the note makes both bench-backed, and the
+   rule then says nothing for that pair (SPEC E11, the tie's second part, (c)); the other way, in which the tie wins,
+   would make a wrong tie decisive; no saved decision has the case. Open, for the user, and none started: E12's two
+   points left as they are (a result only "seen together" has the standing of one that tested the step; a response
+   reported in patients for another mechanism does not come ahead of a bench result from another species or tissue);
+   the number checks that every stage shares still test substrings and read no number written against its unit (E12,
+   limit 3).
 
 ## Data hygiene
 
