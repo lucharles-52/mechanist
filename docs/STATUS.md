@@ -2326,6 +2326,203 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
               in 3 of 3; whether to write a rule for what "firm" may be said of, or for whether a report that a
               treatment works counts for the mechanism its target sits in (code and the PI differ on that in r2);
               whether a refused search should be asked again. None of these is drafted or built.
+          - **Cold review of the whole branch, the second (4 Dec): findings checked against the code and counted in
+            the nine runs; nothing fixed.** Approved by the user ("Yes, review"), with the sixth re-take recorded as
+            not passed. Three fresh subagents, each told it had no context beyond the repository, kept read-only on
+            the worktree and told not to read this file, were given `docs/SPEC.md`, `AGENTS.md`, the repo and `git
+            diff 9527f0f..7db4ca8` without this file (61 commits; 25 files, 9,919 lines added and 104 removed, 8,876
+            of the added lines in `src`, `tests` and `scripts`). One read for where the code contradicts the spec,
+            changes behaviour without a rule or a stage number, or can show a reader a false sentence. One read for
+            correctness bugs and silent failures and wrote probes in a private copy. One changed the code in small
+            ways in a private copy to see whether a test noticed. None was handed a suspicion to confirm, and the
+            faults known beforehand were kept from all three, to see which they would find. On the branch as reviewed
+            698 tests pass and 1 is skipped, and the linter lists 65 errors, the same 65 as on `ship`. Every finding
+            was checked against the code before it was written here; the correctness reviewer's probes were run again
+            and gave what it reported; each finding of the first two reviewers was counted in the nine runs of the
+            sixth re-take, from the saved decisions and from the model's replies as saved (`check_spec_findings.py`,
+            `check_correctness_findings.py`, read-only, on the frozen copy); and the third's holes were made again on
+            the cluster (below). No code, rule or test was changed: fixes were not asked for, and which of these are
+            fixed before a merge is the user's decision. The worktree stayed at 7db4ca8 with nothing uncommitted until
+            this entry. Working files: `runs/_probes/roles_review_20261204/`.
+            - Confirmed, and it happened in the nine runs.
+              - A challenger aimed at a leader that the decision does not have. When the top two are level the stage
+                still takes the first-listed as the leader, sends the challenger at it and saves it as
+                `decision["leader"]` (`runner.py:2557`); the decision's text then says "It was aimed at ..., the
+                mechanism then listed first" (`decide.py:1446`) and that the test moved nothing. No rule says whom the
+                challenger aims at when first place is not separated. 1 of 9 runs: p061 r1, where circuits 1 and 2 had
+                won 3 pairs each and split their own. Nothing in `src` or `scripts` reads the saved field.
+              - Cuts that are not said (C5). The seating prompt cuts a circuit's summary at 800 characters, a
+                "because" at 400 and a thread's answer at 8,000, with no line to say so; all three are new on this
+                branch. 2 or 3 summaries run past 800 in each of the 9 runs; no answer reaches 8,000. The bench tie is
+                on the right mechanism in the 6 runs that have a bench note. Whether a cut summary changed who was
+                merged with whom cannot be read from the record.
+              - A row of a reader's form hidden. `check_readings` keeps the first row a write-up gives for a mechanism
+                and an aspect and skips a later one with no objection (`decide.py:486-493`). 1 of 661 rows: p064 r2,
+                where the hidden row was a silent one, so nothing moved.
+              - An id from outside a role's material accepted. A brief or a reading may cite any result of the run,
+                where A3 gives a role its own thread's results and what its answer cites. 1 of 323 ids in briefs (p043
+                r2), 0 of 255 in readings.
+              - A line that says less than what happened. "The verdict here says only what this tissue could show."
+                (`report.py:1078`) is printed for an entry that was weakened on a quoted passage: 2 entries of p043
+                r1.
+            - Confirmed, and every published study would show it after a merge. The place line, the decision section
+              and what first place rests on (A5, A7, A8, E11, E12 "the report says") are built in `report.md` alone.
+              The published page shows none of them and prints "Instead" for every entry, the first-placed mechanism
+              included. A8's bracket admits it; the page work is not approved.
+            - Confirmed in the code, and it did not happen in the nine runs. Each needs a reply shape or a state that
+              the saved replies never took; each count is out of the replies that could have taken it.
+              - Curated lookups count as data of this run. Only `literature_search` is excluded
+                (`inv.LITERATURE_TOOLS`), so `known_regulators`, `known_pairs`, `receptor_paths` and `gene_diseases`
+                can ground "data for", a reading by data and a positive control, which E2 calls "a test that ran in
+                these data" and `tools.py` labels "not evidence from this study". A3 names only papers, so the rule
+                has the same gap; `find_findings` needs its own decision. 0 of 246 ids cited as data or as a control.
+              - A basis the PI writes as one string ("data_for, story") or as a record decides nothing and leaves no
+                reason in `dropped` (`decide.py:733-750`). 0 of 213 pair replies.
+              - The challenger's positive control is checked against its own thread's results alone
+                (`runner.py:2502`), while the advocates and readers are checked against their material (2384, 2421)
+                and the challenger's write-up is shown that material. 0 of 9; the one note of the kind (p064 r1) was
+                right. The challenger's test counted in 0 of 9 for another reason: 7 gave no positive control.
+              - `ids` written as a string, or in lower case, reads as "it cites no result of this run"; a reading word
+                off the form ("supports", "refutes") becomes "silent" with no note. 0 occurrences; 0 of 661 rows.
+              - First place can be marked for the earlier-seated mechanism only. `first_place` (`decide.py:896-903`)
+                asks whether the first-listed of the pair was named in every asking. When the two are level and the PI
+                names the second-listed in every asking, the record says "First place is not separated". A7's letter
+                is followed ("the first named in every asking") and its sense is not ("their listed order decides
+                nothing"). Reproduced end to end on written replies; 0 of 9 (p061 r1 was level at 3 and 3, another
+                state).
+              - A stop notice that holds anything shaped like JSON ("step [2]") is not read as a stopped reply
+                (`llm.stopped_reply`, new on this branch), and some wordings are missed. No saved reply of the nine
+                runs carries a stop notice; the 3 stops of the take were caught and sent again.
+              - `revised_reply` (new on this branch) drops first-pass answers without a word when the revision's
+                answers carry no `question` or give one question twice. Reproduced on written replies; not counted in
+                the runs.
+              - A repeated entry id in the seating reply keeps its last row (`agents.seat`) where the readers' form
+                keeps the first: 0 of 57 seat rows. The decision's text names a mechanism by `decide.names` and the
+                report by its title: no two contenders share a title.
+              - Sentences a state could print and no run did: the objection "A1 hedges instead of betting ..." when
+                the answer writes "this run cannot say" as `DECISION_BLOCK` tells it to; "no advocate gave a found
+                passage as a clinical response" when the passage is in the bench note; "No reader read the bench
+                result ..." (`decide.py:1149`) when a reader's passage was not found. 0 of 9 each. The comparator
+                reader's prompt says "across the three groups" (`agents.py:1749`, new on this branch); in p061, which
+                has no comparator disease, every "specific" reading was silent (5 of 5 in each run). The development
+                script `scripts/ruled_out_readout.py` prints "decided order:" when the top is level and "(its roles
+                ran new tests in the data)" whenever a decision exists; roles ran tests in 9 of 9.
+            - Declined, with the reason.
+              - A level top pair numbered "1." and "2." once it has been asked again: A7 has the top two marked by the
+                askings of first place and says the listed order decides nothing.
+              - The bench rule treats the two sides unlike when no basis is kept: E11 says so ("the two are not
+                treated alike"). 1 asking of 208 had a winner and did not count (p043 r2).
+              - `report` has no stage number: it is not a stage, it is rebuilt with the run, and `ruled_out` has a new
+                number. Whether every changed line of the report follows from the decision was not checked line by
+                line.
+            - Known before the review and open (decision 7), with what the reviewers add.
+              - Stage numbers. The twelve owed for E13 and L3 stand. `scout` is a thirteenth to consider: its recorded
+                arguments now carry `n: 5`, which its reader's prompt prints. 2e0a210 changed `ruled_out` with no new
+                number, as its comment admits, and the comment of build 28 lacks its "28:" label. Debates run from
+                `cli.py` (`explain.run`), a command with no stage number.
+              - The number check tests substrings ("9 fold" passes on "1.9"; "3 donors" is dropped though the note
+                says "three"). The same test is on `ship` (E12, limit 3).
+              - Rules. E2's stricter control is in `ruled_out` alone (7(e)). L2 does not name the threads of the
+                ruled-out and decision roles, and a refused role thread is written up from what it had. The SPEC
+                header says the file holds only rules while E11, E12, E13 and Q9 carry run histories; the layout in
+                AGENTS.md omits `decide.py`.
+            - Known beforehand and found by no reviewer, which bounds what this review can be taken to show. (1) A
+              basis is kept only where a reading is filed under the same word, so the PI's "clinical" is dropped when
+              the clinician's reading is filed as "literature" (`decide._has`): p061 r2 in 6 of 6 askings, r1 in 3, r3
+              in 2, p064 r3 in 6. (2) The read-out matches entry ids as written, and a reply that numbers the entries
+              1 to 24 loses all 24 (the same on `ship` and `main`). (3) No code checks that an answer's "against"
+              carries the sentence on what the bench result does not show (Q10). (4) A search the literature service
+              refuses is not asked again (8 in the sixth re-take).
+            - The tests, by mutation: 20 places where the code can be changed and no test fails, 3 of them shown to
+              change the outcome of a pair. The third reviewer made 216 single changes in a private copy (104 in
+              `decide.py`, 36 in `runner.py`, 22 in `agents.py`, 18 in `investigate.py`, 16 in `report.py`, 9 in
+              `llm.py`, 8 in `scripts/ruled_out_readout.py`, 1 each in `tools.py`, `explain.py` and
+              `stage_versions.py`) and ran the suite on each: 191 made a test fail and 25 did not. It judged 20 of the
+              25 to be holes in the tests and 5 to change nothing that can be observed. A change that survives marks a
+              rule that no test holds; it reports nothing wrong in the code as it stands. The 20 were made again here,
+              one at a time in fresh copies of 7db4ca8, and the whole suite run on each with an empty home folder
+              (`rerun_survivors.py`, Slurm job 11623415). A change that a test is known to hold (first place "firm"
+              turned round) failed 34 tests. The unchanged copy and each of the 20 failed one and the same test, which
+              reads the developer's home folder (below), and passed the other 697 with 1 skipped. That test's file was
+              then run with the real home on every copy and passed whole, 15 of 15 (`rerun_pool_test.py`, job
+              11623945). Each of the 20 therefore fails no test. The other 191 were not made again.
+              - What a pair's decision may rest on (A4, A6, E2, E6, E11): 5 holes. Three were shown to change a pair's
+                outcome on written rows (`probe_holes.py`). Without the `counts` filter of `_has`, "data against" in a
+                reading with no positive control decides a pair; as the code is, no basis is kept and the asking
+                decides nothing. Without the "specific" clause of `_against`, a passage read as shared with the
+                comparator lets a choice against the bench-backed mechanism stand when the PI's basis is also carried
+                by a passage for the other; as the code is, the asking goes to the bench-backed one by E11. Without
+                the reader test of `_has`, "timing" is kept from a reader that is not the timeline reader. The tests
+                that name these cases do not reach them: the fixture at `test_decide.py:159-168` has no reading
+                against the mechanism its comment speaks of; the E11 assertions at 1386-1387 compare five fields and
+                stop before `chose`; the case at 1385 gives a basis that `_has` drops first; the timing test at
+                1111-1118 uses the timeline reader alone. The other two: a reading word off the form is no longer made
+                "silent" (`check_readings`), and an advocate that gave only data for its mechanism is no longer heard
+                (`heard`).
+              - What the PI and the writer are told (A4, A6, A7, E6): 6 holes, five sentences of prompts in
+                `agents.py` and one mark in the text a mechanism is shown to the PI with. No test fails when the
+                answer's prompt loses "do not reorder it" of the decided order; when "the answer must not present the
+                one listed first as the winner" becomes "may present"; when the revision's prompt is told to reorder
+                the decided mechanisms; when the PI's prompt loses "Being raised in the comparator disease too does
+                not make a mechanism less involved." or "You must choose one."; or when a reading that counts as
+                "shared with the comparator, not against its involvement" is marked "COUNTS" like any other. The
+                prompt tests pin other substrings of the same paragraphs (`test_decide.py:1153-1176`, 1937-1994), and
+                the stage test at `test_decide_stage.py:909-931` checks that the revision's sentence is absent without
+                an order and never that it is present with one. These tests can hold only that a sentence is sent;
+                what a model does with it is the nine-run test's question.
+              - What the report and the decision's text show (A2, A6, A7): 3 holes. No test fails when the report
+                drops "on argument alone:" from a pair that was decided on argument alone, when it lists an artefact
+                explanation under "Not at the table, still candidates", or when the line that says first place is not
+                separated drops "(N decided nothing)".
+              - Plumbing and numbers: 5 holes. `role_readout` reads a write-up whose "readings" is not a list (A4,
+                L4). `ROLE_ROOM`, the room one role's write-up has for results, can go from 120,000 characters to
+                12,000; the number is not in SPEC. With one advocate heard the stage no longer stops at "Fewer than
+                two advocates were heard" (by the reviewer's account the outcome is still no order, and the objection
+                and the shape of the record change); the test named for the case, `test_decide_stage.py:350-361`, has
+                none heard. An answer keeps 3 runners-up where it keeps 2. The decision's room in the answer's prompt
+                can be anything from 24,999 to 25,098 characters although the test at 965-985 calls itself exact.
+              - The stage number. `"ruled_out": 29` can be set back to 28 and no test fails. No test holds any stage's
+                number, so a bump that is forgotten (AGENTS.md) is caught by reading alone.
+              - The 5 judged to change nothing, from reading. Two were confirmed here from the callers: the `counts`
+                test on the challenge in `_has` (the stage hands a challenge to the pair check only when it counts,
+                `runner.py:2510`, 2526), and the count of stopped sends at `llm.py:765` (nothing in `src` or `scripts`
+                reads `calls`; one test does, `test_llm.py:24`). Three were read and not proven either way: `quotes`
+                (`decide.py:536`), `reader != "timeline"` in `_against` (`decide.py:696`) and a guard in
+                `found_passages` (`investigate.py:318`).
+              - Held, by the reviewer's account and not made again here: all 8 changes to the read-out script, every
+                change to the size of the treatment searches (E13), and every change to the stopped-reply and
+                fresh-draw code of `llm.py` (L3, L4) bar the counter. "A finding is never the positive control" is
+                held by one stage test alone (`test_a_finding_is_data_and_never_the_positive_control`).
+              - AGENTS.md's rules for tests. The reviewer found no test that reads `/vast` or `/ceph`, the network, a
+                live backend, the clock or a random draw, and the suite passed in three orders. The harness here found
+                two older tests of the account pool in `test_llm.py` that read the machine.
+                `test_pooled_member_seats_come_between_own_seat_and_keys` builds the command-line backend, which looks
+                for the `claude` program on the PATH; with the program off the PATH it failed in every copy (job
+                11622897, the first run of the harness). `test_pool_order_off_and_shared_resting` passes only where
+                the home folder holds a saved Claude token or the environment carries one
+                (`ClaudeAccounts._discover`). Both tests are on `ship` and `main` and outside this diff. Borderline,
+                by the reviewer's account: `test_llm_stopped.py` copies two stop notices word for word from study runs
+                (labels and invented ids), `test_presentation.py:172` has a real surname in a synthetic sentence, and
+                `test_ruled_out_readout.py` imports a helper from `test_runner.py`.
+            - Not covered.
+              - The 80 commits of `main..ship`. This review's range starts at `ship` (9527f0f), as the first
+                whole-branch review's did, and `roles` is 141 commits ahead of `main`.
+              - By the reviewers' own accounts: the sub-clauses of E11 line by line (`check_pair`, `_against`,
+                `bench_ties`), E12's `_scope` and Q9's de-duplication; `report.py` beyond `decision_section`;
+                `explain.py`, `knowledge.py`, `tools.py` and the rest of `stage_versions.py`; how `present` and the
+                pages read `decision`; decision records written by older code; how draws are keyed and how the cache
+                behaves under parallel threads and in resumed runs; the answer's revision end to end. The mutation
+                reviewer changed prompts at six clauses only, read about half of `test_decide.py` and the second half
+                of `test_decide_stage.py` by sample, and changed no fixture.
+            - What it means for a merge. As far as the record shows, nothing the reviewers found changed the order of
+              the mechanisms in any of the nine runs: the five findings that occurred were one hidden row that was
+              silent, one id, summaries cut in a prompt, the aim of one challenger whose test did not count, and one
+              line of the report. Three things weigh more than those. The published page shows nothing of the decision
+              (A8). The checks behind "a negative needs its positive control", "shared with the comparator is not
+              against" and the timeline reader's "timing" are right in the code and held by no test, so a later edit
+              could undo them unseen. And four faults known beforehand were found by no reviewer, so a point on which
+              this review is silent is weakly covered. Which findings are fixed, tests for the 20 holes, the page work
+              and the stage numbers are the user's decisions; none is started.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
@@ -2610,7 +2807,10 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    points left as they are (a result only "seen together" has the standing of one that tested the step; a response
    reported in patients for another mechanism does not come ahead of a bench result from another species or tissue);
    the number checks that every stage shares still test substrings and read no number written against its unit (E12,
-   limit 3).
+   limit 3). A second cold review of the whole branch ran on 4 Dec and is recorded under the result of the sixth
+   re-take ("Cold review of the whole branch, the second"); nothing was fixed. Open from it, for the user, and none
+   started: which of its findings are fixed before a merge, tests for the 20 places it found where the code can change
+   and no test fails, and the page work for A8.
 
 ## Data hygiene
 
