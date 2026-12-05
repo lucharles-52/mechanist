@@ -69,3 +69,18 @@ def test_a_saved_reply_is_never_found_half_written(tmp_path, monkeypatch):
     assert len(kept) == 1 and kept[0].suffix == ".json" and json.loads(kept[0].read_text())["response"] == "reply 1"
     assert not any(f.parent == cache and f.suffix == ".json" for f in seen)  # never written in place
     assert len(moved) == 1 and moved[0][1] == str(kept[0]) and moved[0][0] != moved[0][1]  # renamed into place, once
+
+
+def test_a_write_up_whose_rows_are_no_list_is_asked_for_again_and_then_not_used(tmp_path):
+    """A4 (second cold review of the whole branch, 4 Dec: the check could go with no test failing). A reader's reply
+    is read row by row, and a write-up that could not be read is counted as one. Rows given as anything but a list
+    cannot be read: the write-up is asked for once more (the JSON helper's one retry), and when that reply has no
+    list either it is not used (None), so no text or object is handed on as its rows. SPEC says "anything but a
+    list is no reply" of the seating reply (A2); for the readers' rows the form is the code's."""
+    for sub in ("one", "two"):
+        (tmp_path / sub).mkdir()
+    b = _Scripted(['{"readings": "none found"}', '{"readings": [{"key": "SEAT1"}]}'])
+    assert agents.role_readout(LoggedLLM(b, tmp_path / "one"), "t", "s", "u", key="readings") == [{"key": "SEAT1"}]
+    assert b.sent == 2
+    b = _Scripted(['{"readings": {"key": "SEAT1"}}', '{"rows": []}'])
+    assert agents.role_readout(LoggedLLM(b, tmp_path / "two"), "t", "s", "u", key="readings") is None and b.sent == 2

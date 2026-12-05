@@ -3114,3 +3114,185 @@ def test_the_mechanism_a_tie_names_is_read_as_loosely_as_a_reply_writes_it():
         assert _ties([{"sentence": NOTE, "supports": supports}]) == ({key: [NOTE]}, []), supports
     for supports in ("None.", "none of them", "Neither", "neither mechanism", "no mechanism", ["none"], [], [None]):
         assert _ties([{"sentence": NOTE, "supports": supports}]) == ({}, []), supports
+
+
+# ---- second cold review of the whole branch (4 Dec): the places its reviewer changed with no test failing ----
+# Each test of this block failed with its change in place and passes on the code as it is. The places are listed in
+# docs/STATUS.md ("Cold review of the whole branch, the second"); the tests on what is sent and on the stage are in
+# test_decide_stage.py.
+
+def _row(key, reading, by, aspect="involved", counts=True, reader="comparator", **more):
+    return {"reader": reader, "key": key, "aspect": aspect, "reading": reading, "by": by, "counts": counts, **more}
+
+
+def _asked(basis, rows):
+    """The PI names SEAT1 on these bases; the two briefs carry nothing, so only these readings can hold a basis."""
+    return decide.check_pair({"winner": 1, "basis": list(basis), "why": "w", "flip": "f"}, "SEAT1", "SEAT2", NONE, rows)
+
+
+def test_a_reading_that_does_not_count_carries_no_basis():
+    """A4, A6, E2. A reading marked as not counting (the mark is set where readings are checked; here it is given)
+    holds no basis of a decision, whichever basis the PI names on it. A basis named on such a reading alone is
+    dropped and the reply decides nothing. The same reading, counting, carries it."""
+    cases = (("data_against", _row("SEAT2", "against", "data", counts=False)),
+             ("data_for", _row("SEAT1", "for", "data", counts=False)),
+             ("bench", _row("SEAT1", "for", "bench", counts=False)),
+             ("literature", _row("SEAT2", "against", "literature", counts=False)),
+             ("clinical", _row("SEAT1", "for", "clinical", "clinical", counts=False, reader="clinician")),
+             ("timing", _row("SEAT2", "against", "data", "starts", counts=False, reader="timeline")))
+    for basis, r in cases:
+        d = _asked([basis], [r])
+        assert (d["winner"], d["basis"], d["counts"]) == ("SEAT1", [], False), basis
+        assert [x["basis"] for x in d["dropped"]] == [basis], basis
+        kept = _asked([basis], [{**r, "counts": True}])
+        assert (kept["basis"], kept["counts"], kept["dropped"]) == ([basis], True, []), basis
+    # E2, as the record says it: the test against the other mechanism had no positive control
+    assert "positive control" in _asked(["data_against"], [cases[0][1]])["dropped"][0]["why"]
+
+
+def test_a_reading_against_on_specific_is_no_evidence_against_the_bench_backed_mechanism():
+    """E11, A4, A6. SEAT2 carries the bench result. The PI chooses SEAT1 on a paper for SEAT1, a basis that
+    holds, and the only reading against SEAT2 is on "specific": its signal is raised in the comparator too, which is
+    not against its involvement. No kept basis is carried by evidence against SEAT2, so the asking goes to SEAT2 on
+    "bench" and the record keeps what the PI chose. Where a paper is read against SEAT2 itself, the choice stands."""
+    paper = _row("SEAT1", "for", "literature")
+    shared = _asked(["literature"], BENCH2 + [paper, _row("SEAT2", "against", "literature", "specific")])
+    assert _went(shared) == ("SEAT2", ["bench"], True, False, "E11",
+                             {"winner": "SEAT1", "basis": ["literature"], "story_alone": False})
+    against = _row("SEAT2", "against", "literature", "clinical", reader="clinician")
+    assert _went(_asked(["literature"], BENCH2 + [paper, against])) == ("SEAT1", ["literature"], True, False, None, None)
+
+
+def test_timing_is_carried_only_by_a_reading_of_the_timeline_reader():
+    """A6. "timing" is a timeline reading that counts, for the winner or against the loser. A reading of the
+    comparator reader or of the clinician that counts, for the winner or against the loser, says nothing about the
+    order of arrival: "timing" named on it alone is dropped and the reply decides nothing."""
+    others = (_row("SEAT1", "for", "data"), _row("SEAT2", "against", "data"), _row("SEAT1", "for", "literature"),
+              _row("SEAT1", "for", "clinical", "clinical", reader="clinician"),
+              _row("SEAT2", "against", "clinical", "clinical", reader="clinician"))
+    for r in others:
+        d = _asked(["timing"], [r])
+        assert (d["basis"], d["counts"], [x["basis"] for x in d["dropped"]]) == ([], False, ["timing"]), r
+    for r in (_row("SEAT1", "for", "data", "starts", reader="timeline"),
+              _row("SEAT2", "against", "literature", "maintains", reader="timeline")):
+        d = _asked(["timing"], [r])
+        assert (d["basis"], d["counts"], d["dropped"]) == (["timing"], True, []), r
+
+
+def test_the_pi_is_shown_a_reading_against_on_specific_as_shared_not_as_against():
+    """A4, E6. "Specific: against" says the signal is shared with the comparator. The PI's material marks it so, in
+    words, and gives no such mark to a reading against the mechanism's involvement or to a reading for on
+    "specific"."""
+    c = {"key": "SEAT1", "title": "Myeloid loop", "summary": ""}
+
+    def line(r):
+        return decide.mechanism_text(c, {}, [r]).split("\n")[-1]
+    shared = "shared with the comparator, not against its involvement"
+    marked = line(_row("SEAT1", "against", "literature", "specific", text="Raised in the comparator too."))
+    assert "specific: against" in marked and shared in marked and marked.endswith("Raised in the comparator too.")
+    for r in (_row("SEAT1", "for", "literature", "specific", text="Higher than in the comparator."),
+              _row("SEAT1", "against", "literature", "involved", text="Absent from the lesion.")):
+        assert "COUNTS" in line(r) and "shared with the comparator" not in line(r), r
+
+
+def test_a_reading_word_off_the_form_is_kept_as_silent_and_does_not_count():
+    """A4. A reading is for, against or silent. A row whose word takes no side says neither for nor against,
+    whatever passage stands beside it: it is kept as "silent" and does not count. The same row with the form's word
+    counts. (A word that leans one way, "supports", is silent in the code too; SPEC does not say what such a word
+    becomes, so it is not held here.)"""
+    results = {"R1": _lit("R1")}
+    raw = {"key": "SEAT1", "aspect": "involved", "text": "The paper shows the step.", "by": "literature",
+           "passage": PAPER, "ids": ["R1"]}
+
+    def read(word):
+        got = decide.check_readings([{**raw, "reading": word}], "comparator", ["SEAT1", "SEAT2"], ["R1"], results, LAB)
+        return got[0]["reading"], got[0]["counts"]
+    assert read("for") == ("for", True)
+    for word in ("mixed", "", None):
+        assert read(word) == ("silent", False), word
+    d = _asked(["literature"], decide.check_readings([{**raw, "reading": "mixed"}], "comparator", ["SEAT1", "SEAT2"],
+                                                    ["R1"], results, LAB))
+    assert (d["basis"], d["counts"]) == ([], False)  # and so it holds no basis
+
+
+def test_the_room_of_a_roles_write_up_for_its_results_ends_at_120000_characters():
+    """A3. What a write-up has no room for is named, never cut in silence. The room is the code's own figure
+    (120,000 characters; SPEC gives none), held here so that it moves only on purpose: at a tenth of it a role would
+    be shown the first few of its results and a line naming the rest. Results of 119,999 characters with their line
+    breaks are shown whole and 120,001 are not; a text of exactly 120,000 is left open (the code counts a break after
+    the last line and cuts it, where the decision's room lets its exact figure through)."""
+    from mechanist import agents
+
+    def rows(lengths):  # "[R01] gene_profile: " is 20 characters
+        return [(f"R{n:02d}", "gene_profile", "x" * (size - 20)) for n, size in enumerate(lengths, 1)]
+    fits = agents.role_results(rows([2999] * 40), cap=3500)  # 40 lines of 2,999 and the 39 breaks: 119,999
+    assert "for want of room" not in fits and fits.count("\n") == 39 and "[R40] gene_profile: x" in fits
+    over = agents.role_results(rows([2999] * 39 + [3001]), cap=3500)  # two characters more: 120,001
+    assert "[R39] gene_profile: x" in over and "[R40]" not in over
+    assert over.endswith("[1 more result is not shown here for want of room: R40]")
+
+
+def test_an_asking_nobody_won_is_counted_where_first_place_is_not_separated():
+    """A6, A7. A reply that chose on nothing that counts is an asking nobody won. The line that says first
+    place is not separated gives it, so that the counts add up to the askings; with none such it says nothing."""
+    seated, ds = _two()
+    t = decide.tally(["SEAT1", "SEAT2", "SEAT3"], ds)
+
+    def line(again):
+        first = decide.first_place(t["order"], ds, again)
+        decision = {"contenders": seated, "decisions": ds, **t, "briefs": _briefs(), "challenge": {}, "unseated": [],
+                    "confirm": again, "first": first}
+        return first, next(x for x in decide.decision_text(decision).split("\n") if x.startswith("FIRST PLACE IS NOT"))
+    other = {**_d("SEAT2", "SEAT1", "SEAT1", why="it explains the lesion."), "flip": "x", "basis": ["bench"]}
+    nobody = {**_d("SEAT1", "SEAT2", "SEAT1", counts=False, why="it reads better."), "flip": "y", "basis": []}
+    first, said = line([other, nobody])
+    assert (first["askings"], first["won"]) == (4, {"SEAT2": 2, "SEAT1": 1})
+    assert "2 of 4" in said and "1 of 4" in said and "1 decided nothing" in said
+    first, said = line([other])
+    assert (first["askings"], first["won"]) == (3, {"SEAT2": 2, "SEAT1": 1})
+    assert "2 of 3" in said and "1 of 3" in said and "decided nothing" not in said
+
+
+def test_an_advocate_that_left_only_results_of_this_run_was_heard():
+    """A3, A7. Not heard is a write-up with no version, no step and no data left once checked. One whose
+    version and steps are gone and whose data for the mechanism stand was heard."""
+    raw = {"version": "The signal is 87123 fold higher.", "steps": [], "data_for": [{"what": "raised", "ids": ["R2"]}]}
+    brief = decide.check_brief(raw, "SEAT1", ["R2"], {"R2": _data("R2")}, "")
+    assert brief["version"] == "" and brief["steps"] == [] and [x["ids"] for x in brief["data_for"]] == [["R2"]]
+    assert decide.heard(brief) is True
+    assert decide.heard({**brief, "data_for": []}) is False
+
+
+def _story_decision(unseated, **over):
+    seated = [{"key": "SEAT1", "source": "circuit", "rank": 1, "title": "Myeloid loop"},
+              {"key": "SEAT2", "source": "readout", "entry": "N03", "title": "The alpha loop", "rests_on": "other"}]
+    ds = [{**_d(a, b, "SEAT2"), "why": "fuller.", "flip": "f", "basis": ["story"], "story_alone": True, **over}
+          for a, b in (("SEAT1", "SEAT2"), ("SEAT2", "SEAT1"))]
+    decision = {"contenders": seated, "decisions": ds, **decide.tally(["SEAT1", "SEAT2"], ds), "briefs": {},
+                "challenge": {}, "unseated": unseated}
+    return report.decision_section({"ruled_out": {"decision": decision}})
+
+
+def test_the_report_marks_the_pair_that_was_decided_on_argument_alone():
+    """A6. A decision resting on argument alone is marked where the decision is shown. Held here for the report's
+    line of a pair (the mark inside a line written by the bench rule is not): the pair decided on argument alone
+    says so, and a pair decided on a basis the material carries does not."""
+    md = _story_decision([])
+    pair = next(x for x in md if x.startswith("- **The alpha loop** before Myeloid loop: "))
+    assert "on argument alone" in pair
+    md = _story_decision([], basis=["bench"], story_alone=False)
+    pair = next(x for x in md if x.startswith("- **The alpha loop** before Myeloid loop: "))
+    assert "argument alone" not in pair
+
+
+def test_the_report_lists_no_artefact_among_the_mechanisms_that_are_still_candidates():
+    """A2. An explanation that is not biology (site, batch, depth, capture) does not sit and is left to the checks.
+    The report names it under a heading of its own, never as a mechanism that is still a candidate."""
+    art = {"entry": "N20", "claim": "Site and batch explain it", "rests_on": "artifact"}
+    def listed(md):  # (under "not biology", under "still candidates")
+        return ([x for x in md if x.startswith("Explanations that are not biology") and "Site and batch explain it" in x],
+                [x for x in md if "still candidates" in x])
+    own, still = listed(_story_decision([art, {"entry": "N21", "claim": "A stromal relay", "rests_on": "other"}]))
+    assert len(own) == 1 and len(still) == 1 and "A stromal relay" in still[0] and "Site and batch" not in still[0]
+    own, still = listed(_story_decision([art]))
+    assert len(own) == 1 and still == []

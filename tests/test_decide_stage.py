@@ -964,8 +964,9 @@ def test_a_decision_too_long_for_the_answers_prompt_is_cut_between_lines_and_sai
 
 def test_the_decisions_room_is_25000_characters(projects, findings, tmp_path, monkeypatch):
     """A7 (2026-11-24). The room is 25,000 characters (the longest saved decision's text is well inside it with the
-    listing of Q9): a text of 24,999 is given whole, and one of 25,099 is cut and says so. Exact, so that the test
-    holds the room where SPEC puts it (fifth cold review: a text of 22,000 given whole pinned no room)."""
+    listing of Q9): a text of 24,999 or of exactly 25,000 is given whole, and one of 25,001 or of 25,099 is cut and
+    says so. Exact, so that the test holds the room where SPEC puts it (fifth cold review: a text of 22,000 given
+    whole pinned no room)."""
     r, ctx = _runner(projects, tmp_path, _replay())
     decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
     seen = {}
@@ -974,14 +975,16 @@ def test_the_decisions_room_is_25000_characters(projects, findings, tmp_path, mo
         seen["user"] = user
         return {"answers": [_ans("Does the loop drive it?", "The alpha loop drives it.")], "whats_new": []}
     monkeypatch.setattr(agents, "answer_question", fake)
-    for n, whole in ((250, True), (251, False)):
-        text = "\n".join(f"line {k:03d} " + "x" * 90 for k in range(n))
-        assert len(text) == 100 * n - 1
+    texts = ["\n".join(f"line {k:03d} " + "x" * 90 for k in range(n)) for n in (250, 251)]
+    assert [len(t) for t in texts] == [24_999, 25_099]
+    # the room ends at 25,000: a text of exactly that is whole and one character more is cut (second cold review of
+    # the whole branch, 4 Dec: 24,999 and 25,099 held no room between them, 25,050 passed)
+    for text, whole in ((texts[0], True), (texts[1], False), (texts[0] + "x", True), (texts[0] + "xx", False)):
         monkeypatch.setattr(decide, "decision_text", lambda d, text=text: text)
         _answers, _new, objs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
-        assert (text in seen["user"]) is whole, n
-        assert ("not shown here for want of room" in seen["user"]) is not whole, n
-        assert any("not shown" in o for o in objs) is not whole, n
+        assert (text in seen["user"]) is whole, len(text)
+        assert ("not shown here for want of room" in seen["user"]) is not whole, len(text)
+        assert any("not shown" in o for o in objs) is not whole, len(text)
 
 
 # What reviewer 2's mutations of the code slipped past: each of these fails with its mutation in place.
@@ -1549,3 +1552,55 @@ def test_a_seating_reply_without_its_seats_is_asked_for_again_when_a_mechanism_s
     decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
     assert decide.tied(decision["contenders"]) == {} and objs.count(NO_TIE) == 1
     assert any(o.startswith("The seating could not be read (3 draws)") for o in objs)
+
+
+# What the second cold review of the whole branch (4 Dec) changed with no test failing: fails with the change in place.
+def test_with_one_advocate_heard_the_run_reports_no_comparison(projects, findings, tmp_path):
+    """A7. With fewer than two contenders heard there is no order, and the run says why: fewer than two were heard.
+    A comparison that never ran is not reported as one, so no objection speaks of pairs that nobody won and the
+    record holds no count of wins. One heard is fewer than two. (No pair is asked and no challenger runs with one
+    heard whatever the stage's stop says; the two lines on that are a guard, not what the stop is held by.)"""
+    rep = _replay(**{"decide:brief:SEAT2": "not json", "decide:brief:SEAT2#retry": "still not json",
+                     "decide:brief:SEAT1": "not json", "decide:brief:SEAT1#retry": "still not json"})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["unheard"] == ["SEAT1", "SEAT2"]  # of three seated, SEAT3 alone was heard
+    assert any("Fewer than two advocates were heard" in o for o in objs)
+    assert not any("No pair was won" in o for o in objs)
+    assert (decision["decisions"], decision["pairs"], decision["order"], decision["wins"], decision["challenge"]) == (
+        [], [], [], {}, {})
+    assert not [t for t in _tags(tmp_path) if t.startswith(("decide:pair", "decide:challenge"))]
+
+
+def test_the_prompts_that_are_sent_keep_the_decided_order_and_carry_the_pis_two_cautions(projects, findings, tmp_path, monkeypatch):
+    """A1, A4, A7. Read from what the stage sends, so that a sentence dropped from a prompt and a block dropped from
+    the stage both fail here. The PI is told that one of the two must be chosen, and that being raised in the
+    comparator too does not make a mechanism less involved. With an order decided, the answer's writer is told not to
+    reorder it and not to present the first of two mechanisms that were not separated as the winner, and its revision
+    is told not to reorder the decided mechanisms on what the checks found. A test can hold that each is sent, not
+    that a model heeds it."""
+    from mechanist.records import ToolResult
+    r, ctx = _runner(projects, tmp_path, _replay())
+    sent, real = {}, r.llm.backend.complete
+
+    def complete(tag, system, user, temperature=None):
+        sent[tag] = " ".join(f"{system} {user}".split())
+        return real(tag, system, user, temperature)
+    monkeypatch.setattr(r.llm.backend, "complete", complete)
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    pairs = [text for tag, text in sent.items() if tag.startswith("decide:pair")]
+    assert decision["order"] and len(pairs) >= 6  # three seated: every pair in both seats
+    for text in pairs:
+        assert "You must choose one." in text and "does not make a mechanism less involved" in text
+    seen = {}
+
+    def fake(llm, tag, user, system=agents.ANSWER_SYSTEM):
+        seen[tag] = " ".join(user.split())
+        return {"answers": [_ans("Does the loop drive it?", "The alpha loop drives it.")], "whats_new": []}
+    monkeypatch.setattr(agents, "answer_question", fake)
+    monkeypatch.setattr(r, "_run_answer_checks", lambda ctx, first, every: (
+        [ToolResult(id="R0900", tool="robustness", args={"feature": "x"}, ok=True, summary="holds in 3 of 4 donors")], []))
+    r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
+    first, revised = seen["ruled_out:answer"], seen["ruled_out:answer_revise"]
+    assert "do not reorder it" in first and "must not present the one listed first as the winner" in first
+    assert "do not reorder the decided mechanisms" in revised
