@@ -2523,6 +2523,86 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
               could undo them unseen. And four faults known beforehand were found by no reviewer, so a point on which
               this review is silent is weakly covered. Which findings are fixed, tests for the 20 holes, the page work
               and the stage numbers are the user's decisions; none is started.
+          - **Tests for the 20 places the second whole-branch review found unguarded (5 Dec): 15 tests added and one
+            made stricter; each of the 20 changes now fails a test; no code or rule changed.** Approved by the user
+            ("yes, go ahead and write the tests"), for tests only. Commit b7dba6e: five test files, 289 lines added
+            and 8 removed. `src` and `docs/SPEC.md` are as they were at dd48562, and no stage number moved, because
+            nothing a stage produces changed. The three checks behind the core rules were written first. The whole
+            suite gives 713 passed and 1 skipped (698 and 1 before); the linter lists the same 65 errors and none in
+            the five files. Working files: `runs/_probes/roles_review_20261204/` (`rerun_with_tests.py`,
+            `rerun_with_tests_b.py`, `mut_tests_20261205/`, `mut_tests_20261205b/`, `tests_dev/`,
+            `cold_tests_review/`).
+            - What holds what. The numbers are the changes of `rerun_survivors.py`.
+              - The three core checks, in `tests/test_decide.py`: a reading marked as not counting carries no basis
+                (01); a reading "against" on "specific" is no evidence against the bench-backed mechanism (02);
+                "timing" is carried only by a reading of the timeline reader (03).
+              - What is sent to the PI and to the answer (04, 05, 06, 13a, 13b), in one test of the stage
+                (`tests/test_decide_stage.py`) that reads each prompt as the backend receives it: every pair prompt
+                carries "You must choose one." and the sentence that being raised in the comparator too does not make
+                a mechanism less involved; the answer's first prompt carries "do not reorder it" and "must not present
+                the one listed first as the winner"; the prompt of its revision carries "do not reorder the decided
+                mechanisms".
+              - Also in `tests/test_decide.py`: the PI's material marks a reading "against" on "specific" as shared
+                with the comparator (08); a reading whose word takes no side is kept as silent and does not count
+                (10); a role's results have room for 120,000 characters (12); an asking that decided nothing is
+                counted where first place is not separated (14); an advocate that left only results of this run was
+                heard (15); the report marks a pair decided on argument alone (07) and lists no artefact among the
+                mechanisms that are still candidates (09). The report writes the mark "argument alone" in a second
+                place, inside a line the bench rule writes (`report.py:940`); that one is outside the test of 07 and
+                is held by a test that was there
+                (`test_a_pair_the_bench_rule_decided_is_listed_so_with_the_pis_own_choice_and_reason`): with the mark
+                removed in a private copy, that test alone fails.
+              - In the other files: with one advocate heard the run reports no comparison (16,
+                `tests/test_decide_stage.py`); the decision's room is 25,000 characters (18, the test that was there,
+                made stricter: 24,999 and 25,000 go whole, 25,001 and 25,099 are cut); an answer keeps its first two
+                runners-up (17, `tests/test_ruled_out.py`); a write-up whose rows are no list is asked for again and
+                then not used (11, `tests/test_llm_draw.py`); each stage's number is where it was last set (19,
+                `tests/test_backupdate.py`, the whole table of 21).
+            - How red was shown. Each of the 20 changes was made again on the cluster, one per copy of the tree with
+              the new tests in it, and the whole suite run in each: job 11661403 on the tests as first written, job
+              11663310 on the tests as committed, after the review below. In both, the unchanged copy gives 712
+              passed, 1 skipped and 1 failed, and the one is `test_pool_order_off_and_shared_resting`, which needs the
+              real home (the harness runs with an empty one; it passes in the worktree). The control, a change a test
+              was known to hold, fails 35 tests in both jobs. Each of the 20 changes fails 2 tests in both jobs: the
+              one that needs the home and the test written for it, and no other. The logs were read: each fails on the
+              assertion its rule is about.
+            - Cold review of the tests. One fresh subagent was given `docs/SPEC.md`, `AGENTS.md`, the repo, the diff
+              of the tests and the list of the 20 changes, and no suspicion to confirm; it worked in private copies.
+              It found all 20 caught, by running them. Its findings were checked against SPEC and the code.
+              - Fixed. (16) was caught by the wording of one objection alone: the test now also holds that no
+                objection speaks of pairs nobody won and that the record holds no count of wins (A7: a comparison that
+                never ran is not reported as one). (10) asked for more than A4 says: it now holds only words that take
+                no side. (04, 05, 06, 13a, 13b) were checked on the constants of `agents.py`, which says nothing of
+                what is sent: that test was replaced by the stage test above. (12) had pinned the code's count to the
+                character: its case over the room is now 120,001, and exactly 120,000 is left open. (09) had pinned a
+                heading that leaves a word out (below): it now matches the heading's start and the claim. Three
+                assertions tied to a whole sentence (07, 08, 14) now hold the clause that carries the rule. Three
+                docstrings that said more than their test asserts (01, 07, 18) were cut to what is asserted.
+              - Kept, with the reason. (17): the cap of two is the prompt form's figure and R1 gives none; the change
+                the test holds is that cap, and its docstring now says whose figure it is. (11): SPEC has no sentence
+                on a reader's rows that are no list; the test rests on A4 (a write-up that could not be read is
+                counted as one) and the JSON helper's one retry, and says so. (19): the test is a copy of the table,
+                so it asks for a second edit at every bump and cannot tell a bump that was forgotten; a looser test
+                would not hold the change it was written for. `tests/test_llm_draw.py` uses that file's scripted
+                backend, not `replay` (AGENTS.md): it is the backend the file's other tests use, it counts what is
+                sent, and it reaches no network.
+            - Turned up in the code and the rules while writing, and not changed: each is the user's decision.
+              - The report's heading for explanations that are not biology says "(site, batch, capture)"
+                (`report.py:978`); SPEC A2 and the seating prompt (`agents.py:1703`) say site, batch, depth, capture.
+              - The two rooms count by one character apart. A role's results of exactly 120,000 characters are cut,
+                because `role_results` counts a line break after the last line; a decision of exactly 25,000 goes
+                whole (`fit_lines`). The figure 120,000 is in no rule.
+              - A4 names three readings and does not say what a row becomes whose word is none of them and leans one
+                way ("supports"). The code makes it silent; the test (10) holds silence only for words that take no
+                side.
+              - The cap of two runners-up is in the answer's form (`agents.py:1577`, "the next one or two") and in
+                `investigate.py:3020`; R1 keeps the runners-up and gives no number.
+              - The test of the stage numbers is edited at every bump, the twelve owed at the merge included.
+            - What these tests do not hold. That a model heeds a sentence it is sent: the stage test holds that the
+              sentence is sent. What a reading's word becomes when it is off the form and leans one way (above). And
+              the limits of the review that found the 20 stand: its reviewer changed prompts at six clauses only and
+              read part of the two decision test files by sample, so 20 is what it found, and other unguarded places
+              may exist.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
@@ -2808,9 +2888,11 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    reported in patients for another mechanism does not come ahead of a bench result from another species or tissue);
    the number checks that every stage shares still test substrings and read no number written against its unit (E12,
    limit 3). A second cold review of the whole branch ran on 4 Dec and is recorded under the result of the sixth
-   re-take ("Cold review of the whole branch, the second"); nothing was fixed. Open from it, for the user, and none
-   started: which of its findings are fixed before a merge, tests for the 20 places it found where the code can change
-   and no test fails, and the page work for A8.
+   re-take ("Cold review of the whole branch, the second"); nothing was fixed. The tests for the 20 places it found
+   where the code can change and no test fails were written on 5 Dec and are recorded after it ("Tests for the 20
+   places"): each of the 20 changes now fails a test, and no code or rule changed. Open, for the user, and none
+   started: which of the review's findings are fixed before a merge, the page work for A8, and the five points of code
+   and rule the tests turned up (listed there).
 
 ## Data hygiene
 
