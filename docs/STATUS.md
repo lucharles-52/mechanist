@@ -2603,6 +2603,99 @@ SPEC.md; this file lists only work and decisions still pending. Delete an item w
               the limits of the review that found the 20 stand: its reviewer changed prompts at six clauses only and
               read part of the two decision test files by sample, so 20 is what it found, and other unguarded places
               may exist.
+          - **The review's findings that the rules already covered are fixed (7 Dec): 10 of its 14 findings and the
+            five points the tests turned up; `ruled_out` is 30; five rule questions wait for the user's wording;
+            nothing is merged.** Approved by the user ("Yes, fix them"), on my condition that a fix which needs a rule
+            SPEC lacks comes to the user as wording before any code. Commit aab7b18: 15 files, 834 lines added and 104
+            removed. Each fix has a sentence under the rule it belongs to in SPEC (R1, A2, A3, A4, A5, A6, A7 twice,
+            A8, E12, Q9 twice, L3, B8), with the count from the nine runs of the sixth re-take and what the code did
+            until 7 Dec. The whole suite gives 733 passed and 1 skipped (713 and 1 before); the linter lists the same
+            65 errors, and the six in the changed files are the six that were there. Working files:
+            `runs/_probes/roles_review_20261204/fix_dev/` (`commit_msg.txt`, `rule_wordings.txt`, `final_check.txt`,
+            `mut_final/`, `reviewer_a/`, `reviewer_b/`).
+            - Fixed, of the findings listed above ("Cold review of the whole branch, the second").
+              - Cuts that are not said. The seating prompt's summaries (800 characters) and reasons (400) and a
+                write-up's thread answer (8,000) now end at a sentence, and the prompt says how many sentences are not
+                shown (`investigate.fit_said`). The first sentence is always shown (Q7), so a text can pass its figure
+                by that sentence, and a text over its figure is shown as one paragraph.
+              - A fourth cut of the same kind, found by the cold review of the fixes. A seated mechanism's summary,
+                which every role of the decision is shown within 1,500 characters, lost its last sentences with
+                nothing said. The first-ranked circuit's summary was cut in 6 of the 9 runs: in p064 from 1,882
+                characters to 1,401 (20 sentences to 15), in p043 from 2,333 to 1,218 (8 to 4), in p061 not at all. It
+                now says how many sentences are not shown (`decide._summary`). Whether 1,500 is the right room is not
+                decided.
+              - A row of a reader's form hidden. The first row for a mechanism and an aspect is kept, the row keeps
+                what each later one gave (`unread`), and an objection says so.
+              - "The verdict here says only what this tissue could show." The sentence beside an entry's place now
+                says what the verdict rests on: this tissue, or the bench results or a paper where the entry keeps a
+                quoted passage.
+              - A basis the PI writes as one string, as the whole list in a string, or as a record. It is read as its
+                names, or dropped with a reason (`dropped`). The reason is in the saved record alone: no sentence of
+                the report gives it (open, with the page work).
+              - The challenger's positive control, and the numbers of its sentences, are checked against its material.
+                Its result is still its own thread's (A5).
+              - Ids in one string or in lower case are read where ids are all the string holds: "R2 = 0.4", "see R1"
+                and a range cite nothing. A reading word off the form is kept as silent, and an objection names the
+                word (`wrote`).
+              - A stop notice that holds brackets ("at step [2]") is read as a stop: JSON counts as an answer only as
+                an object or a list that holds one. The change is the LLM layer's (L3) and holds for every stage's
+                one-off calls. It rides on the bumps owed at the merge, and no other stage number moved.
+              - A revised answer takes the place of one first-pass answer and no more, and the objection says what was
+                kept.
+              - An entry the seating reply gives in two rows keeps its first, and an objection names the entry and
+                what each later row gave. Before, the last row was the one read (0 of 57 seat rows). This is a choice,
+                made by A4's rule for a reader's rows, and it can be turned round.
+              - The sentences. "This run cannot say whether one is reported" is no hedge where the decision's lines
+                say so, and only those words are. "No advocate gave a passage found in a paper as a clinical response"
+                takes the place of "a found passage". A reader whose reading of the bench note has no found passage,
+                in any write-up, is named where the line said "No reader read the bench result". The comparator
+                reader's prompt says "across the groups this study has". The read-out script says how many results the
+                decision's roles added, and "order with first place left open" where the decision leaves it open.
+            - Fixed, of the five points the tests turned up. "depth" is in the report's heading. Results of exactly
+              120,000 characters fit, and SPEC A3 names the figure. SPEC R1 says that the answer keeps one or two
+              runners-up and that a third is not kept: a sentence for what the code did. An off-form reading word is
+              named in an objection, and whether one that leans is read as its direction is a rule question (below).
+              The stage table in `tests/test_backupdate.py` was edited at this bump, as it is at each.
+            - Not fixed, because each needs a rule SPEC lacks. The wordings are drafted (`rule_wordings.txt`) and none
+              is built.
+              - Whom the challenger tests when the top two are level (A5, A7): 1 of 9 runs, p061 r1.
+              - Curated lookups counted as data of this run (A3, E2): 0 of 246 ids.
+              - A reading word off the form that leans one way, such as "supports" (A4): 0 of 661 rows. It is built as
+                silent with the word named, and my advice is to leave it so.
+              - A result cited from outside a role's material (A3): 1 of 323 ids in briefs, p043 r2.
+              - First place when the second-listed of a level pair is named in every asking (A7): 0 of 9.
+            - How red was shown. Each fix began with a test seen failing on the assertion its rule is about. Two
+              failed first for another reason and were made to fail for the right one before the fix: the hedge check
+              (a TypeError on the new argument) and a seat row with no id (a cached reply). Four assertions passed
+              when written, because the behaviour was already in the change, and each was shown red by one change in a
+              private copy of `src`. Fourteen such changes were run on the final code, and each fails a test
+              (`final_check.txt`).
+            - Cold review of the fixes. Two fresh subagents were given `docs/SPEC.md`, `AGENTS.md`, the diff and the
+              repo, and no suspicion to confirm. One read the diff against SPEC. The other probed it and made 47
+              changes in a private copy, of which the tests caught 39. Each finding was checked against the code
+              before acting, and the commit message lists what was fixed and what was kept with the reason.
+              - Fixed after them, beyond the fourth cut. The bench or paper sentence beside a place was printed for an
+                entry read down to "not shown". The E12 line read the pooled readings only, so a reader's second
+                write-up was missed. Any F or R number inside a string was read as an id ("F4/80+ macrophages" cited
+                finding F0004). A reading written as a record left no word. The told words on what is reported were
+                matched loosely, so a hedge on the mechanism in the same sentence passed. A list of bases written as a
+                string decided nothing. Four gaps in the new tests were closed.
+              - Kept, with the reason. A lower-case control id is refused: 0 of 53 control ids in the replies of the
+                nine runs are lower case, and `inv.valid_control` is every stage's E2 check. A decision saved with no
+                "quoted" key can still print "No reader read ...": `main` has no decision step, so only old probe
+                folders lack the key. A stop notice followed by a bare list or a number is now a stop for every stage:
+                L3's intent, and no parser in `agents.py` takes a top-level list that holds no record.
+            - Older assertions changed, each because the output it pinned changed on purpose: `dropped` now lists
+              "probability" as "not a basis"; the sentence "no advocate gave a found passage ..." in two tests; a
+              quoted record gains "aspects"; the read-out's banner; the stage table.
+            - Found and not changed. The comparator reader's "specific" question still asks about "the comparator
+              disease", so p061, which has none, keeps every "specific" reading silent, and a change needs a rule. A
+              third runner-up is dropped without a word. A stop notice in a wording never seen can still be missed
+              (L3; the caller's JSON check catches it).
+            - Not started, and the user's: the five rules, the page work for A8, the stage numbers owed at the merge,
+              the points known before the review (decision 7), the four faults that no reviewer found, a re-run of the
+              nine-run take, and the merge. `ruled_out` 30 has no nine-run result: its prompts changed, so no earlier
+              take carries over, and none had passed for 29.
   - Limits: both studies are development cases (SPEC B5: not evidence); the replays reuse cached calls and the old
     runs' threads; one run each; the page does not show the decision; the fixes 73b3d59 and 65afbc1 have had no cold
     review of their own.
@@ -2890,9 +2983,10 @@ first (the AI Scientist paper's before/after-cutoff contamination check, applied
    limit 3). A second cold review of the whole branch ran on 4 Dec and is recorded under the result of the sixth
    re-take ("Cold review of the whole branch, the second"); nothing was fixed. The tests for the 20 places it found
    where the code can change and no test fails were written on 5 Dec and are recorded after it ("Tests for the 20
-   places"): each of the 20 changes now fails a test, and no code or rule changed. Open, for the user, and none
-   started: which of the review's findings are fixed before a merge, the page work for A8, and the five points of code
-   and rule the tests turned up (listed there).
+   places"): each of the 20 changes now fails a test, and no code or rule changed. The findings that the rules already
+   covered, and the five points the tests turned up, were fixed on 7 Dec (aab7b18, `ruled_out` 30) and are recorded
+   after that ("The review's findings that the rules already covered are fixed"). Open, for the user, and none
+   started: the five rules whose wordings are drafted there, and the page work for A8.
 
 ## Data hygiene
 
