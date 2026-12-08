@@ -47,6 +47,10 @@ OTHER_WORDINGS = [
     "A safety system ended it early, so there is no JSON to give.",
     "I started the JSON and the safety classifier interrupted it.",
     "I can't return that JSON: it was cut off by the safety filter.",
+    # brackets that parse as JSON and are no answer (the second whole-branch review, 4 Dec): a step number, a citation
+    "The safety filter stopped my last reply at step [2], so I can't return the JSON.",
+    "My previous response was stopped partway through [1, 2], so the revised JSON is incomplete.",
+    'The safety classifier stopped my last reply after the heading ["Answer"], so nothing follows.',
 ]
 
 
@@ -75,7 +79,8 @@ def test_the_replies_seen_on_two_studies_are_recognised(text):
     # the stop is said at the start of a reply; deep inside a long answer the same words are about something else
     "The thread's answer goes on at length. " * 20 + "My previous answer was cut off by a safety classifier.",
     "In the earlier run the response was stopped partway through by the 12-hour limit, so two tests are missing.",
-    'The safety check stopped my last reply, here it is again: {"version": "a loop", "steps": []}'])  # usable JSON
+    'The safety check stopped my last reply, here it is again: {"version": "a loop", "steps": []}',  # usable JSON
+    'The safety check stopped my last reply, here it is again: [{"key": "SEAT1", "reading": "for"}]'])  # rows of a form
 def test_an_answer_is_not_taken_for_a_stopped_reply(text):
     assert not stopped_reply(text)
 

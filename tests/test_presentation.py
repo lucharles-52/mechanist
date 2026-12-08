@@ -342,6 +342,28 @@ def test_saying_that_first_place_remains_open_is_no_hedge_where_the_decision_lef
         assert hedges in objs, said
 
 
+def test_saying_that_this_run_cannot_say_whether_a_response_is_reported_is_no_hedge_where_the_decision_says_so():
+    """Q9, A7 (whole-branch review, 4 Dec). Where the decision's lines on what was found in papers say that this run
+    cannot say whether a response to a treatment is reported, the writer is told to say so. Those words then report
+    the decision, as "first place remains open" does, and only then: another "cannot say" is a hedge all the same."""
+    hedges = "A1 hedges instead of betting on the top-ranked answer."
+    for told in ("The stromal loop comes first. This run cannot say whether one is reported.",
+                 "The stromal loop comes first; this run cannot say whether a response to a treatment is reported.",
+                 "The stromal loop comes first. This run cannot say whether a response has been reported."):
+        _out, _new, objs = inv.check_question_answers({"answers": [_answer(answer=told)]}, "", set(), unreported=True)
+        assert hedges not in objs, told
+        _out, _new, objs = inv.check_question_answers({"answers": [_answer(answer=told)]}, "", set())
+        assert hedges in objs, told
+    for said in ("This run cannot say whether the stromal loop drives the lesion.",
+                 "This run cannot say whether one is reported, and it cannot say which loop comes first.",
+                 # a hedge on the mechanism in the same sentence as "is reported" (cold review of the fixes, 7 Dec)
+                 "This run cannot say whether the stromal loop drives the lesion or whether a response is reported.",
+                 "This run cannot say whether the loop or the influx comes first, and no response was reported.",
+                 "This run cannot say whether the mechanism is right, though a response to the drug is reported."):
+        _out, _new, objs = inv.check_question_answers({"answers": [_answer(answer=said)]}, "", set(), unreported=True)
+        assert hedges in objs, said
+
+
 def test_a_reworded_question_is_matched_before_the_one_the_revision_left_out():
     """A7. The revision reworded two questions and left the middle one out: the first-pass answer kept was the first
     that did not match word for word (a question the revision had answered), and the one left out was lost unsaid."""
@@ -378,6 +400,39 @@ def test_an_answer_to_a_new_question_takes_no_first_answers_place():
                          _answer(question="IS THE B CELL FOLLICLE A BYSTANDER?", answer="Revised two.")]}
     kept, said = inv.revised_reply(first, again, ["R0101"])
     assert [a["answer"] for a in kept["answers"]] == ["Revised one.", "Revised two."] and said == []
+
+
+def test_each_revised_answer_takes_the_place_of_one_first_answer_and_no_more():
+    """A7 (whole-branch review, 4 Dec). Answers were matched as a set of question texts: two first-pass answers that
+    name no question, or one question, were one text, and a revision holding a single answer took the place of both.
+    The second went without a word."""
+    first = {"answers": [_answer(question="", answer="First-pass one."), _answer(question=None, answer="First-pass two.")]}
+    kept, said = inv.revised_reply(first, {"answers": [_answer(question="", answer="Revised one.")]}, ["R0101"])
+    assert [a["answer"] for a in kept["answers"]] == ["Revised one.", "First-pass two."]
+    assert len(said) == 1 and "name no question" in said[0] and '"First-pass two."' in said[0] and "R0101" in said[0]
+    first = {"answers": [_answer(answer="First-pass one."), _answer(answer="First-pass two.")]}
+    kept, said = inv.revised_reply(first, {"answers": [_answer(answer="Revised one.")]}, ["R0101"])
+    assert [a["answer"] for a in kept["answers"]] == ["Revised one.", "First-pass two."]
+    assert len(said) == 1 and 'to "Does the loop drive the lesion?"' in said[0] and '"First-pass two."' in said[0]
+    assert "did not answer" not in said[0]  # it answered that question, once
+    # a reworded question takes one first answer too, where two first-pass answers have that one question
+    asked = "Does the stromal loop drive the lesion?"
+    first = {"answers": [_answer(question=asked, answer="First-pass one."), _answer(question=asked, answer="First-pass two.")]}
+    reworded = {"answers": [_answer(question="Does the stromal loop drive the lesion (question 1)?", answer="Revised one.")]}
+    kept, said = inv.revised_reply(first, reworded, ["R0101"])
+    assert [a["answer"] for a in kept["answers"]] == ["Revised one.", "First-pass two."] and len(said) == 1
+    # a question the revision gives twice takes one first answer: the repeat is no rewording of a question like it
+    one, two = "Does IL-17 from T cells drive the neutrophil influx?", "Does IL-17 from T cells drive the ulcer?"
+    first = {"answers": [_answer(question=one, answer="First-pass one."), _answer(question=two, answer="First-pass two.")]}
+    twice = {"answers": [_answer(question=one, answer="Revised one."), _answer(question=one, answer="Revised one again.")]}
+    kept, said = inv.revised_reply(first, twice, ["R0101"])
+    assert [a["answer"] for a in kept["answers"]] == ["Revised one.", "Revised one again.", "First-pass two."]
+    assert len(said) == 1 and f'did not answer "{two}"' in said[0]
+    # a finding the first pass listed twice and the revision once is in the revision: nothing is said to be missing
+    first = {"answers": [_answer()], "whats_new": [{"claim": "Ligand alpha closes the loop."}] * 2}
+    kept, said = inv.revised_reply(first, {"answers": [_answer()], "whats_new": [{"claim": "Ligand alpha closes the loop."}]},
+                                   ["R0101"])
+    assert said == [] and len(kept["whats_new"]) == 1
 
 
 def test_a_reworded_question_takes_the_one_it_shares_most_of_its_words_with_not_the_longest():

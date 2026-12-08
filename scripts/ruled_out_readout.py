@@ -10,7 +10,8 @@ follow the earlier stages back through the source run. It must hold no stage fil
 answer are given the results the stage had when its stress tests ended, not those the source's own decision and answer
 added afterwards. The report's first lines and the script's last line say what was redone as it happened (SPEC B8):
 the read-out unless it was kept, the decision only when one was made (otherwise why none was: --no-decide, the source
-run's config, or the stage's own reason), the answer always. A replay follows the source run's config, so a source
+run's config, or the stage's own reason) with how many results its roles added, the answer always. The last line calls
+an order decided only when the decision settled first place. A replay follows the source run's config, so a source
 with `decide: false` is replayed without the decision. The job fails when the submitter's question is left without an
 answer.
 """
@@ -62,10 +63,21 @@ def no_decision_why(no_decide: bool, cfg_decide: bool, objections: list[str]) ->
     return why or "no reason was given"
 
 
+def roles_added(decision: dict, results) -> str:
+    """B8. What the decision's roles added, as it happened: how many of the replay's new results came from the
+    decision's own threads (the others are the answer's checks). A decision whose roles added none is not said to
+    have run new tests."""
+    ids = {i for q in decision.get("questions") or [] for i in q.get("result_ids") or []}
+    n = sum(1 for r in results if r.id in ids)
+    return f"its roles added {n or 'no'} new result{'' if n < 2 else 's'}"
+
+
 def decided(decision: dict, why_none: str) -> str:
-    """The decision in the script's last line: the order, in words why a decision has none, or why none was made."""
+    """The decision in the script's last line: the order, in words why a decision has none, or why none was made. An
+    order whose first place the decision left open (A7, `decide.first_unsettled`) is not called decided."""
     if decision.get("order"):
-        return "decided order: " + ", ".join(decide.names(decision).get(k, k) for k in decision["order"])
+        said = "order with first place left open: " if decide.first_unsettled(decision) else "decided order: "
+        return said + ", ".join(decide.names(decision).get(k, k) for k in decision["order"])
     if decision:
         words = decide.no_order_words(decision).rstrip(".")
         return words[0].lower() + words[1:]
@@ -112,7 +124,7 @@ def main() -> None:
     # B8: what was redone is said as it happened, so a decision that was not made is not said to have been redone
     why_none = "" if decision else no_decision_why(a.no_decide, cfg.decide, done["objections"])
     redone = ([] if kept else ["the read-out"]) + ([
-        "the decision before the answer (its roles ran new tests in the data)"] if decision else []) + [
+        f"the decision before the answer ({roles_added(decision, done['results'])})"] if decision else []) + [
         "the answer and its own checks"]
     (out / "report.md").write_text(
         f"{head}\n\n> **A replay of the ruled-out stage.** Redone on the stress tests of `{src.name}`: "

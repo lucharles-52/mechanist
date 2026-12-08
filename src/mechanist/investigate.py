@@ -2314,6 +2314,19 @@ def fit(text, limit: int) -> tuple[str, int, bool]:
     return kept, len(sentences(full)) - len(sentences(kept)), kept.endswith("…") and not full.startswith(kept)
 
 
+def fit_said(text, limit: int, what: str) -> str:
+    """C5, Q7. A text for a prompt: as it was written when it fits; otherwise whole sentences within the limit, and
+    after them how many sentences are not shown, so a reader of the prompt does not take the part for the whole."""
+    full = as_text(text)
+    if len(full) <= limit:
+        return full
+    kept, n, cut = fit(full, limit)
+    more = (f"{n} more sentence{'' if n == 1 else 's'} of {what} {'is' if n == 1 else 'are'} not shown here "
+            "for want of room")
+    said = ([more] if n else []) + ([f"the last sentence shown of {what} is cut at a word"] if cut else [])
+    return kept + (f" [{'; '.join(said)}]" if said else "")
+
+
 def fitter() -> tuple:
     """Q7. For the texts of one item: fit(label, text, limit) returns the text kept, and `lost` collects what each
     text lost ("5 of what argues against it"), for one objection."""
@@ -2875,6 +2888,12 @@ HEDGE = re.compile(r"\b(cannot (?:say|tell|determine|be determined)|unclear|unde
 # A7. "First place remains open" is what the decision asks the answer to say where it left first place unsettled
 # (decide.first_unsettled). There, and only there, these words report the decision and are no hedge.
 _FIRST_OPEN = re.compile(r"\bfirst place remains? open\b", re.IGNORECASE)
+# Q9. "This run cannot say whether one is reported" is what the writer is told to say where the decision's lines on
+# what was found in papers say that this run cannot say (decide.unreported). There, and only there, it is no hedge.
+# Only those words: with free text between "whether" and "reported", a hedge on the mechanism in the same sentence
+# ("... whether the loop drives the lesion or whether a response is reported") passed as the told sentence.
+_UNREPORTED = re.compile(r"\bthis run cannot say whether (?:one|a response(?: to (?:a|the|any) treatment)?) "
+                         r"(?:is|was|has been) reported\b", re.IGNORECASE)
 
 
 def _contrast(rows, src: str, known: set[str], where: str, objs: list[str]) -> list[dict]:
@@ -2934,6 +2953,11 @@ def _new_claims(reply) -> list[dict]:
             if isinstance(w, dict) and as_text(w.get("claim")).strip()]
 
 
+def _said(x: dict, field: str) -> str:
+    """The text of one field as it is compared: case and spacing aside."""
+    return " ".join(as_text(x.get(field)).lower().split())
+
+
 def _left_out(was: list[dict], now: list[dict], field: str) -> list[dict]:
     """A7. The first-pass items a revision no longer holds. Those with the same text (case and spacing aside) are
     matched first. Each other revised item is then taken for the first-pass item it shares most words with, out of
@@ -2942,19 +2966,23 @@ def _left_out(was: list[dict], now: list[dict], field: str) -> list[dict]:
     item's place. What is left over is what the revision left out, so a reworded item is not counted as missing in
     place of the one that is, and a new item does not hide one that was dropped. An item rewritten past half its
     words is read as new, and the first-pass one is then named as left out: said, where the other mistake is
-    silent (SPEC A7 has the counts on saved runs)."""
-    def said(x):
-        return " ".join(as_text(x.get(field)).lower().split())
-
+    silent (SPEC A7 has the counts on saved runs). The match is one for one: a revised item takes one first-pass
+    item, the earliest left with its text, so of two first-pass items with one text (or with none) a single revised
+    item takes one. A revised item that repeats a text already taken is a repeat and no rewording: it takes nothing."""
     def words(x):
-        return set(re.findall(r"[a-z0-9]+", said(x)))
-    have, old = {said(x) for x in now}, {said(x) for x in was}
-    rest = [x for x in was if said(x) not in have]
-    for x in (x for x in now if said(x) not in old):
+        return set(re.findall(r"[a-z0-9]+", _said(x, field)))
+    old, rest, other = {_said(x, field) for x in was}, list(was), []
+    for x in now:
+        i = next((i for i, y in enumerate(rest) if _said(y, field) == _said(x, field)), None)
+        if i is not None:
+            del rest[i]
+        elif _said(x, field) not in old:
+            other.append(x)
+    for x in other:
         w = words(x)
         best = max(rest, key=lambda y: len(w & words(y)) / (len(w | words(y)) or 1), default=None)
         if best is not None and 2 * len(w & words(best)) >= min(len(w), len(words(best))) > 0:
-            rest.remove(best)
+            rest = [y for y in rest if y is not best]
     return rest
 
 
@@ -2970,23 +2998,35 @@ def revised_reply(first, revised, checked: list[str]) -> tuple[dict, list[str]]:
         return first, [("The answer was not revised: the revision after its checks held no answer that can be shown. "
                         f"The answer shown was written before the checks ran, and their results are not in it ({ids}).")]
 
-    left = _left_out(was, now, "question")
-    objs = [f'The revision after the checks did not answer "{whole(a.get("question"), 300)}": the answer shown for '
-            f"it was written before the checks ran, and their results are not in it ({ids})." for a in left]
-    gone = _left_out(_new_claims(first), _new_claims(revised), "claim")
+    left, objs = _left_out(was, now, "question"), []
+    held = {_said(x, "question") for x in now}
+    for a in left:
+        q = _said(a, "question")
+        if q and q not in held:
+            objs.append(f'The revision after the checks did not answer "{whole(a.get("question"), 300)}": the answer '
+                        f"shown for it was written before the checks ran, and their results are not in it ({ids}).")
+        else:  # the revision holds that question, or the answers name none: it gave fewer answers than the first pass
+            which = f'to "{whole(a.get("question"), 300)}"' if q else "that name no question"
+            objs.append(f"The revision after the checks gave fewer answers than the first pass {which}: the first-pass "
+                        f'answer that begins "{whole(a.get("answer"), 120)}" is shown as well. It was written before '
+                        f"the checks ran, and their results are not in it ({ids}).")
+    listed = {_said(w, "claim") for w in _new_claims(revised)}  # a claim listed twice before and once now is not gone
+    gone = [w for w in _left_out(_new_claims(first), _new_claims(revised), "claim") if _said(w, "claim") not in listed]
     objs += [f'A new finding of the first pass is not in the revision after the checks and is not shown: '
              f'"{whole(w["claim"], 300)}"' for w in gone]
     return {**revised, "answers": now + left}, objs
 
 
-def check_question_answers(reply, src: str, known: set[str], first_open: bool = False
+def check_question_answers(reply, src: str, known: set[str], first_open: bool = False, unreported: bool = False
                            ) -> tuple[list[dict], list[dict], list[str]]:
     """The submitter's question answered, and what is new: each answer keeps its top-ranked bet, why it ranks first,
     the runners-up (live hypotheses, each with the test that splits it from the top), reasons whose numbers the
     material carries and whose ids exist, the evidence against, what would prove it wrong, the cheapest test and a
     contrast with the comparator and normal skin. A hedge ("the data cannot say") in place of a bet, and an answer with
     no runner-up, are objected to; with `first_open` (the decision left first place unsettled, A7) the words "first
-    place remains open" report the decision and are no hedge. Sentences citing ids the run lacks are dropped.
+    place remains open" report the decision and are no hedge; with `unreported` (the decision's lines say that this
+    run cannot say whether a response to a treatment is reported, Q9) neither are the words that say so. Sentences
+    citing ids the run lacks are dropped.
     Returns (answers, whats_new, objections)."""
     reply = reply if isinstance(reply, dict) else {"answers": reply or []}
     out, objs = [], []
@@ -3008,7 +3048,8 @@ def check_question_answers(reply, src: str, known: set[str], first_open: bool = 
                 (["its first sentence is cut at a word"] if cut else [])
                 + ([f"its last {lost} sentence{'s are' if lost > 1 else ' is'} not shown"] if lost else [])) + ".")
         # the answer as it was written: a hedge in a sentence left out is still a hedge
-        if HEDGE.search(_FIRST_OPEN.sub("", full) if first_open else full):
+        told = _UNREPORTED.sub("", full) if unreported else full
+        if HEDGE.search(_FIRST_OPEN.sub("", told) if first_open else told):
             objs.append(f"A{i} hedges instead of betting on the top-ranked answer.")
         keep, short = fitter()
         question, why_first = keep("the question", a.get("question"), 300), keep(

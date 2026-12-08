@@ -1746,8 +1746,8 @@ READER_ASKS = {
 below. INVOLVED: are its cells, signal and response present and raised in the disease against normal tissue?
 SPECIFIC: is it higher in the disease than in the comparator disease? These are different questions: a mechanism can
 be involved and shared with the comparator. Use like-for-like contrasts (the same cell type, the same tissue, per
-donor) across the three groups. A reading against needs a positive control: the same measurement detecting a response
-where it is known to be. Without one the data are silent, and you say so.
+donor) across the groups this study has. A reading against needs a positive control: the same measurement detecting
+a response where it is known to be. Without one the data are silent, and you say so.
 {table}
 Answer per mechanism: involved (for, against or silent) and specific (for, against or silent), each with its numbers
 and result ids, and the positive control of any reading against.""",
@@ -1841,11 +1841,12 @@ def role_results(rows, cap: int, room: int = ROLE_ROOM) -> str:
     lines, left, size = [], [], 0
     for rid, tool, summary in rows:
         line = f"[{rid}] {tool}: " + shown(str(tool), str(summary or ""), cap)
-        if size + len(line) + 1 > room:  # this one does not fit; a later, shorter one still may
+        need = len(line) + (1 if lines else 0)  # with the break before it; results that fill the room exactly fit
+        if size + need > room:  # this one does not fit; a later, shorter one still may
             left.append(str(rid))
             continue
         lines.append(line)
-        size += len(line) + 1
+        size += need
     if left:
         lines.append(f"[{len(left)} more result{' is' if len(left) == 1 else 's are'} not shown here for want of room: "
                      f"{', '.join(left)}]")
@@ -1997,7 +1998,8 @@ def seat(llm: LoggedLLM, tag: str, user: str, draw: int = 0, seats: bool = True)
     asked for again, `draw` a fresh draw of the same request, L4). "seats" must be a list while a mechanism still
     stands (`seats`, the caller's word): a reply without it seats nobody and is no seating. With none standing it
     may be missing, and the ties alone are a reply. "bench" may be missing (a reply in the earlier form) and is then
-    empty. Either one given as anything but a list is no reply: its rows would be lost unsaid."""
+    empty. Either one given as anything but a list is no reply: its rows would be lost unsaid. An entry given in more
+    than one row keeps its first; the rows after it are under "later" (only then), for the stage to say."""
     def parse(d):
         if not isinstance(d, dict):
             raise TypeError("expected {seats: [...], bench: [...]}")
@@ -2009,8 +2011,18 @@ def seat(llm: LoggedLLM, tag: str, user: str, draw: int = 0, seats: bool = True)
         for k, v in got.items():
             if v is not None and not isinstance(v, list):
                 raise TypeError(f'expected {{seats: [...], bench: [...]}}: "{k}" is not a list')
-        return {"seats": {str(x.get("id")): x for x in got["seats"] or [] if isinstance(x, dict)},
-                "bench": [x for x in got["bench"] or [] if isinstance(x, dict)]}
+        rows, seen, later = {}, set(), []
+        for x in got["seats"] or []:  # one row for an entry, the first (as a reader's, A4); a later one is kept apart
+            if not isinstance(x, dict):
+                continue
+            k = "" if x.get("id") is None else str(x["id"]).strip().upper()  # as `decide._seating` reads: "n03" is N03
+            if k and k in seen:  # a row that names no entry is no second row for one
+                later.append(x)
+            else:
+                seen.add(k)
+                rows[str(x.get("id"))] = x
+        return {"seats": rows, "bench": [x for x in got["bench"] or [] if isinstance(x, dict)],
+                **({"later": later} if later else {})}
     return _ask(llm, tag, SEAT_SYSTEM, user, parse, draw=draw)
 
 

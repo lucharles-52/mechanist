@@ -441,7 +441,11 @@ apart everywhere, on the page as well.
     "did not say", which is what a decision saved before this rule says of every such reader; where the bench basis
     came from the advocate's brief or from the tie at seating (E11) alone, and no reader gave a reading of the note
     that the line prints, the line says that no reader read the bench result for the first or against the second; a
-    decision saved without its readings says nothing of readers. Code writes the line from the record; no model does.
+    decision saved without its readings says nothing of readers. Where a reader did read the note so, in any of its
+    write-ups, with a passage that is not found in the lab results or with none, the line says that instead and names
+    the reader: its reading does not count, and "no reader read it" would be untrue. A reading against the second on
+    "specific" says it is shared with the comparator and is no reading against it here. (Until 7 Dec 2026 the line
+    said that no reader had: 0 of 9 runs of the sixth re-take.) Code writes the line from the record; no model does.
     This holds for every first place, with a bench note or without one: six askings of one model on the same write-ups
     are no more a proof for a mechanism without a bench note. The line is written only where every asking went to the
     first, by the PI's choice or by the bench rule (the record's field `firm`, kept with that meaning and no other),
@@ -638,7 +642,8 @@ apart everywhere, on the page as well.
 
 - **R1. No probabilities.** A bet is the top-ranked explanation, why it ranks first, what would kill it and the
   cheapest test, with ranked runners-up kept live. "Commit" means rank plus a discriminating test, not eliminating
-  all but one. [prompt]
+  all but one. The answer to the submitter's question keeps the next one or two as runners-up: its form asks for
+  that many, and a third is not kept. [prompt; code: `check_question_answers`]
 - **R2. Stop on rank.** A review counts as progress only when the ranking changed (a reading moved, came in or went
   out; rewording does not count) or a test was run that splits two readings. Reviews without progress close the
   stage. [code: `stop_rule: rank`, `no_progress_limit`]
@@ -698,6 +703,17 @@ committed answer (through who has which job and the form a reply must take; pers
   form), and a reply that gives either as anything else, or no seats while a mechanism stands, is no reply and is
   asked for again as above. The tie keeps the sentence in the note's own words, and one result is tied to one
   mechanism. E11 says what the tie does and how the reply is read to the letter.
+  The seating call is shown each circuit's summary up to 800 characters and each standing mechanism's reason up to
+  400, in whole sentences, and a text that does not fit says in the prompt how many of its sentences are not shown
+  (C5, Q7; `investigate.fit_said`). The first sentence is always shown (Q7), so a text can run past its figure by
+  that sentence, and a text over its figure is shown as one paragraph. A seated mechanism's summary, which every
+  role of the decision is shown within 1,500 characters (Q7), says the same way how many of its sentences are not
+  shown (`decide._summary`). An entry that the reply gives in more than one row keeps its first row, as a reader's
+  write-up does (A4), and an objection names the entry and says what each later row gave (`decide.seating_repeats`;
+  the reply keeps those rows as `later`); a row that names no entry is no later row. (Until 7 Dec 2026 both texts of
+  the seating call were cut at a character with no word of it, 2 or 3 summaries in each of the nine runs of the
+  sixth re-take; the seated summary lost its last sentences with no word of it, the first-ranked circuit's in 6 of
+  those runs; and of two rows for one entry the last was the one read, 0 of 57 seat rows there.)
   [code: `decide.contenders`, `decide.bench_ties`, `decide.seating_gaps`, `decide.seating_unread`, `runner._decide`; the seating call says which mechanism is the
   same as a circuit, what it rests on and which mechanism each result of the bench note supports. Not checked by code:
   the merge itself and the label "artifact" are the seating call's judgement, so a bench-backed mechanism it merges
@@ -715,7 +731,12 @@ committed answer (through who has which job and the form a reply must take; pers
   The write-up is shown each of those results as far as its thread was shown it (`thread_result_cap`; a literature
   search whole, E13, also the search that the review of its thread wrote, of which the thread read 1,500 characters),
   so a figure the thread read is in front of the write-up. Results the write-up's prompt has no room for are counted
-  in a line that says so, never cut in silence; a later result that still fits is shown. (Until 17 Nov the write-up
+  in a line that says so, never cut in silence; a later result that still fits is shown. The room is 120,000
+  characters, and results that fill it exactly fit. The write-up is also shown its thread's answer, up to 8,000
+  characters in whole sentences; a longer one says how many of its sentences are not shown (C5, Q7; the first is
+  always shown and the text is then one paragraph, as in A2). (Until 7 Dec
+  2026 that answer was cut at a character with no word of it; no answer of the nine runs of the sixth re-take reaches
+  8,000. Results of exactly 120,000 characters were cut.) (Until 17 Nov the write-up
   saw 900 characters of a result its thread had read 3,500 of; on p061 readings came back "silent" because the rows
   they needed lay past the cut.) A finding is shown to the role as its digest line, which carries the finding's flags
   (ambient, spillover and the like), so a flagged contrast is read as flagged. A finding is data for a reading and
@@ -749,7 +770,19 @@ committed answer (through who has which job and the form a reply must take; pers
   text or as a list, is looked up as well and kept beside the reading, apart from it: it moves nothing and the PI is
   not shown it; what every write-up quoted, found or not, is kept with the decision for the answer's writer (Q9), and
   a passage beside a reading that was not found is said in the objections. Not read, so not looked up either: a
-  second row for one mechanism and aspect in one write-up (the first is kept), and a row that names no seat (limits).
+  second row for one mechanism and aspect in one write-up (the first is kept, and an objection says how many later
+  rows were not read and which reading each gave), and a row that names no seat (a limit). The ids a row cites are
+  read also when they are written in one string ("R0001, R0006") or in lower case, where ids are all the string
+  holds: "R2 = 0.4", "see R1" and a range ("R0001-R0006") cite nothing. An advocate's brief (A3) and the
+  challenger's result (A5) are read for ids the same way. A row whose reading is none of the three words is kept
+  as silent, as before, and an objection names the word that was written; so is a reading written as a record, or
+  as true or false, named as it was written. A reading left empty is silent and nothing is said. The row keeps the
+  later readings as `unread` and the word as `wrote`. (Open, STATUS: whether a word that leans one way, such as
+  "supports", is read as that direction.) The comparator reader's prompt names no number of groups: a study with no
+  comparator disease has two. (Until 7 Dec 2026 a later
+  row was skipped without a word, 1 of 661 rows in the nine runs of the sixth re-take; ids in one string read as "it
+  cites no result of this run" and an off-form word left no note, 0 of 661; the prompt said "across the three
+  groups".)
   A reading that counts on a passage found in the bench note also keeps what its write-up said that result leaves open
   (E12: the system, the design, what it does not show in this disease; the write-up's own, not the thread's), and what
   it said that code did not keep, with the reason, which is said in the objections for every write-up. It moves
@@ -759,7 +792,11 @@ committed answer (through who has which job and the form a reply must take; pers
   `decide.pool_readings`, `decide.quotes`]
 - **A5. The challenger aims at the leader.** It names the observation that would put a named rival first and the
   test of it in these data, and runs that test in the same thread (D1). Its result counts only when it cites a
-  result of its own thread. Whichever way the result went, it is read by E2 (E11): the test sets two mechanisms
+  result of its own thread; the positive control of that test may be any test that ran in its material (A3), as
+  for an advocate and a reader, and a number in its sentences is checked against that same material (E10). (Until
+  7 Dec 2026 the control and the numbers had to be of its own thread, while its write-up was shown the whole
+  material: 0 of 9 runs of the sixth re-take.)
+  Whichever way the result went, it is read by E2 (E11): the test sets two mechanisms
   against each other, so a result in favour of one lowers the other, and without a positive control it is kept and
   shown as a test that ran, counts for neither side and is not put to the PI again. (Until 24 Nov a result in
   favour of the leader or the rival needed no control.) The rival is
@@ -789,6 +826,13 @@ committed answer (through who has which job and the form a reply must take; pers
     marked as such wherever the decision is shown, and so is how many of the askings of first place (A7) rested on
     it alone.
 
+  The bases are read as the names the PI wrote: names given in one string ("data_for, story", "timing and story",
+  or the whole list written as a string) are still those names. A name the list does not have, and a record or a
+  list written in place of a name, is no
+  basis, and the reply keeps it with the reason (`dropped`), as it keeps a basis that the material did not carry.
+  The reason is in the saved record alone: no sentence of the report gives it (open, STATUS).
+  (Until 7 Dec 2026 a basis in one string or as a record decided nothing and left no reason: 0 of 213 pair replies in
+  the nine runs of the sixth re-take.)
   A reply with no winner, or left with no basis that counts, decides nothing: the pair keeps its earlier order, and
   when the pair was asked again (A5) its earlier reply stands. Between a mechanism the bench result supports
   and one it does not, the bench rule (E11) is applied to the reply: a choice of the second that names no kept
@@ -844,8 +888,15 @@ committed answer (through who has which job and the form a reply must take; pers
   words they share out of all the words of the two, so a long question that merely holds more of them is not
   preferred), and that one only when the two share at least half of the words of the shorter: a rewording keeps most
   of its words, and a question that shares fewer is another question, which takes no first answer's place. What no
-  revised question took was left out. A new finding of the first pass that the revision does not list is not shown,
-  and an objection names it; the revision's findings are matched to the first pass's the same way. (Without the floor,
+  revised question took was left out. The match is one for one: a revised answer takes one first-pass answer, so of
+  two first-pass answers under one question, or under none, a single revised answer takes one, and the other is
+  kept and said (the objection says that the revision gave fewer answers than the first pass to that question, or
+  that the answers name no question); a revised question that repeats one already taken takes nothing more. A new
+  finding of the first pass that the revision does not list is not shown, and an objection names it; the
+  revision's findings are matched to the first pass's the same way, and a finding the revision still lists is not
+  said to be missing because the first pass listed it twice. (Until 7 Dec 2026 a revision whose answers carried no
+  question, or gave one question twice, dropped first-pass answers without a word: made on written replies, not
+  counted in the runs.) (Without the floor,
   a revision that answered one question again and a new one in place of the second lost the second's first answer
   without a word. Saved runs, 23 Nov: 63 hold both passes. Every revised question is a first-pass one word for word,
   215 of 215, so no question reads differently. Of 154 reworded or new findings, 4 had no first-pass finding left to
@@ -922,7 +973,13 @@ committed answer (through who has which job and the form a reply must take; pers
   decided), and is no hedge there. Where every asking named the first (the record's `firm`), where the decision
   made no statement about a
   leader the pairs did name, and where no decision was made, the same words are a hedge like any other and are
-  objected to; so is "remains unknown" everywhere, which is never the decision's word. Only the top pair is
+  objected to; so is "remains unknown" everywhere, which is never the decision's word. The same holds for "this run
+  cannot say whether one is reported" (Q9): where the decision's lines on what was found in papers say that this run
+  cannot say, the writer is told to say so and the words are no hedge; anywhere else they are one. Only the told
+  words are read so ("whether one is reported", "whether a response to a treatment is reported"): a "cannot say" on
+  the mechanism in the same sentence is a hedge. (Until 7 Dec 2026
+  an answer that said it as told drew the objection "hedges instead of betting": 0 of 9 runs of the sixth re-take.)
+  Only the top pair is
   asked again. Mechanisms level below it are shown as level and not asked again. When three or more are level at
   the top (their pairs undecided or split, or a circle: A ahead of B, B ahead of C, C ahead of A, all with as
   many pairs won), no pair is asked again, because one pair of three settles no first place: the decision makes
@@ -936,7 +993,10 @@ committed answer (through who has which job and the form a reply must take; pers
   where that mechanism came in the order (its place, of how many heard), that it was seated and not heard, or,
   when no order was decided (fewer than two heard, or no pair won, A7), that it was heard and no order was decided. The report gives the place beside
   the verdict: "not shown in this tissue" and "first of five compared" are both true, and a reader who sees only
-  the first takes the leading mechanism for a rejected one. The report leaves "supported instead" out of the
+  the first takes the leading mechanism for a rejected one. The sentence beside the place says what the verdict
+  rests on: what this tissue could show, or, for a verdict that stands on a quoted passage (E3), the researcher's
+  bench results or a published paper. (Until 7 Dec 2026 it said "only what this tissue could show" of every placed
+  entry: untrue of 2 entries of p043 r1 in the sixth re-take.) The report leaves "supported instead" out of the
   entry of the first-placed mechanism: nothing was put in its place. The entry keeps the text as the read-out
   wrote it, so nothing is lost when the decision is made again or left out. A place is always the place of the
   decision the entry is shown with: a place from an earlier decision is removed before the new one is set, also
@@ -1057,13 +1117,15 @@ The `pi-ready` skill is the checklist for these rules.
   found. (1) Lines are listed; where none of the listed passages reports a response, the writer says that none does,
   and where there is a gap one more line says that the list may be incomplete and why, which the writer says as well.
   (2) Nothing is listed and there is no gap: one line, saying that the clinician read every seated mechanism and
-  quoted no passage found in a paper and that no advocate gave a found passage as a clinical response; only on that
+  quoted no passage found in a paper and that no advocate gave a passage found in a paper as a clinical response
+  (until 7 Dec 2026 "a found passage", untrue where an advocate's passage stands in the bench note); only on that
   line is the writer told to say that this run's roles quoted no report of a response, unless a found passage
   elsewhere in the material reports one (today nothing else the writer is given holds a found passage; the clause
   stays so that an answer never denies a report its own material carries). The line says what the roles quoted, not
   that a search was made: whether the clinician searched is not checked. A write-up of the clinician that could not be
   read is said in the objections (A4), not to the writer, so this line can rest on one write-up of three (a limit).
-  (3) Nothing is listed and there is a gap: one line saying which, and that the run cannot say. (4) A decision saved
+  (3) Nothing is listed and there is a gap: one line saying which, and that the run cannot say; the writer says so,
+  and it is no hedge there (A7). (4) A decision saved
   without its readings or without what its readers quoted, or no decision, shows nothing, and the writer is then told
   to rank as before and to say nothing about whether a response is reported. The order of the mechanisms and the first
   treatment candidate are separate: the decided order stands, and a reported treatment is named first also when its
@@ -1182,6 +1244,9 @@ The `pi-ready` skill is the checklist for these rules.
   one-off calls; a change to it is no change to what a stage is asked to produce, so it bumps the stage whose
   rule changed with it and no other (the wording before and after the second review of 23 Nov reads every saved
   reply the same: 64,801 replies of 319 runs, 63 of them stopped, in 16 of the 33 kinds of call).
+  JSON counts as an answer only when it is a JSON object or a list that holds one (the rows of a form): brackets
+  around a number or a word ("at step [2]") parse as JSON and are no answer. (Until 7 Dec 2026 they were, and a stop
+  notice that held them was not read as a stop; no saved reply of the nine runs of the sixth re-take carries one.)
   A reply that holds usable JSON is always an answer. p043's answer revision came back in both of the last two forms, was not recognised,
   and the answer stayed unrevised without a word (replay v4, 16 Nov). This is best effort: a wording not seen before is missed, and then the caller's own check
   (JSON that does not parse, one retry) is what is left. [code: `llm.stopped_reply`, `LoggedLLM.complete`,
@@ -1272,7 +1337,13 @@ Open questions the review raised:
   checks): a stage that decides before its answer does not have them yet. It writes only into a folder that holds
   no stage file, says in its report which parts were redone, and fails when the submitter's question is left
   without an answer. What was redone is said as it happened: the read-out unless it was kept (`--answer-only`,
-  and every entry already has a standing), the decision only when one was made, the answer always. When no
+  and every entry already has a standing), the decision only when one was made, the answer always. Of a decision
+  that was made the report says how many new results its roles added, "no new result" when they added none, and the
+  script's last line calls an order "decided" unless the decision leaves first place open (A7,
+  `decide.first_unsettled`: a seated mechanism not heard, the top two not separated, or the top level); it then
+  gives the order "with first place left open". (Until 7 Dec 2026 the banner
+  said "its roles ran new tests in the data" of every decision, and the last line "decided order" of a level top.)
+  When no
   decision was made the report says so and why: switched off for this replay (`--no-decide`), switched off in the
   source run's config (`decide: false`, which a replay follows), or the reason the stage gave (fewer than two
   mechanisms seated). (Until the second review of 23 Nov the banner named the decision as redone, with new tests
@@ -1283,7 +1354,8 @@ Open questions the review raised:
   before S7). The commit a replay ran on is recorded where its result is reported (docs/STATUS.md), not in its
   folder, and a replay is never published or scored as a run. (Until 23 Nov a replay handed the source answer's checks to the roles: the nine runs of the
   18 Nov re-take each had 17 to 25 such results in their pool; no decision or answer of the nine cites one.)
-  [code: `thread_results`, `refusal`, `no_decision_why`, `decided`; test: `tests/test_ruled_out_readout.py`]
+  [code: `thread_results`, `refusal`, `no_decision_why`, `roles_added`, `decided`; test:
+  `tests/test_ruled_out_readout.py`]
 - **B9. A bench case is scored on standing, not on certainty.** (Adopted 25 Nov 2026 with E12, on the user's "Build as
   written"; it binds every mark written in docs/STATUS.md from then on.) A case whose expected mechanism is known only
   from the researcher's own bench note (p064, p043) has no known answer: the note is one of the run's inputs, and the

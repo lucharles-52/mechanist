@@ -196,7 +196,25 @@ STAGE_VERSIONS: dict[str, int] = {
     # refine, drylab, experiment, therapy, novelty): their numbers do not move here, short of S5 and said so in E13,
     # and are owed at the merge (the user's decision there). A conference's check threads read a search the same way
     # and have no number. The scout and the debates are shown the papers they were shown before.
-    "ruled_out": 29,
+    # 30: the findings of the second whole-branch review that the rules already covered (2026-12-07). Four texts
+    # shown to a role end at a sentence and say how many sentences are left out, where they were cut with no word of
+    # it: the seating call's summaries and reasons, a write-up's thread answer, and the seated mechanism's summary
+    # that every role is shown (SPEC A2, A3, C5, Q7). A role's own text in the decision still keeps whole sentences
+    # within its limit with nothing said (Q7). Rows the forms did not expect are read or said, never dropped in
+    # silence: a second row for an entry at seating and for a mechanism and aspect in a reader's write-up keeps the
+    # first and is named in an objection; ids in one string (when ids are all it holds) or in lower case are read; a
+    # reading that is no word of the form is kept as silent and named; a basis the PI wrote in one string is read as
+    # its names, and one off the list or written as a record leaves its reason (A2, A4, A6). The challenger's positive
+    # control may be any test in its material, and its numbers are checked against that material (A5). A revised
+    # answer takes the place of one first-pass answer and no more (A7). "This run cannot say whether one is reported"
+    # is no hedge where the decision says so (A7, Q9). Three sentences say what happened: no advocate gave "a passage
+    # found in a paper" as a clinical response (Q9); a reader whose reading of the bench note has no found passage, in
+    # any write-up, is named where the line said no reader read the result (E12); the sentence beside an entry's
+    # place says what its verdict rests on, a passage only where the entry keeps one (A8). The comparator reader's
+    # prompt names no number of groups (A4). A role's results of exactly 120,000 characters fit (A3). The stop
+    # notice's reading (JSON counts as an answer only as an object or a list holding one, L3) is the LLM layer's and
+    # holds for every stage's one-off calls: no other number moves.
+    "ruled_out": 30,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

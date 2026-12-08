@@ -126,4 +126,4 @@ def test_each_stages_number_is_where_it_was_last_set():
     assert sv.STAGE_VERSIONS == {
         "findings": 2, "dossier": 2, "check": 3, "panel": 2, "generate": 2, "single": 2, "candidates": 4, "scout": 3,
         "investigate": 5, "synthesize": 3, "critique": 3, "chase": 6, "linkage": 2, "revise": 3, "circuits": 6,
-        "refine": 4, "drylab": 5, "experiment": 4, "therapy": 3, "novelty": 3, "ruled_out": 29}
+        "refine": 4, "drylab": 5, "experiment": 4, "therapy": 3, "novelty": 3, "ruled_out": 30}

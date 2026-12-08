@@ -117,9 +117,34 @@ def test_a_decision_that_was_made_is_said_as_redone(projects, tmp_path, monkeypa
                 "pairs": [{"a": "SEAT1", "b": "SEAT2", "result": "SEAT2"}]}
     seen, _new, md, said = _run(monkeypatch, capsys, src, out, decision=decision, objections=())
     assert "readout" not in seen  # kept
-    assert md.split("\n\n")[1] == (BANNER + "the decision before the answer (its roles ran new tests in the data), the "
+    # B8 (whole-branch review, 4 Dec): the banner said "its roles ran new tests in the data" of every decision. Here
+    # no role thread added a result (the one new result is the answer's check), and that is what is said
+    assert md.split("\n\n")[1] == (BANNER + "the decision before the answer (its roles added no new result), the "
                                     "answer and its own checks. Every earlier stage is that run's, unchanged.")
     assert "decided order: circuit 2, circuit 1" in said
+
+
+def test_what_the_roles_added_and_a_first_place_left_open_are_said_as_they_happened(projects, tmp_path, monkeypatch,
+                                                                                     capsys):
+    """B8 (whole-branch review, 4 Dec). A role thread that added a result is counted from the decision's own threads,
+    and an order whose first place the decision left open (A7: the askings did not separate the top two, the top is
+    level, or a seated mechanism was not heard) is not printed as the decided order."""
+    two = [{"key": "SEAT1", "source": "circuit", "rank": 1, "title": "Myeloid loop"},
+           {"key": "SEAT2", "source": "circuit", "rank": 2, "title": "T cell loop"}]
+    made = {"contenders": two, "order": ["SEAT2", "SEAT1"], "unheard": [], "wins": {"SEAT2": 1}, "decisions": [{}, {}],
+            "pairs": [{"a": "SEAT1", "b": "SEAT2", "result": "SEAT2"}],
+            "questions": [{"id": "Q02", "result_ids": ["R0003"]}, {"id": "Q03", "result_ids": []}]}
+    _seen, _new, md, said = _run(monkeypatch, capsys, _source(tmp_path, projects), tmp_path / "runs" / "new",
+                                 decision=made, objections=())
+    assert (BANNER + "the decision before the answer (its roles added 1 new result), the answer") in md
+    assert "decided order: circuit 2, circuit 1" in said
+    for n, how in enumerate(({"first": {"pair": ["SEAT2", "SEAT1"], "askings": 4, "won": {"SEAT2": 2, "SEAT1": 2},
+                                        "firm": False}},
+                             {"level": [["SEAT2", "SEAT1"]]},
+                             {"unheard": ["SEAT3"]})):
+        _seen, _new, _md, said = _run(monkeypatch, capsys, _source(tmp_path / f"s{n}", projects),
+                                      tmp_path / "runs" / f"open{n}", decision={**made, **how}, objections=())
+        assert "order with first place left open: circuit 2, circuit 1" in said and "decided order" not in said, how
 
 
 def test_a_source_run_without_the_decision_is_replayed_without_it_and_said(projects, tmp_path, monkeypatch, capsys):

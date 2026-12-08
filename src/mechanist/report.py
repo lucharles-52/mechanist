@@ -975,8 +975,8 @@ def decision_section(ctx: dict) -> list[str]:
         still = [u["claim"] for u in d["unseated"] if u.get("rests_on") != decide.ARTIFACT]
         L += ["", "Not at the table, still candidates: " + "; ".join(still) + "."] if still else []
         art = [u["claim"] for u in d["unseated"] if u.get("rests_on") == decide.ARTIFACT]
-        L += ["", "Explanations that are not biology (site, batch, capture), left to the checks and not at the table: "
-              + "; ".join(art) + "."] if art else []
+        L += ["", "Explanations that are not biology (site, batch, depth, capture), left to the checks and not at the "
+              "table: " + "; ".join(art) + "."] if art else []
     return L + [""]
 
 
@@ -1023,6 +1023,12 @@ def answer_section(ctx: dict, case: str | None = None) -> list[str]:
 NEGATIVE_WORDS = {"ruled_out": "Ruled out", "weakened": "Argued against here, still a candidate",
                   "not_shown": "Not shown either way", "reinstated": "Reinstated"}
 ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
+# A8, E3: what the verdict of a placed entry rests on. A verdict that stands on a quoted passage (the entry's
+# test_kind is "bench" or "literature" and it keeps the passage, `inv.check_ruled_out`) does not say what this
+# tissue could show. A verdict read down to "not shown" keeps the kind of test and no passage: it rests on none.
+VERDICT_RESTS = {"": "The verdict here says only what this tissue could show.",
+                 "bench": "The verdict here rests on a passage quoted from the researcher's bench results.",
+                 "literature": "The verdict here rests on a passage quoted from a published paper."}
 
 
 def _times(n: int) -> str:
@@ -1073,9 +1079,9 @@ def ruled_out_section(ctx: dict) -> list[str]:
         for e in group:
             L += [f"**{e['id']}. {e['claim']}** — {lean(e)}; {e['kind']}, recorded as {e['recorded']} ({e['source']})"
                   + (f"; stress test {e['question_id']}" if e.get("question_id") else ""), ""]
-            if place_words(e.get("place")):  # A8: the verdict is this tissue's; the place is the comparison's
+            if place_words(e.get("place")):  # A8: the place is the comparison's; the verdict rests on something else
                 L += [(f"*In the comparison of mechanisms behind the answer, this one came {place_words(e['place'])}. "
-                       f"The verdict here says only what this tissue could show.*"), ""]
+                       f"{VERDICT_RESTS.get(e.get('test_kind') if e.get('quote') else '', VERDICT_RESTS[''])}*"), ""]
             elif (e.get("place") or {}).get("heard"):  # fewer than two advocates were heard, or no pair was won
                 L += [("*This mechanism was seated for the comparison and was heard, but no order was decided (why is "
                        "said under \"How the order was decided\"). That says nothing for or against it.*"), ""]

@@ -355,17 +355,18 @@ STOPPED_SHORT = 800  # a reply shorter than this is read whole: it can say it af
 def stopped_reply(text: str) -> bool:
     """SPEC L3. A reply in which the model says a safety check stopped its own last reply: anywhere in a short
     reply, at the start of a long one (a long reply that only mentions it at the end is a write-up). A reply that
-    holds usable JSON is an answer, whatever it says around it. Read from the wording (line breaks and runs of
-    spaces as single spaces), so a wording never seen can be missed: the caller's own check of the reply (JSON that
-    does not parse) is what catches that."""
+    holds usable JSON is an answer, whatever it says around it: a JSON object, or a list that holds one (the rows of
+    a form). Brackets around a number or a word ("at step [2]") parse as JSON and are no answer. Read from the
+    wording (line breaks and runs of spaces as single spaces), so a wording never seen can be missed: the caller's
+    own check of the reply (JSON that does not parse) is what catches that."""
     t = " ".join(str(text or "").split())
     if not t or not STOPPED.search(t if len(t) < STOPPED_SHORT else t[:STOPPED_HEAD]):
         return False
     try:
-        parse_json(str(text))
+        got = parse_json(str(text))
     except ValueError:
         return True
-    return False
+    return not (isinstance(got, dict) or (isinstance(got, list) and any(isinstance(x, dict) for x in got)))
 
 
 # Calls whose reply is longer than the CLI's default output cap (32k tokens): the circuits merge restates every

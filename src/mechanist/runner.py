@@ -2286,9 +2286,11 @@ class Runner:
             called = True
             user = agents.SEAT_USER.format(
                 question=question or "(none given)",
-                circuits="\n".join(f"{c.get('rank')}: {c.get('title', '')}. {str(c.get('summary', ''))[:800]}"
+                # C5, Q7: a summary or a reason too long for the prompt ends at a sentence, and the cut is said
+                circuits="\n".join(f"{c.get('rank')}: {c.get('title', '')}. "
+                                   + inv.fit_said(c.get("summary", ""), 800, "this summary")
                                    for c in circs) or "(none)",
-                entries="\n".join(f"{e['id']}: {e['claim']} | {str(e.get('because', ''))[:400]}"
+                entries="\n".join(f"{e['id']}: {e['claim']} | " + inv.fit_said(e.get("because", ""), 400, "this reason")
                                   for e in standing) or "(none)",
                 lab=agents.lab_text(lab))
             asked = max(1, self.cfg.decide_reads)
@@ -2297,6 +2299,7 @@ class Runner:
                                     seats=bool(standing))
                 if reply is not None:
                     seating, said = reply["seats"], reply["bench"]
+                    sobjs += decide.seating_repeats(reply.get("later") or [])  # A2: the first row for an entry is read
                     break
         # E11: the bench note tied to its mechanism once, here, before any role argues; code makes each tie
         ties, notes = decide.bench_ties(said, seating or {}, circs, entries, lab)
@@ -2374,7 +2377,8 @@ class Runner:
             """A3: each result as far as the thread was shown it, so a figure the thread read is in front of its
             write-up; results there is no room for are counted in a line."""
             got = pool()
-            return agents.ROLE_USER.format(head=head, status=q.status, answer=q.answer[:8000], lab=agents.lab_text(lab),
+            return agents.ROLE_USER.format(head=head, status=q.status,
+                                           answer=inv.fit_said(q.answer, 8000, "this answer"), lab=agents.lab_text(lab),
                                            results=agents.role_results(
                                                [(i, got[i].tool, got[i].summary) for i in had(q) if i in got],
                                                self.cfg.thread_result_cap))
@@ -2433,6 +2437,10 @@ class Runner:
                 f"{x['key']} {rd} {x['aspect']} ({x['reading']}), what the bench result leaves open: its "
                 f"{decide.SCOPE_WORDS[part]} was not kept: {why}."
                 for rows in checked for x in rows for part, why in ((x.get("scope") or {}).get("dropped") or {}).items()))
+            # A4: so is a later row for a mechanism and aspect the same write-up had already read (the first is kept)
+            objs += list(dict.fromkeys(decide.later_rows_words(x) for rows in checked for x in rows if x.get("unread")))
+            # A4: so is a reading word the form does not have (the row is kept as silent)
+            objs += list(dict.fromkeys(decide.off_form_words(x) for rows in checked for x in rows if x.get("wrote")))
             miss = decide.missing_readings(got, rd, keys)
             if raw is not None and miss:
                 objs.append(f"The {rd} gave no reading for: {', '.join(miss)}.")
@@ -2499,7 +2507,9 @@ class Runner:
         cq = qs[n1] if len(qs) > n1 else None
         raw = agents.role_readout(self.llm, "decide:challenge", agents.CHALLENGE_SYSTEM, material(
             cq, f"THE LEADER: {leader}. ITS NEAREST RIVAL: {rival}.\nTHE MECHANISMS:\n{table}")) if cq is not None else None
-        challenge = decide.check_challenge(raw, leader, heard, cq.result_ids if cq is not None else [], pool(), lab)
+        # A5: its result is its own thread's; A3, E2: its positive control may be any test in its material
+        challenge = decide.check_challenge(raw, leader, heard, cq.result_ids if cq is not None else [], pool(), lab,
+                                           had=had(cq) if cq is not None else None)
         if cq is None:  # nothing was written up: the saved challenge says so, like the objection below
             challenge["note"] = "the challenger left no thread to write up"
         if raw is None:  # L4: one write-up; unreadable is said as that, not as a challenge that named no rival
@@ -2617,8 +2627,8 @@ class Runner:
             cobjs = cobjs + robjs
             src += " " + rtext
             known |= {r.id for r in checked if r.ok}
-        answers, new, objs = inv.check_question_answers(  # A7: "first place remains open" only where it is
-            reply, src, known, first_open=decide.first_unsettled(decision))
+        answers, new, objs = inv.check_question_answers(  # A7, Q9: words the decision asks for are no hedge there
+            reply, src, known, first_open=decide.first_unsettled(decision), unreported=decide.unreported(decision))
         if dlost:
             cobjs = cobjs + [(f"The decision was too long for the answer's prompt: its last {dlost} line"
                               f"{' was' if dlost == 1 else 's were'} not shown to the answer's writer.")]

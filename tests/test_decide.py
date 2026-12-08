@@ -162,7 +162,9 @@ def test_a_pair_names_a_winner_and_its_basis_is_checked():
     d = decide.check_pair({"winner": 2, "basis": ["bench", "literature", "data_against", "timing", "probability"],
                            "why": "known to work", "flip": "blockade fails"}, "SEAT1", "SEAT2", _briefs(), readings)
     assert d["winner"] == "SEAT2" and d["basis"] == ["bench", "timing"] and d["counts"] is True
-    assert sorted(x["basis"] for x in d["dropped"]) == ["data_against", "literature"]  # an unknown word is not a basis
+    # an unknown word is not a basis, and the record says so (A6)
+    assert sorted(x["basis"] for x in d["dropped"]) == ["data_against", "literature", "probability"]
+    assert [x["why"] for x in d["dropped"] if x["basis"] == "probability"] == ["not a basis"]
     # the data against SEAT2 never had a control, so a decision resting on it alone decides nothing
     d = decide.check_pair({"winner": 1, "basis": ["data_against"], "why": "", "flip": ""}, "SEAT1", "SEAT2", _briefs(), readings)
     assert d["winner"] == "SEAT1" and d["basis"] == [] and d["counts"] is False
@@ -1562,7 +1564,7 @@ HEAD = (FOUND + " (the passages the clinician quoted from a paper in any of its 
         "mechanism it was quoted under and how it was read there; whether a passage reports patients with this disease "
         "responding to a treatment is read from the passage):")
 NO_PAPER = (FOUND + ": the clinician gave a reading for every mechanism seated and quoted no passage found in a paper, and "
-            "no advocate gave a found passage as a clinical response.")
+            "no advocate gave a passage found in a paper as a clinical response.")
 CANNOT = FOUND + ": this run cannot say whether a response to a treatment is reported: "
 NOT_READ = CANNOT + "no reading of the clinician could be used."
 GAP = "This list may be incomplete: "
@@ -1694,7 +1696,7 @@ def test_a_passage_quoted_under_a_silent_reading_or_in_a_write_up_not_kept_reach
                              "ids": ["R4"]}
     assert got["quoted"] == [{"reader": "clinician", "key": "SEAT2", "reading": "silent", "by": "clinical", "why": "",
                               "passage": "Nine of ten patients cleared on the kinase inhibitor", "ids": ["R4"], "draw": 1,
-                              "text": "The inhibitor works whichever mechanism holds."}]
+                              "text": "The inhibitor works whichever mechanism holds.", "aspects": ["clinical"]}]
     seen = decide.mechanism_text({"key": "SEAT2", "title": "T loop"}, {}, got["readings"])  # the PI's view
     assert seen.split("\n")[-1] == ("- clinician, clinical: silent [does not count; by clinical] The inhibitor works "
                                     "whichever mechanism holds. (R4)")
@@ -1796,6 +1798,14 @@ def test_a_passage_beside_a_reading_that_does_not_rest_on_it_is_looked_up():
     assert "aside" not in kept(got) and got["quoted"] == []
 
 
+def test_the_comparator_readers_prompt_fixes_no_number_of_groups():
+    """A4, and AGENTS.md: nothing study-specific in a prompt (whole-branch review, 4 Dec). The prompt said "across the
+    three groups"; a study of a disease and normal tissue alone has two."""
+    from mechanist import agents
+    ask = agents.READER_ASKS["comparator"]
+    assert "three groups" not in ask and "across the groups this study has" in ask
+
+
 def test_what_a_write_up_cited_with_a_listed_passage_is_cited_by_the_decision():
     """A7, Q9 (fifth cold review). The reading kept for the PI is the first write-up's and cites nothing; the passage
     the writer is shown comes from the second, with the result it cited. That result is one the decision's roles
@@ -1827,6 +1837,7 @@ def test_a_response_that_stands_only_in_an_advocates_brief_reaches_the_writer():
     dish = {"SEAT2": decide.check_brief({"steps": [{**step, "passage": "Blocking the receptor abolished the response", "ids": []}]},
                                         "SEAT2", list(results), results, LAB)}
     assert dish["SEAT2"]["steps"][0]["known_by"] == "bench" and decide.reported_lines({**read, "briefs": dish}) == [NO_PAPER]
+    # "found in a paper as a clinical response" is true of the dish too: its passage was found, in the note
     assert decide.reported_lines(read) == [NO_PAPER]  # a decision without briefs
     # given as a clinical response and not found: the run cannot say; beside listed lines it is one more line
     lost = brief({**step, "passage": MEMORY})
@@ -2606,6 +2617,57 @@ def test_what_first_place_rests_on_follows_the_bases_kept_and_is_said_only_of_a_
     assert md == ["**What first place rests on.** In the 4 askings that named The alpha loop, the bases kept were the "
                   "lab's bench results (in 3), a published finding (in 1), these data, in its favour (in 1). " + COUNT_SAYS
                   + " No reader read the bench result for it or against Myeloid loop, so none said what it leaves open."]
+    # a reader read the note for the first mechanism and its passage was not found: the reading does not count, and
+    # the line says that, where it said that no reader had read the note (whole-branch review, 4 Dec)
+    lost = decide.check_readings([{"key": "SEAT2", "aspect": "involved", "reading": "for", "by": "bench",
+                                   "text": "Known at the bench.", "passage": MEMORY, "ids": []}],
+                                 "comparator", ["SEAT1", "SEAT2", "SEAT3"], [], {}, LAB)
+    assert [(r["by"], r["counts"]) for r in lost] == [("bench", False)]
+    text, md = rests({**decision, "readings": DATA1 + lost})
+    said = (" No reading of the bench result for it or against {} counts: the comparator reader gave one, with no "
+            "passage that is found in the lab results. None said what the result leaves open.")
+    assert text[0].endswith(COUNT_SAYS + said.format("circuit 1")) and md[0].endswith(COUNT_SAYS + said.format("Myeloid loop"))
+    assert "No reader read" not in text[0] + md[0]
+    # the same when an earlier write-up of that reader was silent: the pooled reading is then the silent one, and the
+    # reading on the note is among what the reader gave as known (`quotes`; cold review of the fixes, 7 Dec)
+    keys = ["SEAT1", "SEAT2", "SEAT3"]
+    silent = decide.check_readings([{"key": "SEAT2", "aspect": "involved", "reading": "silent", "text": "Nothing."}],
+                                   "comparator", keys, [], {}, LAB)
+    pooled = decide.pool_readings([silent, lost])
+    assert [(r["reading"], r["counts"]) for r in pooled] == [("silent", False)]
+    text, md = rests({**decision, "readings": DATA1 + pooled, "quoted": decide.quotes([silent, lost])})
+    assert text[0].endswith(COUNT_SAYS + said.format("circuit 1")) and md[0].endswith(COUNT_SAYS + said.format("Myeloid loop"))
+    # and when the reader named the bench note and quoted no passage at all: the sentence is still true of it
+    bare = decide.check_readings([{"key": "SEAT2", "aspect": "involved", "reading": "for", "by": "bench",
+                                   "text": "Known at the bench."}], "comparator", keys, [], {}, LAB)
+    assert [(r["by"], r["counts"], r["passage"]) for r in bare] == [("bench", False, "")]
+    text, md = rests({**decision, "readings": DATA1 + bare})
+    assert text[0].endswith(COUNT_SAYS + said.format("circuit 1"))
+    # a reading against the second on "specific" says it is shared with the comparator, not that it is not involved:
+    # in a later write-up as in the pooled reading, it is no reading against it
+    shared = decide.check_readings([{"key": "SEAT1", "aspect": "specific", "reading": "against", "by": "bench",
+                                     "text": "Shared.", "passage": MEMORY, "ids": []}], "comparator", keys, [], {}, LAB)
+    quiet = decide.check_readings([{"key": "SEAT1", "aspect": "specific", "reading": "silent", "text": "Nothing."}],
+                                  "comparator", keys, [], {}, LAB)
+    for d in ({**decision, "readings": DATA1 + shared},
+              {**decision, "readings": DATA1 + decide.pool_readings([quiet, shared]), "quoted": decide.quotes([quiet, shared])}):
+        text, md = rests(d)
+        assert text[0].endswith("No reader read the bench result for it or against circuit 1, so none said what it leaves open.")
+    # the line speaks only of a reading of the bench note, for the first or against the second. A paper's passage that
+    # was not found, a reading for the second, and a reading against the first or on a third are none of that,
+    # among the pooled readings as among what the reader gave as known (cold review of the fixes, 7 Dec)
+    def unfound(key, reading, by="bench"):
+        return decide.check_readings([{"key": key, "aspect": "involved", "reading": reading, "by": by, "text": "Known.",
+                                       "passage": MEMORY, "ids": []}], "comparator", keys, [], {}, LAB)
+    for other in (unfound("SEAT2", "for", "literature"), unfound("SEAT1", "for"), unfound("SEAT3", "for"),
+                  unfound("SEAT2", "against"), unfound("SEAT3", "against")):
+        assert [(r["counts"], r["note"].startswith(decide.NO_PASSAGE)) for r in other] == [(False, True)]
+        given = decide.quotes([other])
+        assert [(q["passage"], q["why"].startswith(decide.NO_PASSAGE)) for q in given] == [("", True)]
+        for d in ({**decision, "readings": DATA1 + other}, {**decision, "readings": DATA1, "quoted": given}):
+            text, md = rests(d)
+            assert text[0].endswith("No reader read the bench result for it or against circuit 1, so none said what it "
+                                    "leaves open."), (other[0]["key"], other[0]["reading"], other[0]["by"])
     # a decision saved without its readings cannot know what a reader said: the line stops at the count
     text, md = rests({k: v for k, v in decision.items() if k != "readings"})
     assert text[0].endswith("data_for (in 1). " + COUNT_SAYS) and md[0].endswith("(in 1). " + COUNT_SAYS)
@@ -3219,8 +3281,8 @@ def test_the_room_of_a_roles_write_up_for_its_results_ends_at_120000_characters(
     """A3. What a write-up has no room for is named, never cut in silence. The room is the code's own figure
     (120,000 characters; SPEC gives none), held here so that it moves only on purpose: at a tenth of it a role would
     be shown the first few of its results and a line naming the rest. Results of 119,999 characters with their line
-    breaks are shown whole and 120,001 are not; a text of exactly 120,000 is left open (the code counts a break after
-    the last line and cuts it, where the decision's room lets its exact figure through)."""
+    breaks are shown whole and 120,001 are not. A text of exactly 120,000 is shown whole, as the decision's room lets
+    its exact figure through (`fit_lines`): the code used to count a break after the last line and cut it."""
     from mechanist import agents
 
     def rows(lengths):  # "[R01] gene_profile: " is 20 characters
@@ -3230,6 +3292,8 @@ def test_the_room_of_a_roles_write_up_for_its_results_ends_at_120000_characters(
     over = agents.role_results(rows([2999] * 39 + [3001]), cap=3500)  # two characters more: 120,001
     assert "[R39] gene_profile: x" in over and "[R40]" not in over
     assert over.endswith("[1 more result is not shown here for want of room: R40]")
+    exact = agents.role_results(rows([2999] * 39 + [3000]), cap=3500)  # 120,000 with the 39 breaks
+    assert len(exact) == 120_000 and "for want of room" not in exact and "[R40] gene_profile: x" in exact
 
 
 def test_an_asking_nobody_won_is_counted_where_first_place_is_not_separated():
@@ -3296,3 +3360,154 @@ def test_the_report_lists_no_artefact_among_the_mechanisms_that_are_still_candid
     assert len(own) == 1 and len(still) == 1 and "A stromal relay" in still[0] and "Site and batch" not in still[0]
     own, still = listed(_story_decision([art]))
     assert len(own) == 1 and still == []
+    # the heading names the four kinds the rule and the seating prompt name ("depth" was missing: review, 4 Dec)
+    from mechanist import agents
+    kinds = "site, batch, depth"
+    assert own[0].startswith(f"Explanations that are not biology ({kinds}, capture), left to the checks")
+    assert f"an explanation by {kinds} or capture" in agents.SEAT_SYSTEM
+
+
+def test_a_later_row_for_one_mechanism_and_aspect_is_not_read_and_the_row_kept_says_which_reading_it_gave():
+    """A4. One write-up gave two rows for SEAT1 "involved": silent, then for. The first is kept, as before. The later
+    row used to vanish; the row kept now carries the reading each later row gave, for the stage's objection."""
+    results = {"R2": _data("R2")}
+    raw = [{"key": "SEAT1", "aspect": "involved", "reading": "silent", "text": "nothing either way", "by": "data", "ids": []},
+           {"key": "SEAT1", "aspect": "involved", "reading": "for", "text": "raised against normal", "by": "data", "ids": ["R2"]},
+           {"key": "SEAT1", "aspect": "specific", "reading": "for", "text": "above the comparator", "by": "data", "ids": ["R2"]}]
+    got = decide.check_readings(raw, "comparator", ["SEAT1"], ["R2"], results, "")
+    assert [(r["aspect"], r["reading"]) for r in got] == [("involved", "silent"), ("specific", "for")]
+    assert got[0]["unread"] == ["for"] and "unread" not in got[1]
+    # a later row that gave no reading word is "none"; one whose reading is a record is named as it was written
+    more = [*raw[:2], {"key": "SEAT1", "aspect": "involved", "text": "no word"},
+            {"key": "SEAT1", "aspect": "involved", "reading": {"value": "against"}}]
+    got = decide.check_readings(more, "comparator", ["SEAT1"], ["R2"], results, "")
+    assert got[0]["unread"] == ["for", "none", '{"value": "against"}']
+    assert '(reading given: "for", "none", "{"value": "against"}")' in decide.later_rows_words(got[0])
+
+
+def test_the_sentence_beside_an_entrys_place_says_what_its_verdict_rests_on():
+    """A8, E3. An entry argued against on a quoted passage (the bench results or a paper) keeps its place in the
+    comparison. The report used to say of every placed entry that its verdict "says only what this tissue could
+    show", which is untrue of one whose verdict stands on a passage from outside these data."""
+    base = {"kind": "alternative", "recorded": "set aside", "source": "circuits", "standing": "candidate", "because": "",
+            "tests": [], "power": "", "instead": "", "would_revive": "", "place": {"place": 2, "of": 3}}
+    es = [{**base, "id": "N01", "claim": "Weakened on a paper", "verdict": "weakened", "test_kind": "literature",
+           "quote": "Blockade of the ligand left the lesion unchanged in every patient treated."},
+          {**base, "id": "N02", "claim": "Weakened on the bench note", "verdict": "weakened", "test_kind": "bench",
+           "quote": "Blocking the receptor abolished the response."},
+          {**base, "id": "N03", "claim": "Silent in the tissue", "verdict": "not_shown", "test_kind": "indirect", "quote": ""},
+          # a verdict read down to "not shown" keeps the kind of test it named and no passage (`check_ruled_out`)
+          {**base, "id": "N04", "claim": "Read down from the bench", "verdict": "not_shown", "test_kind": "bench", "quote": ""}]
+    items = [{"id": e["id"], "claim": e["claim"], "recorded": e["recorded"], "source": e["source"]} for e in es]
+    md = "\n".join(report.ruled_out_section({"ruled_out": {"items": items, "entries": es}}))
+    paper, bench, tissue, down = (md[md.index(f"**{i}."):].split("**N0")[1] for i in ("N01", "N02", "N03", "N04"))
+    tissue_only = "The verdict here says only what this tissue could show."
+    assert "second of the 3 mechanisms compared" in paper and tissue_only not in paper
+    assert "The verdict here rests on a passage quoted from a published paper" in paper
+    assert tissue_only not in bench and "The verdict here rests on a passage quoted from the researcher's bench results" in bench
+    assert tissue_only in tissue
+    assert tissue_only in down and "rests on a passage" not in down  # no passage is kept, so none is what it rests on
+
+
+def test_a_basis_written_as_one_string_is_read_as_its_names_and_what_is_no_basis_leaves_a_reason():
+    """A6, A7. The form asks for a list of names. A PI that writes them in one string still named them; a name that
+    is no basis, and a basis written as a record, decide nothing and the record says why."""
+    readings = [{"key": "SEAT2", "aspect": "starts", "reading": "for", "by": "data", "counts": True, "reader": "timeline"}]
+
+    def pair(basis):
+        return decide.check_pair({"winner": 2, "basis": basis, "why": "w", "flip": "f"}, "SEAT1", "SEAT2", _briefs(), readings)
+    d = pair("timing, story")
+    assert d["basis"] == ["timing", "story"] and d["counts"] is True and d["dropped"] == []
+    assert pair("Timing and story")["basis"] == ["timing", "story"]
+    assert pair(["timing; story"])["basis"] == ["timing", "story"]  # the same inside a list of one
+    d = pair('["timing", "story"]')  # the list itself written as a string: its brackets and quotes are no part of a name
+    assert d["basis"] == ["timing", "story"] and d["dropped"] == []
+    d = pair("timing, probability")
+    assert d["basis"] == ["timing"] and d["dropped"] == [{"basis": "probability", "why": "not a basis"}]
+    d = pair({"timing": "R0001"})  # a record is not read for names: which of its parts names the basis is a guess
+    assert d["basis"] == [] and d["counts"] is False
+    assert [x["why"] for x in d["dropped"]] == ["not written as the form asks (a list of names)"]
+    assert "timing" in d["dropped"][0]["basis"]
+
+
+def test_the_challengers_control_is_checked_against_its_material_and_its_result_against_its_own_thread():
+    """A3, A5, E2. The result the challenger cites is its own thread's. Its positive control may be any test in the
+    material its write-up was shown, as for an advocate and a reader."""
+    held = {"R1": _lit("R1"), "R2": _data("R2"), "R3": _data("R3", "interferon response: detected in the positive tissue")}
+    raw = {"rival": "SEAT2", "observation": "x tracks y", "test": "covary", "result": "for_rival", "text": "flat", "ids": ["R2"],
+           "control": {"id": "R3", "shows": "the same score detects interferon response in positive tissue", "known_by": "R1"}}
+    keys = ["SEAT1", "SEAT2"]
+    c = decide.check_challenge(raw, "SEAT1", keys, ["R2"], held, "", had=["R2", "R1", "R3"])
+    assert (c["counts"], c["control"].get("id"), c["ids"], c["note"]) == (True, "R3", ["R2"], "")
+    c = decide.check_challenge(raw, "SEAT1", keys, ["R2"], held, "", had=["R2"])  # a control it was never shown
+    assert c["counts"] is False and "positive control" in c["note"]
+    assert "is not among the results it was shown" in c["note"] and "its own results" not in c["note"]
+    c = decide.check_challenge({**raw, "ids": ["R3"]}, "SEAT1", keys, ["R2"], held, "", had=["R2", "R1", "R3"])
+    assert c["counts"] is False and "own thread" in c["note"]  # in its material, and not a test its thread ran
+    # E10: a number in its sentences is checked against the same material. One that a result it was shown holds is
+    # kept, whichever thread ran that result; one that nothing it was shown holds goes with its sentence
+    held["R4"] = _data("R4", "receptor beta: disease 7.3, normal 0.2")
+    told = {**raw, "text": "The earlier test gave 7.3 in disease. A figure of 55.5 is in no result."}
+    c = decide.check_challenge(told, "SEAT1", keys, ["R2"], held, "", had=["R2", "R1", "R3", "R4"])
+    assert c["text"] == "The earlier test gave 7.3 in disease."
+    assert decide.check_challenge(told, "SEAT1", keys, ["R2"], held, "", had=["R2", "R1", "R3"])["text"] == ""
+
+
+def test_ids_in_one_string_or_in_lower_case_are_read_and_a_reading_word_off_the_form_is_recorded():
+    """A4. The form asks for a list of ids and for one of three words. Ids written in one string, or in lower case,
+    are still the results cited. A reading word the form does not have is kept as silent, and the row keeps the word
+    so that the stage can say it."""
+    results = {"R1": _data("R1"), "R2": _data("R2")}
+    row = {"key": "SEAT1", "aspect": "involved", "reading": "for", "text": "present", "by": "data"}
+
+    def read(**over):
+        return decide.check_readings([{**row, **over}], "comparator", ["SEAT1", "SEAT2"], ["R1", "R2"], results, "")[0]
+    assert read(ids=["R1"])["ids"] == ["R1"]
+    for ids in ("R1, R2", "r1 and r2", ["r1", "R2"], ["R1 and R2"]):
+        r = read(ids=ids)
+        assert (r["ids"], r["counts"], r["note"]) == (["R1", "R2"], True, ""), ids
+    r = read(reading="supports", ids=["R1"])
+    assert (r["reading"], r["counts"], r["wrote"]) == ("silent", False, "supports")
+    assert "does not have" in decide.off_form_words(r) and '"supports"' in decide.off_form_words(r)
+    for word in ("for", "silent", "", None, [], {}):  # a word of the form, or nothing written, is nothing to say
+        assert "wrote" not in read(reading=word, ids=["R1"]), word
+    # what is written and is no word (a record, true) is off the form as well, and the row keeps it as written
+    r = read(reading={"value": "for"}, ids=["R1"])
+    assert (r["reading"], r["counts"], r["wrote"]) == ("silent", False, '{"value": "for"}')
+    assert read(reading=True, ids=["R1"])["wrote"] == "true" and '"true"' in decide.off_form_words(read(reading=True, ids=["R1"]))
+    # a string is read for ids only when ids are all it holds: a statistic, a marker or a sentence that happens to
+    # hold "R2" cites nothing, and a range is not read as its two ends (cold review of the fixes, 7 Dec)
+    for ids in ("R2 = 0.4", "see R1", "R1-R2", "R1/80+ cells", ["R2 = 0.4"]):
+        r = read(ids=ids)
+        assert (r["ids"], r["counts"], r["note"]) == ([], False, "it cites no result of this run"), ids
+    for ids in ("[R1], [R2]", "(R1; R2)", "R1 & R2.", '"R1", "R2"', ["R1", "see R2", "R2"]):
+        assert read(ids=ids)["ids"] == ["R1", "R2"], ids
+    b = decide.check_brief({"version": "v", "steps": [], "data_for": [{"what": "raised", "ids": "r1, r2"}]},
+                           "SEAT1", ["R1", "R2"], results, "")
+    assert b["data_for"] == [{"what": "raised", "ids": ["R1", "R2"]}] and b["grounds"] == ["data_for"]
+
+
+def test_a_seated_summary_over_its_limit_says_how_many_sentences_are_not_shown():
+    """C5, Q7 (cold review of the fixes, 7 Dec). A mechanism's summary is shown to every role of the decision within
+    1,500 characters, whole sentences. The first-ranked circuit's summary ran past that in six of nine development
+    runs and lost its last sentences with nothing said, so a role took the part for the whole. The summary as seated
+    now ends with how many sentences are not shown; one that fits is as it was written."""
+    one = "A" + "b" * 97 + "."  # 99 characters: fifteen of them and their spaces are 1,499, sixteen are over
+    assert len(one) == 99
+    circs = [{"rank": 1, "title": "Long", "summary": " ".join([one] * 20)}, {"rank": 2, "title": "Short", "summary": one}]
+    entries = [{"id": "N01", "kind": "alternative", "standing": "candidate", "verdict": "not_shown", "tests": [],
+                "claim": "One of the read-out's", "because": " ".join([one] * 16)}]
+    seated, _un = decide.contenders(circs, entries, {"N01": {"same_as": 0, "rests_on": "literature"}}, cap=5)
+    assert [c["title"] for c in seated] == ["Long", "Short", "One of the read-out's"]
+    assert seated[0]["summary"] == (" ".join([one] * 15) + " [5 more sentences of this summary are not shown here for "
+                                    "want of room]")
+    assert seated[1]["summary"] == one
+    assert seated[2]["summary"] == (" ".join([one] * 15) + " [1 more sentence of this summary is not shown here for "
+                                    "want of room]")
+    # Q7: one sentence over twice the limit is cut at a word, and that is said as well
+    run_on = " ".join(["word"] * 700) + "."  # 3,500 characters with no full stop before the last
+    cut = decide.contenders([{"rank": 1, "title": "Run-on", "summary": run_on + " " + one}], [], {}, cap=5)[0][0]["summary"]
+    assert cut.endswith("word… [1 more sentence of this summary is not shown here for want of room; the last sentence "
+                        "shown of this summary is cut at a word]")
+    assert len(cut.split("…")[0]) <= 3000
+

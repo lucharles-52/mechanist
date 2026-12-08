@@ -760,6 +760,29 @@ def test_a_mechanism_the_seating_reply_left_out_is_named(projects, findings, tmp
                for o in objs)
 
 
+def test_an_entry_the_seating_reply_gives_two_rows_keeps_the_first_and_says_so(projects, findings, tmp_path):
+    """A2 (whole-branch review, 4 Dec). The reply had a second row for N02, with the id in lower case: the later row
+    was the one read and nothing was said, where a reader's later row for one mechanism and aspect is not read (A4).
+    The first row sits N02 on its own; the later one would merge it into circuit 2 and take its advocate away."""
+    seat = json.loads(_replay()["decide:seat"])
+    seat["seats"].append({"id": "n02", "same_as": 2, "rests_on": "other", "passage": ""})
+    got = agents.seat(LoggedLLM(Replay({"s": json.dumps(seat)}), tmp_path), "s", "user")
+    assert got["seats"] == {"N02": seat["seats"][0]} and got["later"] == [seat["seats"][1]]
+    r, ctx = _runner(projects, tmp_path / "run", _replay(**{"decide:seat": json.dumps(seat)}))
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["contenders"][2]["entry"] == "N02" and decision["contenders"][1]["entries"] == []
+    assert [o for o in objs if "rows for" in o] == [
+        ('The seating reply has 2 rows for N02: the first is the one read, and the one after it was not (given there: '
+         'same as "2", rests on "other").')]
+    assert decide.seating_repeats([{"id": "N03", "same_as": 0}, {"id": "n03 ", "same_as": 1, "rests_on": "bench"}]) == [
+        ('The seating reply has 3 rows for N03: the first is the one read, and the 2 after it were not (given there: '
+         'same as "0", rests on ""; same as "1", rests on "bench").')]
+    # rows that name no entry are no two rows for one entry: nothing is said of an entry "NONE"
+    seat["seats"] = seat["seats"][:1] + [{"same_as": 1, "rests_on": "other"}, {"id": "", "same_as": 2}, {"id": None}]
+    got = agents.seat(LoggedLLM(Replay({"t": json.dumps(seat)}), tmp_path / "t"), "t", "user")
+    assert "later" not in got and got["seats"]["N02"] == seat["seats"][0]
+
+
 def test_a_same_as_that_names_no_circuit_is_said(projects, findings, tmp_path):
     """A2 (second review, B C3). The reply calls N02 the same as "2 (T cell loop)": that is no number, so nothing is
     merged (a merge takes the advocate away), N02 sits beside circuit 2, and the objections say what was written."""
@@ -1209,7 +1232,7 @@ def test_a_clinician_that_read_every_mechanism_and_found_no_paper_is_told_to_the
     passage found in a paper. A clinician that read one mechanism of the three leaves the run unable to say, and the
     line says for which it gave none. With no decision the writer is shown nothing about it."""
     none = ("What was found in papers: the clinician gave a reading for every mechanism seated and quoted no passage found "
-            "in a paper, and no advocate gave a found passage as a clinical response.")
+            "in a paper, and no advocate gave a passage found in a paper as a clinical response.")
     cannot = ("What was found in papers: this run cannot say whether a response to a treatment is reported: the "
               "clinician gave no reading for ")
     seen = {}
@@ -1231,6 +1254,27 @@ def test_a_clinician_that_read_every_mechanism_and_found_no_paper_is_told_to_the
         assert said in seen["user"] and unsaid not in seen["user"], keys
     r._answer_question(ctx, CIRCS, ENTRIES, {})
     assert "What was found in papers" not in seen["user"] and "quoted no report" not in seen["user"]
+
+
+def test_the_answer_may_say_this_run_cannot_say_whether_a_response_is_reported_where_the_decision_says_it(
+        projects, findings, tmp_path, monkeypatch):
+    """Q9, A7 (whole-branch review, 4 Dec). The writer is told to say that this run cannot say whether one is
+    reported where the decision's lines say so, and the hedge check then objected to those words. They are no hedge
+    there; where the decision says that none was quoted, the same words are one."""
+    told = {"answers": [_ans("Does the loop drive it?", "The alpha loop comes first. This run cannot say whether one is "
+                             "reported.")], "whats_new": []}
+    monkeypatch.setattr(agents, "answer_question", lambda llm, tag, user, system=agents.ANSWER_SYSTEM: told)
+    hedges = "A1 hedges instead of betting on the top-ranked answer."
+    for keys, hedge in ((("SEAT1",), False), (("SEAT1", "SEAT2", "SEAT3"), True)):
+        rep = _replay(**{"decide:reading:clinician": json.dumps({"readings": [
+            {"key": k, "aspect": "clinical", "reading": "silent", "text": "no report found", "by": "literature", "ids": []}
+            for k in keys]})})
+        r, ctx = _runner(projects, tmp_path / str(len(keys)), rep)
+        decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+        assert decide.unreported(decision) is not hedge
+        _answers, _new, objs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {}, decision)
+        assert (hedges in objs) is hedge, keys
+    assert decide.unreported({}) is False and decide.unreported(None) is False  # no decision: the writer was told nothing
 
 
 def test_a_report_the_clinician_quoted_under_a_silent_reading_reaches_the_writer(projects, findings, tmp_path, monkeypatch):
@@ -1604,3 +1648,90 @@ def test_the_prompts_that_are_sent_keep_the_decided_order_and_carry_the_pis_two_
     first, revised = seen["ruled_out:answer"], seen["ruled_out:answer_revise"]
     assert "do not reorder it" in first and "must not present the one listed first as the winner" in first
     assert "do not reorder the decided mechanisms" in revised
+
+
+def _parts(head, n):
+    """n sentences that can be told apart and hold no digit: "<head> part ab ends here." """
+    return " ".join(f"{head} part {chr(97 + i // 26)}{chr(97 + i % 26)} ends here." for i in range(n))
+
+
+def test_a_text_cut_for_a_prompt_ends_at_a_sentence_and_the_prompt_says_how_many_are_missing(projects, findings, tmp_path,
+                                                                                              monkeypatch):
+    """C5, Q7. A circuit's summary and the reason a mechanism stands are cut for the seating prompt, a thread's answer
+    for its role's write-up. Each used to be cut at a character count, inside a word, with nothing said. What is
+    shown now ends at a whole sentence, and the prompt says how many sentences it does not show."""
+    import re
+    texts = {"Summary": (_parts("Summary", 40), "decide:seat", "this summary"),
+             "Reason": (_parts("Reason", 25), "decide:seat", "this reason"),
+             "Answer": (_parts("Answer", 320), "decide:brief:SEAT1", "this answer")}
+    assert len(texts["Summary"][0]) > 800 and len(texts["Reason"][0]) > 400 and len(texts["Answer"][0]) > 8000
+    circs = [{**CIRCS[0], "summary": texts["Summary"][0]}, CIRCS[1]]
+    entries = [ENTRIES[0], {**ENTRIES[1], "because": texts["Reason"][0]}]
+    rep = _replay(**{"decide:Q01": [_call("lineage_share", lineage="B cell"), _answer(texts["Answer"][0], ["R0001"])]})
+    r, ctx = _runner(projects, tmp_path, rep)
+    sent, real = {}, r.llm.backend.complete
+
+    def complete(tag, system, user, temperature=None):
+        sent.setdefault(tag, user)
+        return real(tag, system, user, temperature)
+    monkeypatch.setattr(r.llm.backend, "complete", complete)
+    r._decide(ctx, circs, entries, {}, [])
+    for head, (text, tag, what) in texts.items():
+        total, prompt = text.count(f"{head} part"), sent[tag]
+        shown = len(re.findall(rf"{head} part [a-z][a-z] ends here\.", prompt))
+        assert 0 < shown < total, (head, shown)
+        assert prompt.count(f"{head} part") == shown, f"{head}: a sentence is shown in part"
+        assert f"[{total - shown} more sentences of {what} are not shown here for want of room]" in prompt, head
+    # a text that fits is sent as it was written
+    assert "myeloid cells feed themselves" not in sent["decide:seat"] and "T cells drive it" in sent["decide:seat"]
+    assert "not shown here for want of room" not in sent["decide:brief:SEAT2"]
+
+
+def test_a_second_row_for_one_mechanism_and_aspect_in_a_write_up_is_said_in_the_objections(projects, findings, tmp_path):
+    """A4. The comparator's first write-up gave SEAT1 "involved" twice, for and then against. The first row is the
+    reading; the objections say that the later one was not read and which reading it gave."""
+    rep = _replay(**{"decide:reading:comparator": json.dumps({"readings": [
+        {"key": "SEAT1", "aspect": "involved", "reading": "for", "text": "present", "by": "data", "ids": ["R0016"]},
+        {"key": "SEAT1", "aspect": "involved", "reading": "against", "text": "absent", "by": "data", "ids": ["R0016"]}]})})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    got = [x for x in decision["readings"] if (x["reader"], x["key"], x["aspect"]) == ("comparator", "SEAT1", "involved")]
+    assert [x["reading"] for x in got] == ["for"]
+    said = [o for o in objs if o.startswith("SEAT1 comparator involved:") and "not read" in o]
+    assert len(said) == 1 and '"against"' in said[0] and "1 later row" in said[0]
+
+
+def test_the_challengers_positive_control_may_be_an_earlier_result_its_thread_cited(projects, findings, tmp_path):
+    """A3, A5, E2. The challenger's result is its own thread's (R0027). Its positive control may be a test in the
+    material its write-up is shown: here R0000, a result of an earlier stage that its thread's answer cites."""
+    from mechanist.records import ToolResult
+    old = ToolResult(id="R0000", tool="lineage_share", args={"lineage": "B cell"}, ok=True,
+                     summary="B cell share: detected in the positive tissue")
+    rep = _replay(**{
+        "decide:Q07": [_call("lineage_share", lineage="B cell"),
+                       _answer("The rival's signal is there (R0027); the same measurement detects it elsewhere (R0000).",
+                               ["R0027", "R0000"])],
+        "decide:challenge": json.dumps({"rival": "SEAT1", "observation": "o", "test": "t", "result": "for_rival",
+                                        "text": "the rival's signal is there", "ids": ["R0027"],
+                                        "control": {**CONTROL, "id": "R0000"}}),
+        # the test counts, so the leader's pair with that rival is put to the PI again (A5)
+        "decide:pair2:SEAT3:SEAT1": _pair(2, ["data_for"]), "decide:pair2:SEAT1:SEAT3": _pair(1, ["data_for"])})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, _objs = r._decide(ctx, CIRCS, ENTRIES, {"R0000": old}, [])
+    ch = decision["challenge"]
+    assert (ch["counts"], ch["control"].get("id"), ch["ids"], ch["note"]) == (True, "R0000", ["R0027"], "")
+
+
+def test_a_reading_word_the_form_does_not_have_is_said_and_ids_in_one_string_are_read(projects, findings, tmp_path):
+    """A4. "supports" is none of for, against and silent: the row is kept as silent, does not count, and an objection
+    names the word. A reading that gives its ids in one string, in lower case, cites those results and counts."""
+    rep = _replay(**{"decide:reading:comparator": json.dumps({"readings": [
+        {"key": "SEAT1", "aspect": "involved", "reading": "supports", "text": "present", "by": "data", "ids": ["R0016"]},
+        {"key": "SEAT3", "aspect": "involved", "reading": "for", "text": "present", "by": "data", "ids": "r0016"}]})})
+    r, ctx = _runner(projects, tmp_path, rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    got = {(x["key"], x["aspect"]): x for x in decision["readings"] if x["reader"] == "comparator"}
+    assert (got["SEAT1", "involved"]["reading"], got["SEAT1", "involved"]["counts"]) == ("silent", False)
+    assert (got["SEAT3", "involved"]["ids"], got["SEAT3", "involved"]["counts"]) == (["R0016"], True)
+    said = [o for o in objs if o.startswith("SEAT1 comparator involved:") and '"supports"' in o]
+    assert len(said) == 1 and "kept as silent" in said[0]

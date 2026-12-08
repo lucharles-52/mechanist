@@ -7,6 +7,7 @@ reading against a mechanism needs E2's positive control (both in investigate.py)
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 
 from mechanist import investigate as inv
@@ -15,7 +16,7 @@ BASES = ("bench", "literature", "clinical", "data_for", "data_against", "timing"
 KNOWN = ("bench", "literature", "clinical")  # a step known this way needs its passage found
 RESTS = ("bench", "question", "literature", "other")  # seating order among the read-out's mechanisms
 FINDING = "finding"  # the tool name a finding of the findings stage carries in a role's pool (A3)
-ARTIFACT = "artifact"  # an explanation that is not biology (site, batch, capture): the checks own it, it does not sit
+ARTIFACT = "artifact"  # not biology (site, batch, depth, capture): the checks own such an explanation, it does not sit
 ARTIFACT_WORDS = ("artifact", "artefact")
 READINGS = ("for", "against", "silent")
 ASPECTS = {"comparator": ("involved", "specific"), "timeline": ("starts", "maintains"), "clinician": ("clinical",)}
@@ -54,6 +55,13 @@ def _s(x, cap: int = 600) -> str:
     return t[:cap] if cap < PROSE else inv.whole(t, cap)
 
 
+def _summary(x) -> str:
+    """C5, Q7. A mechanism's summary as every role of the decision is shown it: whole sentences within 1,500
+    characters, and, where that leaves sentences out, how many are not shown (`inv.fit_said`), so that no role takes
+    the part for the whole."""
+    return inv.fit_said(_s(x, 10 ** 9), 1500, "this summary")
+
+
 def short(x, cap: int = 80) -> str:
     """Q7. A text named by its beginning, within `cap` characters: whole when it fits, otherwise cut at a word (at
     the `cap`th character when the beginning holds no space: one long word was given whole) and ending in an
@@ -78,12 +86,29 @@ def _in_text(passage, text: str) -> bool:
     return bool((text or "").strip()) and inv.basis_quote("bench", passage, [], {}, text)[0]
 
 
+_AN_ID = re.compile(r"[FR]\d+", re.IGNORECASE)
+_BETWEEN_IDS = re.compile(r"(?:[\s,;&]|\band\b)+", re.IGNORECASE)
+
+
+def _ids_in(text: str) -> list[str]:
+    """The ids written in one string, when ids are all it holds: "R0001, R0006", "r1 and r2", "[R1]; [R2]". Nothing
+    for a string that holds anything else: "R2 = 0.4" is a statistic, "F4/80+ macrophages" a marker, "see R1" a
+    sentence, and "R0001-R0006" a range whose two ends are not what it cites."""
+    toks = [x for x in (p.strip("[](){}\"'.") for p in _BETWEEN_IDS.split(text)) if x]
+    return [x.upper() for x in toks] if toks and all(_AN_ID.fullmatch(x) for x in toks) else []
+
+
 def _known_ids(ids, results: dict) -> list[str]:
+    """The results and findings of this run that a role cited and that ran, in the order given. The form asks for a
+    list of ids; ids written in one string ("R0001, R0006") or in lower case ("r0001") are still the ids cited
+    (`_ids_in`: a string is read so only when ids are all it holds). For every role that cites: an advocate's brief
+    (A3), a reader's row (A4), the challenger's result (A5)."""
     out = []
-    for i in ids if isinstance(ids, list | tuple) else []:
-        c = inv.cited_id(i, results)
-        if c and results[c].ok and c not in out:
-            out.append(c)
+    for i in ids if isinstance(ids, list | tuple) else [ids] if isinstance(ids, str) else []:
+        named = [i] if inv.cited_id(i, results) else _ids_in(i) if isinstance(i, str) else []
+        for c in (inv.cited_id(x, results) for x in named):
+            if c and results[c].ok and c not in out:
+                out.append(c)
     return out
 
 
@@ -153,6 +178,20 @@ def seating_gaps(entries: list[dict], seating) -> list[str]:
     """A2. The standing mechanisms the seating reply says nothing about (all of them when there is no reply)."""
     got = _seating(seating)
     return [e["id"] for e in eligible(entries) if _id(e["id"]) not in got]
+
+
+def seating_repeats(later: list[dict]) -> list[str]:
+    """A2. One objection for each entry the seating reply gave in more than one row. The first row is the one read
+    (`agents.seat`), as a reader's is (A4); `later` holds the rows after it, and what each gave is said."""
+    def wrote(v):  # as written: a "same as" of 0 is "0", not nothing
+        return short("" if v is None else str(v), 60)
+    by: dict[str, list[dict]] = {}
+    for x in later:
+        by.setdefault(_id(x.get("id")), []).append(x)
+    return [(f"The seating reply has {len(rows) + 1} rows for {eid}: the first is the one read, and "
+             f"{'the one after it was' if len(rows) == 1 else f'the {len(rows)} after it were'} not (given there: "
+             + "; ".join(f'same as "{wrote(x.get("same_as"))}", rests on "{wrote(x.get("rests_on"))}"'
+                         for x in rows) + ").") for eid, rows in by.items()]
 
 
 def seating_unread(entries: list[dict], seating, circs: list[dict]) -> list[tuple[str, str]]:
@@ -290,7 +329,7 @@ def contenders(circs: list[dict], entries: list[dict], seating: dict, cap: int, 
     if ties is None:
         ties = bench_ties([], seating, circs, entries, lab)[0]
     seated = [{"key": "", "source": "circuit", "rank": c.get("rank"), "entry": "", "title": _s(c.get("title"), 300),
-               "summary": _s(c.get("summary"), 1500), "rests_on": "", "entries": [],
+               "summary": _summary(c.get("summary")), "rests_on": "", "entries": [],
                "tied": list(ties.get(_circuit(c.get("rank"))) or [])} for c in circs or []]
     by_rank = {_circuit(c["rank"]): c for c in seated}
     by_id, extra, out = _seating(seating), [], []
@@ -313,7 +352,7 @@ def contenders(circs: list[dict], entries: list[dict], seating: dict, cap: int, 
             same["tied"] = _once(same["tied"] + mine)  # a merged mechanism passes its tie to its circuit
             continue
         extra.append({"key": "", "source": "readout", "rank": None, "entry": e["id"], "title": _s(e.get("claim"), 300),
-                      "summary": _s(e.get("because"), 1500), "rests_on": "bench" if mine else rests,
+                      "summary": _summary(e.get("because")), "rests_on": "bench" if mine else rests,
                       "entries": [e["id"]], "tied": mine})
     extra.sort(key=lambda c: RESTS.index(c["rests_on"]))
     room = max(0, cap - len(seated))
@@ -336,8 +375,8 @@ def _control(control, pool, results: dict, lab: str) -> tuple[dict, str]:
     call that failed detected nothing, and a retrieved paper measured nothing here. What says the signal acts there
     is the bench note, a paper, or another result that ran. Returns the control as checked, or ({}, why not)."""
     got, why = inv.valid_control(control, _tests(pool, results), lab)
-    if not got:
-        return {}, why
+    if not got:  # `pool` is the material the role was shown (A3), which is wider than its own thread's results
+        return {}, why.replace("is not among its own results", "is not among the results it was shown")
     cid, known = got["id"], got["known_by"]
     if not results[cid].ok:
         return {}, f"its positive control {cid} did not run (the call failed), so it detected nothing"
@@ -370,6 +409,7 @@ def not_heard_words(key: str, asked: int) -> str:
 
 
 SAID_KNOWN = "said to be known ({}), but "  # A3: how the note of a step begins whose passage was not found
+NO_PASSAGE = "no passage found: "  # A4: how the note of a reading begins whose passage was not found
 
 
 def check_brief(raw, key: str, pool, results: dict, lab: str = "") -> dict:
@@ -472,9 +512,12 @@ def says(scope) -> bool:
 
 
 def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: str = "") -> list[dict]:
-    """A4. A reader's readings, one per mechanism and aspect (the first is kept). A reading counts in a decision
-    when it rests on a found passage (bench, literature, clinical) or on results of this run; a reading AGAINST from
-    these data counts only with a valid positive control (E2). A reading that does not count is kept, with why.
+    """A4. A reader's readings, one per mechanism and aspect: the first is kept, and it carries the reading each later
+    row for the same mechanism and aspect gave ("unread"), so that the stage can say they were not read
+    (`later_rows_words`). A reading counts in a decision when it rests on a found passage (bench, literature,
+    clinical) or on results of this run; a reading AGAINST from these data counts only with a valid positive control
+    (E2). A reading that does not count is kept, with why. A reading word the form does not have is kept as "silent",
+    and the row keeps the word ("wrote") so that the stage can say it (`off_form_words`).
     A passage quoted beside a reading that does not rest on it (a reading of "silent", or a reading on these data;
     whatever ground the row names or leaves out; one text or a list) is looked up as well and kept beside the
     reading ("aside": the passage as found, the ground it gives, or why it was not found, and the results the row
@@ -483,20 +526,22 @@ def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: 
     result leaves open ("scope", `_scope`: with what it gave and code did not keep). It moves nothing either: a
     reading without it counts all the same, and the PI is not shown it; the decision writes it out for first place
     (`rests_on`)."""
-    out, seen = [], set()
+    out, seen = [], {}
     for r in _list(raw):
         key = _seat(r.get("key"), keys) if isinstance(r, dict) else ""
-        if not key or _word(r.get("aspect")) not in ASPECTS[reader] or (key, _word(r.get("aspect"))) in seen:
+        if not key or _word(r.get("aspect")) not in ASPECTS[reader]:
             continue
-        seen.add((key, _word(r.get("aspect"))))
-        reading = _word(r.get("reading"))
-        reading = reading if reading in READINGS else "silent"
+        if (key, _word(r.get("aspect"))) in seen:  # the first row is the reading; a later one is not read, and is said
+            seen[(key, _word(r.get("aspect")))].setdefault("unread", []).append(_wrote(r.get("reading")) or "none")
+            continue
+        wrote = _wrote(r.get("reading"))
+        reading = wrote if wrote in READINGS else "silent"
         by, note, passage, control, aside, scope = _word(r.get("by")), "", "", {}, {}, {}
         ids = _known_ids(r.get("ids"), results)
         counts = reading != "silent"
         if by in KNOWN and counts:
             counts, why, passage, ground = _passage(by, r.get("passage"), ids, pool, results, lab)
-            by, note = (ground, "") if counts else (by, f"no passage found: {why}")
+            by, note = (ground, "") if counts else (by, f"{NO_PASSAGE}{why}")
             if counts and by == "bench":  # E12: only where the passage is in the note
                 scope = _scope(r.get("scope"), lab, results)
         elif isinstance(r.get("passage"), str | list) and inv.quoted_passage(r["passage"]):
@@ -515,8 +560,36 @@ def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: 
         out.append({"reader": reader, "key": key, "aspect": _word(r.get("aspect")), "reading": reading,
                     "text": _said(r.get("text"), _hay(list(pool) + ids, results, lab), results, 800), "by": by,
                     "passage": passage, "ids": ids, "control": control, "counts": counts, "note": note,
-                    **({"aside": aside} if aside else {}), **({"scope": scope} if scope else {})})
+                    **({"aside": aside} if aside else {}), **({"scope": scope} if scope else {}),
+                    **({"wrote": wrote} if wrote and wrote not in READINGS else {})})
+        seen[(key, out[-1]["aspect"])] = out[-1]
     return out
+
+
+def _wrote(v) -> str:
+    """A4. A reading as it was written: its word; for what is written and is no word (a record, true or false), the
+    value itself, so that the stage can say it. "" where nothing was written (no value, an empty text, list or
+    record)."""
+    w = _word(v)
+    if w or v is None or isinstance(v, str) or (not v and not isinstance(v, bool)):
+        return w
+    return short(json.dumps(v, ensure_ascii=False, default=str), 60)
+
+
+def later_rows_words(x: dict) -> str:
+    """A4. The objection for the rows of one write-up that came after the first for one mechanism and aspect: how
+    many were not read and which reading each gave. `x` is the row kept (`check_readings`)."""
+    n = len(x["unread"])
+    given = ", ".join(f'"{w}"' for w in x["unread"])
+    return (f"{x['key']} {x['reader']} {x['aspect']}: {n} later row{'' if n == 1 else 's'} for this mechanism and "
+            f"aspect in the same write-up {'was' if n == 1 else 'were'} not read (reading given: {given}); the first "
+            f"row, \"{x['reading']}\", is the one kept.")
+
+
+def off_form_words(x: dict) -> str:
+    """A4. The objection for a row whose reading word the form does not have. `x` is the row as kept."""
+    return (f"{x['key']} {x['reader']} {x['aspect']}: the reading was written as \"{x['wrote']}\", which the form does "
+            f"not have (for, against, silent); it is kept as silent and does not count.")
 
 
 def quotes(draws: list[list[dict]]) -> list[dict]:
@@ -527,8 +600,9 @@ def quotes(draws: list[list[dict]]) -> list[dict]:
     that does not rest on it ("aside"), likewise, with the results the row cited; a reading for or against on these
     data that cites no result of this run. A row can give two (a reading on these data that cites nothing, and the
     passage beside it). "passage" is "" and "why" says why where nothing was found. The same record from several
-    write-ups is kept once, with the write-up it first came from ("draw", counted from 1)."""
-    out, seen = [], set()
+    write-ups is kept once, with the write-up it first came from ("draw", counted from 1) and every aspect it was
+    given under ("aspects": a reader's question of the mechanism, which `rests_on` needs, E12)."""
+    out, seen = [], {}
     for n, rows in enumerate(draws or [], 1):
         for r in rows or []:
             aimed, a, recs = r.get("reading") in ("for", "against"), r.get("aside") or {}, []
@@ -542,10 +616,12 @@ def quotes(draws: list[list[dict]]) -> list[dict]:
             for by, passage, why, ids in recs:
                 k = (r.get("reader"), r.get("key"), r.get("reading"), by, passage, why)
                 if k not in seen:
-                    seen.add(k)
-                    out.append({"reader": r.get("reader"), "key": r.get("key"), "reading": r.get("reading"), "by": by,
-                                "passage": passage, "why": why, "text": r.get("text") or "", "ids": list(ids or []),
-                                "draw": n})
+                    seen[k] = {"reader": r.get("reader"), "key": r.get("key"), "reading": r.get("reading"), "by": by,
+                               "passage": passage, "why": why, "text": r.get("text") or "", "ids": list(ids or []),
+                               "draw": n, "aspects": []}
+                    out.append(seen[k])
+                if r.get("aspect") and r["aspect"] not in seen[k]["aspects"]:
+                    seen[k]["aspects"].append(r["aspect"])
     return out
 
 
@@ -585,10 +661,14 @@ def missing_readings(readings: list[dict], reader: str, keys: list[str]) -> list
     return [f"{k} {a}" for k in keys for a in ASPECTS[reader] if (k, a) not in got]
 
 
-def check_challenge(raw, leader: str, keys: list[str], pool, results: dict, lab: str = "") -> dict:
-    """A5, E11. The challenger's test of the leader. A result needs a result of its own thread (a test run now, in
-    these data; a paper is not one) and a positive control (E2), whichever way it went: the test sets two mechanisms
-    against each other, so a result for one of them lowers the other. Without both it is kept and moves nothing."""
+def check_challenge(raw, leader: str, keys: list[str], pool, results: dict, lab: str = "", had=None) -> dict:
+    """A5, E11. The challenger's test of the leader. A result needs a result of its own thread (`pool`: a test run
+    now, in these data; a paper is not one) and a positive control (E2), whichever way it went: the test sets two
+    mechanisms against each other, so a result for one of them lowers the other. Without both it is kept and moves
+    nothing. The control, and the numbers its sentences may give, are checked against the material its write-up was
+    shown (`had`, A3: its thread's results and the earlier ones its answer cites), as an advocate's and a reader's
+    are; when no material is given, against its thread's results."""
+    had = list(pool) if had is None else list(had)
     unread = not isinstance(raw, dict)
     raw = {} if unread else raw
     rival = _seat(raw.get("rival"), [k for k in keys if k != leader])
@@ -601,14 +681,14 @@ def check_challenge(raw, leader: str, keys: list[str], pool, results: dict, lab:
     if counts and not ids:
         counts, note = False, "it cites no result of its own thread"
     elif counts:
-        control, why = _control(raw.get("control"), pool, results, lab)
+        control, why = _control(raw.get("control"), had, results, lab)
         counts = bool(control)
         if not counts:
             note = (f"a result against the leader needs a positive control: {why}" if result == "against_leader" else
                     f"a result in favour of one mechanism lowers the other, so it needs a positive control: {why}")
     elif not rival:  # L4: an unreadable write-up named nobody because it said nothing; that is said as what it was
         note = "the challenger's write-up could not be read" if unread else "it names no rival among the mechanisms heard"
-    hay = _hay(list(pool), results, lab)
+    hay = _hay(had, results, lab)
     return {"leader": leader, "rival": rival, "observation": _said(raw.get("observation"), hay, results, 600),
             "test": _said(raw.get("test"), hay, results, 600), "result": result,
             "text": _said(raw.get("text"), hay, results, 1000), "ids": ids, "control": control, "counts": counts,
@@ -713,6 +793,27 @@ def choice(x) -> str:
     return m.group(1) if m else ""
 
 
+OFF_FORM = "not written as the form asks (a list of names)"  # A6: a basis given as a record or a list within the list
+_NAMES = re.compile(r"[,;/+&|\n]|\band\b", re.IGNORECASE)
+
+
+def _bases(x) -> list[str]:
+    """A6, A7. The bases a PI named, as written: the form asks for a list of names, and names written in one string
+    ("data_for, story", "timing and story", or the list itself written as a string) are still the names (a choice
+    written off the form is still a choice).
+    A record or a list in place of a name is not read for names, since which of its parts names the basis would be a
+    guess: it is returned as its text, which begins with a bracket and is no basis."""
+    out = []
+    for v in x if isinstance(x, list) else [x]:
+        if isinstance(v, dict | list | tuple):
+            out.append(short(json.dumps(v, ensure_ascii=False, default=str), 60))
+        elif v and isinstance(v, str):
+            out += [w for w in (_word(part.strip(" []\"'")) for part in _NAMES.split(v)) if w]  # '["bench", "story"]'
+        elif v and not isinstance(v, bool):
+            out.append(_word(v))
+    return out
+
+
 def check_pair(raw, a: str, b: str, briefs: dict, readings: list[dict], challenge: dict | None = None,
                src: str | None = None, known=(), tied: dict | None = None) -> dict:
     """A6. One pair as the PI decided it, a in the first seat: the winner, and the bases that hold. A reply with no
@@ -733,9 +834,9 @@ def check_pair(raw, a: str, b: str, briefs: dict, readings: list[dict], challeng
     winner = {"1": a, "2": b}.get(choice(raw.get("winner")), "")
     loser = b if winner == a else a
     kept, dropped = [], []
-    named = raw.get("basis") if isinstance(raw.get("basis"), list) else [raw.get("basis")]
-    for x in dict.fromkeys(_word(x) for x in named if x):
-        if x not in BASES or not winner:
+    for x in dict.fromkeys(_bases(raw.get("basis"))) if winner else ():
+        if x not in BASES:  # said in the record: a name off the list, or a basis that is no name
+            dropped.append({"basis": x, "why": OFF_FORM if x.startswith(("{", "[")) else "not a basis"})
             continue
         why = _has(x, winner, loser, briefs, readings, challenge, tied)
         if why:
@@ -1090,8 +1191,9 @@ def rests_on(decision: dict, nm=str, on=str, say=str) -> list[str]:
     not as against the mechanism: A4, E6). Per reader one reading: one for the first before one against the second
     before one of the third kind, and of several the first that keeps a statement (`says`), else the first with a
     statement that was not kept. And that no reader read the note so, when the basis came from the tie at seating or
-    from the first's advocate's brief alone. A decision saved without its readings says nothing of the readers. [] where the decision states no first place: no order, nothing confirmed, or the top two
-    not separated."""
+    from the first's advocate's brief alone; or, where a reader did and its passage was not found, that its reading
+    does not count. A decision saved without its readings says nothing of the readers. [] where the decision states
+    no first place: no order, nothing confirmed, or the top two not separated."""
     d = decision or {}
     own, ruled = first_named(d)
     if not own and not ruled:
@@ -1146,7 +1248,24 @@ def rests_on(decision: dict, nm=str, on=str, say=str) -> list[str]:
             out.append(f"{reader[0].upper()}{reader[1:]} read the bench result "
                        + (f"against {nm(y)}" if against else "for it") + " and did not say what it leaves open.")
     if not read:
-        out.append(f"No reader read the bench result for it or against {nm(y)}, so none said what it leaves open.")
+        # a reader that read the note so, with a passage that was not found or with none, gave a reading, which does
+        # not count. In any write-up: the pooled readings keep the first row where none counts, which can be another
+        # write-up's "silent", so what the reader gave as known in each is read as well (`quotes`, with the aspects)
+        def aimed(key, reading, aspects):  # for the first, or against the second other than as shared ("specific")
+            return (key == x and reading == "for") or (
+                key == y and reading == "against" and set(aspects) - {"specific"})
+        gave = [(r.get("reader"), r.get("key"), r.get("reading"), [r.get("aspect")]) for r in d.get("readings") or []
+                if r.get("by") == "bench" and not r.get("counts") and str(r.get("note") or "").startswith(NO_PASSAGE)]
+        gave += [(q.get("reader"), q.get("key"), q.get("reading"), q.get("aspects") or [])
+                 for q in d.get("quoted") or []
+                 if q.get("by") == "bench" and not q.get("passage") and str(q.get("why") or "").startswith(NO_PASSAGE)]
+        lost = list(dict.fromkeys(READER_WORDS.get(who or "", who or "a reader") for who, key, reading, aspects in gave
+                                  if aimed(key, reading, aspects)))
+        if lost:
+            out.append(f"No reading of the bench result for it or against {nm(y)} counts: {' and '.join(lost)} gave "
+                       "one, with no passage that is found in the lab results. None said what the result leaves open.")
+        else:
+            out.append(f"No reader read the bench result for it or against {nm(y)}, so none said what it leaves open.")
     return out
 
 
@@ -1171,6 +1290,7 @@ def ruled_objections(decisions: list[dict], confirm: list[dict] | None = None, o
 
 
 FOUND = "What was found in papers"  # Q9: the heading claims no response; the writer reads the passage
+CANNOT_SAY = "this run cannot say whether a response to a treatment is reported"
 NO_REASON = "none is left (it gave none, or the checks kept none of its sentences)."  # E11: of the PI's reason, its "flip"
 _PAPER = ("literature", "clinical")  # a passage found in a paper; the bench note is a dish or a mouse, no patient
 
@@ -1256,9 +1376,16 @@ def reported_lines(decision: dict, nm=str, say=str) -> list[str]:
                   "reports patients with this disease responding to a treatment is read from the passage):")] + lines
                 + ([f"This list may be incomplete: {'; '.join(why)}."] if why else []))
     if why:
-        return [f"{FOUND}: this run cannot say whether a response to a treatment is reported: {'; '.join(why)}."]
+        return [f"{FOUND}: {CANNOT_SAY}: {'; '.join(why)}."]
     return [(f"{FOUND}: the clinician gave a reading for every mechanism seated and quoted no passage found in a paper, and "
-             "no advocate gave a found passage as a clinical response.")]
+             "no advocate gave a passage found in a paper as a clinical response.")]
+
+
+def unreported(decision: dict) -> bool:
+    """Q9. Whether the decision's lines on what was found in papers say that this run cannot say whether a response
+    to a treatment is reported. The answer's writer is then told to say so, and only then are those words no hedge
+    (`inv.check_question_answers`). False when no decision was made: the writer is shown no such line."""
+    return bool(decision) and any(CANNOT_SAY in line for line in reported_lines(decision))
 
 
 def asked_again(decision: dict, a: str, b: str) -> bool:
