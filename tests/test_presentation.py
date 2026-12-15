@@ -265,7 +265,7 @@ PROSE = "The stromal loop comes first. Blockade stopped it in culture. The myelo
 
 def test_a_text_written_as_a_list_of_sentences_is_read_as_prose():
     """Q7. One revised answer came back with its texts as lists of sentences; 24 were shown as bracketed lists."""
-    a = _answer(answer=SAID, why_first=SAID, against=SAID, kill=SAID, cheapest_test=SAID, why=[{"text": SAID, "ids": []}],
+    a = _answer(answer=SAID, why_first=SAID, against=SAID, kill=SAID, cheapest_test=SAID, why=[{"text": SAID, "ids": ["R0001"]}],
                 runners_up=[{"answer": SAID, "why_lower": SAID, "splits": SAID}],
                 contrast=[{"measure": "Ligand alpha", "disease": "raised", "comparator": "low", "normal": "low", "plain": SAID}],
                 checked=[{"what": SAID, "result": SAID, "ids": ["R0001"]}])
@@ -309,12 +309,12 @@ def test_a_dropped_sentence_leaves_no_piece_of_itself_behind():
     material lacks left its first words in the text that was shown."""
     cited = "Alpha is 2.1 in the disease. Smith et al. (2020) reported 9.9 elsewhere."
     kept = "Alpha is 2.1 in the disease."
-    a = _answer(why_first=cited, against=cited, why=[{"text": cited, "ids": []}],
+    a = _answer(why_first=cited, against=cited, why=[{"text": cited, "ids": ["R0001"]}],
                 checked=[{"what": "alpha by group", "result": cited, "ids": ["R0001"]}])
     w = {"claim": "Alpha marks the disease", "kind": "positive", "expected": cited, "observed": cited, "so": cited}
     out, new, _objs = inv.check_question_answers({"answers": [a], "whats_new": [w]}, "Alpha: 2.1", {"R0001"})
     assert out[0]["why_first"] == kept and out[0]["against"] == kept
-    assert out[0]["why"] == [{"text": kept, "ids": []}] and out[0]["checked"][0]["result"] == kept
+    assert out[0]["why"] == [{"text": kept, "ids": ["R0001"]}] and out[0]["checked"][0]["result"] == kept
     assert [new[0][k] for k in ("expected", "observed", "so")] == [kept] * 3
 
 

@@ -19,7 +19,7 @@ from mechanist.investigate import LITERATURE_TOOLS, normalize_id
 from mechanist.llm import LoggedLLM, RefusalError, parse_json, stopped_reply
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v52"
+PROMPT_VERSION = "v53"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -1528,9 +1528,9 @@ The dry-lab tests have run. For each test, read its question's answer and the re
 - "control": for a test that went against a circuit, its positive control with "id", "shows" and "known_by" (a result
   in which the same measurement detects the response where it is expected, and how we know the signal acts there,
   independently of that result), or {{}} when there is none;
-- "bears_on": for each circuit the test bears on, "supports", "against" or "neutral", with one line why. "against"
-  needs a control: without one, a test against a link is "neutral" for that circuit, with the reason it could not
-  decide (code reads it so). A test that supports one circuit and not another is the most useful kind: it splits them.
+- "bears_on": assess only the circuits actually tested. Give "supports", "against" or "neutral" with one line why.
+  Use "neutral" for a measured but uninformative result. For "against", provide the positive control above.
+  A missing or invalid control makes the negative inconclusive and prevents it from splitting a pair.
 {NEGATIVE_EVIDENCE}
 Reply with JSON only: {{"readout": [{{"test": T id, "finding": str, "verdict": str, "strength": str,
 "weak_because": str, "control": {{"id": str, "shows": str, "known_by": str}}, "bears_on": [{{"circuit": int,
@@ -1668,7 +1668,7 @@ Reply with JSON only: {{"answers": [{{"question": str, "answer": str, "why_first
 "kind": str, "novelty": str, "why_new": str, "expected": str, "observed": str, "so": str, "contrast": [...],
 "kill": str, "cheapest_test": str, "checks": [str], "tests": [str], "ids": [ids]}}]}}"""
 
-ANSWER_REVISE_SYSTEM = f"""You are the team's PI. You wrote the answers and the findings below, then the checks and tests
+ANSWER_REVISE_SYSTEM = """You are the team's PI. You wrote the answers and the findings below, then the checks and tests
 you named were run on this study's data (results follow, with their R ids). Revise in the light of them and return the
 same JSON with every field. Keep the opening brief. Say which new result changed or preserved the call and how
 it changes the next step. Keep an actual source in each reason's "ids" (F, R or a supplied LAB note). Respect a tie.
@@ -1694,8 +1694,8 @@ it changes the next step. Keep an actual source in each reason's "ids" (F, R or 
   "against" as a limit of the call ("not shown in this tissue"), not as a second call beside it. Only a check against
   the answer that shows a positive control can lower it, as the rule on re-ranking above says. Do not call the
   mechanism established, proven or firm on a bench result.
-Numbers must come from the material or the results (code drops any that do not). {{"answers": [...], "whats_new": [...]}}
-with the fields of the first pass plus "checked": [{{"what": str, "result": str, "ids": [ids]}}]. JSON only."""
+Numbers must come from the material or the results (code drops any that do not). {"answers": [...], "whats_new": [...]}
+with the fields of the first pass plus "checked": [{"what": str, "result": str, "ids": [ids]}]. JSON only."""
 
 ANSWER_REVISE_USER = """YOUR FIRST PASS (JSON):
 {first}
@@ -2134,8 +2134,8 @@ an edge may raise it; when that test is weak, the note says what kind (e.g. corr
 has now settled (a test "not run", a step "not shown", a source "not excluded"), rewrite the summary so it states the
 result instead; keep everything else as it was, and use only numbers from the tests' findings. Do not add or remove
 edges, and do not change titles. Re-rank the circuits where the tests justify it, in "order" (the current ranks, best
-first): a circuit may move above another only when a test supports it and not the other, or a test with a positive
-control went against the other and not against it (code checks every swap); leave "order" empty to keep the ranking.
+first). A swap needs one test that assessed both and favored the one moving up. Missing evidence and a negative
+without a positive control cannot split a pair. Code checks each swap. Leave "order" empty to keep the ranking.
 {NEGATIVE_EVIDENCE}
 Reply with JSON only: {{"circuits": [{{"rank": int, "summary": str ("" to keep it), "edges": [{{"index": int (1-based
 position in the circuit's edges), "status": str, "note": str, "tests": [T ids]}}]}}], "order": [int] (current ranks,

@@ -108,6 +108,7 @@ def test_a_dry_lab_test_against_a_circuit_needs_a_positive_control():
     out, objs = inv.check_drylab_summary(items, tests, {"Q9": q}, RESULTS, {1, 2})
     assert [b["outcome"] for b in out[0]["bears_on"]] == ["neutral", "supports"] and out[0]["control"] == {}
     assert any("no positive control" in o for o in objs)
+    assert not inv.splitting_tests(out) and not inv.regrade_order([2, 1], CIRCUITS, out)[0]
     out, _ = inv.check_drylab_summary([{**items[0], "control": {**CTL, "known_by": "R0002"}}], tests, {"Q9": q},
                                       RESULTS, {1, 2})
     assert out[0]["bears_on"][0]["outcome"] == "neutral"  # circular control

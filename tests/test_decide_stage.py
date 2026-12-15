@@ -1169,7 +1169,7 @@ def test_a_number_from_the_researchers_lab_results_may_stand_in_the_answer(proje
     seen, made = "Blocking the receptor cut the response by 87.5 percent.", "It fell by 91.25 percent in the lesion."
     monkeypatch.setattr(agents, "answer_question", lambda llm, tag, user, system=agents.ANSWER_SYSTEM: {
         "answers": [{**_ans("Does the loop drive it?", "The alpha loop drives it."), "against": f"{seen} {made}",
-                     "why": [{"text": seen, "ids": []}, {"text": made, "ids": []}]}], "whats_new": []})
+                     "why": [{"text": seen, "ids": ["LAB"]}, {"text": made, "ids": ["LAB"]}]}], "whats_new": []})
     answers, _new, objs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {})
     assert [w["text"] for w in answers[0]["why"]] == [seen] and answers[0]["against"] == seen
     assert "A1: a reason dropped, its numbers are not in the material." in objs
@@ -1184,7 +1184,7 @@ def test_digits_inside_a_name_in_the_lab_results_state_no_number_for_the_answer(
     seen, made = "Blocking the receptor cut the response by 87.5 percent after 96 hours.", "It fell by 45 percent in 17 lesions."
     monkeypatch.setattr(agents, "answer_question", lambda llm, tag, user, system=agents.ANSWER_SYSTEM: {
         "answers": [{**_ans("Does the loop drive it?", "The alpha loop drives it."), "against": f"{seen} {made}",
-                     "why": [{"text": seen, "ids": []}, {"text": made, "ids": []}]}], "whats_new": []})
+                     "why": [{"text": seen, "ids": ["LAB"]}, {"text": made, "ids": ["LAB"]}]}], "whats_new": []})
     answers, _new, objs, _checked = r._answer_question(ctx, CIRCS, ENTRIES, {})
     assert [w["text"] for w in answers[0]["why"]] == [seen] and answers[0]["against"] == seen
     assert "A1: a reason dropped, its numbers are not in the material." in objs
@@ -1859,3 +1859,32 @@ def test_a_reading_word_the_form_does_not_have_is_said_and_ids_in_one_string_are
     assert (got["SEAT3", "involved"]["ids"], got["SEAT3", "involved"]["counts"]) == (["R0016"], True)
     said = [o for o in objs if o.startswith("SEAT1 comparator involved:") and '"supports"' in o]
     assert len(said) == 1 and "kept as silent" in said[0]
+
+
+def test_answer_with_no_rejections_uses_linked_observations_and_prior_work(projects, findings, tmp_path, monkeypatch):
+    from mechanist.records import ToolResult
+
+    runner, ctx = _runner(projects, tmp_path, _replay(), lab_results="")
+    measured = ToolResult(id="R0010", ok=True, tool="lineage_share", args={}, summary="Group A 14%, group B 8%.")
+    paper = ToolResult(id="R0011", ok=True, tool="literature_search", args={},
+                       summary="PMID 1234. The response followed the signal.")
+    ctx["circuits"] = {"results": [measured.model_dump()]}
+    ctx["novelty"] = {"results": [paper.model_dump()], "circuits": [{"rank": 1, "closest_prior": [
+        {"id": paper.id, "pmid": "1234", "quote": "The response followed the signal."}]}]}
+    runner._agenda = lambda ctx: ([{**CIRCS[0], "edges": [{"ids": [measured.id]}]}], [])
+    runner.stage = lambda name, deps, fn: fn()
+
+    def answer(llm, tag, user):
+        assert "[R0010] Group A 14%, group B 8%." in user
+        assert "[R0011] PMID 1234: The response followed the signal." in user
+        return {"answers": [{"answer": "A leads.", "why": [
+            {"text": "Group A reached 14%.", "ids": [measured.id]},
+            {"text": "The response followed the signal.", "ids": [paper.id]},
+            {"text": "The study found 14%.", "ids": [paper.id]},
+            {"text": "The lab confirmed this.", "ids": ["LAB"]}]}]}
+
+    monkeypatch.setattr(agents, "answer_question", answer)
+    out = runner._s_ruled_out(ctx)
+    assert out["items"] == []
+    assert [w["ids"] for w in out["answers"][0]["why"]] == [[measured.id], [paper.id]]
+    assert sum("reason dropped" in o for o in out["objections"]) == 2

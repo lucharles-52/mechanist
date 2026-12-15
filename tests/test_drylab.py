@@ -144,7 +144,8 @@ def test_an_edge_raised_on_weak_tests_says_what_they_were():
 
 
 def test_tests_that_split_circuits_are_found():
-    readout = [{"test": "T01", "bears_on": [{"circuit": 1, "outcome": "supports"}, {"circuit": 2, "outcome": "against"}]},
+    readout = [{"test": "T01", "control": {"id": "R0001"},
+                "bears_on": [{"circuit": 1, "outcome": "supports"}, {"circuit": 2, "outcome": "against"}]},
                {"test": "T02", "bears_on": [{"circuit": 1, "outcome": "supports"}, {"circuit": 2, "outcome": "supports"}]},
                {"test": "T03", "bears_on": [{"circuit": 1, "outcome": "supports"}]}]
     assert inv.splitting_tests(readout) == {"T01"}

@@ -2966,7 +2966,7 @@ def test_the_writer_is_told_what_a_bench_first_place_leaves_open_and_never_to_ca
     from mechanist import agents
     answer, revise = " ".join(agents.ANSWER_SYSTEM.split()), " ".join(agents.ANSWER_REVISE_SYSTEM.split())
     block = " ".join(agents.DECISION_BLOCK.split())
-    for said in (('Where your top answer rests on the researcher\'s LAB RESULTS: say in "why", as one of its three '
+    for said in (('Where your top answer rests on the researcher\'s LAB RESULTS: say in "why", as one of its '
                   "reasons, what was seen and in what system (the species, the tissue or cell, the model), as the lab "
                   "results give it"),
                  "a part of the system they do not state you give as not stated, never filled in from what is usual",
@@ -3000,7 +3000,7 @@ def test_the_writer_is_told_what_a_bench_first_place_leaves_open_and_never_to_ca
                   "passage it read"),
                  ("The count of askings says that the comparison came out the same each time it was asked, not that the "
                   "mechanism is right: give it as a count, never as proof or as certainty"),
-                 ('the committed call for that part says in "why", as one of its three reasons, what was seen and in what '
+                 ('the committed call for that part says in "why", as one of its reasons, what was seen and in what '
                   'system, and in "against" what that does not show in this disease, in plain sentences from that line'),
                  ('its "kill" is the result that would overturn the call, from what the decision says would make the PI '
                   "choose the other mechanism"),

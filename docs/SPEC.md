@@ -617,6 +617,10 @@ apart everywhere, on the page as well.
   `n_case`, `n_reference` and the unit. [code: findings; prompt elsewhere]
 - **D3. Judge a signal per sending cell type,** with how abundant those cells are. A whole-tissue total answers a
   different question. [prompt]
+- **D4. A change of rank needs a comparison.** For each pair that changes order, the same test must
+  explicitly assess both explanations and favor the one moving up. Omitted or conflicting calls and
+  negatives without a valid positive control do not separate a pair. A measured neutral result can
+  distinguish the alternatives when the other one is supported. The stopping rule uses the same test.
 
 ## C. Circuits and explanations
 
@@ -1203,8 +1207,7 @@ The `pi-ready` skill is the checklist for these rules.
   `decide.reported_lines` in `decide.decision_text`; no code check of the answer: the treatment is free text]
 - **Q10. The answer says what its first call rests on and what that leaves open.** (25 Nov 2026, with E12.) Where the
   mechanism placed first rests on the researcher's bench result, the part of the answer that gives the committed call
-  says in plain sentences: what was seen and in what system ("why", as one of its three reasons: the form keeps
-  three); what that does not show in this disease ("against"); and the result that would overturn the call ("kill",
+  gives the observation and its system in plain words in "why" (up to three reasons), what that does not show in this disease ("against"); and the result that would overturn the call ("kill",
   R1), from what the decision says would make the PI choose the other mechanism. It still commits: that mechanism
   leads, and the runner-up is named with the test that separates the two. It does not call the mechanism established,
   proven or firm on the bench result or on the count of askings, which it gives as a count. Where this run's data do
@@ -1233,6 +1236,17 @@ The `pi-ready` skill is the checklist for these rules.
   (0 to 3 uses of the four together in each of the eight answers of 24 Nov that have an order), so whether the three
   things are said is read by a person. The answer's number check is the shared one, which passes a number whose digits
   occur inside a longer one of its source (E12, limit 3). Not yet run on a study (E12, limits).]
+
+- **Q11. Trace a call to the evidence.** A submitted question still gets an answer pass when no alternative
+  was rejected. The PI should lead with a working explanation or an explicit tie, the observation that matters
+  most, relevant retrieved evidence, and the next comparison with opposing predictions. Retain the full audit
+  trail. A standalone non-answer is withheld. If revision fails, flag a retained earlier answer as predating
+  the checks. A reason requires a resolvable source from the answer material. Its numbers must occur in its
+  cited observations, results or supplied lab note. These checks establish provenance, not semantic entailment.
+- **Q12. Keep checks inspectable.** Reserve result identifiers through therapy and novelty. Keep the measurements
+  behind an answer check alongside its summary. Identical copies may share an identifier. Conflicting copies
+  stop reuse. For legacy pages, disambiguate different stages and leave the ambiguous bare reference unbound.
+  [15 Dec 2026. See tests/test_scientific_decisions.py and tests/test_evidence_policy.py.]
 
 ## I. Inputs
 

@@ -19,6 +19,7 @@ import base64
 import html
 import json
 import re
+import warnings
 from pathlib import Path
 
 from mechanist import agents, cellfig
@@ -65,12 +66,30 @@ def load_run(run: Path) -> tuple[dict, dict]:
                 continue
     from mechanist import investigate as inv
     inv.apply_regrade(ctx)  # the page shows the circuits as the dry-lab tests left them
-    for v in ctx.values():
-        if isinstance(v, dict):
-            for k in ("results", "final_results"):
-                for r in v.get(k) or []:
-                    if isinstance(r, dict) and r.get("id"):
-                        results.setdefault(r["id"], r)
+    # Historical runs can reuse an R id for different sources. Never bind a bare citation by file order.
+    records: dict[str, dict[str, dict]] = {}
+    for stage, v in ctx.items():
+        if not isinstance(v, dict):
+            continue
+        for k in ("results", "final_results"):
+            for r in v.get(k) or []:
+                if not isinstance(r, dict) or not r.get("id"):
+                    continue
+                rid = r["id"]
+                if records.setdefault(rid, {}).setdefault(stage, r) != r:
+                    raise ValueError(f"Conflicting records for {rid} in {stage}")
+    for rid, copies in records.items():
+        first = next(iter(copies.values()))
+        if all(r == first for r in copies.values()):
+            results[rid] = first
+            continue
+        warnings.warn(f"Ambiguous citation {rid} in {', '.join(copies)}. Only qualified records are available.",
+                      RuntimeWarning, stacklevel=2)
+        for stage, record in copies.items():
+            qualified = f"{stage}:{rid}"
+            if qualified in records or qualified in results:
+                raise ValueError(f"Conflicting records for {qualified}")
+            results[qualified] = {**record, "id": qualified}
     return ctx, results
 
 

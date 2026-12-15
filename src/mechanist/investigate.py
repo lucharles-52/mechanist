@@ -1014,8 +1014,7 @@ def synthesis_ranking(syn) -> tuple:
 
 def splitting_tests(readout: list[dict]) -> set[str]:
     """Dry-lab tests that split circuits: they bear on two or more circuits with different outcomes."""
-    return {a["test"] for a in readout or []
-            if len({b.get("outcome") for b in a.get("bears_on") or []}) > 1 and len(a.get("bears_on") or []) > 1}
+    return {a["test"] for a in readout or [] if len(set(_ranked_outcomes(a).values())) > 1}
 
 
 UPSTREAM_WORDS = re.compile(r"\b(induc\w*|drives?|why do|why does|what makes|upstream|source of)\b", re.IGNORECASE)
@@ -2502,11 +2501,14 @@ def check_drylab_summary(items: list, tests: list[dict], questions: dict, result
             except (TypeError, ValueError, AttributeError):
                 continue
             o = str(b.get("outcome") or "").strip().lower()
-            if r in ranks and o == "against" and not control:  # no positive control: the test could not decide
+            uncontrolled = o == "against" and not control
+            if r in ranks and uncontrolled:  # no positive control: the test could not decide
                 objs.append(f"{t['id']}: 'against' circuit {r}, but {why}; read as neutral (agents.EVIDENCE_POLICY).")
                 o = "neutral"
             if r in ranks and o in ("supports", "against", "neutral"):
                 bears.append({"circuit": r, "outcome": o, "why": str(b.get("why") or "")})
+                if uncontrolled:
+                    bears[-1]["uncontrolled"] = True  # display as neutral, but it cannot decide a comparison
         verdict = str(x.get("verdict") or "").strip().lower()
         strength = str(x.get("strength") or "").strip().lower()
         weak = str(x.get("weak_because") or "").strip().lower().replace(" ", "_")
@@ -2674,14 +2676,28 @@ def check_regrade(ans: dict, circuits: list[dict], readout: list[dict]) -> tuple
     return out, changes, objs
 
 
-def _outcome(test: dict, rank: int) -> str | None:
-    return next((b["outcome"] for b in test.get("bears_on") or [] if b.get("circuit") == rank), None)
+def _ranked_outcomes(test: dict) -> dict[int, int]:
+    """Score only explicit, consistent readings of this test. Absence is not a neutral result."""
+    scores = {"supports": 1, "neutral": 0}
+    if test.get("control"):
+        scores["against"] = -1
+    calls: dict[int, set[int | None]] = {}
+    for b in test.get("bears_on") or []:
+        rank = b.get("circuit")
+        if isinstance(rank, int):
+            score = None if b.get("uncontrolled") else scores.get(b.get("outcome"))
+            calls.setdefault(rank, set()).add(score)
+    ranked = {}
+    for rank, values in calls.items():
+        if len(values) == 1 and None not in values:
+            ranked[rank] = next(iter(values))
+    return ranked
 
 
 def regrade_order(order, circuits: list[dict], readout: list[dict]) -> tuple[dict[int, int], list[dict], list[str]]:
     """The analyst's new order of the circuits (old ranks, best first), accepted only where the tests justify every
-    swap: a circuit moves above another only when some test supports it and not the other, or a test with a positive
-    control went against the other and not against it. This is how a controlled negative, or a test that splits two
+    swap: the same test must have assessed both circuits and favored the one that moves up.
+    A negative needs a positive control. This is how a controlled negative, or a test that splits two
     circuits, changes the ranking that the experiments, treatments, novelty and the answer read. Returns ({old rank:
     new rank} or {} when the order stands, the moves as change records, objections)."""
     ranks = [int(c.get("rank") or 0) for c in circuits]
@@ -2695,13 +2711,12 @@ def regrade_order(order, circuits: list[dict], readout: list[dict]) -> tuple[dic
         return {}, [], [f"The new order {order} does not list every circuit once; the order stands."]
     pos = {r: i for i, r in enumerate(order)}
     why: dict[int, set[str]] = {}
+    comparisons = [(t["test"], _ranked_outcomes(t)) for t in readout]
     for a in ranks:
         for b in ranks:
             if not (a > b and pos[a] < pos[b]):  # a was below b and now sits above it
                 continue
-            ok = [t["test"] for t in readout
-                  if (_outcome(t, a) == "supports" and _outcome(t, b) != "supports")
-                  or (_outcome(t, b) == "against" and t.get("control") and _outcome(t, a) != "against")]
+            ok = [name for name, scores in comparisons if a in scores and b in scores and scores[a] > scores[b]]
             if not ok:
                 return {}, [], [(f"Circuit {a} cannot move above circuit {b}: no test supports {a} and not {b}, and no "
                                  f"controlled test went against {b} and not {a}; the order stands.")]
@@ -2979,6 +2994,19 @@ def _checked(rows, src: str, known: set[str]) -> list[dict]:
 KINDS = ("positive", "negative", "exploratory")
 
 
+# A qualification beside a call is useful. Only exclude standalone non-answers here.
+_BARE_HEDGE = re.compile(
+    r"(?:(?:the |these |our |this )?(?:data|evidence|study|run|results?|we|i|it) (?:are |is )?)?"
+    r"(?:(?:cannot|can't|can not) (?:say|tell|determine|be determined)|"
+    r"(?:(?:it is |it's )?(?:unclear|undetermined|unknown|inconclusive|impossible to tell))|"
+    r"insufficient(?: data| evidence)?(?: to (?:say|tell|decide|determine))?|no conclusion(?: can be drawn)?)"
+    r"[.!?]*", re.IGNORECASE)
+
+
+def _bare_hedge(answer: dict) -> bool:
+    return bool(_BARE_HEDGE.fullmatch(" ".join(as_text(answer.get("answer")).split())))
+
+
 def usable_answers(reply) -> list[dict]:
     """The answers of a reply that can be shown: each a record with an answer that is not blank."""
     reply = reply if isinstance(reply, dict) else {"answers": reply or []}
@@ -3030,7 +3058,8 @@ def revised_reply(first, revised, checked: list[str]) -> tuple[dict, list[str]]:
     left out); a new finding it no longer lists is not shown. Each of these is an objection that names the checks
     (their results are not in a first-pass answer)."""
     ids = ", ".join(checked)
-    was, now = usable_answers(first), usable_answers(revised)
+    was = [a for a in usable_answers(first) if not _bare_hedge(a)]
+    now = [a for a in usable_answers(revised) if not _bare_hedge(a)]
     if not now:  # said, not silent: the answer shown was written before these results existed
         return first, [("The answer was not revised: the revision after its checks held no answer that can be shown. "
                         f"The answer shown was written before the checks ran, and their results are not in it ({ids}).")]
@@ -3054,13 +3083,39 @@ def revised_reply(first, revised, checked: list[str]) -> tuple[dict, list[str]]:
     return {**revised, "answers": now + left}, objs
 
 
-def check_question_answers(reply, src: str, known: set[str], first_open: bool = False, unreported: bool = False
-                           ) -> tuple[list[dict], list[dict], list[str]]:
+def _reason(w, known: set[str], src: str, sources: dict[str, str] | None) -> tuple[str, list[str], str]:
+    """Keep sentences with resolvable citations and numbers from those sources, including on revision."""
+    w = w if isinstance(w, dict) else {"text": str(w)}
+    refs = w.get("ids") or []
+    if isinstance(refs, str):
+        refs = re.split(r"[\s,;]+", refs)
+    structured = refs if isinstance(refs, list) else []
+    kept, ids, error = [], [], ""
+    for sentence in sentences(w.get("text")):
+        if unknown_ids(sentence, known):
+            error = "an inline citation cannot be resolved"
+            continue
+        named = [*structured, *_CITED.findall(sentence)]
+        resolved = [i for name in named if (i := cited_id(name, known)) and (sources is None or i in sources)]
+        if not resolved:
+            error = "no cited source can be verified"
+            continue
+        material = src if sources is None else " ".join(sources[i] for i in resolved)
+        if set(_numbers(sentence)) - set(_numbers(material)):
+            error = "its numbers are not in the material"
+            continue
+        ids.extend(resolved)
+        kept.append(sentence)
+    return " ".join(kept), list(dict.fromkeys(ids)), error
+
+
+def check_question_answers(reply, src: str, known: set[str], first_open: bool = False, unreported: bool = False,
+                           sources: dict[str, str] | None = None) -> tuple[list[dict], list[dict], list[str]]:
     """The submitter's question answered, and what is new: each answer keeps its top-ranked bet, why it ranks first,
     the runners-up (live hypotheses, each with the test that splits it from the top), reasons whose numbers the
     material carries and whose ids exist, the evidence against, what would prove it wrong, the cheapest test and a
     contrast with the comparator and normal skin. A hedge ("the data cannot say") in place of a bet, and an answer with
-    no runner-up, are objected to; with `first_open` (the decision left first place unsettled, A7) the words "first
+    no runner-up, are objected to. Standalone non-answers are withheld. With `first_open` (the decision left first place unsettled, A7) the words "first
     place remains open" report the decision and are no hedge; with `unreported` (the decision's lines say that this
     run cannot say whether a response to a treatment is reported, Q9) neither are the words that say so. Sentences
     citing ids the run lacks are dropped.
@@ -3070,14 +3125,12 @@ def check_question_answers(reply, src: str, known: set[str], first_open: bool = 
     for i, a in enumerate(usable_answers(reply), 1):
         why = []
         for w in a.get("why") or []:
-            w = w if isinstance(w, dict) else {"text": str(w), "ids": []}
-            text = " ".join(t for t in sentences(w.get("text"))
-                            if not [n for n in _numbers(t) if n not in src] and not unknown_ids(t, known))
-            ids = [x for x in (normalize_id(y) for y in w.get("ids") or []) if x in known]
+            text, ids, error = _reason(w, known, src, sources)
             if text:
                 why.append({"text": text, "ids": ids})
-            elif w.get("text"):
-                objs.append(f"A{i}: a reason dropped, its numbers are not in the material.")
+            if error:
+                part = "part of a reason" if text else "a reason"
+                objs.append(f"A{i}: {part} dropped, {error}.")
         full = re.sub(r"\s+", " ", as_text(a["answer"])).strip()
         ans, lost, cut = fit(full, 1000)  # Q7: whole sentences only (a cut at 600 characters ended answers mid-sentence)
         if lost or cut:
@@ -3086,7 +3139,8 @@ def check_question_answers(reply, src: str, known: set[str], first_open: bool = 
                 + ([f"its last {lost} sentence{'s are' if lost > 1 else ' is'} not shown"] if lost else [])) + ".")
         # the answer as it was written: a hedge in a sentence left out is still a hedge
         told = _UNREPORTED.sub("", full) if unreported else full
-        if HEDGE.search(_FIRST_OPEN.sub("", told) if first_open else told):
+        bare = _bare_hedge(a)
+        if bare or HEDGE.search(_FIRST_OPEN.sub("", told) if first_open else told):
             objs.append(f"A{i} hedges instead of betting on the top-ranked answer.")
         keep, short = fitter()
         question, why_first = keep("the question", a.get("question"), 300), keep(
@@ -3098,6 +3152,8 @@ def check_question_answers(reply, src: str, known: set[str], first_open: bool = 
                                           if isinstance(r, dict) and as_text(r.get("answer")).strip()), 1) if n <= 2]
         if not runners:
             objs.append(f"A{i} names no runner-up: rank the alternatives and the test that splits them.")
+        if bare:
+            continue
         out.append({"id": f"A{i}", "question": question, "answer": ans, "why_first": why_first, "runners_up": runners,
                     "why": why[:3], "against": keep("what argues against it", _plain(a.get("against"), src), 1200),
                     "kill": keep("what would overturn it", a.get("kill"), 500),

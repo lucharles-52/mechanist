@@ -1993,12 +1993,20 @@ class Runner:
         return circs, inv.missing_links(circs, exhausted, leads)
 
     def _prior_results(self, ctx) -> list[ToolResult]:
-        out = []
+        """Include every completed downstream search before allocating the next R id.
+
+        The chase carries earlier thread results. Repeated copies are safe only if identical.
+        """
+        by_id: dict[str, ToolResult] = {}
         for name, key in (("dossier", "results"), ("check", "results"), ("chase", "results"), ("linkage", "results"),
                           ("revise", "final_results"), ("circuits", "results"), ("refine", "results"),
-                          ("drylab", "results"), ("experiment", "results"), ("ruled_out", "results")):
-            out += [ToolResult.model_validate(r) for r in (ctx.get(name) or {}).get(key, []) or []]
-        return out
+                          ("drylab", "results"), ("experiment", "results"), ("therapy", "results"),
+                          ("novelty", "results"), ("ruled_out", "results")):
+            for record in (ctx.get(name) or {}).get(key) or []:
+                result = ToolResult.model_validate(record)
+                if by_id.setdefault(result.id, result) != result:
+                    raise ValueError(f"Conflicting records for {result.id} at {name}. Resolve before reusing this run.")
+        return list(by_id.values())
 
     def _bench_text(self, ctx) -> str:
         """In a version (docs/VERSIONS.md): what came back from the bench and the scientists, and how it was read."""
@@ -2290,7 +2298,11 @@ class Runner:
             prior_qs += [Question.model_validate(q) for q in (ctx.get("drylab") or {}).get("questions") or []]
             prior = self._prior_results(ctx)
             if not items:
-                return {"items": [], "entries": [], "questions": [], "results": [], "objections": []}
+                # No rejection needs a thread. A supplied question still needs a verdict and its checks.
+                if not self._question_text(ctx):
+                    return {"items": [], "entries": [], "questions": [], "results": [], "objections": []}
+                out = self.decide_and_answer(ctx, circs, [], {r.id: r for r in prior}, [], decide_on=len(circs) >= 2)
+                return {"items": [], "questions": [], **out}
             seeds = [{"kind": "function" if it["kind"] == "role" else "relation",
                       "text": agents.RULED_OUT_ASK.format(claim=it["claim"], recorded=it["recorded"], source=it["source"],
                                                           reason=it["reason"] or "(none given)",
@@ -2313,7 +2325,8 @@ class Runner:
             return {"items": items, "entries": out["entries"], "decision": out["decision"], "answers": out["answers"],
                     "whats_new": out["whats_new"], "questions": new_qs, "results": new_res + out["results"],
                     "objections": [o.text for o in objs] + robjs + out["objections"]}
-        return self.stage("ruled_out", [d for d in ("circuits", "drylab") if d in ctx], fn)
+        inputs = ("circuits", "refine", "drylab", "experiment", "therapy", "novelty")
+        return self.stage("ruled_out", [d for d in inputs if d in ctx], fn)
 
     def decide_and_answer(self, ctx, circs: list[dict], entries: list[dict], every: dict, ro_qs: list[Question],
                           decide_on: bool = True) -> dict:
@@ -2735,11 +2748,44 @@ class Runner:
         cited |= decide.cited_ids(decision or {})  # the results the decision's roles cite; their sentences are no source
         _ds, fs, _c = self._findings(ctx, self.cfg.investigate_digest)
         fby = {f.id: f for f in fs}
+        # Supply the actual observations even if no rejection or role cited them. Keep retrieved papers
+        # separate from observations and limit the space they take from the decision.
+        linked = [i for c in circs for e in c.get("edges") or [] for i in e.get("ids") or []]
+        linked += [i for c in nv.get("claims") or [] if isinstance(c, dict) for i in c.get("evidence_ids") or []]
+        observations = []
+        for i in dict.fromkeys(linked):
+            if len(observations) == 12:
+                break
+            if i in fby:
+                text = digest_line(fby[i])
+            elif i in every and every[i].ok and every[i].tool not in inv.LITERATURE_TOOLS:
+                text = every[i].summary
+            else:
+                continue
+            observations.append(f"[{i}] {agents.clip(text, 500)}")
+            cited.add(i)
+        papers = []
+        for c in nv.get("circuits") or []:
+            for paper in c.get("closest_prior") or []:
+                i = paper.get("id")
+                if i in every and every[i].ok and paper.get("quote") and len(papers) < 4:
+                    papers.append(f"Circuit {c.get('rank')} [{i}] PMID {paper.get('pmid')}: "
+                                  + agents.clip(paper["quote"], 400))
+                    cited.add(i)
+        if observations:
+            user += "\n\nLinked observations:\n" + "\n".join(observations)
+        if papers:
+            user += "\n\nRetrieved literature (prior work only):\n" + "\n".join(papers)
         # A7: the decision's own counts are a source; Q10: so are the numbers the researcher's bench note states, which
         # the answer restates (its numbers as whole numbers, not its text: "CD45" states no 45, and "24h" states 24)
         src = " ".join([circ, roles, neg, novelty, decide.own_counts(decision or {}), *sorted(decide.stated(self.cfg.lab_results))]
                        + [every[i].summary for i in cited if i in every] + [digest_line(fby[i]) for i in cited if i in fby])
         known = inv.known_ids({f.id for f in fs}, list(every.values()))
+        sources = {i: every[i].summary for i in cited if i in every and every[i].ok}
+        sources.update({i: digest_line(fby[i]) for i in cited if i in fby})
+        if (self.cfg.lab_results or "").strip():
+            known.add("LAB")
+            sources["LAB"] = " ".join(sorted(decide.stated(self.cfg.lab_results)))
         first = agents.answer_question(self.llm, "ruled_out:answer", user)
         checked, cobjs = self._run_answer_checks(ctx, first, every)
         reply = first
@@ -2754,10 +2800,12 @@ class Runner:
                 system=agents.ANSWER_REVISE_SYSTEM)
             reply, robjs = inv.revised_reply(first, revised, [r.id for r in checked])  # A7: only what can be shown
             cobjs = cobjs + robjs
-            src += " " + rtext
+            src += " " + " ".join(r.summary for r in checked if r.ok)
             known |= {r.id for r in checked if r.ok}
+            sources.update({r.id: r.summary for r in checked if r.ok})
         answers, new, objs = inv.check_question_answers(  # A7, Q9: words the decision asks for are no hedge there
-            reply, src, known, first_open=decide.first_unsettled(decision), unreported=decide.unreported(decision))
+            reply, src, known, first_open=decide.first_unsettled(decision), unreported=decide.unreported(decision),
+            sources=sources)
         if dlost:
             cobjs = cobjs + [(f"The decision was too long for the answer's prompt: its last {dlost} line"
                               f"{' was' if dlost == 1 else 's were'} not shown to the answer's writer.")]
@@ -2788,9 +2836,9 @@ class Runner:
             seeds = [{"kind": "relation", "text": t, "cells": [], "new_approach": "a test the answer named, run now",
                       "why": "run before the answer is shown"} for t in tests[: self.MAX_TESTS]]
             prior = list(every.values()) + out
-            qs, res, tobjs = self._thread_loop(ctx, list(prior_qs), prior, 1, len(seeds), "answer analyst",
+            seen = {r.id for r in prior}  # _thread_loop appends to the list it receives
+            qs, res, tobjs = self._thread_loop(ctx, list(prior_qs), list(prior), 1, len(seeds), "answer analyst",
                                                "answer_checks", seeds, hyps=None)
-            seen = {r.id for r in prior}
             out += [r for r in res if r.id not in seen]
             nxt = max([int(r.id[1:]) for r in prior + out if r.id[1:].isdigit()] + [0]) + 1
             for k, q in enumerate(qs[len(prior_qs):]):  # each test's answer, as a result the revision can read and cite
@@ -3040,8 +3088,7 @@ class Runner:
             ledger = final or (ctx.get("chase") or {}).get("model") or (ctx.get("synthesize") or {}).get("synthesis") or {}
             exps = [e for e in (ctx.get("experiment") or {}).get("experiments") or [] if isinstance(e, dict)]
             tb = self.toolbox(fs)
-            prior = self._prior_results(ctx) + [ToolResult.model_validate(r)
-                                                for r in (ctx.get("therapy") or {}).get("results", []) or []]
+            prior = self._prior_results(ctx)
             start = max([int(r.id[1:]) for r in prior if r.id[1:].isdigit()] + [0]) + 1
             results: list[ToolResult] = []
             execute, catalog = self._restricted(tb, NOVELTY_TOOLS, results, start)

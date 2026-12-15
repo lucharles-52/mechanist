@@ -242,7 +242,13 @@ STAGE_VERSIONS.update({
     "chase": 8, "linkage": 4, "revise": 5, "circuits": 8, "refine": 6,
     "drylab": 7, "experiment": 6, "therapy": 5, "novelty": 5, "ruled_out": 33,
 })
-SITE_VERSION = 7  # 7: tissue comparisons, figure layer, language checks and decision display.
+STAGE_VERSIONS.update({
+    # 2026-12-15. Only a matched test can change rank. Preserve answer-check data and resolve sources before
+    # publishing reasons.
+    "drylab": 8, "ruled_out": 34,
+})
+SITE_VERSION = 8  # 8: distinguish legacy result collisions instead of resolving by file order.
+# 7: tissue comparisons, figure layer, language checks and decision display.
 # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 
 # Stages up to the circuits make them; the dry-lab stage regrades them. A change to any of these needs review.
