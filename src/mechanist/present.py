@@ -81,13 +81,24 @@ def panel_data(results: dict) -> dict[tuple[str, str, str], dict]:
         d = r.get("data")
         if not (r.get("ok", True) and isinstance(d, dict)):
             continue
-        for g, by in d.items():
-            if not isinstance(by, dict):
-                continue
-            for lin, vals in by.items():
-                if isinstance(vals, dict) and vals and all(v is None or isinstance(v, (int, float)) for v in vals.values()):
-                    out[(rid, g, lin)] = vals
+        parts = d["by_tissue"].values() if isinstance(d.get("by_tissue"), dict) else [d]  # SPEC I4
+        for part in parts:
+            for g, by in (part if isinstance(part, dict) else {}).items():
+                if not isinstance(by, dict):
+                    continue
+                for lin, vals in by.items():
+                    if isinstance(vals, dict) and vals and all(v is None or isinstance(v, (int, float)) for v in vals.values()):
+                        out[(rid, g, lin)] = {**out.get((rid, g, lin), {}), **vals}  # tissues' samples side by side
     return out
+
+
+def tissue_of(vals: dict, orders: dict) -> tuple:
+    """(tissue, its ordered groups) for per-sample values: the tissue whose disease samples were measured, so a
+    comparison never reaches into another tissue (SPEC I4). orders: tissue -> [(group, samples)], disease first."""
+    def n(t):
+        return sum(vals.get(x) is not None for x in orders[t][0][1]) if orders[t] else 0
+    t = max(orders, key=n)
+    return t, orders[t]
 
 
 def holds_in(vals: dict, gs: list[tuple[str, list[str]]]) -> list[str]:
@@ -397,7 +408,9 @@ document.querySelectorAll("[data-panels]").forEach(el=>{const ps=JSON.parse(el.d
 
 
 def esc(x) -> str:
-    return html.escape(str(x if x is not None else ""))
+    """Escaped text; a passage the humanizer gate fixed (PLAIN) shows in its fixed form."""
+    x = str(x if x is not None else "")
+    return html.escape(PLAIN.get(x.strip(), x) if PLAIN else x)
 
 
 def _icon(cell: str) -> str:
@@ -922,7 +935,7 @@ def _alt_table(alts: list[dict]) -> str:
         rows += (f'<tr><td><b>{esc(_short_title(alt.get("title"), 80))}</b><br><span class="small">'
                  f'{esc(_sentences(alt.get("summary"), 1)[0])}</span>{lists}</td>'
                  f'<td class="c"><span class="badge{" warn" if "low" in conf else ""}" title="{esc(conf)}">'
-                 f'{esc((conf[:24] + "…") if len(conf) > 26 else (conf or "—"))}</span></td>'
+                 f'{esc((conf[:24] + "…") if len(conf) > 26 else (conf or "none"))}</span></td>'
                  f"<td>{_balance(len(pro), len(con))}</td></tr>")
     return ('<div class="tablewrap"><table><tr><th>Explanation</th><th class="c">Confidence</th>'
             f'<th>Evidence for / against</th></tr>{rows}</table></div>')
@@ -1127,8 +1140,8 @@ def _confirm_html(ex: dict) -> str:
         rows += (f'<tr><td>{"".join(f"<span class=gene>{esc(g)}</span> " for g in e.get("confirms") or [])}</td>'
                  f'<td><b>{esc(e.get("title"))}</b><br><span class="small">{esc(e.get("readout"))} · '
                  f'{esc(e.get("model"))}</span></td><td><span class="badge">{esc(e.get("setting") or e.get("tier") or "")}'
-                 f'</span></td><td class="small">{say(e.get("caveat")) or "—"}</td>'
-                 f'<td class="small">{_precedent_html(e.get("precedent") or []) or "—"}</td></tr>')
+                 f'</span></td><td class="small">{say(e.get("caveat")) or "none"}</td>'
+                 f'<td class="small">{_precedent_html(e.get("precedent") or []) or "none"}</td></tr>')
     if not rows:
         return ""
     miss = ex.get("unconfirmed") or []
@@ -1177,8 +1190,8 @@ def _therapy_html(th: dict, short: dict, limit: int | None = None, strategy: str
                  f'{esc(", ".join(h.get("actions") or []))}{"" if h.get("blocks") else " (not a blocker)"}</span></td>'
                  f'<td>{"".join(f"<span class=badge>{r}</span>" for r in h.get("circuits") or [])}{rob}</td>'
                  f'<td>{safety or "<span class=small>no warning listed</span>"}</td>'
-                 f'<td>{"".join(f"<span class=badge>{r}</span>" for r in h.get("fails_under") or []) or "—"}</td>'
-                 f'<td>{_mchips(h.get("depends_on") or [], warn=True) or "—"}</td></tr>')
+                 f'<td>{"".join(f"<span class=badge>{r}</span>" for r in h.get("fails_under") or []) or "none"}</td>'
+                 f'<td>{_mchips(h.get("depends_on") or [], warn=True) or "none"}</td></tr>')
     return ('<div class="tablewrap"><table><tr><th>#</th><th>Drug and target</th><th>Evidence</th><th>Acts in circuits '
             '(robustness)</th><th>Safety flags</th><th>Should fail under</th><th>Test first</th></tr>'
             f'{rows}</table></div>')
@@ -1447,7 +1460,7 @@ def render_treatments(run: Path, tabs: list[tuple[str, str, bool]], study: str, 
                if r.get("tool") == "gene_drugs" and r.get("ok")}
     trows = "".join(
         f"<tr><td><span class='gene'>{esc(t['gene'])}</span></td><td>{''.join(f'<span class=badge>{r}</span>' for r in t['circuits'])}</td>"
-        f"<td class='c'>{t['support']}</td><td>{_mchips(t.get('untested') or [], warn=True) or '—'}</td>"
+        f"<td class='c'>{t['support']}</td><td>{_mchips(t.get("untested") or [], warn=True) or "none"}</td>"
         f"<td class='small'>{esc(', '.join(d['drug'].title() for d in (lookups.get(t['gene']) or {}).get('drugs', [])[:5]) or 'none listed')}</td></tr>"
         for t in targets)
     crows = "".join(
@@ -1594,6 +1607,44 @@ def plain_pass(out: Path, texts: list[str], llm=None, batch_chars: int = 3500, s
             if str(t or "").strip() and done.get(key(str(t).strip()), {}).get("ok")}
 
 
+def _humanizer_gate(out: Path, texts: list[str], llm=None) -> dict[str, str]:
+    """The charles-humanizer gate on this page's prose (9 Dec 2026): two fix rounds (agents.HUMANIZE_FIX_SYSTEM) for
+    passages the plain rewrite left with a strong finding, then the mechanical hygiene pass on every text. Fixes are
+    cached in out/humanizer_gate.json; the verdict goes to out/humanizer_report.json. Returns {text: shown text}."""
+    import hashlib
+
+    from mechanist import charles_check
+    from mechanist.llm import LLMConfig, LoggedLLM, make_backend
+    key = lambda t: hashlib.sha256(t.encode()).hexdigest()[:20]  # noqa: E731
+    orig = list(dict.fromkeys(str(t or "").strip() for t in texts if str(t or "").strip()))
+    cur = {t: PLAIN.get(t, t) for t in orig}
+    path = out / "humanizer_gate.json"
+    cache: dict = json.loads(path.read_text()) if path.exists() else {}
+    for o in orig:
+        if key(cur[o]) in cache:
+            cur[o] = cache[key(cur[o])]
+    for _round in range(2):
+        pairs = [(o, cur[o]) for o in orig if len(o) >= 40 and charles_check.strong_all(cur[o])]
+        if not pairs:
+            break
+        if llm is None:
+            (out / "humanize_calls").mkdir(parents=True, exist_ok=True)
+            llm = LoggedLLM(make_backend(LLMConfig(backend="anthropic", model="sonnet", external_ok=True, effort="",
+                                                   max_tokens=16000)), out / "humanize_calls")
+        fixed = charles_check.fix_pass(pairs, llm, agents.HUMANIZE_FIX_SYSTEM, lambda o, n: not plain_check(o, n))
+        for o, n in fixed.items():
+            cache[key(cur[o])] = n
+            cur[o] = n
+        path.write_text(json.dumps(cache, indent=1, ensure_ascii=False))
+    shown = {o: charles_check.hygiene(cur[o]) for o in orig}
+    rep = charles_check.check_document(list(shown.values()))
+    rep["other_strong"] = sum(1 for t in shown.values() if charles_check.strong_all(t))
+    (out / "humanizer_report.json").write_text(json.dumps(rep, indent=1, ensure_ascii=False))
+    print(f"interpretation prose: charles-humanizer check {'passes' if rep['passes'] and not rep['other_strong'] else 'FAILS'}"
+          f" ({rep['failing_passages']} humanizer, {rep['other_strong']} with any strong finding, of {len(orig)})")
+    return {o: t for o, t in shown.items() if t != o}
+
+
 def _plain_page(page: dict, plain: dict[str, str]) -> dict:
     """A copy of the short page with its prose in the plain rewrite (headings, ids and panels untouched)."""
     p = json.loads(json.dumps(page))
@@ -1636,7 +1687,11 @@ def build(run: Path, out: Path, tabs: list[tuple[str, str]] | None = None, study
     PLAIN.clear()
     if plain:
         ctx, _ = load_run(run)
-        PLAIN.update(plain_pass(out, _page_texts(built["page"]) + _run_texts(ctx)))
+        texts = _page_texts(built["page"]) + _run_texts(ctx)
+        PLAIN.update(plain_pass(out, texts))
+        from mechanist import charles_check  # every authored string the pages may print, not only the plain-pass ones
+        stages = {k: ctx.get(k) for k in ("circuits", "therapy", "experiment", "synthesize", "revise", "drylab")}
+        PLAIN.update(_humanizer_gate(out, texts + charles_check.authored_strings(stages), llm))
         built = {**built, "page": _plain_page(built["page"], PLAIN)}
     ctx_all, _ = load_run(run)
     has_ex = any("tests" in e for e in (ctx_all.get("experiment") or {}).get("experiments") or [])
@@ -1657,4 +1712,7 @@ def build(run: Path, out: Path, tabs: list[tuple[str, str]] | None = None, study
             (out / fname).write_text(render(run, tabs_m, study, sub, shorts))
         elif (out / fname).exists():
             (out / fname).unlink()
+    from mechanist import charles_check  # the humanizer's mechanical pass on every page written here (9 Dec 2026)
+    for f in out.glob("*.html"):
+        f.write_text(charles_check.hygiene_html(f.read_text()))
     return built

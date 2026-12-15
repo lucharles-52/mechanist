@@ -61,6 +61,7 @@ class Finding(BaseModel):
     caveats: list[str] = []
     labels: list[str] = []  # descriptive context (contrast pattern, curated gene role, drivers); not caveats
     priority: float = 0.0  # ranking for the LLM digest only
+    tissue: str | None = None  # SPEC I4: which tissue of a several-tissue run; None in a one-tissue run
 
 
 class Step(BaseModel):

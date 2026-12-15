@@ -54,21 +54,43 @@ cells of one aggregate, a cell and its own niche), controlling one for the other
 tested: a link that vanishes under such a control is not shown absent."""
 
 
+def _question_block(dataset: Dataset) -> str:
+    return (f"THE SUBMITTER'S QUESTION, in their own words. Address it directly and say plainly where the data cannot "
+            f"answer it. It can be loosely worded: the data decide what is answerable, and the strongest mechanism "
+            f"the data show is still reported even when it lies outside the question.\n{dataset.question}\n\n"
+            ) if dataset.question else ""
+
+
 def build_context(dataset: Dataset, digest: list[Finding], chance: dict[str, float]) -> str:
     groups = "; ".join(f"{g}: {len(s)} samples ({', '.join(s)})" for g, s in dataset.groups.items())
     caveats = "\n".join(f"- {c}" for c in dataset.caveats)
     cells = sorted({f.cell_type for f in digest} | {f.target_cell_type for f in digest if f.target_cell_type})
     ch = "; ".join(f"{k}: ~{v} expected by chance" for k, v in chance.items()) or "n/a"
     lines = "\n".join(digest_line(f) for f in digest)
-    question = (f"THE SUBMITTER'S QUESTION, in their own words. Address it directly and say plainly where the data cannot "
-                f"answer it. It can be loosely worded: the data decide what is answerable, and the strongest mechanism "
-                f"the data show is still reported even when it lies outside the question.\n{dataset.question}\n\n"
-                ) if dataset.question else ""
-    return (f"{question}Study {dataset.study}. Groups: {groups}. Reference group: {dataset.reference_group}.\n"
+    return (f"{_question_block(dataset)}Study {dataset.study}. Groups: {groups}. Reference group: {dataset.reference_group}.\n"
             f"Data limits:\n{caveats}\n"
             f"Full per-sample separations across all scanned genes ({ch}).\n"
             f"Cell types: {', '.join(cells)}\n\n"
             f"Findings (id | kind | contrast | cell(s) | feature | direction | statistics | n | flags):\n{lines}")
+
+
+TISSUES_RULE = """THIS RUN COVERS SEVERAL TISSUES OF THE SAME PATIENTS' DISEASE: {names}. Each tissue has its own groups and
+its own reference, and every finding and tool result was made within one tissue (tagged [tissue]); a difference is
+only ever between groups of the same tissue. Reason across tissues: one mechanism can start in one tissue and act in
+another (a blood cell state that the lesion recruits, a circulating signal that a tissue answers). When you cite
+evidence, say which tissue it comes from: start each reason, test or piece of evidence you write with its tissue in
+brackets ([skin], [blood], ...; [both] when it holds in each). Never compare a group of one tissue with a group of
+another."""
+
+
+def tissues_context(parts: dict[str, tuple[Dataset, list[Finding], dict[str, float]]]) -> str:
+    """SPEC I4: the context for a run with several tissues: the question once, the cross-tissue rule, then each
+    tissue's own groups, reference, data limits and findings."""
+    first = next(iter(parts.values()))[0]
+    question = _question_block(first)
+    body = "\n\n".join(f"Tissue {t}:\n" + build_context(ds.model_copy(update={"question": ""}), shown, chance)
+                        for t, (ds, shown, chance) in parts.items())
+    return question + TISSUES_RULE.format(names=", ".join(parts)) + "\n\n" + body
 
 
 GENERATE_SYSTEM = f"""You are an immunologist and tissue biologist proposing competing mechanistic hypotheses from single-cell data.
@@ -2071,6 +2093,17 @@ an actor, object, comparison, condition or logical link. Name them.
 - No closing sentence that restates the passage in abstract terms; keep a real interpretation.
 - Register: a medical journal's results section. Sentences mostly 15-30 words, some short claim sentences kept short,
   no ", and" chains of independent clauses.
+The charles-humanizer rules on top (the lab's standard for all writing):
+- an interpretation hung on a comma (", suggesting...", ", indicating...", ", revealing...", ", consistent with a role")
+  becomes its own sentence that says who concludes what, and from which result.
+- nominalizations strung with "of" ("the identification of", "the induction of the expression of") go back to a verb
+  with its actor ("NXG macrophages express...").
+- "It is likely/clear/possible/notable that X" loses the frame: state X and attach the reason.
+- never use: additionally, highlight (as a verb), valuable, enhance, align with, notably, overall, taken together,
+  multifaceted, nuanced, realm, leverage, harness, paves the way, opens new avenues.
+- break repeated sentence skeletons: when neighbouring sentences open the same way, change what comes first (the
+  result, the cells, the patients) or merge them. Keep "X and Y" pairs only when both halves carry information.
+- agentless passives that describe what was measured stay ("cells were counted per patient").
 Prefer active voice with the actual actor, and "is/are/has". Do not shorten by dropping a fact. Change every passage that has any of the signs above; return a passage
 unchanged only when it already reads like a careful scientist's own sentence.
 Before answering, reread each rewrite and ask what still makes it sound machine-written; fix that, then answer.

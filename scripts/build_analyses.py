@@ -152,6 +152,21 @@ def _strips_from(nested: dict, unit: str = "%", per: int = 4, total: int = 12, f
 
 
 def figure(row: dict) -> dict:
+    """The result as a figure spec. A call run in every tissue (SPEC I4) gives one figure per tissue: strips are
+    joined into one figure whose panels name their tissue; any other kind shows each tissue's figure in turn."""
+    by = (row.get("data") or {}).get("by_tissue") if isinstance(row.get("data"), dict) else None
+    if not isinstance(by, dict):
+        return _figure_one(row)
+    figs = {t: _figure_one({**row, "data": d}) for t, d in by.items()}
+    first = next(iter(figs.values()))
+    if all(f.get("kind") == "strips" for f in figs.values()):
+        return {**first, "panels": [{**p, "title": f"{p.get('title', '')} ({t})"} for t, f in figs.items()
+                                    for p in f.get("panels") or []]}
+    return {"title": first.get("title", ""), "kind": "text",
+            "out": "\n\n".join(f"[{t}] " + (f.get("out") or row.get("rerun") or "") for t, f in figs.items())}
+
+
+def _figure_one(row: dict) -> dict:
     """The result as a figure spec the page draws: strips, table, bars or text, with a plain-words title."""
     t, a, d = row["tool"], row["args"], row.get("data") or {}
     g, lin = ", ".join(_genes(a.get("gene"))), a.get("lineage") or a.get("cell") or ""
@@ -234,10 +249,9 @@ def figure(row: dict) -> dict:
 def page_data(run: Path, rows: list[dict]) -> dict:
     ctx, _res = load_run(run)
     cfg = RunConfig.from_yaml(run / "config.yaml")
-    groups = (ctx.get("load") or {}).get("groups") or {}
-    ref = (ctx.get("load") or {}).get("reference_group")
-    case = cfg.disease if cfg.disease in groups else next(iter(groups), "")
-    order = [case] + [g for g in groups if g not in (case, ref)] + ([ref] if ref in groups else [])
+    from mechanist.report import page_groups
+    groups, tissue_groups = page_groups(ctx.get("load") or {}, cfg.disease)  # SPEC I4: tagged per tissue
+    order = list(groups)
     circuits = []
     for c in (ctx.get("circuits") or {}).get("circuits") or []:
         steps = [{"i": k, "source": e.get("source", ""), "target": e.get("target", ""), "via": e.get("via", ""),
@@ -251,14 +265,25 @@ def page_data(run: Path, rows: list[dict]) -> dict:
                        else "", "raw": r["rerun"], "args": {k: v for k, v in r["args"].items() if k not in ("code", "purpose")}}
     exps = {e.get("id"): e.get("title", "") for e in (ctx.get("experiment") or {}).get("experiments") or []}
     from mechanist import versions
-    return {"study": (ctx.get("load") or {}).get("study", ""), "groups": [[g, groups[g]] for g in order],
+    return {"study": (ctx.get("load") or {}).get("study", ""), "groups": [[g, groups[g]] for g in order], "tissue_groups": tissue_groups,
             "portal": versions.portal_names(cfg),
             "short": {s: short_sample(s) for v in groups.values() for s in v}, "circuits": circuits,
             "experiments": exps, "analyses": an, "design": cfg.design}
 
 
 def write_page(run: Path, rows: list[dict]) -> Path:
+    from mechanist import charles_check
     d = page_data(run, rows)
+
+    def clean(v):  # the humanizer's mechanical pass on every shown string (characters only, numbers untouched)
+        if isinstance(v, str):
+            return charles_check.hygiene(v)
+        if isinstance(v, list):
+            return [clean(x) for x in v]
+        if isinstance(v, dict):
+            return {k: clean(x) for k, x in v.items()}
+        return v
+    d = clean(d)
     tpl = TEMPLATE.read_text()
     style = tpl[tpl.index("<style>") + 7: tpl.index("</style>")]
     fonts = "\n".join(l for l in tpl.splitlines()[:8] if "fonts.g" in l)
@@ -373,7 +398,14 @@ const D = /*DATA*/;
 const $ = s => document.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
 const GROUPS = D.groups.map(g => g[0]), CASE = GROUPS[0];
-const GCOL = Object.fromEntries(GROUPS.map((g, i) => [g, `var(--g${Math.min(i, 3)})`]));
+/* SPEC I4: a run over several tissues tags each group with its tissue; a strip shows only the tissue it measured */
+const TG = D.tissue_groups || {}, TN = Object.keys(TG);
+const GCOL = TN.length ? Object.fromEntries(TN.flatMap(t => Object.keys(TG[t]).map((g, i) => [`${g} (${t})`, `var(--g${Math.min(i, 3)})`])))
+  : Object.fromEntries(GROUPS.map((g, i) => [g, `var(--g${Math.min(i, 3)})`]));
+function rowsFor(p){ if (!TN.length) return D.groups;
+  const n = t => (Object.values(TG[t])[0] || []).filter(s => p.vals[s] != null).length;
+  const t = TN.reduce((a, b) => n(b) > n(a) ? b : a);
+  return D.groups.filter(([g]) => g.endsWith(` (${t})`)); }
 const GROUP_OF = Object.fromEntries(D.groups.flatMap(([g, ss]) => ss.map(s => [s, g])));
 const SH = s => D.short[s] || s;
 const F = 'font-family="IBM Plex Sans Condensed, Arial Narrow, sans-serif"';
@@ -391,7 +423,8 @@ const num = (v, u) => v == null ? "–" : u === "z" ? (v > 0 ? "+" : "") + v.toF
 
 /* one dot per sample, one row per group: the site's strip, with a zero line for z-scores */
 function strip(p){
-  const W = 200, rowH = 15, L = 52, R = 12, H = rowH * GROUPS.length + 20, base = rowH * GROUPS.length + 4;
+  const rows = rowsFor(p);
+  const W = 200, rowH = 15, L = 52, R = 12, H = rowH * rows.length + 20, base = rowH * rows.length + 4;
   const vals = Object.values(p.vals).filter(v => v != null);
   if (!vals.length) return `<p class="nt">No sample has cells of this kind.</p>`;
   let lo = 0, hi;
@@ -402,18 +435,19 @@ function strip(p){
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(p.title)} ${esc(p.sub || "")}, one dot per sample"><line x1="${L}" y1="${base}" x2="${W-R}" y2="${base}" stroke="var(--rule)"/>`;
   ticks.forEach(t => s += `<line x1="${x(t)}" y1="${base}" x2="${x(t)}" y2="${base+4}" stroke="var(--muted)"/><text x="${x(t)}" y="${base+14}" font-size="9.5" text-anchor="middle" fill="var(--muted)" ${F}>${p.unit === "z" ? (t > 0 ? "+" + t : t) : t + (t === hi ? "%" : "")}</text>`);
   if (p.unit === "z") s += `<line x1="${x(0)}" y1="2" x2="${x(0)}" y2="${base}" stroke="var(--rule)" stroke-dasharray="2 3"/>`;
-  GROUPS.forEach((g, r) => { const y = 9 + r * rowH;
-    s += `<text x="0" y="${y+4}" font-size="10.5" fill="var(--ink-2)" ${F}>${esc(g.length > 10 ? g.slice(0, 9) + "." : g)}</text><line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="var(--hair)"/>`;
-    D.groups[r][1].forEach(smp => { const v = p.vals[smp]; if (v == null) return;
+  rows.forEach(([g, ss], r) => { const y = 9 + r * rowH, gl = TN.length ? g.replace(/ \([^)]*\)$/, "") : g;
+    s += `<text x="0" y="${y+4}" font-size="10.5" fill="var(--ink-2)" ${F}>${esc(gl.length > 10 ? gl.slice(0, 9) + "." : gl)}</text><line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="var(--hair)"/>`;
+    ss.forEach(smp => { const v = p.vals[smp]; if (v == null) return;
       s += `<circle cx="${x(v)}" cy="${y}" r="${r === 0 ? 5 : 4.2}" fill="${GCOL[g]}" stroke="var(--plate)" stroke-width="1"><title>${esc(SH(smp))}: ${num(v, p.unit)}</title></circle>`; }); });
   return s + "</svg>";
 }
 /* does every patient-group sample sit beyond every other sample? (said, not tested: n is one or two per group) */
 function verdict(p){
-  const own = D.groups[0][1].map(s => p.vals[s]).filter(v => v != null), rest = D.groups.slice(1).flatMap(([, ss]) => ss.map(s => p.vals[s])).filter(v => v != null);
+  const rows = rowsFor(p), dz = rows[0][0];  /* within the tissue measured (SPEC I4) */
+  const own = rows[0][1].map(s => p.vals[s]).filter(v => v != null), rest = rows.slice(1).flatMap(([, ss]) => ss.map(s => p.vals[s])).filter(v => v != null);
   if (!own.length || !rest.length) return "";
-  if (Math.min(...own) > Math.max(...rest)) return [`every ${CASE} sample above every other sample`, true];
-  if (Math.max(...own) < Math.min(...rest)) return [`every ${CASE} sample below every other sample`, true];
+  if (Math.min(...own) > Math.max(...rest)) return [`every ${dz} sample above every other sample`, true];
+  if (Math.max(...own) < Math.min(...rest)) return [`every ${dz} sample below every other sample`, true];
   return ["overlaps the other samples", false];
 }
 /* "Open in Results": the same genes and cell type on the study's Results screen, as a reviewer would look them up */

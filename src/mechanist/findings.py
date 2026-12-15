@@ -919,6 +919,6 @@ def digest_line(f: Finding) -> str:
                      f"(chance {f.p_separation:.2g})")
     flags = sorted({c.split(":")[0] for c in f.caveats} - {"panel", "small_n", "genome_wide", "inferred"})
     labels = "; ".join(x.removeprefix("pattern: ") for x in f.labels)
-    return (f"{f.id} | {f.kind} | {f.case} vs {f.reference} | {cells} | {f.feature} | {f.direction} | "
+    return (f"{f.id} | " + (f"[{f.tissue}] | " if f.tissue else "") + f"{f.kind} | {f.case} vs {f.reference} | {cells} | {f.feature} | {f.direction} | "
             f"{'; '.join(stats)} | n={f.n_case}v{f.n_reference}" + (f" | flags: {','.join(flags)}" if flags else "")
             + (f" | {labels}" if labels else ""))

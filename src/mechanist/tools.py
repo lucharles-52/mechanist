@@ -21,9 +21,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from mechanist import investigate as _inv
 from mechanist.adapters.base import CellSpec, LoadedStudy, group_order
 from mechanist.findings import digest_line
-from mechanist import investigate as _inv
 from mechanist.investigate import ligand_differs, receptor_ok
 from mechanist.knowledge import KnowledgeBase, KnowledgeError, Literature
 from mechanist.records import Finding, ToolCall, ToolResult
@@ -2398,3 +2398,87 @@ class Toolbox:
         hits.sort(key=lambda f: -f.priority)
         return (f"{len(hits)} findings match {query!r}" + (" (top 15)" if len(hits) > 15 else "") + ":\n"
                 + "\n".join(digest_line(f) for f in hits[:15]), {"ids": [f.id for f in hits[:15]]}, [])
+
+
+# Tools that read only the knowledge base or the literature: the same answer in every tissue, so they run once.
+KNOWLEDGE_TOOLS = {"literature_search", "trial_search", "gene_diseases", "gene_drugs", "known_regulators",
+                   "known_pairs", "receptor_paths"}
+
+
+class TissueToolbox:
+    """SPEC I4: one Toolbox per tissue behind the Toolbox interface. A data tool call that names no tissue runs in
+    every tissue, each against that tissue's own groups and reference, and the answers come back tagged "[tissue]";
+    `tissue=` picks one. Members that are single-tissue by nature (cells, case, ref, order, per-sample helpers) read
+    the first tissue."""
+
+    def __init__(self, boxes: dict[str, Toolbox]):
+        if not boxes:
+            raise ValueError("no tissues")
+        self.boxes = dict(boxes)
+        self.names = list(self.boxes)
+        self.primary = self.boxes[self.names[0]]
+        for b in self.boxes.values():
+            b.on_result = None  # the dispatcher reports each (merged) result once
+        self.on_result = None
+
+    def __getattr__(self, name):  # only called for names not set on the dispatcher itself
+        return getattr(self.__dict__["primary"], name)
+
+    @property
+    def tools(self) -> dict[str, Tool]:
+        return self.primary.tools
+
+    @property
+    def has_cells(self) -> bool:
+        return any(b.has_cells for b in self.boxes.values())
+
+    @property
+    def cells(self) -> CellData:
+        """The first tissue that has a cell object (has_cells is true when any tissue has one)."""
+        return next((b for b in self.boxes.values() if b.has_cells), self.primary).cells
+
+    def catalog_text(self, staged: bool = False) -> str:
+        groups = "; ".join(f"{t}: {', '.join(b.order)} (reference {b.ref})" for t, b in self.boxes.items())
+        return (self.primary.catalog_text(staged) +
+                f"\nTISSUES: this run has {len(self.names)} tissues ({groups}). Every data tool takes an optional "
+                f"argument tissue (one of {', '.join(self.names)}). Without it the call runs in every tissue and "
+                "returns one answer per tissue, each tagged [tissue] and compared only with that tissue's own groups.")
+
+    def _tagged(self, t: str, r: ToolResult) -> ToolResult:
+        return r.model_copy(update={"summary": f"[{t}] {r.summary}", "caveats": [f"[{t}] {c}" for c in r.caveats]})
+
+    def run(self, call: ToolCall, rid: str) -> ToolResult:
+        args = dict(call.args)
+        t = args.pop("tissue", None)
+        t = str(t).strip().lower() if t not in (None, "") else None
+        base = ToolCall(tool=call.tool, args=args)
+        if t is not None and t not in self.boxes:
+            r = ToolResult(id=rid, tool=call.tool, args=call.args, ok=False,
+                           summary=f"unknown tissue {t!r}; tissues: {', '.join(self.names)}")
+        elif t is not None:
+            r = self._tagged(t, self.boxes[t].run(base, rid)).model_copy(update={"args": call.args})
+        elif TOOL_ALIASES.get(call.tool, call.tool) in KNOWLEDGE_TOOLS:
+            r = self.primary.run(base, rid)
+        else:
+            parts = {name: b.run(base, rid) for name, b in self.boxes.items()}
+            r = ToolResult(id=rid, tool=call.tool, args=call.args, ok=any(p.ok for p in parts.values()),
+                           summary="\n\n".join(f"[{name}] {p.summary}" for name, p in parts.items()),
+                           data={"by_tissue": {name: p.data for name, p in parts.items()}},
+                           sources=sorted({s for p in parts.values() for s in p.sources}),
+                           caveats=[f"[{name}] {c}" for name, p in parts.items() for c in p.caveats])
+        if self.on_result is not None:
+            try:
+                self.on_result(r)
+            except Exception:  # noqa: BLE001, S110 - the transcript must never break a run
+                pass
+        return r
+
+    def raised_signals(self, disease: str) -> str:
+        return "\n".join(f"[{t}] {s}" for t, b in self.boxes.items() if (s := b.raised_signals(disease)))
+
+    def striking(self, *a, **kw) -> list[dict]:
+        return [{**x, "tissue": t} for t, b in self.boxes.items() if b.has_cells for x in b.striking(*a, **kw)]
+
+    def difference_account(self, *a, **kw) -> str:
+        return "\n\n".join(f"Tissue {t}:\n{b.difference_account(*a, **kw)}" for t, b in self.boxes.items()
+                           if b.has_cells)

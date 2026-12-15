@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from mechanist import agents, cellfig, live, mark, signalling, versions  # noqa: E402
 from mechanist import investigate as inv
-from mechanist.present import load_run, panel_data, holds_in  # noqa: E402
+from mechanist.present import holds_in, load_run, panel_data, tissue_of  # noqa: E402
+from mechanist.report import page_groups  # noqa: E402
 
 TEMPLATE = ROOT / "src" / "mechanist" / "site_template.html"
 
@@ -92,7 +93,9 @@ def mark_changes(run: Path, ctx: dict, circs: list[dict]) -> None:
             e["change"] = (g["to"] if g["to"] in ("bench", "refuted") else "new" if g["from"] == "new step" else "regraded")
 
 
-def circuit_block(c: dict, groups: dict, gorder, samples, pdata) -> dict:
+def circuit_block(c: dict, groups: dict, orders: dict, samples, pdata) -> dict:
+    """orders: tissue -> its groups in reading order ({None: ...} for a one-tissue run); a strip compares inside the
+    tissue whose samples it measured (SPEC I4)."""
     fid = f"c{c['rank']}"
     edges = signalling.annotate([e for e in c.get("edges") or [] if isinstance(e, dict)])
     graph = cellfig.build_graph(edges, cellfig.main_path(c, edges) if SIMPLE else None)
@@ -140,15 +143,21 @@ def circuit_block(c: dict, groups: dict, gorder, samples, pdata) -> dict:
             if cells_txt and not any(w in lin.lower() for w in cells_txt):
                 continue
             seen.add((g, lin))
+            tissue, gorder = tissue_of(vals, orders)
+            own = {x for _, s in gorder for x in s}
+            vals = {s: v for s, v in vals.items() if s in own}
+            if not any(v is not None for v in vals.values()):  # nothing measured in this tissue's samples
+                continue
+            dz = gorder[0][0] + (f" ({tissue})" if tissue else "")
             h = holds_in(vals, gorder)
             n_case = len([x for x in gorder[0][1] if vals.get(x) is not None])
             other = [v for s, v in vals.items() if s not in gorder[0][1] and v is not None]
             up_ = bool(h) and other and all(vals[x] > max(other) for x in h)
-            verdict = ((f"every {gorder[0][0]} sample above every comparator" if up_
-                        else f"every {gorder[0][0]} sample below every comparator")
-                       if h and len(h) == n_case else f"{len(h)} of {n_case} {gorder[0][0]} samples beyond the comparators"
+            verdict = ((f"every {dz} sample above every comparator" if up_
+                        else f"every {dz} sample below every comparator")
+                       if h and len(h) == n_case else f"{len(h)} of {n_case} {dz} samples beyond the comparators"
                        if h else "overlaps the comparators")
-            strips.append({"rid": rid, "gene": g, "lin": lin, "vals": vals, "verdict": verdict})
+            strips.append({"rid": rid, "gene": g, "lin": lin, "vals": vals, "verdict": verdict, "tissue": tissue})
         strips.sort(key=lambda s: (s["verdict"] == "overlaps the comparators", -max(v or 0 for v in s["vals"].values())))
         genes = [g for g in cellfig.genes_in(text, 8) if re.fullmatch(r"[A-Z0-9]{3,}[A-Z0-9-]*", g) and g not in samples]
         steps.append({"i": i, "source": raw["source"], "target": raw["target"], "via": raw.get("via", ""),
@@ -243,8 +252,47 @@ def reviews(v) -> list[dict]:
 
 
 def questions(qs) -> list[dict]:
-    return [{k: q.get(k) for k in ("id", "kind", "text", "answer", "conclusion", "status")} | {"ids": lst(q.get("answer_ids"))}
+    return [{k: q.get(k) for k in ("id", "kind", "text", "answer", "conclusion", "status")} | {"ids": lst(q.get("answer_ids")),
+            "hyp": lst(q.get("hypothesis_ids")), "by": q.get("asked_by") or ""}
             for q in qs or []]
+
+
+_HLABEL = re.compile(r"^H\d+[^:]{0,30}:\s*")
+_STOPW = {"with", "from", "that", "this", "into", "than", "their", "which", "when", "only", "were", "been", "have", "does",
+          "lesion", "lesions", "cells", "cell", "skin", "disease", "plausibly", "rather"}
+
+
+def _words(t: str) -> set:
+    return {w.rstrip("s") for w in re.findall(r"[a-z][a-z0-9]{2,}", str(t or "").lower())} - _STOPW
+
+
+def probe_data(ctx: dict) -> dict:
+    """How each candidate hypothesis was probed: the chase questions that name it, where it ended in the chase
+    model's ranking (matched by shared words, left unmatched when no reading clearly wins), the PI's objections to the
+    model, and the steps the dry-lab tests moved. Everything is read from the run; nothing is scored here."""
+    cand = (ctx.get("candidates") or {}).get("hypotheses") or []
+    ch = ctx.get("chase") or {}
+    model = ch.get("model") or {}
+    final = ([{"rank": 1, "title": model.get("title") or "", "confidence": model.get("confidence") or ""}] if model.get("title") else []) + [
+        {"rank": a.get("rank"), "title": a.get("title") or "", "confidence": a.get("confidence") or ""}
+        for a in model.get("alternatives") or []]
+    fw = {f["rank"]: _words(f["title"]) for f in final}
+    hyps = []
+    for h in cand:
+        hw = _words(_HLABEL.sub("", h.get("title") or "") + " " + str(h.get("summary") or "")[:300])
+        sc = sorted(((len(w & hw) / max(1, len(w)), r) for r, w in fw.items()), reverse=True)
+        fate = sc[0][1] if sc and sc[0][0] >= 0.15 and (len(sc) == 1 or sc[0][0] > sc[1][0]) else None
+        hyps.append({"id": h.get("id"), "title": _HLABEL.sub("", h.get("title") or ""), "summary": h.get("summary") or "",
+                     "nonmech": bool(h.get("non_mechanistic")), "withdrawn": bool(h.get("withdrawn")),
+                     "preds": len(h.get("predictions") or []), "fate": fate,
+                     "qs": [q["id"] for q in ch.get("questions") or [] if h.get("id") in (q.get("hypothesis_ids") or [])]})
+    dl = ctx.get("drylab") or {}
+    return {"hyps": hyps, "final": final,
+            "objections": [{k: o.get(k) for k in ("id", "kind", "target", "text")} for o in ch.get("pi_objections") or []
+                           if o.get("valid", True)],
+            "moves": [{k: c.get(k) for k in ("circuit", "edge", "from", "to", "step", "rank_now")} for c in dl.get("changes") or []
+                      if c.get("edge")],
+            "rank_now": {str(c["circuit"]): c.get("rank_now") for c in dl.get("changes") or [] if c.get("rank_now")}}
 
 
 def build(run: Path, portal: bool, human: bool = True, cache: Path | None = None) -> str:
@@ -260,16 +308,16 @@ def build(run: Path, portal: bool, human: bool = True, cache: Path | None = None
     groups = ctx["load"]["groups"]
     from mechanist.runner import RunConfig
     rcfg = RunConfig.from_yaml(run / "config.yaml")
-    case, design = rcfg.disease, rcfg.design
-    case = case if case in groups else next(iter(groups))
-    ref = ctx["load"].get("reference_group")
-    order = [case] + [g for g in groups if g not in (case, ref)] + ([ref] if ref in groups else [])
-    gorder = [(g, groups[g]) for g in order if g in groups]
+    design = rcfg.design
+    flat, tissue_groups = page_groups(ctx["load"], rcfg.disease)  # SPEC I4: tagged per tissue
+    gorder = list(flat.items())
+    case = gorder[0][0]
+    orders = {t: list(d.items()) for t, d in tissue_groups.items()} or {None: gorder}
     samples = {x for _, v in gorder for x in v}
     circs = ctx["circuits"]["circuits"]
     pdata = panel_data(res)
     mark_changes(run, ctx, circs)
-    blocks = [circuit_block(c, groups, gorder, samples, pdata) for c in circs]
+    blocks = [circuit_block(c, groups, orders, samples, pdata) for c in circs]
     keys = {n["icon"] for c in circs for n in cellfig.build_graph([e for e in c["edges"] if isinstance(e, dict)])["ring"]
             if n["icon"]}
     circuits = []
@@ -366,7 +414,7 @@ def build(run: Path, portal: bool, human: bool = True, cache: Path | None = None
               "dossier": dossier, "check": {"summary": st("check").get("summary"), "questions": check_q},
               "candidates": [{k: h.get(k) for k in ("id", "title", "summary")} for h in st("candidates").get("hypotheses") or []],
               "chase": chase_q, "linkage": [{"link": x.get("link"), "suggests": x.get("suggests")} for x in st("linkage").get("links") or []],
-              "attempts": attempts, "ranking": st("circuits").get("ranking", "")}
+              "attempts": attempts, "ranking": st("circuits").get("ranking", ""), "probe": probe_data(ctx)}
     results = {rid: {"tool": r.get("tool"), "args": json.dumps(r.get("args"), ensure_ascii=False),
                      "summary": r.get("summary") or ""} for rid, r in res.items()}
 
@@ -399,7 +447,7 @@ def build(run: Path, portal: bool, human: bool = True, cache: Path | None = None
         if p.exists():
             page = json.loads(p.read_text())
             break
-    data = {"page": {k: page.get(k) for k in ("question", "answer", "points")}, "groups": dict(gorder), "case": case,
+    data = {"page": {k: page.get(k) for k in ("question", "answer", "points")}, "groups": dict(gorder), "tissue_groups": tissue_groups, "case": case,
             "circuits": circuits, "experiments": ex.get("experiments") or [], "programmes": ex.get("programmes") or [],
             "not_testable": ex.get("not_testable") or [],
             # what the dry-lab stage settled shows beside what the experimentalist answered in the data
@@ -424,9 +472,27 @@ def build(run: Path, portal: bool, human: bool = True, cache: Path | None = None
         rep = humanize(data, run, cache)
         print(f"prose: rewrote {rep['rewritten']} of {rep['passages']} passages; everwrite checker strong findings "
               f"{rep['strong_before']} -> {rep['strong_after']}, weak {rep['weak_before']} -> {rep['weak_after']}")
+        hz = rep["humanizer"]
+        print(f"prose: charles-humanizer check {'passes' if hz['passes'] else 'FAILS'}: "
+              f"{hz['failing_passages']} of {hz['passages']} passages still fail (were {hz['failing_before']})"
+              + (f"; {hz['strong']}" if hz["strong"] else ""))
         data["prose"] = {k: rep[k] for k in ("passages", "rewritten", "strong_before", "strong_after", "weak_before", "weak_after")}
+        data["prose"]["humanizer_passes"] = hz["passes"]
+    an = run / "site" / "analyses.json"  # the per-sample values behind each comparison row, drawn as a figure (10 Dec 2026)
+    if an.exists():
+        from mechanist import figlayer
+        fl = figlayer.attach(data, json.loads(an.read_text()))
+        print(f"page: {fl['figures']} of {fl['rows']} comparison rows drawn from per-sample values")
+    from mechanist import charles_check  # the humanizer's mechanical pass on every string Mechanist wrote (9 Dec 2026)
+    data = charles_check.hygiene_data(data)
+    verdict = charles_check.page_verdict(data)
+    cache.mkdir(parents=True, exist_ok=True)
+    (cache / "humanizer_verdict.json").write_text(json.dumps(verdict, indent=1, ensure_ascii=False))
+    print(f"page: charles-humanizer verdict {'passes' if verdict['passes'] else 'FAILS'}: {verdict['failing']} of "
+          f"{verdict['strings']} authored strings with a strong finding {verdict['by_category'] or ''} "
+          "(quotes, paper titles and the raw run record are kept verbatim and not judged)")
     study = ctx["load"].get("study", "")
-    head = (f"{esc(study)} · {esc(', '.join(order))}" + ("" if portal else " · mockup"))
+    head = (f"{esc(study)} · {esc(', '.join(g for g, _ in gorder))}" + ("" if portal else " · mockup"))
     from mechanist import code_stamp, stage_versions
     cache.mkdir(parents=True, exist_ok=True)  # which page builder made this page (scripts/backupdate.py)
     (cache / "build.json").write_text(json.dumps({"site_version": stage_versions.SITE_VERSION,
@@ -444,7 +510,7 @@ def build(run: Path, portal: bool, human: bool = True, cache: Path | None = None
                + out.replace("<!--BODY-->", "</head><body>", 1) + "</body></html>")
     else:
         out = out.replace("<!--BODY-->", "", 1)
-    return out
+    return charles_check.hygiene_html(out)  # figure labels and template text; script, style, quotes untouched
 
 
 # reader-facing prose: rewritten to read as a scientist wrote it (agents.HUMANIZE_SYSTEM), kept only when every number,
@@ -480,9 +546,9 @@ def _prose_slots(data: dict):
 
 
 def _strong(text: str) -> list[dict]:
-    """The everwrite checker's strong findings for one passage (mechanist.tells, vendored from the skill)."""
-    from mechanist import tells
-    return [h for h in tells.check_text(text)[0] if h["severity"] == "strong"]
+    """Strong findings for one passage from both checkers (mechanist.charles_check.strong_all)."""
+    from mechanist import charles_check
+    return charles_check.strong_all(text)
 
 
 def _record_slots(data: dict):
@@ -590,14 +656,36 @@ def rewrite(texts: list[str], run: Path, cache_dir: Path, known=()) -> tuple[dic
                 for t, r in res:
                     done[hk(t)] = r
         path.write_text(json.dumps(done, indent=1, ensure_ascii=False))
+    def apply(done):
+        for o, t in list(cur.items()):
+            r = done.get(hk(t))
+            if r and r.get("ok") and not present.plain_check(o, r["text"], known) and len(_strong(r["text"])) < len(_strong(t)):
+                cur[o] = r["text"]
+    apply(done)
+    # one more round for what still fails (a fix can clear one finding and leave another)
+    path2 = cache_dir / "humanized_fix2.json"
+    done2 = json.loads(path2.read_text()) if path2.exists() else {}
+    todo = [(t, _strong(t)) for t in cur.values() if _strong(t) and hk(t) not in done2]
+    if todo:
+        with ThreadPoolExecutor(4) as ex:
+            for res in ex.map(one, [todo[i:i + 12] for i in range(0, len(todo), 12)]):
+                for t, r in res:
+                    done2[hk(t)] = r
+        path2.write_text(json.dumps(done2, indent=1, ensure_ascii=False))
+    apply(done2)
+    # the skill's last pass is mechanical hygiene: an en dash inside a range or a compound survives the model fixes,
+    # because those keep numbers and names exactly. Between numbers it becomes " to ", between words a hyphen.
+    from mechanist import charles_check
     for o, t in list(cur.items()):
-        r = done.get(hk(t))
-        if r and r.get("ok") and not present.plain_check(o, r["text"], known) and len(_strong(r["text"])) < len(_strong(t)):
-            cur[o] = r["text"]
+        cur[o] = charles_check.hygiene(t)  # characters swapped only: no name or number is added or lost
     count = lambda ts, sev: sum(1 for t in ts for h in tells.check_text(t)[0] if h["severity"] == sev)  # noqa: E731
     report = {"passages": len(orig), "rewritten": sum(1 for o in orig if cur[o] != o),
               "strong_before": count(orig, "strong"), "strong_after": count(cur.values(), "strong"),
               "weak_before": count(orig, "weak"), "weak_after": count(cur.values(), "weak")}
+    from mechanist import charles_check  # the charles-humanizer verdict on the prose as shown (9 Dec 2026)
+    final = [cur[o] for o in orig]
+    report["humanizer"] = charles_check.check_document(final)
+    report["humanizer"]["failing_before"] = sum(1 for o in orig if charles_check.strong(o))
     return cur, report
 
 

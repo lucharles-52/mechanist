@@ -214,6 +214,8 @@ def portal_names(cfg) -> dict:
     """The Results page's names for the comparison a Mechanist figure shows: the run's compartment, and the portal
     labels of its case and reference groups (the config maps portal labels to the run's own names)."""
     opts = cfg.adapter_options or {}
+    if getattr(cfg, "tissues", None):  # SPEC I4: the portal's Results page shows the first tissue
+        opts = next(iter(cfg.tissues.values())).get("adapter_options") or {}
     back = {v: k for k, v in (opts.get("groups") or {}).items()}
     ref = opts.get("reference")
     return {"compartment": opts.get("compartment", ""), "group": back.get(cfg.disease, cfg.disease),

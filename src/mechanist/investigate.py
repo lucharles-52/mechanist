@@ -471,9 +471,46 @@ def judged_candidates(qs: list[Question], results: dict[str, ToolResult], candid
     return judged, unbacked
 
 
+def tissue_view(results: list[ToolResult], tissue: str) -> list[ToolResult]:
+    """SPEC I4: the results one tissue's checks may read. A call run in every tissue (data {"by_tissue": ...}) gives
+    that tissue's part, tagged tissue=...; a call that named another tissue is left out; a call with no tissue (the
+    knowledge tools, or a one-tissue run) is kept as it is."""
+    out = []
+    for r in results:
+        data = r.data or {}
+        named = str(r.args.get("tissue") or "").strip().lower()
+        if isinstance(data.get("by_tissue"), dict):
+            if tissue in data["by_tissue"]:
+                out.append(r.model_copy(update={"data": data["by_tissue"][tissue] or {},
+                                                "args": {**r.args, "tissue": tissue}}))
+        elif not named or named == tissue.lower():
+            out.append(r)
+    return out
+
+
 def chain_status(gene: str | None, results: list[ToolResult], cell: str | None = None,
                  min_pct: float = 5.0, groups: dict[str, list[str]] | None = None, case: str | None = None,
-                 reference: str | None = None, qs: list[Question] | None = None) -> dict:
+                 reference: str | None = None, qs: list[Question] | None = None,
+                 tissues: dict[str, dict] | None = None) -> dict:
+    """chain_status, with several tissues (SPEC I4): the chain must close inside one tissue, against that tissue's
+    own groups and reference ({tissue: {"groups", "reference"}}). Returns the first tissue whose chain is complete,
+    else the one furthest along, with its name under "tissue"."""
+    if not tissues:
+        return _chain_one(gene, results, cell, min_pct, groups, case, reference, qs)
+    best = None
+    for t, c in tissues.items():
+        st = {**_chain_one(gene, tissue_view(results, t), cell, min_pct, c.get("groups"), case, c.get("reference"),
+                           qs), "tissue": t}
+        if st["complete"]:
+            return st
+        if best is None or sum(st["steps"].values()) > sum(best["steps"].values()):
+            best = st
+    return best
+
+
+def _chain_one(gene: str | None, results: list[ToolResult], cell: str | None = None,
+               min_pct: float = 5.0, groups: dict[str, list[str]] | None = None, case: str | None = None,
+               reference: str | None = None, qs: list[Question] | None = None) -> dict:
     """The upstream chain for a mediator gene made by `cell`, from the whole investigation's tool results:
     1) known_regulators(gene) -> activating TFs;
     2) receptor_paths(one of those TFs) -> receptors and their ligands;

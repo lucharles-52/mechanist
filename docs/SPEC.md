@@ -169,6 +169,24 @@ The `pi-ready` skill is the checklist for these rules.
   carries the relabelling null. [code: a305558]
 - **I3. Local model by default.** An external backend needs `external_ok: true` and receives findings only: no
   cell-level data and no identifiers. [code: `llm.py`]
+- **I4. Several tissues, one run.** A study with more than one tissue (NXG skin and blood, PG skin and blood) runs as
+  one run, not one run per tissue ("can't we discuss these things together all at once -- its all related",
+  Charles, 11 Dec 2026). The config lists `tissues:`, each with its own adapter options: groups, comparators and
+  reference (skin against non-lesional skin, blood against healthy blood). The disease group has the same name in
+  every tissue. Data never crosses tissues: findings, tool results and contrasts are made inside one tissue against
+  that tissue's own comparators and reference (Q3 holds per tissue), and each carries its tissue's name. The model
+  stages see every tissue at once: hypotheses, debate, critique and the answer may join evidence from different
+  tissues and say which tissue each piece comes from. A tool call that names no tissue runs in every tissue. On the
+  page each reason carries its tissue, and a figure draws only its own tissue's groups. Each tissue's samples have
+  names of their own; a run whose tissues share a sample name stops at load. Tissue names are lowercase. The checks in
+  code judge each tissue apart: an upstream chain must close inside one tissue (`investigate.chain_status`), and the
+  verifier's specificity objections use each tissue's own comparators (a step lacks direct evidence only when no
+  tissue has it). A figure on a row that names its tissue draws that tissue. A config without `tissues:` runs exactly
+  as before. Limits: the circuit vote and synthesis score samples, the therapy stage picks cell-type markers, the
+  structured-edge lineage list and the panel's group order come from the first tissue only; the report's data-limits
+  caveats and chance line are the first tissue's; the portal's "in Results" link opens the first tissue. [code:
+  `runner.py` tissues, `tools.TissueToolbox`, `agents.tissues_context`, `investigate.tissue_view`,
+  `verify._specificity_tissues`, `report.page_groups`, `figlayer.attach`, `tests/test_tissues.py`]
 
 ## L. Model calls
 

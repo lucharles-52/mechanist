@@ -27,10 +27,9 @@ from pathlib import Path
 from typing import Literal, get_args
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
-from mechanist import agents, cellfig, report
-from mechanist import build, live, stage_versions, versions
+from mechanist import agents, build, cellfig, live, report, stage_versions, versions
 from mechanist import findings as fnd
 from mechanist import investigate as inv
 from mechanist.adapters import p033, skinpipe
@@ -55,7 +54,7 @@ from mechanist.records import (
     ToolResult,
     role_text,
 )
-from mechanist.tools import CellData, Toolbox
+from mechanist.tools import CellData, TissueToolbox, Toolbox
 from mechanist.verify import verifier_objections, verify
 
 CODE_VERSION = "0.32.0"
@@ -71,7 +70,7 @@ STAGES = {"multi": ["load", "findings", "panel", "generate", "verify_r0", "scout
 LIT_TOOLS = {"literature_search", "gene_diseases", "find_findings", "known_regulators", "known_pairs", "receptor_paths"}
 DOSSIER_TOOLS = LIT_TOOLS | {"trial_search"}  # the dossier also reads what the field is trialling
 # fields added after runs began: left out of stage fingerprints while at these defaults, so older runs keep their cache
-FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0, "drylab": True, "drylab_tests": 40, "drylab_candidates": 120, "cell_annotations": [], "ruled_out": True, "ruled_out_items": 24, "lab_results": "", "stop_rule": "rank"}
+FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0, "drylab": True, "drylab_tests": 40, "drylab_candidates": 120, "cell_annotations": [], "ruled_out": True, "ruled_out_items": 24, "lab_results": "", "stop_rule": "rank", "tissues": {}}
 DRUG_TOOLS = {"literature_search", "gene_diseases", "gene_drugs", "find_findings"}  # experiments and therapy
 # the experimentalist also queries the data: a question this dataset can answer is answered in the stage, not planned
 EXP_TOOLS = DRUG_TOOLS | {"gene_profile", "coexpression", "lineage_changes", "gene_by_state", "subset_contrast",
@@ -151,6 +150,10 @@ class RunConfig(BaseModel):
     # Adapter settings, e.g. skinpipe: compartment, reference, groups ({raw analysis_group: short name}), comparison,
     # route. See the adapter's load().
     adapter_options: dict = {}
+    # SPEC I4: several tissues in one run. {name: {"adapter_options": {...}, "study": ..., "adapter": ...}}; each
+    # tissue is loaded and tested against its own reference, the model stages see all of them. Empty: one tissue,
+    # read from study/adapter/adapter_options as before.
+    tissues: dict[str, dict] = {}
     disease_phenotype: str = ""
     mode: Literal["multi", "single"] = "multi"
     n_hypotheses: int = 3
@@ -270,6 +273,20 @@ class RunConfig(BaseModel):
     findings: fnd.FindingsConfig = fnd.FindingsConfig()
     llm: LLMConfig = LLMConfig()
 
+    @model_validator(mode="after")
+    def _one_way_to_name_the_data(self):
+        if self.tissues and self.adapter_options:
+            raise ValueError("tissues: put adapter_options inside each tissue, not at the top level")
+        for name, t in self.tissues.items():
+            if name != name.strip().lower() or not name.strip():
+                raise ValueError(f"tissues: name {name!r} must be lowercase with no spaces at the ends "
+                                 "(the agents name tissues in lowercase)")
+            extra = set(t or {}) - {"adapter_options", "study", "adapter"}
+            if extra:
+                raise ValueError(f"tissues.{name}: unknown key(s) {', '.join(sorted(extra))} "
+                                 "(allowed: adapter_options, study, adapter)")
+        return self
+
     @classmethod
     def from_yaml(cls, path: Path) -> RunConfig:
         return cls.model_validate(yaml.safe_load(path.read_text()) or {})
@@ -290,7 +307,7 @@ def _sha(obj) -> str:
 
 
 class Runner:
-    def __init__(self, cfg: RunConfig, run_dir: Path, llm_backend=None, cells: CellData | None = None,
+    def __init__(self, cfg: RunConfig, run_dir: Path, llm_backend=None, cells: CellData | dict | None = None,
                  lit_fetch=None, ot_fetch=None):
         self.cfg = cfg
         inv.MIN_N = 1 if cfg.design == "index_patient" else 2  # one patient: every group comparison is per sample
@@ -299,10 +316,12 @@ class Runner:
         self.state_path = self.dir / "state.json"
         self.state = json.loads(self.state_path.read_text()) if self.state_path.exists() else {}
         self.fps: dict[str, str] = {}
-        self._study: LoadedStudy | None = None
+        self._studies: dict[str | None, LoadedStudy] = {}
         self._backend = llm_backend
         self._llm: LoggedLLM | None = None
-        self._cells = cells
+        # one CellData, or {tissue: CellData} for a run with several tissues
+        self._cells_by: dict = (dict(cells) if isinstance(cells, dict) else
+                                {(next(iter(cfg.tissues)) if cfg.tissues else None): cells} if cells is not None else {})
         self._toolbox: Toolbox | None = None
         self._lit_fetch = lit_fetch
         self._ot_fetch = ot_fetch
@@ -324,27 +343,48 @@ class Runner:
             self._llm = LoggedLLM(self._backend or make_backend(self.cfg.llm), self.dir)
         return self._llm
 
-    def study(self) -> LoadedStudy:
-        if self._study is None:
-            if self.cfg.adapter not in ADAPTERS:
-                raise ValueError(f"unknown adapter {self.cfg.adapter!r}; adapters: {', '.join(ADAPTERS)}")
-            s = ADAPTERS[self.cfg.adapter](Path(self.cfg.projects_root), self.cfg.study, lab_tables=self.cfg.lab_tables,
-                                           primary=self.cfg.disease, **self.cfg.adapter_options)
+    @property
+    def tissues(self) -> list[str]:
+        """The run's tissues in config order (SPEC I4); empty for a one-tissue run."""
+        return list(self.cfg.tissues)
+
+    def _tissue(self, tissue: str | None) -> str | None:
+        if not self.tissues:
+            return None
+        return self.tissues[0] if tissue is None else tissue
+
+    def study(self, tissue: str | None = None) -> LoadedStudy:
+        """The loaded study; with several tissues, the named one (default: the first)."""
+        tissue = self._tissue(tissue)
+        if tissue not in self._studies:
+            spec = self.cfg.tissues.get(tissue) or {} if tissue else {}
+            adapter, study = spec.get("adapter", self.cfg.adapter), spec.get("study", self.cfg.study)
+            opts = spec.get("adapter_options", {}) if tissue else self.cfg.adapter_options
+            if adapter not in ADAPTERS:
+                raise ValueError(f"unknown adapter {adapter!r}; adapters: {', '.join(ADAPTERS)}")
+            s = ADAPTERS[adapter](Path(self.cfg.projects_root), study, lab_tables=self.cfg.lab_tables,
+                                  primary=self.cfg.disease, **opts)
             ds = s.dataset
+            where = f"{ds.study}" + (f" ({tissue})" if tissue else "")
             if self.cfg.disease not in ds.groups or self.cfg.disease == ds.reference_group:
-                raise ValueError(f"{ds.study}: disease {self.cfg.disease!r} must be a non-reference group; groups: "
+                raise ValueError(f"{where}: disease {self.cfg.disease!r} must be a non-reference group; groups: "
                                  f"{', '.join(ds.groups)} (reference {ds.reference_group})")
             if s.cells is not None:  # per-cell labels made outside the pipeline (copy number, ...)
-                found = sorted((self.dir.parent / "annotations" / self.cfg.study).glob("*.tsv"))
+                found = sorted((self.dir.parent / "annotations" / study).glob("*.tsv"))
                 s.cells.annotations = [Path(p) for p in self.cfg.cell_annotations] + found
-            self._study = s
-        return self._study
+            self._studies[tissue] = s
+        return self._studies[tissue]
 
-    def cells(self) -> CellData | None:
+    def cells(self, tissue: str | None = None) -> CellData | None:
         """The reviewed single-cell object, loaded once and shared by the findings scan and the tools."""
-        if self._cells is None and self.study().cells is not None:
-            self._cells = CellData(self.study().cells)
-        return self._cells
+        tissue = self._tissue(tissue)
+        if self._cells_by.get(tissue) is None and self.study(tissue).cells is not None:
+            self._cells_by[tissue] = CellData(self.study(tissue).cells)
+        return self._cells_by.get(tissue)
+
+    @property
+    def _cells(self) -> CellData | None:
+        return self._cells_by.get(self._tissue(None))
 
     @property
     def kb_dir(self) -> Path:
@@ -371,16 +411,22 @@ class Runner:
                 kb = None
             lit = trials = None
             if self.cfg.literature:
-                forbidden = {self.cfg.study, *(x for ss in s.dataset.groups.values() for x in ss)}
+                every = [self.study(t) for t in self.tissues] or [s]
+                forbidden = {self.cfg.study, *(st.dataset.study for st in every),
+                             *(x for st in every for ss in st.dataset.groups.values() for x in ss)}
                 lit = Literature(kb_dir / "lit_cache", forbidden, self.dir / "external_queries.jsonl",
                                  fetch=self._lit_fetch, exclude=set(self.cfg.literature_exclude))
                 trials = Trials(lit, fetch=self._lit_fetch)
             ot = (OpenTargets(kb_dir / "lit_cache", lit, self.dir / "external_queries.jsonl", fetch=self._ot_fetch)
                   if lit is not None else None)
-            self._toolbox = Toolbox(s, fs, cells=self._cells, kb=kb, literature=lit, lab_tables=self.cfg.lab_tables,
-                                    opentargets=ot, trials=trials,
-                                    primary=self.cfg.disease,
-                                    expression_loader=lambda: fnd.load_expression(s, self.cfg.findings, cells=self.cells))
+            def box(tissue):
+                st = self.study(tissue)
+                mine = [f for f in fs if f.tissue == tissue] if tissue else fs
+                return Toolbox(st, mine, cells=self._cells_by.get(self._tissue(tissue)), kb=kb, literature=lit,
+                               lab_tables=self.cfg.lab_tables, opentargets=ot, trials=trials, primary=self.cfg.disease,
+                               expression_loader=lambda: fnd.load_expression(st, self.cfg.findings,
+                                                                             cells=lambda: self.cells(tissue)))
+            self._toolbox = TissueToolbox({t: box(t) for t in self.tissues}) if self.tissues else box(None)
             self._toolbox.on_result = self.llm.transcript.tool
         return self._toolbox
 
@@ -473,7 +519,13 @@ class Runner:
         if n is not None:
             shown = sorted(shown, key=lambda f: -f.priority)[:n]
             shown.sort(key=lambda f: f.id)
-        context = agents.build_context(ds, shown, ctx["findings"]["chance_separations"])
+        if self.tissues and ctx["load"].get("tissues"):  # SPEC I4: every tissue, each with its own groups
+            by = ctx["findings"].get("chance_by_tissue") or {}
+            context = agents.tissues_context(
+                {t: (Dataset.model_validate(d), [f for f in shown if f.tissue == t], by.get(t) or {})
+                 for t, d in ctx["load"]["tissues"].items()})
+        else:
+            context = agents.build_context(ds, shown, ctx["findings"]["chance_separations"])
         if ctx.get("dossier"):
             context += "\n\nPathology dossier (stage 1, from the literature):\n" + agents.dossier_text(
                 ctx["dossier"].get("dossier") or {})
@@ -550,7 +602,7 @@ class Runner:
                     st.finding_ids = [inv.normalize_id(x) for x in st.finding_ids]
                 v = verify(h, fs)
                 ver.append({"hypothesis_id": h.id, "verification": v,
-                            "objections": verifier_objections(h, v, fs, self.study().dataset)})
+                            "objections": verifier_objections(h, v, fs, self._datasets())})
                 new.append(h)
             return {"results": results, "assessments": assessments, "new_hypotheses": new, "verification": ver}
         return self.stage("scout", ["verify_r0"], fn)
@@ -689,9 +741,17 @@ class Runner:
         return rejected
 
     def _sample_ids(self) -> set[str]:
-        return {x for ss in self.study().dataset.groups.values() for x in ss}
+        return {x for t in (self.tissues or [None]) for ss in self.study(t).dataset.groups.values() for x in ss}
+
+    def _datasets(self):
+        """The Dataset, or {tissue: Dataset} with several tissues (SPEC I4: the verifier judges each tissue apart)."""
+        return {t: self.study(t).dataset for t in self.tissues} if self.tissues else self.study().dataset
 
     def _chain_ctx(self) -> dict:
+        if self.tissues:  # SPEC I4: each tissue's chain is judged against its own groups and reference
+            return {"case": self.cfg.disease, "tissues": {
+                t: {"groups": self.study(t).dataset.groups, "reference": self.study(t).dataset.reference_group}
+                for t in self.tissues}}
         ds = self.study().dataset
         return {"groups": ds.groups, "case": self.cfg.disease, "reference": ds.reference_group}
 
@@ -900,36 +960,67 @@ class Runner:
     # ---- stages ---------------------------------------------------------------------------------------------
     def _s_load(self, ctx):
         # Always re-read: the dataset fingerprint (file hashes) decides whether anything downstream reruns.
+        def dump(ds):
+            # without study_question the question is left out entirely, so the record (and every fingerprint) is unchanged
+            return ds.model_dump(exclude=set() if self.cfg.study_question else {"question"})
+
         def fn():
-            ds = self.study().dataset
-            if not self.cfg.study_question:  # left out entirely, so the load record (and every fingerprint) is unchanged
-                return ds.model_dump(exclude={"question"})
-            return ds
+            out = dump(self.study().dataset)
+            if self.tissues:  # SPEC I4: the first tissue stays the top-level record, so one-tissue readers still work
+                out["tissues"] = {t: dump(self.study(t).dataset) for t in self.tissues}
+                seen: dict[str, str] = {}
+                for t, d in out["tissues"].items():  # a sample is one tissue's: shared names would merge the tissues
+                    for s in {x for ss in d["groups"].values() for x in ss}:
+                        if s in seen:
+                            raise ValueError(f"sample {s!r} is in tissue {seen[s]!r} and tissue {t!r}; "
+                                             "each tissue needs its own sample names (SPEC I4)")
+                        seen[s] = t
+            return out
         return self.stage("load", [], fn, always=True)
 
     def _s_findings(self, ctx):
-        def fn():
-            s, fc, lab = self.study(), self.cfg.findings, self.cfg.lab_tables
-            expr = fnd.load_expression(s, fc, cells=self.cells)
+        def one(tissue):
+            s, fc, lab = self.study(tissue), self.cfg.findings, self.cfg.lab_tables
+            expr = fnd.load_expression(s, fc, cells=lambda: self.cells(tissue))
             self.event(stage="findings", action="expression", source=expr.label if expr else None,
-                       genes=len(expr.genes) if expr else 0, lineages=expr.lineages if expr else [])
+                       genes=len(expr.genes) if expr else 0, lineages=expr.lineages if expr else [],
+                       **({"tissue": tissue} if tissue else {}))
             kb = KnowledgeBase(self.kb_dir) if self.cfg.knowledge else None
             kb = kb if kb is not None and kb.available else None  # gene roles and target-gene scores need it
             fs = fnd.build_findings(s, fc, expr, lab_tables=lab, primary=self.cfg.disease, kb=kb)
             if not fs:  # p061 wrote an empty list from a 19,012-gene object and every later stage ran blind
                 self.event(stage="findings", action="none", genes=len(expr.genes) if expr else 0,
-                           lineages=expr.lineages if expr else [])
-            dg = fnd.digest(fs, fc)
-            return {"findings": fs, "digest_ids": [f.id for f in dg],
-                    "chance_separations": fnd.expected_chance_separations(fc, s, expr, lab, self.cfg.disease)}
+                           lineages=expr.lineages if expr else [], **({"tissue": tissue} if tissue else {}))
+            return fs, fnd.digest(fs, fc), fnd.expected_chance_separations(fc, s, expr, lab, self.cfg.disease)
+
+        def fn():
+            if not self.tissues:
+                fs, dg, chance = one(None)
+                return {"findings": fs, "digest_ids": [f.id for f in dg], "chance_separations": chance}
+            # SPEC I4: each tissue scanned against its own reference; ids renumbered so they stay unique
+            fs, shown, by = [], set(), {}
+            for tissue in self.tissues:
+                tf, tdg, chance = one(tissue)
+                keep = {f.id for f in tdg}
+                for f in tf:
+                    old = f.id
+                    f.tissue = tissue
+                    f.id = f"F{len(fs) + 1:04d}"
+                    fs.append(f)
+                    if old in keep:
+                        shown.add(f.id)
+                by[tissue] = chance
+            return {"findings": fs, "digest_ids": [f.id for f in fs if f.id in shown],
+                    "chance_separations": by[self.tissues[0]], "chance_by_tissue": by}
         return self.stage("findings", ["load"], fn)
 
     def panel(self, ctx) -> list[Persona]:
         ds, fs, _ = self._findings(ctx)
         cells = [c for f in fs for c in (f.cell_type, f.target_cell_type) if c]
-        spec = self.study().cells
-        if self.cfg.panel is None and spec is not None and Path(spec.path).exists():
-            cells += lineages_from_cells(spec)  # every lineage of the study, not only those with findings
+        for tissue in self.tissues or [None]:  # SPEC I4: every tissue's lineages
+            spec = self.study(tissue).cells
+            if self.cfg.panel is None and spec is not None and Path(spec.path).exists():
+                cells += lineages_from_cells(spec)  # every lineage of the study, not only those with findings
         groups = group_order(ds.groups, ds.reference_group, self.cfg.disease)
         return study_panel(self.cfg.panel, cells, self.cfg.disease, groups, ds.reference_group)
 
@@ -969,7 +1060,7 @@ class Runner:
             for h in hyps:
                 v = verify(h, fs)
                 out.append({"hypothesis_id": h.id, "verification": v,
-                            "objections": verifier_objections(h, v, fs, ds)})
+                            "objections": verifier_objections(h, v, fs, self._datasets())})
             return out
         return self.stage("verify_r0", [src, "findings"], fn)
 
@@ -1287,9 +1378,12 @@ class Runner:
 
     def _candidates(self, ctx) -> list[str]:
         """The comparison groups other than the patient and the reference: the candidate diagnoses."""
-        ds = ctx.get("load") or {}
-        ref = ds.get("reference_group")
-        return [g for g in (ds.get("groups") or {}) if g not in (self.cfg.disease, ref)]
+        load = ctx.get("load") or {}
+        out = []
+        for ds in (load.get("tissues") or {"": load}).values():  # SPEC I4: every tissue's comparators, once each
+            ref = ds.get("reference_group")
+            out += [g for g in (ds.get("groups") or {}) if g not in (self.cfg.disease, ref) and g not in out]
+        return out
 
     def _final_gate(self, ctx, qs, results, text, out, experiments):
         """Stage 6: the PI reviews the integrated model; its demands are chased in the data and the model rebuilt,
@@ -2259,16 +2353,24 @@ class Runner:
                         for e in entries)
         ds = Dataset.model_validate(ctx["load"])
         others = [g for g in ds.groups if g not in (self.cfg.disease, ds.reference_group)]
+        comparators, reference = ", ".join(f'"{g}"' for g in others) or "(none)", ds.reference_group or "(none)"
+        tissues = (ctx["load"].get("tissues") or {}) if self.tissues else {}
+        if tissues:  # SPEC I4: each tissue's own comparators and reference
+            comparators = "; ".join(", ".join(f'"{g}"' for g in d["groups"] if g not in (self.cfg.disease,
+                                                                                         d["reference_group"]))
+                                    + f" ({t})" for t, d in tissues.items())
+            reference = "; ".join(f'"{d["reference_group"]}" ({t})' for t, d in tissues.items())
         nv = ctx.get("novelty") or {}
         novelty = "\n".join([f"- [{c.get('novelty')}] {c.get('claim')}" for c in nv.get("claims") or [] if isinstance(c, dict)]
                             + ([f"Publishability: {(nv.get('publishability') or {}).get('verdict')}: "
                                 f"{(nv.get('publishability') or {}).get('why')}"] if nv.get("publishability") else []))
-        user = agents.ANSWER_USER.format(question=question, disease=self.cfg.disease,
-                                         comparators=", ".join(f'"{g}"' for g in others) or "(none)",
-                                         reference=ds.reference_group or "(none)", novelty=novelty[:12000] or "(not run)",
+        user = agents.ANSWER_USER.format(question=question, disease=self.cfg.disease, comparators=comparators,
+                                         reference=reference, novelty=novelty[:12000] or "(not run)",
                                          phenotype=self.cfg.disease_phenotype or "(not given)",
                                          circuits=circ[:30000] or "(none)", roles=roles[:20000] or "(none)",
                                          ruled_out=neg[:40000] or "(none)", lab=agents.lab_text(self.cfg.lab_results))
+        if tissues:
+            user += "\n\n" + agents.TISSUES_RULE.format(names=", ".join(tissues))
         cited = {i for e in entries for t in e["tests"] for i in t["ids"]}
         src = " ".join([circ, roles, neg, novelty] + [every[i].summary for i in cited if i in every])
         _ds, fs, _c = self._findings(ctx, self.cfg.investigate_digest)

@@ -81,6 +81,46 @@ p.secsub{font-size:15.5px;color:var(--ink-2);max-width:70ch;margin:0 0 16px}
 .plate{background:var(--plate);border:1px solid var(--rule);padding:22px 24px 18px;display:grid;
   grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px 30px}
 .pnl{min-width:0;position:relative}
+.rdl{margin:6px 0 0;font-size:14px}.rdl dt{font-weight:600;margin-top:6px}.rdl dd{margin:0 0 0 0;color:var(--muted)}
+/* how the ideas were tested (Reasoning) */
+#probe .ph{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,.9fr);gap:14px;padding:0 12px 6px;font:600 11px var(--label);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+#probe .hrow{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,.9fr);gap:14px;align-items:center;width:100%;text-align:left;background:var(--plate);border:1px solid var(--hair);padding:12px;margin:0 0 6px;cursor:pointer;font:inherit;color:inherit;opacity:0;transform:translateX(-8px);transition:opacity .45s ease calc(var(--i)*70ms),transform .45s ease calc(var(--i)*70ms),border-color .2s}
+#probe.on .hrow{opacity:1;transform:none}
+#probe .hrow:hover,#probe .hrow[aria-expanded="true"]{border-color:var(--ink)}
+#probe .ht{font:500 15px/1.35 var(--serif)}
+#probe .tagnm{display:inline-block;margin-left:6px;font:600 10.5px var(--label);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border:1px solid var(--hair);padding:1px 5px}
+#probe .hq{display:flex;flex-wrap:wrap;gap:3px;align-items:center}
+#probe .hq small{margin-left:6px;color:var(--muted);font:12px var(--label)}
+#probe .qd{display:inline-block;width:11px;height:11px;border:1.5px solid var(--ink);flex:none}
+#probe .qd.observed{background:var(--ink)}
+#probe .qd.inferred{background:linear-gradient(135deg,var(--ink) 50%,transparent 50%)}
+#probe .qd.literature{border-style:dotted}
+#probe .hf{font:600 13px var(--label)}
+#probe .hf.f1{color:var(--sel)}
+#probe .hf.fn{color:var(--muted);font-weight:400}
+#probe .bar{display:inline-block;height:9px;width:100%;max-width:140px;background:var(--hair);position:relative;vertical-align:middle}
+#probe .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
+#probe .hdet{border-left:3px solid var(--ink);padding:4px 0 4px 14px;margin:4px 0 14px}
+#probe .hdet ol{padding-left:0;list-style:none;margin:8px 0}
+#probe .hdet li{display:grid;grid-template-columns:16px 1fr;gap:8px;margin:0 0 10px;font-size:14.5px}
+#probe .hdet li .qd{margin-top:4px}
+#probe .hdet li small{color:var(--muted)}
+#probe .pkey{display:flex;flex-wrap:wrap;gap:14px;font:12px var(--label);color:var(--muted);margin:2px 0 8px}
+#probe .pkey span{display:inline-flex;gap:5px;align-items:center}
+#probe h3{font:600 17px var(--serif);margin:28px 0 8px}
+#probe .ochs{display:flex;flex-wrap:wrap;gap:6px}
+#probe .och{font:13px var(--label);background:var(--plate);border:1px solid var(--hair);padding:6px 9px;cursor:pointer;color:inherit;text-align:left}
+#probe .och b{font-weight:600;margin-right:4px}
+#probe .och[aria-pressed="true"]{border-color:var(--ink)}
+#probe .odet{font-size:14.5px;margin:8px 0 0;max-width:72ch}
+#probe .crow{display:grid;grid-template-columns:64px minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--hair)}
+#probe .cr{font:600 15px var(--label);white-space:nowrap}
+#probe .cr .up{color:#2b6a3a}#probe .cr .dn{color:#8a1c1c}
+#probe .ct{font:500 14.5px/1.35 var(--serif)}
+#probe .cs small{display:block;color:var(--muted);font:12px var(--label);margin-top:3px}
+.pipefold{margin-top:30px}
+@media (max-width:640px){#probe .ph{display:none}#probe .hrow{grid-template-columns:1fr;gap:6px}#probe .crow{grid-template-columns:48px 1fr}#probe .crow .cs{grid-column:2}}
+@media (prefers-reduced-motion:reduce){#probe .hrow{opacity:1;transform:none;transition:none}}
 .plain{grid-column:1/-1;min-width:0;border-bottom:1px solid var(--hair);padding-bottom:14px}
 .plain .gist{font:400 17px/1.5 var(--serif);margin:0 0 10px;max-width:68ch;color:var(--ink)}
 .plain ol{margin:0;padding:0;list-style:none;counter-reset:ps;display:grid;gap:6px;max-width:72ch}
@@ -138,6 +178,68 @@ p.secsub{font-size:15.5px;color:var(--ink-2);max-width:70ch;margin:0 0 16px}
 .bet .story{margin:10px 0 2px}.ctr .ms{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
 .chk{margin:8px 0 2px;font-size:14px}.chk .k{font:600 11.5px var(--label);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 .chk ul{margin:4px 0 0 1.1em;padding:0}.chk li{margin:3px 0}
+/* decision trees: top-down on wide screens, indented on narrow ones */
+.tree{margin:10px 0 4px}
+.tree .nd{display:block;width:100%;text-align:left;background:var(--plate);border:1.5px solid var(--rule);border-radius:8px;padding:8px 11px;
+  font:400 13.5px/1.38 var(--label);color:var(--ink);cursor:pointer;opacity:0;transform:translateY(8px);
+  transition:opacity .45s ease,transform .45s ease,border-color .2s,box-shadow .2s;transition-delay:calc(var(--i,0)*110ms)}
+.tree.on .nd{opacity:1;transform:none}
+.tree .nd:hover{border-color:var(--ink-2)}.tree .nd[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 2px var(--sel)}
+.tree .nd .tg{display:block;font:700 10.5px var(--label);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.tree .nd .mt{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+.tree .nd.root{border:2px solid var(--ink);font:600 15px/1.35 var(--serif);max-width:62ch;margin:0 auto;cursor:default}
+.tree .nd.kept{border:2px solid var(--ink);font:600 15.5px/1.35 var(--serif)}.part .pev{margin-top:18px}.tree .nd.kept .tg{color:var(--ink)}
+.tree .nd.next{border-style:dashed}
+.tree .nd.leaf{font-size:12.5px;padding:6px 9px}
+.tree .kids{display:flex;gap:12px;justify-content:center;position:relative;padding-top:24px}
+.tree .kids::before{content:"";position:absolute;top:0;left:50%;height:12px;border-left:2px solid var(--rule)}
+.tree .br{flex:1 1 0;min-width:0;position:relative}
+.tree .br::before{content:"";position:absolute;top:-12px;left:50%;height:12px;border-left:2px solid var(--rule)}
+.tree .br::after{content:"";position:absolute;top:-12px;left:-6px;right:-6px;border-top:2px solid var(--rule)}
+.tree .br:first-child::after{left:50%}.tree .br:last-child::after{right:50%}.tree .br:only-child::after{display:none}
+.tree .kids::before,.tree .br::before,.tree .br::after{opacity:0;transition:opacity .5s ease .15s}
+.tree.on .kids::before,.tree.on .br::before,.tree.on .br::after{opacity:1}
+.tree .br.kept::before,.tree .br.kept>.kids::before{border-left-color:var(--ink)}
+.tree div.nd{cursor:default}
+.tree .ngo{display:block;width:100%;text-align:left;border:0;background:none;padding:3px 0;font:400 12.5px/1.35 var(--label);color:var(--ink);cursor:pointer}
+.tree .ngo:hover,.tree .ngo:focus-visible{text-decoration:underline}
+.tree .lv{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}
+@media (max-width:640px){
+  .tree .kids{flex-direction:column;gap:8px;padding:8px 0 0 18px;border-left:2px solid var(--rule);margin-left:12px}
+  .tree .kids::before{display:none}
+  .tree .br::before{top:18px;left:-20px;width:16px;height:0;border-left:0;border-top:2px solid var(--rule)}
+  .tree .br::after{display:none}.tree .nd.root{margin:0}}
+.tdet{border-left:3px solid var(--ink);padding:4px 0 4px 14px;margin:10px 0 2px;font-size:14.5px;max-width:78ch}
+.tdet dl{margin:4px 0 0}.tdet dt{font:700 10.5px var(--label);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-top:8px}.tdet dd{margin:2px 0 0}.tdet .tdk{font:700 10.5px var(--label);letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.qmap{margin:6px 0 26px}.qmap .nd:not(.root) b{display:block;font:600 14px/1.3 var(--label);margin-bottom:4px}
+.qmap .nd em{display:block;font:italic 400 14px/1.35 var(--serif);color:var(--ink-2)}
+/* one part per sub-question, always in the same four steps */
+.part{margin:34px 0 10px;border-top:2px solid var(--ink);padding-top:12px;scroll-margin-top:70px}
+.part .pn{font:700 11.5px var(--label);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:0}
+.part .pq{font:600 22px/1.3 var(--serif);margin:4px 0 12px}
+.scaf{list-style:none;margin:0;padding:0;counter-reset:sc}
+.bets .scaf>li{display:block}.bets .chk li,.bets .scaf ol>li{display:list-item}
+.scaf>li{position:relative;padding:0 0 18px 40px;counter-increment:sc}
+.scaf>li::before{content:counter(sc);position:absolute;left:0;top:0;width:26px;height:26px;border:2px solid var(--ink);border-radius:50%;
+  font:700 13px/22px var(--label);text-align:center;background:var(--page)}
+.scaf>li::after{content:"";position:absolute;left:12px;top:28px;bottom:2px;border-left:2px solid var(--rule)}.scaf>li:last-child::after{display:none}
+.scaf .sk{font:700 12px var(--label);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);margin:3px 0 6px}
+.scaf .hint{font-size:13px;color:var(--muted);margin:0 0 4px}
+.scaf .sk2{font:600 13px var(--label);margin:16px 0 0;color:var(--ink-2)}
+/* the run as a flowchart: each stage, then the PI's decision on it */
+.stagebar.flow{display:flex;flex-wrap:wrap;align-items:stretch;row-gap:10px;margin:14px 0 6px;border:0;overflow:visible}
+.flow .fs{display:flex;align-items:center}
+.flow .stg{border:1.5px solid var(--rule);border-radius:8px;min-width:118px;max-width:150px;background:var(--plate)}
+.flow .stg:last-child{border-right:1.5px solid var(--rule)}
+.flow .stg[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 2px var(--sel)}
+.flow .gate{display:flex;flex-direction:column;align-items:center;gap:3px;width:74px;font:500 10.5px/1.15 var(--label);color:var(--muted);text-align:center}
+.flow .gate i{width:16px;height:16px;transform:rotate(45deg);border:1.5px solid var(--ink-2);background:var(--plate);font-style:normal}
+.flow .gate.back i{background:var(--ink-2)}
+.flow .gate::after{content:"\2192";font:400 16px/1 var(--label);color:var(--ink-2)}
+.flow .fs:last-child .gate::after{content:""}
+.flow .stg .sx{font:400 11.5px/1.3 var(--label);color:var(--ink-2);margin-top:4px}
+.flow .stg{opacity:0;transform:translateX(-6px);transition:opacity .4s ease,transform .4s ease;transition-delay:calc(var(--i,0)*70ms)}
+.flow.on .stg{opacity:1;transform:none}
 .bet ol{margin:10px 0 8px 1.2em;padding:0;font-size:15px;line-height:1.45}.bet ol li{margin:3px 0}
 .bet dl{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:4px 12px;margin:6px 0 0;font-size:14.5px;line-height:1.45}
 .bet dt{font:600 11.5px var(--label);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding-top:3px}.bet dd{margin:0}
@@ -444,7 +546,42 @@ abbr.idr[data-rid]{cursor:pointer}abbr.idr:hover,abbr.idr:focus{color:var(--ink)
   .stand{font-size:18px}
   .merge{grid-template-columns:1fr}
 }
+/* ===== the argument (11 Dec 2026): finding, reasons with annotated figures, readings it beat, caveats ===== */
+.fl{margin:0 0 6px;padding:0 0 0 1.3em;font:500 16.5px/1.4 var(--serif)}.fl li{margin:5px 0}
+.fl a{color:var(--ink);text-decoration:none;border-bottom:1px solid var(--rule)}.fl a:hover,.fl a:focus-visible{border-bottom-color:var(--ink)}
+.bets .arg li,.bets .fl li{display:block}.bets .arg ol.cav>li,.bets .fl>li{display:list-item}
+.arg .claim{font:600 24px/1.28 var(--serif);margin:6px 0 10px;max-width:44ch}
+.arg .ah{font:700 11.5px var(--label);letter-spacing:.07em;text-transform:uppercase;color:var(--ink);margin:22px 0 8px}
+.arg ol.why{margin:0;padding:0;list-style:none;counter-reset:w}
+.arg ol.why>li{counter-increment:w;position:relative;padding-left:32px;margin:0 0 16px}
+.arg ol.why>li::before{content:counter(w);position:absolute;left:0;top:1px;width:21px;height:21px;border:1.5px solid var(--ink);border-radius:50%;display:grid;place-items:center;font:700 11.5px var(--label)}
+.arg ol.why>li>p{font:400 16.5px/1.45 var(--serif);margin:0 0 4px;max-width:68ch}
+.arg ul.alt{list-style:none;margin:0;padding:0}.arg ul.alt>li{margin:0 0 6px;padding-left:14px;border-left:2px dashed var(--rule)}
+.arg ul.alt summary{cursor:pointer;font:400 15.5px/1.4 var(--serif);color:var(--ink-2)}
+.arg ul.alt dl,.arg .new dl,.arg .xmore dl{display:grid;grid-template-columns:10rem minmax(0,1fr);gap:4px 12px;margin:6px 0;font-size:14.5px;line-height:1.45}
+.arg dt{font:600 11.5px var(--label);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding-top:3px}.arg dd{margin:0}
+.arg .new{margin:0 0 10px}.arg .new .nk{font:700 10.5px var(--label);letter-spacing:.07em;text-transform:uppercase;color:var(--sel)}
+.arg .new>p{font:400 16px/1.45 var(--serif);margin:2px 0 0;max-width:68ch}
+.arg ol.cav{margin:0;padding-left:1.4em;font:400 15px/1.45 var(--serif);color:var(--ink-2);max-width:70ch}.arg ol.cav li{margin:3px 0}
+.arg .xmore{margin-top:10px}.arg .xmore p{font-size:15px;line-height:1.5;max-width:70ch}
+@media (max-width:640px){.arg ul.alt dl,.arg .new dl,.arg .xmore dl{grid-template-columns:1fr}.arg .claim{font-size:21px}}
+.afs{display:grid;gap:10px;margin:8px 0 6px}
+.af{max-width:720px;margin:0;border:1px solid var(--rule);background:var(--plate);padding:10px 12px 4px}
+.af figcaption{font:600 12px var(--label);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}.af figcaption b{color:var(--ink);margin-right:10px}
+.af svg{display:block;width:100%;height:auto;overflow:visible}.af svg text{font-family:var(--label)}
+.af svg text.vd,.af svg text.gl{paint-order:stroke;stroke:var(--plate);stroke-width:4px;stroke-linejoin:round}.af .vd{font-weight:600}.arg p.more{font:400 13px var(--label);color:var(--muted);margin:4px 0 0}.af .vd.ok{fill:var(--bench)}.af .vd.part{fill:var(--ink-2)}.af .vd.none{fill:var(--muted)}
+.af .dots{opacity:0;transform:translateX(-14px);transition:opacity .5s ease,transform .8s cubic-bezier(.2,.7,.2,1)}.af.on .dots{opacity:1;transform:none}
+.af .gd{opacity:0;transition:opacity .6s ease .7s}.af.on .gd{opacity:1}
+.xmore{margin:6px 0 2px}.xmore>summary{cursor:pointer;font:600 12px var(--label);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+/* circuits: a signal travelling along the selected arrows, and a label on the figure */
+.cellfig .pulse{fill:var(--sel);pointer-events:none}
+.cellfig .clab rect{fill:var(--plate);stroke:var(--ink);stroke-width:1}
+.cellfig .clab text{font:600 13px var(--label);fill:var(--ink)}
+.cellfig .clab{transition:opacity .4s;pointer-events:none}
+.steps .tour{margin-left:8px;font:600 12px var(--label)}
+@media (prefers-reduced-motion:reduce){.af .dots,.af .gd{opacity:1;transform:none}.cellfig .pulse{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+.tis{display:inline-block;font:600 10.5px/1.5 var(--sans,inherit);letter-spacing:.03em;text-transform:uppercase;padding:0 6px;margin-right:4px;border:1px solid var(--rule);border-radius:3px;color:var(--ink-2);vertical-align:1px}
 </style>
 <!--BODY-->
 <!--SPRITE-->
@@ -483,7 +620,7 @@ abbr.idr[data-rid]{cursor:pointer}abbr.idr:hover,abbr.idr:focus{color:var(--ink)
       <p class="byline" id="byline"></p>
       <section class="bets" id="bets" hidden></section>
       <div class="plate" id="lead"></div>
-      <p class="caption" id="caption"></p>
+      <div class="caption" id="caption"></div>
       <div class="colo" id="colo"></div>
       <h2 class="sec">The other circuits</h2>
       <p class="secsub">Each one is drawn and linked the same way. Open a circuit to explore its steps and the measurements behind them.</p>
@@ -639,8 +776,11 @@ abbr.idr[data-rid]{cursor:pointer}abbr.idr:hover,abbr.idr:focus{color:var(--ink)
   <div style="padding-top:38px">
     <h1 class="view">How Mechanist reached this, step by step</h1>
     <p class="stand">Every stage of the run, what it asked, what it produced, how the PI reviewed it, and every result it cites. Select a stage; select any result id to read the result itself.</p>
+    <div id="probe"></div>
+    <details class="xmore pipefold"><summary>The pipeline, stage by stage</summary>
+    <p class="secsub" id="flowkey" hidden></p>
     <div class="stagebar" id="stagebar"></div>
-    <div class="stagebody" id="stagebody"></div>
+    <div class="stagebody" id="stagebody"></div></details>
     <h2 class="sec">Every result the team produced</h2>
     <p class="secsub">Data queries, literature searches and drug lookups, as the tools returned them.</p>
     <div class="evsearch"><input id="evq" type="search" placeholder="Search results: a gene, a cell type, a PMID" aria-label="Search results"><select id="evt" aria-label="Tool"></select></div>
@@ -667,7 +807,11 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;
 const cap = s => s ? s.charAt(0) + s.slice(1).toLowerCase() : "";
 const WORD = {bench:"Shown at the bench", observed:"Seen in this data", likely:"Inferred, not tested", speculative:"Speculative", analogy:"Published elsewhere", refuted:"Refuted at the bench"};
 const GROUPS = Object.keys(D.groups);
-const GCOL = Object.fromEntries(GROUPS.map((g, i) => [g, `var(--g${Math.min(i, 3)})`]));
+/* SPEC I4: a run over several tissues tags each group with its tissue; colours follow the order inside a tissue */
+const TG = D.tissue_groups || {}, TNAMES = Object.keys(TG);
+const GCOL = TNAMES.length ? Object.fromEntries(TNAMES.flatMap(t => Object.keys(TG[t]).map((g, i) => [`${g} (${t})`, `var(--g${Math.min(i, 3)})`])))
+  : Object.fromEntries(GROUPS.map((g, i) => [g, `var(--g${Math.min(i, 3)})`]));
+const plainG = g => TNAMES.length ? g.replace(/ \([^)]*\)$/, "") : g;
 const QWORD = {presence:"Is it there?", rule_out:"Could it be ruled out fast?", mechanism:"Does the mechanism work?", in_vivo:"Does it hold in a living system?"};
 const QSUB = {presence:"protein, right cells, disease vs comparators", rule_out:"cheap and quick", mechanism:"give the signal, block it", in_vivo:"an animal or human model"};
 const TIER = {in_data:"this dataset", archived_tissue:"archived tissue", spatial:"spatial", ex_vivo:"ex vivo", in_vitro:"in vitro", in_vivo:"in vivo", cohort:"new cohort"};
@@ -701,6 +845,10 @@ function idInfo(id){ const k = id[0];
   return null; }
 const ID_RX = /(?<![A-Za-z0-9-])(R\d{3,5}|[PDMEXNQHAL]\d{1,3})(?![A-Za-z0-9-])/g;
 const idMark = id => `<abbr class="idr" data-idr="${id}"${id[0] === "R" ? ` data-rid="${id}"` : ""} tabindex="0">${id}</abbr>`;
+const sent1 = t => { const m = String(t || "").match(/^.+?[.;](?=\s|$)/); return (m ? m[0] : String(t || "")).replace(/;$/, ""); };
+const RMO = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function growOnView(el){ if (RMO || !("IntersectionObserver" in window)) { el.classList.add("on"); return; }
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { el.classList.add("on"); io.disconnect(); } }), {threshold: .15}); io.observe(el); }
 function linkIds(t){ return esc(t).replace(ID_RX, (m, id) => idInfo(id) ? idMark(id) : m); }
 const ridBtns = ids => (ids || []).filter(i => D.results[i]).map(i => `<button type="button" class="rid" data-rid="${i}">${i}</button>`).join("");
 
@@ -725,13 +873,14 @@ function go(view, then){ if (location.hash !== "#" + view) { location.hash = vie
 
 /* ================= strips ================= */
 function strip(st){
-  const W = 176, rowH = 15, L = 44, R = 14, H = rowH * GROUPS.length + 20;
+  const GS = st.tissue ? GROUPS.filter(g => g.endsWith(` (${st.tissue})`)) : GROUPS;  /* only the strip's own tissue */
+  const W = 176, rowH = 15, L = 44, R = 14, H = rowH * GS.length + 20;
   const vals = Object.values(st.vals).filter(v => v != null), mx = Math.max(10, Math.ceil(Math.max(...vals) / 10) * 10);
-  const x = v => L + (W - L - R) * v / mx, F = 'font-family="IBM Plex Sans Condensed, Arial Narrow, sans-serif"', base = rowH * GROUPS.length + 4;
+  const x = v => L + (W - L - R) * v / mx, F = 'font-family="IBM Plex Sans Condensed, Arial Narrow, sans-serif"', base = rowH * GS.length + 4;
   let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(st.gene)} in ${esc(st.lin)}, % of cells by sample"><line x1="${L}" y1="${base}" x2="${W-R}" y2="${base}" stroke="var(--rule)"/>`;
   [0, mx/2, mx].forEach(t => s += `<line x1="${x(t)}" y1="${base}" x2="${x(t)}" y2="${base+4}" stroke="var(--muted)"/><text x="${x(t)}" y="${base+14}" font-size="9.5" text-anchor="middle" fill="var(--muted)" ${F}>${t}${t===mx?"%":""}</text>`);
-  GROUPS.forEach((g, r) => { const y = 9 + r * rowH;
-    s += `<text x="0" y="${y+4}" font-size="10.5" fill="var(--ink-2)" ${F}>${esc(g.length > 8 ? g.slice(0, 7) + "." : g)}</text><line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="var(--hair)"/>`;
+  GS.forEach((g, r) => { const y = 9 + r * rowH, gl = plainG(g);
+    s += `<text x="0" y="${y+4}" font-size="10.5" fill="var(--ink-2)" ${F}>${esc(gl.length > 8 ? gl.slice(0, 7) + "." : gl)}</text><line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="var(--hair)"/>`;
     D.groups[g].forEach(smp => { const v = st.vals[smp]; if (v == null) return;
       s += `<circle cx="${x(v)}" cy="${y}" r="${r === 0 ? 5 : 4.2}" fill="${GCOL[g]}" stroke="var(--plate)" stroke-width="1"><title>${esc(smp)}: ${v.toFixed(1)}%</title></circle>`; }); });
   return s + "</svg>";
@@ -745,12 +894,12 @@ function linksFor(rank, step){
 }
 /* the mechanism card of one step: the moving parts, then its evidence in three kinds */
 function cardHTML(k, n){ const part = (lab, v) => v && v !== "not stated" ? `<div><span class="cl">${lab}</span>${esc(v)}</div>` : `<div class="na"><span class="cl">${lab}</span>not stated</div>`;
-  return `<div class="mcard"><div class="mflow">${part("Sender", k.sender)}${part("Signal", k.signal)}${part("Receptor or route", k.receptor)}${part("Receiver", k.receiver)}</div>
-    ${k.effect ? `<p class="meff"><b>What it does.</b> ${esc(k.effect)}</p>` : ""}
+  return `<div class="mcard">${k.effect ? `<p class="meff"><b>What it does.</b> ${esc(k.effect)}</p>` : ""}
+    <details class="xmore"><summary>Moving parts, evidence and what is still to show</summary><div class="mflow">${part("Sender", k.sender)}${part("Signal", k.signal)}${part("Receptor or route", k.receptor)}${part("Receiver", k.receiver)}</div>
     ${k.follows || k.leads_to ? `<div class="mlink">${k.follows ? `<p><b>Before.</b> ${linkSteps(k.follows)}</p>` : ""}${k.leads_to ? `<p><b>Next.</b> ${linkSteps(k.leads_to)}</p>` : ""}</div>` : ""}
     <div class="mev"><div><span class="cl">Seen in this data</span>${k.seen_here.text ? `${esc(k.seen_here.text)} ${ridBtns(k.seen_here.ids)}` : `<span class="na">nothing measured for this step</span>`}</div>
     <div><span class="cl">Published</span>${k.literature.length ? k.literature.map(x => `<p>${esc(x.claim)}<q>${esc(x.quote)}</q><small>${esc(x.context)}${x.context ? " · " : ""}PMID ${esc(x.pmid)} ${ridBtns([x.id])}</small></p>`).join("") : `<span class="na">no published support quoted</span>`}</div>
-    <div><span class="cl">Still to show</span>${k.must_hold ? esc(k.must_hold) : `<span class="na">not stated</span>`}</div></div></div>`; }
+    <div><span class="cl">Still to show</span>${k.must_hold ? esc(k.must_hold) : `<span class="na">not stated</span>`}</div></div></details></div>`; }
 function linkSteps(t){ return esc(t); }
 function plate(root, c){
   const tpl = document.getElementById("fig-" + c.rank);
@@ -762,8 +911,9 @@ function plate(root, c){
   const RWORD = {antigen_presentation: "presents antigen", antibody: "makes antibody", cytokine_source: "makes cytokines",
     regulatory: "regulates", organizer: "organizes", niche_support: "supports a niche", effector: "effector", matrix: "remodels matrix",
     bystander: "bystander", other: "other"};
-  const roles = (c.roles || []).length ? `<div class="roles"><span class="k">What the cells are doing</span><ul>${c.roles.map((r, j) => `<li><button type="button" class="${esc(r.status)}" data-role="${j}" title="${esc(WORD[r.status] || r.status)}${r.support ? ", " + esc(r.support) + " attempts" : ""}"><span class="rc">${esc(r.cell)}</span><span><span class="rr">${esc(RWORD[r.role] || r.role)}</span>${r.state ? ` <span class="rs">· ${esc(r.state)}</span>` : ""} <span class="rs">· ${esc(WORD[r.status] || r.status)}${r.support ? ", " + esc(r.support) + " attempts" : ""}</span></span><span class="rd">${linkIds(r.does || "")}</span></button></li>`).join("")}</ul></div>` : "";
-  root.innerHTML = ((c.plain || drv || eff) ? `<div class="plain"><p class="k">In plain terms</p>${c.plain ? `<p class="gist">${esc(c.plain.gist)}</p>` : ""}${endsDl}${c.plain ? `<ol>${c.plain.story.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : ""}${contested}${parallel}</div>` : "")
+  const roles = (c.roles || []).length ? `<div class="roles"><span class="k">What the cells are doing</span><ul>${c.roles.map((r, j) => `<li><button type="button" class="${esc(r.status)}" data-role="${j}" title="${esc(WORD[r.status] || r.status)}${r.support ? ", " + esc(r.support) + " attempts" : ""}"><span class="rc">${esc(r.cell)}</span><span><span class="rr">${esc(RWORD[r.role] || r.role)}</span></span></button></li>`).join("")}</ul><details class="xmore"><summary>What each cell is doing</summary><dl class="rdl">${c.roles.map(r => `<dt>${esc(r.cell)}: ${esc(RWORD[r.role] || r.role)}</dt><dd>${r.state ? esc(r.state) + ". " : ""}${r.does ? linkIds(r.does) + " " : ""}<small>${esc(WORD[r.status] || r.status)}${r.support ? ", " + esc(r.support) + " attempts" : ""}</small></dd>`).join("")}</dl></details></div>` : "";
+  const plainMore = `${endsDl}${c.plain ? `<ol>${c.plain.story.map(t => `<li>${esc(t)}</li>`).join("")}</ol>` : ""}${contested}${parallel}`;
+  root.innerHTML = ((c.plain || drv || eff) ? `<div class="plain"><p class="k">In plain terms</p>${c.plain ? `<p class="gist">${esc(c.plain.gist)}</p>` : ""}${plainMore ? `<details class="xmore"><summary>The circuit step by step</summary>${plainMore}</details>` : ""}</div>` : "")
     + `<div class="pnl"><div class="pl">A <span>${c.rank === 1 ? `Lead circuit, proposed by ${esc(c.support)} attempts` : `Circuit ${c.rank}, proposed by ${esc(c.support)} attempts`}</span></div>
     <div class="fa"></div><div class="steps"><span class="k">Steps</span>${c.steps.map(s => `<button type="button" class="${s.status}" data-s="${s.i}" aria-pressed="false" title="${esc(WORD[s.status]||s.status)}: ${esc(s.source)} → ${esc(s.target)}">${s.i}</button>`).join("")}</div>${roles}
     <div class="legend">${D.version && D.version.version > 1 ? `<span>${line(4.4, "", "var(--bench)")}shown at the bench</span><span>${line(2.4, "", "var(--logo)")}new in version ${D.version.version}</span>` : ""}<span>${line(3.2)}seen in this data</span><span>${line(1.6)}inferred</span><span>${line(1.6,"6 4")}speculative</span><span>${line(1.6,"2 4")}published elsewhere</span>${D.version && D.version.version > 1 ? `<span>steps refuted at the bench are listed, not drawn</span>` : ""}</div></div>
@@ -771,12 +921,40 @@ function plate(root, c){
   const fa = root.querySelector(".fa"), pb = root.querySelector(".pb");
   if (tpl) fa.appendChild(tpl.content.cloneNode(true)); else fa.innerHTML = `<p class="quiet">This circuit names no cells to draw: ${esc(c.steps.map(s => s.source + " → " + s.target).join("; "))}.</p>`;
   const byStep = Object.fromEntries(c.steps.map(s => [s.i, s]));
+  /* motion on the figure (10 Dec 2026): a signal travels each selected arrow, the step is named beside its arrow, and an
+     idle tour walks the steps until the reader takes over. Overlays only; the drawing itself is unchanged. */
+  const csvg = fa.querySelector("svg"), NS = "http://www.w3.org/2000/svg", REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let pulses = [], raf = null, seen = false, touring = !REDUCED, tourAt = 0, tourT = null;
+  function tick(t){ pulses.forEach(q => { const f = (t / 2400 + q.off) % 1, pt = q.p.getPointAtLength(f * q.len);
+      q.el.setAttribute("cx", pt.x); q.el.setAttribute("cy", pt.y); q.el.setAttribute("opacity", Math.sin(Math.PI * f).toFixed(2)); });
+    raf = pulses.length && seen ? requestAnimationFrame(tick) : null; }
+  function travel(arws){ pulses.forEach(q => q.el.remove()); pulses = []; if (!csvg || REDUCED) return;
+    arws.forEach(a => { const p = csvg.querySelector(`.arw[data-a="${a}"] path.vis`); if (!p) return; const len = p.getTotalLength();
+      [0, .5].forEach(off => { const el = document.createElementNS(NS, "circle"); el.setAttribute("r", 5.5); el.setAttribute("class", "pulse"); csvg.appendChild(el); pulses.push({el, p, len, off}); }); });
+    if (!raf && seen) raf = requestAnimationFrame(tick); }
+  function tag(s){ csvg && csvg.querySelectorAll(".clab").forEach(x => x.remove()); if (!csvg || !s) return;
+    const p = csvg.querySelector(`.arw[data-a="${s.arrows[0]}"] path.vis`); if (!p) return;
+    const m = p.getPointAtLength(p.getTotalLength() / 2), g = document.createElementNS(NS, "g"); g.setAttribute("class", "clab");
+    const txt = `${s.i}. ${s.via || (s.card && s.card.signal) || (s.source + " to " + s.target)}`;
+    g.innerHTML = `<rect rx="4" height="24"/><text>${esc(txt.length > 46 ? txt.slice(0, 45) + "…" : txt)}</text>`; csvg.appendChild(g);
+    const t = g.querySelector("text"), w = t.getComputedTextLength() + 16, vb = csvg.viewBox.baseVal;
+    const busy = [...csvg.querySelectorAll("text, image")].filter(e => !g.contains(e)).map(e => e.getBBox());  // keep the label off the drawing's own words and cells
+    const hit = (x, y) => busy.reduce((a, b) => a + Math.max(0, Math.min(x + w, b.x + b.width) - Math.max(x, b.x)) * Math.max(0, Math.min(y + 24, b.y + b.height) - Math.max(y, b.y)), 0);
+    const fitx = x => Math.max(vb.x + 2, Math.min(vb.x + vb.width - w - 2, x)), fity = y => Math.max(vb.y + 2, Math.min(vb.y + vb.height - 26, y));
+    const [x, y] = [[m.x - w / 2, m.y - 34], [m.x - w / 2, m.y + 10], [m.x + 12, m.y - 12], [m.x - w - 12, m.y - 12], [m.x - w / 2, m.y - 60], [m.x - w / 2, m.y + 36]]
+      .map(([a, b]) => [fitx(a), fity(b)]).reduce((best, c) => hit(...c) < hit(...best) ? c : best);
+    g.querySelector("rect").setAttribute("x", x); g.querySelector("rect").setAttribute("y", y); g.querySelector("rect").setAttribute("width", w);
+    t.setAttribute("x", x + 8); t.setAttribute("y", y + 17); }
+  function tourStep(){ const s = c.steps[tourAt % c.steps.length]; tourAt++; mark([s.i]); tag(s); }
+  function stopTour(){ touring = false; clearInterval(tourT); const b = root.querySelector(".tour"); if (b) b.textContent = "Play the steps"; }
+  function startTour(){ touring = true; clearInterval(tourT); tourStep(); tourT = setInterval(() => { if (seen) tourStep(); }, 4200); const b = root.querySelector(".tour"); if (b) b.textContent = "Pause"; }
   function mark(ids, cell){ const set = new Set(ids), arws = new Set(), cells = new Set(cell ? [cell] : []);
     c.steps.forEach(s => { if (set.has(s.i)) { s.arrows.forEach(a => arws.add(a)); s.cells.forEach(x => cells.add(x)); } });
     $$(".arw", root).forEach(g => g.classList.toggle("sel", arws.has(+g.dataset.a)));
     $$(".ring", root).forEach(x => x.classList.toggle("sel", cells.has(x.dataset.c)));
-    $$(".steps button", root).forEach(b => b.setAttribute("aria-pressed", String(set.has(+b.dataset.s)))); }
-  function showStep(i){ const s = byStep[i]; if (!s) return; mark([i]);
+    $$(".steps button[data-s]", root).forEach(b => b.setAttribute("aria-pressed", String(set.has(+b.dataset.s))));
+    travel([...arws]); if (!touring) tag(ids.length === 1 && !cell ? byStep[ids[0]] : null); }
+  function showStep(i){ const s = byStep[i]; if (!s) return; mark([i]); tag(s);
     const {ms, exps, drugs} = linksFor(c.rank, s);
     const strips = s.strips.length ? `<div class="strips">${s.strips.map(st => `<figure class="strip"><figcaption>${gene(st.gene)}<span>${esc(st.lin)}</span>${inRes(st.gene, st.lin)}<button type="button" class="rid" data-rid="${st.rid}">${st.rid}</button></figcaption>${strip(st)}<div class="vd ${st.verdict.startsWith("every") ? "hold" : ""}">${esc(st.verdict)}</div></figure>`).join("")}</div>
       <div class="legend">${GROUPS.map(g => `<span><i class="dotk" style="background:${GCOL[g]}"></i>${esc(g)}</span>`).join("")}<span>% of the lineage's cells expressing, one dot per sample</span></div>`
@@ -786,14 +964,15 @@ function plate(root, c){
       <h3 class="sh">${esc(s.source)} → ${esc(s.target)}</h3>${s.via ? `<p class="via">via ${esc(s.via)}</p>` : ""}${s.signalling ? `<p class="via sig">inside the receiving cell: ${esc(s.signalling.text)} <small>${esc(s.signalling.why)}</small></p>` : ""}
       ${s.card ? cardHTML(s.card, c.steps.length) : ""}${strips}${s.note && !s.card ? `<p class="found"><b>Team note.</b> ${linkIds(s.note)}</p>` : ""}
       ${s.ids.length ? `<div class="ids">${ridBtns(s.ids)}${s.ids.filter(i => !D.results[i]).map(i => `<span class="lab" style="color:var(--muted);font-size:12px">${esc(i)}</span>`).join("")}</div>` : ""}
-      <div class="sub2">Experiments that would test it</div>${exps.length ? `<ul class="lst">${exps.slice(0,3).map(x => `<li><span class="n">${esc(x.id)}</span><div><a href="#experiments" data-open="${esc(x.id)}">${esc(x.title)}</a><small>${esc(QWORD[x.question] || x.kind || "")} · ${esc(TIER[x.tier] || x.setting || "")}</small></div></li>`).join("")}</ul>` : `<p class="quiet">No experiment in the plan addresses this step.</p>`}
-      <div class="sub2">Drugs that act on it</div>${drugs.length ? `<ul class="lst">${drugs.map(d => `<li><span class="n">#${d.rank}</span><div><a href="#treatments" data-dd="${esc(d.drug)}">${esc(cap(d.drug))}</a> ${gene(d.target)}${d.boxed ? `<span class="warnw">black-box warning</span>` : ""}<small>${esc(d.level)}</small></div></li>`).join("")}</ul>` : `<p class="quiet">No drug in the panel acts on this step.</p>`}`; }
+      ${exps.length || drugs.length ? `<details class="xmore"><summary>${[exps.length ? `${Math.min(exps.length, 3)} experiment${Math.min(exps.length, 3) > 1 ? "s" : ""} that would test it` : "", drugs.length ? `${drugs.length} drug${drugs.length > 1 ? "s" : ""} that act on it` : ""].filter(Boolean).join(", ")}</summary>` : ""}<div class="sub2">Experiments that would test it</div>${exps.length ? `<ul class="lst">${exps.slice(0,3).map(x => `<li><span class="n">${esc(x.id)}</span><div><a href="#experiments" data-open="${esc(x.id)}">${esc(x.title)}</a><small>${esc(QWORD[x.question] || x.kind || "")} · ${esc(TIER[x.tier] || x.setting || "")}</small></div></li>`).join("")}</ul>` : `<p class="quiet">No experiment in the plan addresses this step.</p>`}
+      <div class="sub2">Drugs that act on it</div>${drugs.length ? `<ul class="lst">${drugs.map(d => `<li><span class="n">#${d.rank}</span><div><a href="#treatments" data-dd="${esc(d.drug)}">${esc(cap(d.drug))}</a> ${gene(d.target)}${d.boxed ? `<span class="warnw">black-box warning</span>` : ""}<small>${esc(d.level)}</small></div></li>`).join("")}</ul>` : `<p class="quiet">No drug in the panel acts on this step.</p>`}${exps.length || drugs.length ? `</details>` : ""}`; }
   function showCell(id){ const cell = c.cells[id]; if (!cell) return;
     const touched = c.steps.filter(s => s.cells.includes(id) || s.arrows.some(a => (c.ends[a] || []).includes(id)));
     mark(touched.map(s => s.i), id);
     pb.innerHTML = `<div class="pl">B <span>Cell</span></div><h3 class="sh">${esc(cell.label)}</h3>${cell.sub.length ? `<p class="via">Makes ${cell.sub.map(gene).join(", ")}</p>` : ""}
       <div class="sub2">Steps through this cell</div><ul class="lst">${touched.map(s => `<li><span class="n">${s.i}</span><div><button type="button" class="rid" style="font:inherit;text-align:left" data-goto="${s.i}">${esc(s.source)} → ${esc(s.target)}</button><small>${esc(WORD[s.status]||s.status)}</small></div></li>`).join("")}</ul>`; }
-  root.addEventListener("click", ev => {
+  root.addEventListener("click", ev => { if (ev.target.closest(".tour")) { touring ? stopTour() : startTour(); return; }
+    if (ev.target.closest(".fa, .steps, .roles")) stopTour();
     const a = ev.target.closest(".arw"), ce = ev.target.closest(".chit"), b = ev.target.closest(".steps button"), g = ev.target.closest("[data-goto]");
     const ro = ev.target.closest("[data-role]");
     if (ro) { const r = c.roles[+ro.dataset.role], w = String(r.cell || "").toLowerCase().split(/[\s/]+/)[0].replace(/s$/, "");
@@ -802,17 +981,20 @@ function plate(root, c){
     else if (ce) showCell(ce.dataset.c); else if (b) showStep(+b.dataset.s); else if (g) showStep(+g.dataset.goto); });
   root.addEventListener("keydown", ev => { if ((ev.key === "Enter" || ev.key === " ") && ev.target.closest?.(".chit")) { ev.preventDefault(); showCell(ev.target.dataset.c); } });
   const first = c.steps.find(s => s.strips.length) || c.steps[0];
-  if (first) { showStep(first.i); $$(".arw, .ring", root).forEach(x => x.classList.remove("sel")); }  // the figure starts unmarked
+  if (first) { showStep(first.i); $$(".arw, .ring", root).forEach(x => x.classList.remove("sel")); travel([]); tag(null); }  // the figure starts unmarked
+  const st = root.querySelector(".steps"); if (st && csvg && !REDUCED) st.insertAdjacentHTML("beforeend", `<button type="button" class="tour" aria-label="Walk through the steps on the figure">Pause</button>`);
+  new IntersectionObserver(es => es.forEach(e => { seen = e.isIntersecting; if (seen && pulses.length && !raf) raf = requestAnimationFrame(tick);
+    if (seen && touring && !tourT) startTour(); }), {threshold: .3}).observe(fa);
 }
 
 /* ================= overview ================= */
 $("#q").textContent = D.page.question || "";
 $("#ans").textContent = D.page.answer || "";
-$("#brief").innerHTML = (D.page.points || []).map(p => `<dt>${esc(p.label)}</dt><dd>${esc(p.text)}</dd>`).join("");
-$("#byline").innerHTML = `A working hypothesis from <b>${D.counts.attempts} independent attempt${D.counts.attempts > 1 ? "s" : ""}</b> and a reviewing PI agent, built from this study's single-cell data and the literature they retrieved. Every step says whether it was seen in the data, inferred, or argued; <a href="#reasoning">the reasoning section</a> shows each decision.`;
+$("#brief").innerHTML = (D.page.points || []).map(p => `<dt>${esc(p.label)}</dt><dd>${esc(sent1(p.text))}</dd>`).join("");
+$("#byline").innerHTML = `A working hypothesis from <b>${D.counts.attempts} independent attempt${D.counts.attempts > 1 ? "s" : ""}</b> and a reviewing PI agent. <a href="#reasoning">How it was reached</a>.`;
 plate($("#lead"), C[1]);
 const nOf = g => D.groups[g].length;
-$("#caption").innerHTML = `<b>Figure 1. ${esc(C[1].short)}.</b> <b>(A)</b> The cells of the lead circuit. Arrows are signals between cells, labelled with their mediators; genes under a cell are what it makes. Line weight is the evidence: heavy, seen in this data; thin, inferred but untested; dashed, speculative; dotted, published elsewhere. Select a cell, an arrow or a step number. <b>(B)</b> The selected step: the share of cells expressing each gene in every sample, the result ids behind it, the experiments that would test it and the drugs that act on it. n = ${GROUPS.map(g => `${nOf(g)} ${esc(g)}`).join(", ")} samples; with ${nOf(GROUPS[0])} disease samples a step can be plausible, not proven.`;
+$("#caption").innerHTML = `<b>Figure 1. ${esc(C[1].short)}.</b> Tap a step number, an arrow or a cell. n = ${GROUPS.map(g => `${nOf(g)} ${esc(g)}`).join(", ")} samples. <details class="xmore"><summary>How to read it</summary><b>(A)</b> The cells of the lead circuit. Arrows are signals between cells, labelled with their mediators; genes under a cell are what it makes. Line weight is the evidence: heavy, seen in this data; thin, inferred but untested; dashed, speculative; dotted, published elsewhere. Select a cell, an arrow or a step number. <b>(B)</b> The selected step: the share of cells expressing each gene in every sample, the result ids behind it, the experiments that would test it and the drugs that act on it. n = ${GROUPS.map(g => `${nOf(g)} ${esc(g)}`).join(", ")} samples; with ${nOf(GROUPS[0])} disease samples a step can be plausible, not proven.</details>`;
 $("#aboutRun").textContent = `This analysis: ${D.counts.attempts} circuit attempts, ${D.counts.gates} PI reviews, ${D.counts.tools} tool results, ${D.counts.lit} literature searches.`;
 $("#colo").innerHTML = `<span><b>${D.counts.attempts}</b> independent attempts</span><span><b>${D.counts.gates}</b> PI reviews</span><span><b>${D.counts.tools}</b> tool results</span><span><b>${D.counts.lit}</b> literature searches</span><span><b>${D.circuits.length}</b> circuits after merging</span>`;
 $("#others").innerHTML = D.circuits.slice(1).map(c => { const [k, m] = c.support.split(" of ").map(Number);
@@ -1019,27 +1201,113 @@ $("#xcorr").innerHTML = corr("experiment"); wireCorr($("#xcorr"));
 $("#dcorr").innerHTML = corr("therapy"); wireCorr($("#dcorr"));
 
 /* ================= what's new (stage 10): every paper was returned by a logged search; quotes are verbatim ================= */
+/* ================= the argument (11 Dec 2026) =================
+   Each part of the question reads like a results section: the finding, then the reasons to believe it with one
+   annotated figure per reason, then the readings it beat, then its caveats. Everything longer folds away.
+   A figure is static: every sample a dot, the median a bar, the disease median carried down as a dashed guide, and on
+   each comparator row the verdict the dots themselves give (how many disease samples clear that group's range). */
+const FCOL0 = Object.fromEntries(GROUPS.map((g, i) => [g, i === 0 ? "var(--g0)" : i === GROUPS.length - 1 ? "var(--muted)" : `var(--g${1 + (i - 1) % 3})`]));
+const niceMax = m => { const c = [5, 10, 20, 25, 40, 50, 60, 80, 100]; return c.find(x => x >= m * 1.04) || Math.ceil(m / 10) * 10; };
+const jit = s => { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) % 1000; return h / 500 - 1; };
+const f1 = x => (+x).toFixed(1);
+const medianOf = a => { const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+const gname = g => g.replace(/_/g, " ");
+let FIGN = 0;
+/* how many disease samples sit beyond every sample of a comparator, on the side its median points to */
+function verdict(dz, g){ if (!dz.length || !g.length) return null;
+  const up = medianOf(dz) >= medianOf(g), edge = up ? Math.max(...g) : Math.min(...g), k = dz.filter(x => up ? x > edge : x < edge).length;
+  return {k, n: dz.length, up, cls: k === dz.length ? "ok" : k ? "part" : "none"}; }
+function argFig(v){
+  const dz = v.groups[0], vals = g => (v.pts[g] || []).map(p => p[1]);
+  const FCOL = v.tissue ? Object.fromEntries(v.groups.map((g, i, a) => [g, i === 0 ? "var(--g0)" : i === a.length - 1 ? "var(--muted)" : `var(--g${1 + (i - 1) % 3})`])) : FCOL0;
+  const subj = String(v.unit || "").replace(/^%\s*of\s*/i, "").replace(/\bcell cells\b/, "cells");
+  const title = v.gene ? `${subj.charAt(0).toUpperCase()}${subj.slice(1)} making ${v.gene}` : v.label;
+  const axis = v.gene ? `% of ${subj.toLowerCase()} making ${v.gene}` : v.unit;
+  const el = document.createElement("figure"); el.className = "af"; const n = ++FIGN;
+  el.innerHTML = `<figcaption><b>Fig ${n}</b>${esc(title)}${v.tissue ? ` <span class="tis">${esc(v.tissue)}</span>` : ""}</figcaption><svg role="img"></svg>`;
+  const svg = el.querySelector("svg"); let narrow = null;
+  const draw = () => { const nw = el.clientWidth > 0 && el.clientWidth < 520; if (nw === narrow) return; narrow = nw;
+    const W = nw ? 420 : 640, L = nw ? 88 : 118, R = 14, T = 30, rowH = 60;
+    const mx = niceMax(Math.max(...Object.values(v.pts).flat().map(p => p[1]), 1));
+    const x = val => L + (W - L - R) * val / mx, rowY = r => T + rowH * r + 16, bot = T + rowH * v.groups.length - 6, H = bot + 36, md = v.med[dz];
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    svg.setAttribute("aria-label", `${title}, one dot per sample. ` + v.groups.map(g => `${gname(g)}: median ${f1(v.med[g])}%`).join("; "));
+    let s = [0, .25, .5, .75, 1].map(f => `<line x1="${x(mx * f)}" x2="${x(mx * f)}" y1="${T - 4}" y2="${bot}" stroke="var(--hair)"/><text x="${x(mx * f)}" y="${bot + 14}" font-size="11" text-anchor="middle" fill="var(--muted)">${+(mx * f).toFixed(1)}</text>`).join("")
+      + `<line x1="${L}" x2="${W - R}" y1="${bot}" y2="${bot}" stroke="var(--rule)"/><text x="${(L + W - R) / 2}" y="${bot + 30}" font-size="12" text-anchor="middle" fill="var(--ink-2)">${esc(axis)}</text>`;
+    /* the reading rule: the disease median, carried through every row */
+    const lab = `${gname(dz)} median ${f1(md)}%`, lw = lab.length * 6.6, lx = Math.max(L, Math.min(W - R - lw, x(md) - lw / 2));
+    s += `<g class="gd"><line x1="${x(md)}" x2="${x(md)}" y1="${T - 6}" y2="${bot}" stroke="var(--sel)" stroke-width="1.4" stroke-dasharray="4 4"/>`
+      + `<text x="${lx}" y="${T - 12}" font-size="12" font-weight="700" fill="var(--sel)">${esc(lab)}</text></g>`;
+    v.groups.forEach((g, r) => { const y = rowY(r), pts = v.pts[g] || [], vs = vals(g);
+      s += `<text x="0" y="${y + 4}" font-size="13.5" font-weight="600" fill="var(--ink)">${esc(gname(g))}</text><text x="0" y="${y + 19}" font-size="11" fill="var(--muted)">n = ${pts.length}</text>`;
+      if (vs.length > 1) s += `<line x1="${x(Math.min(...vs))}" x2="${x(Math.max(...vs))}" y1="${y}" y2="${y}" stroke="${FCOL[g]}" stroke-opacity=".35" stroke-width="10" stroke-linecap="round"/>`;
+      s += `<g class="dots" style="transition-delay:${r * 120}ms">` + pts.map(([smp, val]) => `<circle cx="${x(val)}" cy="${y + jit(smp) * 6}" r="${r === 0 ? 5.6 : 4.2}" fill="${FCOL[g]}" fill-opacity=".7" stroke="${FCOL[g]}"><title>${esc(gname(g))}: ${f1(val)}%</title></circle>`).join("")
+        + `<line x1="${x(v.med[g])}" x2="${x(v.med[g])}" y1="${y - 13}" y2="${y + 13}" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/></g>`;
+      const vd = r ? verdict(vals(dz), vs) : null;
+      if (vd) { const t = vd.k === vd.n ? `all ${vd.n} ${gname(dz)} ${vd.up ? "above the highest" : "below the lowest"}` : vd.k ? `${vd.k} of ${vd.n} ${gname(dz)} ${vd.up ? "above the highest" : "below the lowest"}` : "ranges overlap";
+        s += `<text class="vd ${vd.cls}" x="${L}" y="${y + 27}" font-size="12">median ${f1(v.med[g])}% · ${esc(t)}</text>`; } });
+    svg.innerHTML = s; };
+  el._draw = draw;
+  return el; }
+function argFigs(row){ const box = document.createElement("div"); box.className = "afs";
+  row.fig.views.slice(0, 2).forEach(v => box.appendChild(argFig(v))); return box; }
+
 (function ourAnswer(){ const R = D.ruled_out || {}, A = R.answers || [], W = R.whats_new || []; if (!A.length && !W.length) return;
-  const runners = a => (a.runners_up || []).length ? `<div class="chk"><span class="k">Next in line</span><ol>${a.runners_up.map(r => `<li><b>${linkIds(r.answer)}</b>${r.why_lower ? ` ${linkIds(r.why_lower)}` : ""}${r.splits ? `<small> Test that splits it from our answer: ${linkIds(r.splits)}</small>` : ""}</li>`).join("")}</ol></div>` : "";
   const row = (k, v) => v ? `<dt>${k}</dt><dd>${linkIds(v)}</dd>` : "";
-  const [dz, ref] = [GROUPS[0], GROUPS[GROUPS.length - 1]], cmp = GROUPS.slice(1, -1).join(" / ") || "Comparator";
+  // SPEC I4: with several tissues, one disease column, the comparators named once, each tissue's own reference
+  const uniq = xs => [...new Set(xs)];
+  const [dz, ref] = TNAMES.length ? [plainG(TG[TNAMES[0]][0]), TNAMES.map(t => `${plainG(TG[t][TG[t].length - 1])} (${t})`).join(" / ")]
+    : [GROUPS[0], GROUPS[GROUPS.length - 1]];
+  const cmp = (TNAMES.length ? uniq(TNAMES.flatMap(t => TG[t].slice(1, -1).map(plainG))) : GROUPS.slice(1, -1)).join(" / ") || "Comparator";
   const table = rows => (rows || []).length ? `<div class="tbw"><table class="ctr"><thead><tr><th>What it means</th><th>${esc(dz)}</th><th>${esc(cmp)}</th><th>${esc(ref)}</th></tr></thead><tbody>${rows.map(r => `<tr><td>${linkIds(r.plain || r.measure)}<small class="ms">${esc(r.measure)} ${(r.ids || []).map(idMark).join(" ")}</small></td><td><b>${esc(r.disease || "—")}</b></td><td>${esc(r.comparator || "—")}</td><td>${esc(r.normal || "not measured")}</td></tr>`).join("")}</tbody></table></div>` : "";
   const checked = xs => (xs || []).length ? `<div class="chk"><span class="k">Checked in this data</span><ul>${xs.map(x => `<li><b>${esc(x.what)}</b>: ${linkIds(x.result)} ${(x.ids || []).map(idMark).join(" ")}</li>`).join("")}</ul></div>` : "";
   const LAYOUT = {positive: [["What we see", "observed"], ["Why it holds", "so"]],
     negative: [["If the premise were true", "expected"], ["What we see instead", "observed"], ["So", "so"]],
     exploratory: [["What we see", "observed"], ["Why it matters", "so"]]};
-  const KW = {positive: "Finding", negative: "Ruled against", exploratory: "Lead"};
   const story = w => `<dl class="story">${(LAYOUT[w.kind] || LAYOUT.exploratory).map(([k, f]) => row(k, w[f])).join("")}</dl>`;
-  const NOV = {new: "New", new_in_disease: "New in this disease", new_combination: "A new combination"};
+  const NOV = {new: "New", new_in_disease: "New in this disease", new_combination: "New combination"};
+  const KW = {positive: "Finding", negative: "Against the premise", exploratory: "Lead"};
+  const fold = (label, html) => html.replace(/<[^>]+>|\s/g, "") ? `<details class="xmore"><summary>${label}</summary>${html}</details>` : "";
+  const rest = t => { const a = sent1(t); return String(t || "").slice(a.length).trim(); };
+  /* "(1) ... (2) ..." in the case against becomes a list; the lead-in before (1) is dropped */
+  const caveats = t => { const p = String(t || "").split(/\s*\(\d+\)\s+/); return p.length > 2 ? p.slice(1).map(sent1) : t ? [sent1(t)] : []; };
+  /* each finding goes under the part of the question it shares the most genes and results with; ties and misses go to "Other findings" */
+  const toks = t => String(t || "").match(/\b[A-Z][A-Z0-9]{2,}\b|\bR\d+\b/g) || [];
+  const bag = x => { const s = new Set(), add = t => toks(t).forEach(k => s.add(k)), ids = xs => (xs || []).forEach(i => s.add(i));
+    [x.claim, x.answer, x.why_first, x.against, x.kill].forEach(add); ids(x.ids);
+    (x.why || []).forEach(w => { add(w.text); ids(w.ids); });
+    (x.contrast || []).forEach(r => { add(r.measure); ids(r.ids); });
+    (x.checked || []).forEach(c => { add(c.what); add(c.result); ids(c.ids); });
+    (x.runners_up || []).forEach(r => { add(r.answer); add(r.why_lower); add(r.splits); }); return s; };
+  const AB = A.map(bag), common = new Set(AB.length > 1 ? [...AB[0]].filter(k => AB.every(b => b.has(k))) : []);
+  const home = W.map(w => { let best = -1, top = 0, tie = false; const b = bag(w);
+    AB.forEach((ab, i) => { let sc = 0; b.forEach(k => { if (ab.has(k) && !common.has(k)) sc += /^R\d+$/.test(k) ? 3 : 1; });
+      if (sc > top) { top = sc; best = i; tie = false; } else if (sc && sc === top) tie = true; });
+    return tie ? -1 : best; });
+  /* a reason's figure: the first plotted row of the same answer that cites a result the reason cites */
+  const FIGS = [];
+  const figFor = (a, w, used) => { const ws = new Set(w.ids || []); const r = (a.contrast || []).find(r => r.fig && !used.has(r) && (r.ids || []).some(i => ws.has(i)));
+    if (!r) return ""; used.add(r); FIGS.push(r); return `<div class="xslot" data-f="${FIGS.length - 1}"></div>`; };
+  const wline = w => `<div class="new"><span class="nk">${esc(NOV[w.novelty] || "New")}</span><p>${linkIds(sent1(w.claim))}</p>
+    ${fold("More", `${rest(w.claim) ? `<p>${linkIds(rest(w.claim))}</p>` : ""}${w.why_new ? `<p class="bw">${linkIds(w.why_new)}</p>` : ""}${story(w)}<dl>${row("Wrong if", w.kill)}${row(w.kind === "exploratory" ? "How to find out" : "Still to test", w.cheapest_test)}</dl>${table(w.contrast)}`)}</div>`;
+  const part = (a, i) => { const used = new Set(), ws = W.filter((w, j) => home[j] === i), cv = caveats(a.against), alt = a.runners_up || [];
+    return `<section class="part arg" id="part-${i + 1}"><p class="pn">Finding ${i + 1} of ${A.length} · ${esc(a.question)}</p>
+      <h2 class="claim">${linkIds(sent1(a.answer))}</h2>
+      ${(a.why || []).length ? `<h3 class="ah">Why we believe it</h3><ol class="why">${a.why.map(w => `<li><p>${linkIds(sent1(w.text))} ${(w.ids || []).map(idMark).join(" ")}</p>${figFor(a, w, used)}${rest(w.text) ? fold("Details", `<p>${linkIds(rest(w.text))}</p>`) : ""}</li>`).join("")}</ol>` : ""}
+      ${alt.length ? `<h3 class="ah">Readings it beat</h3><ul class="alt">${alt.map(r => `<li><details><summary>${linkIds(sent1(r.answer))}</summary>${rest(r.answer) ? `<p>${linkIds(rest(r.answer))}</p>` : ""}<dl>${row("Why it ranks lower", r.why_lower)}${row("Test that splits them", r.splits)}</dl></details></li>`).join("")}</ul>` : ""}
+      ${ws.length ? `<details class="xmore newf"><summary>New for the paper (${ws.length})</summary>${ws.map(wline).join("")}</details>` : ""}
+      ${cv.length ? `<h3 class="ah">Caveats</h3><ol class="cav">${cv.slice(0, 2).map(c => `<li>${linkIds(c)}</li>`).join("")}</ol>${cv.length > 2 ? `<p class="more">${cv.length - 2} more in the full answer below.</p>` : ""}` : ""}
+      ${fold("Full answer, what would change our mind, every number", `<p>${linkIds(a.answer)}</p>${a.why_first ? `<p>${linkIds(a.why_first)}</p>` : ""}${a.against ? `<p>${linkIds(a.against)}</p>` : ""}<dl>${row("Wrong if", a.kill)}${row("Cheapest test", a.cheapest_test)}</dl>${table(a.contrast)}${checked(a.checked)}`)}</section>`; };
+  const other = W.filter((w, i) => home[i] < 0 || home[i] >= A.length);
+  const outline = A.length > 1 ? `<ol class="fl">${A.map((a, i) => `<li><a href="#part-${i + 1}">${esc(sent1(a.answer))}</a></li>`).join("")}</ol>` : "";
   $("#bets").hidden = false;
-  $("#bets").innerHTML = (W.length ? `<div class="k">What's new</div>` + W.map(w => `<div class="bet ${esc(w.kind || "exploratory")}"><p class="bq"><span class="kind">${esc(KW[w.kind] || "Lead")}</span> · ${esc(NOV[w.novelty] || w.novelty)}</p>
-      <p class="ba"><span>${linkIds(w.claim)}</span></p>${w.why_new ? `<p class="bw">${linkIds(w.why_new)}</p>` : ""}${story(w)}${table(w.contrast)}${checked(w.checked)}
-      <dl>${row("Wrong if", w.kill)}${row(w.kind === "exploratory" ? "How to find out" : "Still to test", w.cheapest_test)}</dl></div>`).join("") : "")
-    + (A.length ? `<div class="k" style="margin-top:18px">Our answer to the question</div>` + A.map(a => `<div class="bet"><p class="bq">${esc(a.question)}</p>
-      <p class="ba"><span>${linkIds(a.answer)}</span></p>${a.why_first ? `<p class="bw">${linkIds(a.why_first)}</p>` : ""}
-      ${(a.why || []).length ? `<ol>${a.why.map(w => `<li>${linkIds(w.text)} ${(w.ids || []).map(idMark).join(" ")}</li>`).join("")}</ol>` : ""}${table(a.contrast)}${checked(a.checked)}${runners(a)}
-      <dl>${row("Against us", a.against)}${row("Wrong if", a.kill)}${row("Cheapest test", a.cheapest_test)}</dl></div>`).join("") : "")
-    + `<p class="bnote">Our answer is a bet on the most plausible mechanism that can be tested; the ones next in line stay live.</p>`;
+  $("#bets").innerHTML = outline + A.map(part).join("")
+    + (other.length ? `<section class="part arg" id="part-x"><p class="pn">${A.length ? "Other findings" : "What's new"}</p>${other.map(wline).join("")}</section>` : "");
+  $$("#bets .xslot").forEach(x => x.replaceWith(argFigs(FIGS[+x.dataset.f])));
+  const figs = $$("#bets .af"); figs.forEach(f => { f._draw(); growOnView(f); });
+  if ("ResizeObserver" in window) { const ro = new ResizeObserver(es => es.forEach(e => e.target._draw())); figs.forEach(f => ro.observe(f)); }
+  $("#bets").addEventListener("click", ev => { const a = ev.target.closest(".fl a"); if (!a) return; const p = document.querySelector(a.getAttribute("href"));
+    if (p) { ev.preventDefault(); p.scrollIntoView({behavior: RMO ? "auto" : "smooth"}); } });
 })();
 
 (function ruledOut(){ const R = D.ruled_out || {}; const es = R.entries || [];
@@ -1053,11 +1321,20 @@ $("#dcorr").innerHTML = corr("therapy"); wireCorr($("#dcorr"));
     ${row("Recorded", `${KIND[e.kind] || e.kind}; ${e.recorded} (${e.source})`)}${row("Why", e.because)}
     ${(e.tests || []).length ? `<dt>Tests</dt><dd><ul class="lst">${e.tests.map(t => `<li><div>${esc(t.what)}<small>${linkIds(t.result)} ${t.ids.map(idMark).join(" ")}</small></div></li>`).join("")}</ul></dd>` : ""}
     ${row("Could it show?", e.power)}${row("Instead", e.instead)}${row("To revive it", e.would_revive)}</dl></section>`;
+  const TK = {underpowered: "Too few samples or cells to show it", specificity_only: "Tested only against the comparator", absent_transcript: "Transcript not detected",
+    indirect: "Tested indirectly", correlational: "A correlation only", over_controlled: "A control removed the effect", other: "Other"};
+  const vs = ["ruled_out", "weakened", "not_shown", "reinstated"].filter(v => es.some(e => e.verdict === v));
+  const byKind = g => { const by = {}; g.forEach(e => (by[e.test_kind || "other"] ||= []).push(e)); return Object.entries(by).sort((a, b) => b[1].length - a[1].length); };
+  const ntree = vs.length ? `<div class="k" style="font:600 11.5px var(--label);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:22px">How each idea was judged</div>
+    <div class="tree" id="negtree"><div class="nd root" style="--i:0"><span class="tg">Ideas tested against the data</span>${es.length} ideas. First split: what the test showed. Second split: how strong the test was.</div><div class="kids">${vs.map((v, i) => { const g = es.filter(e => e.verdict === v);
+      return `<div class="br"><div class="nd" style="--i:${i + 1}"><span class="tg">${esc(WORD[v])}</span>${g.length} idea${g.length > 1 ? "s" : ""}</div><ul class="lv">${byKind(g).map(([k, xs], j) =>
+        `<li><div class="nd leaf" style="--i:${i + j + 2}"><span class="tg">${esc(TK[k] || k.replace(/_/g, " "))}</span>${xs.map(e => `<button type="button" class="ngo" data-go="neg-${esc(e.id)}"><b>${esc(e.id)}</b> ${esc(sent1(e.claim))}</button>`).join("")}</div></li>`).join("")}</ul></div>`; }).join("")}</div></div>` : "";
   const tested = new Set(es.map(e => e.id));
   const left = (R.items || []).filter(i => !tested.has(i.id));
-  $("#negs").innerHTML = ["ruled_out", "weakened", "not_shown", "reinstated"].map(v => { const g = es.filter(e => e.verdict === v);
+  $("#negs").innerHTML = ntree + ["ruled_out", "weakened", "not_shown", "reinstated"].map(v => { const g = es.filter(e => e.verdict === v);
       return g.length ? `<h2 class="sec">${WORD[v]} <small>${g.length}</small></h2>${g.map(card).join("")}` : ""; }).join("")
     + (left.length ? `<h2 class="sec">Not stress-tested</h2><ul class="lst">${left.map(i => `<li><span class="n">${esc(i.id)}</span><div>${esc(i.claim)}<small>${esc(i.recorded)} (${esc(i.source)})</small></div></li>`).join("")}</ul>` : "");
+  const nt = $("#negtree"); if (nt) { growOnView(nt); nt.addEventListener("click", ev => { const b = ev.target.closest(".ngo"); const t = b && document.getElementById(b.dataset.go); if (t) t.scrollIntoView({behavior: RMO ? "auto" : "smooth"}); }); }
 })();
 
 (function novelty(){ const N = D.novelty; if (!N) { $("#navnov").hidden = true; return; }
@@ -1109,7 +1386,66 @@ $("#dcorr").innerHTML = corr("therapy"); wireCorr($("#dcorr"));
 
 /* ================= reasoning ================= */
 const VD = v => ({pass:"Passed", revise:"Sent back", sign_off:"Signed off", weak:"Weak", ok:"Adequate"}[v] || v);
-$("#stagebar").innerHTML = D.stages.map(s => `<button type="button" class="stg" data-k="${s.key}" aria-pressed="false"><div class="sn">${s.n}</div><div class="sm">${esc(s.name)}</div><div class="sc2">${esc(s.count)}</div><div class="vdots">${s.reviews.map(r => `<i class="${/pass|sign_off|ok/.test(r.verdict) ? "p" : ""}" title="${esc(VD(r.verdict))}"></i>`).join("")}</div></button>`).join("");
+/* the run as a flowchart: each stage box, then a diamond for the PI's decision on it */
+const PASSED = v => /pass|sign_off|ok/.test(v);
+const tally = (xs, f) => { const c = {}; (xs || []).forEach(x => { const k = f(x); if (k) c[k] = (c[k] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${esc(k)}`).join(" · "); };
+const XTRA = {chase: () => tally(D.record.chase, q => q.conclusion || "open"), drylab: () => tally(D.record.drylab, a => a.verdict)};
+$("#stagebar").classList.add("flow");
+$("#stagebar").innerHTML = D.stages.map((s, i) => { const n = s.reviews.length, back = s.reviews.filter(r => !PASSED(r.verdict)).length, x = XTRA[s.key] ? XTRA[s.key]() : "";
+  return `<div class="fs"><button type="button" class="stg" style="--i:${i}" data-k="${s.key}" aria-pressed="false"><div class="sn">${s.n}</div><div class="sm">${esc(s.name)}</div><div class="sc2">${esc(s.count)}</div>${x ? `<div class="sx">${x}</div>` : ""}</button>
+    <span class="gate${back ? " back" : ""}" title="${esc(s.reviews.map(r => VD(r.verdict)).join(", "))}"><i></i>${n ? (back ? `PI: ${back} of ${n} sent back` : `PI passed`) : "no review"}</span></div>`; }).join("");
+$("#flowkey").hidden = false;
+$("#flowkey").textContent = "Read the run left to right. Each box is a stage and each diamond is the PI's review of it; a filled diamond means the PI sent that stage back at least once. Select a stage to see what it asked, what it produced and the reviews.";
+growOnView($("#stagebar"));
+/* how the ideas were tested: each candidate idea, the questions put to the data about it, where it ended; then the PI's
+   challenges and what the dry-lab tests did to the circuits (record.probe, from scripts/build_site.py probe_data) */
+(function probeView(){
+  const P = (D.record || {}).probe, root = $("#probe");
+  if (!P || !(P.hyps || []).length) { root.hidden = true; document.querySelector(".pipefold").open = true; return; }
+  const Q = Object.fromEntries((D.record.chase || []).map(q => [q.id, q])), FIN = Object.fromEntries((P.final || []).map(f => [f.rank, f]));
+  const ORD = n => n + (["th","st","nd","rd"][(n % 100 - 20) % 10] || ["th","st","nd","rd"][n % 100] || "th");
+  const fate = r => r == null ? "Not named in the final ranking" : r === 1 ? "Became the lead reading" : `Ranked ${ORD(r)} of ${P.final.length}`;
+  const CON = {observed: "seen in the data", inferred: "inferred", literature: "from the literature"};
+  const hyps = [...P.hyps].sort((a, b) => (a.fate ?? 99) - (b.fate ?? 99));
+  const tagged = new Set(hyps.flatMap(h => h.qs)), loose = (D.record.chase || []).filter(q => !tagged.has(q.id)).length;
+  const qdot = id => `<i class="qd ${esc((Q[id] || {}).conclusion || "")}" title="${esc(id)}: ${esc(CON[(Q[id] || {}).conclusion] || "")}"></i>`;
+  const key = `<div class="pkey"><span><i class="qd observed"></i>seen in the data</span><span><i class="qd inferred"></i>inferred</span><span><i class="qd literature"></i>from the literature</span></div>`;
+  let html = `<h2 class="sec">How the ideas were tested</h2>
+    <p class="secsub">${hyps.length} candidate ideas went in. Each square is one question put to the data about that idea. Tap an idea to see its questions and what they found.</p>${key}
+    <div class="ph"><span>The idea</span><span>Questions put to the data</span><span>Where it ended</span></div>
+    ${hyps.map((h, i) => `<button type="button" class="hrow" style="--i:${i}" data-h="${esc(h.id)}" aria-expanded="false"><span class="ht">${esc(sent1(h.title))}${h.nonmech ? `<span class="tagnm">artefact check</span>` : ""}</span>
+      <span class="hq">${h.qs.map(qdot).join("")}<small>${h.qs.length ? h.qs.length + " question" + (h.qs.length > 1 ? "s" : "") : "no question named it"}</small></span>
+      <span class="hf ${h.fate === 1 ? "f1" : h.fate == null ? "fn" : ""}">${fate(h.fate)}</span></button>`).join("")}
+    <div class="hdet" hidden></div>
+    ${loose ? `<p class="secsub">${loose} more questions asked about the cells in general rather than about one idea.</p>` : ""}`;
+  const KIND = {contradiction: "Contradiction", confound: "Confound", overreach_level: "Claims too much", small_n: "Too few samples",
+    alternative: "Another reading", missing_evidence: "Missing evidence"};
+  if ((P.objections || []).length) html += `<h3>The PI's challenges to the lead reading</h3><div class="ochs">${P.objections.map((o, i) =>
+      `<button type="button" class="och" data-o="${i}" aria-pressed="false"><b>${esc(KIND[o.kind] || o.kind)}</b>${esc(o.target)}</button>`).join("")}</div><p class="odet" hidden></p>`;
+  const dlr = D.record.drylab || [];
+  if (dlr.length) {
+    const per = {}; dlr.forEach(r => (r.bears_on || []).forEach(b => { const x = per[b.circuit] = per[b.circuit] || {before: b.circuit_before_drylab, sup: 0, all: 0, against: 0};
+      x.all++; if (b.outcome === "supports") x.sup++; if (b.outcome === "against" || b.outcome === "weakens") x.against++; }));
+    html += `<h3>Then ${dlr.length} dry-lab tests on the circuits</h3><p class="secsub">The bar is the share of tests that supported the circuit; the rest changed nothing. Rank before and after the tests.</p>
+      ${D.circuits.map(c => { const x = per[c.rank]; if (!x) return ""; const b = x.before ?? c.rank, mv = (P.moves || []).filter(m => m.rank_now === c.rank && m.to && m.from !== m.to).length;
+        return `<div class="crow"><span class="cr">${b} → ${c.rank}${b > c.rank ? ` <span class="up">▲</span>` : b < c.rank ? ` <span class="dn">▼</span>` : ""}</span><span class="ct">${esc(c.short)}</span>
+        <span class="cs"><span class="bar"><i style="width:${(100 * x.sup / x.all).toFixed(0)}%"></i></span><small>${x.sup} of ${x.all} supported${x.against ? `, ${x.against} against` : ""}${mv ? ` · ${mv} step${mv > 1 ? "s" : ""} raised to likely` : ""}</small></span></div>`; }).join("")}`;
+  }
+  root.innerHTML = html; growOnView(root);
+  const det = root.querySelector(".hdet");
+  root.addEventListener("click", ev => {
+    const r = ev.target.closest(".hrow"), o = ev.target.closest(".och");
+    if (r) { const open = r.getAttribute("aria-expanded") === "true"; $$(".hrow", root).forEach(x => x.setAttribute("aria-expanded", "false"));
+      if (open) { det.hidden = true; return; }
+      r.setAttribute("aria-expanded", "true"); const h = P.hyps.find(x => x.id === r.dataset.h), f = FIN[h.fate];
+      det.innerHTML = `<p><b>${esc(h.title)}</b></p>${f && h.fate !== 1 ? `<p class="secsub">Final reading: ${esc(f.title)}${f.confidence ? `, confidence ${esc(sent1(f.confidence))}` : ""}</p>` : ""}
+        ${h.qs.length ? `<ol>${h.qs.map(id => { const q = Q[id] || {}; return `<li>${qdot(id)}<div><b>${esc(sent1(q.text))}</b><br>${esc(sent1(q.answer || "No answer recorded."))} <small>${esc(id)}, ${esc(CON[q.conclusion] || q.conclusion || "")}</small></div></li>`; }).join("")}</ol>` : `<p class="quiet">No chase question named this idea.</p>`}`;
+      det.hidden = false; r.after(det); return; }
+    if (o) { const on = o.getAttribute("aria-pressed") === "true", p = root.querySelector(".odet"); $$(".och", root).forEach(x => x.setAttribute("aria-pressed", "false"));
+      if (on) { p.hidden = true; return; } o.setAttribute("aria-pressed", "true"); p.innerHTML = linkIds(P.objections[+o.dataset.o].text); p.hidden = false; }
+  });
+})();
+
 const qrow = q => `<div class="qrow"><div class="qh">${esc(q.id)}<span class="k">${esc(q.kind || "")}</span>${q.conclusion ? `<span class="verd ${esc(q.conclusion)}">${esc(q.conclusion)}</span>` : ""}</div><p class="qt">${esc(q.text || "")}</p>${q.answer ? `<p class="qa">${linkIds(q.answer)}</p>` : ""}</div>`;
 const RENDER = {
   dossier: () => { const by = {}; D.record.dossier.forEach(x => (by[x.section] ||= []).push(x));
@@ -1211,11 +1547,14 @@ addEventListener("scroll", () => gcard.hidden = true, {passive:true});
 (function markRefs(){ const G = [...new Set(D.genes || [])].sort((a, b) => b.length - a.length);
   const GRX = G.length ? new RegExp(`(?<![A-Za-z0-9-])(${G.map(g => g.replace(/-/g, "\\-")).join("|")})(?![A-Za-z0-9-])`) : null;
   const SKIP = "script,style,svg,button,input,select,textarea,pre,a,abbr,.gcard,[data-gs],[data-idr],.drawer pre";
+  /* SPEC I4: a reason the run wrote as "[skin] ..." or "[both] ..." shows its tissue as a chip */
+  const TRX = TNAMES.length ? new RegExp(`\\[(${[...TNAMES, "both"].map(x => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\]`, "g") : null;
   function mark(root){ const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {acceptNode: n =>
       !n.nodeValue.trim() || (n.parentElement && n.parentElement.closest(SKIP)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT});
-    const todo = []; while (w.nextNode()) { const t = w.currentNode.nodeValue; ID_RX.lastIndex = 0; if (ID_RX.test(t) || (GRX && GRX.test(t))) todo.push(w.currentNode); }
+    const todo = []; while (w.nextNode()) { const t = w.currentNode.nodeValue; ID_RX.lastIndex = 0; if (ID_RX.test(t) || (GRX && GRX.test(t)) || (TRX && (TRX.lastIndex = 0, TRX.test(t)))) todo.push(w.currentNode); }
     todo.forEach(n => { const t = n.nodeValue; let html = esc(t), hit = false;
       html = html.replace(ID_RX, (m, id) => { if (!idInfo(id)) return m; hit = true; return idMark(id); });
+      if (TRX) html = html.replace(TRX, (m, tn) => { hit = true; return `<span class="tis">${tn}</span>`; });
       if (GRX) html = html.split(/(<abbr[^>]*>[^<]*<\/abbr>)/).map(part => part.startsWith("<abbr") ? part
         : part.replace(new RegExp(GRX.source, "g"), (m, g) => { hit = true; return `<i class="g" data-gs="${g}" tabindex="0">${g}</i>`; })).join("");
       if (!hit) return; const sp = document.createElement("span"); sp.innerHTML = html; n.parentNode.replaceChild(sp, n); }); }

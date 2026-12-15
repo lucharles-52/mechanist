@@ -113,7 +113,8 @@ def reasoning_metrics(qs: list[Question], results: list[ToolResult], cov: list[d
     screened, tops = set(), set()
     for r in results:
         if r.ok and r.tool == "upstream_screen":
-            cands = r.data.get("candidates", [])
+            parts = (r.data or {}).get("by_tissue") or {"": r.data or {}}  # SPEC I4: each tissue's screen
+            cands = [d for p in parts.values() for d in (p or {}).get("candidates", [])]
             screened |= {d["ligand"].upper() for d in cands}
             para = [d for d in cands if d.get("kind") == "paracrine"]
             if para:
@@ -613,7 +614,9 @@ def build(cfg, ctx: dict, run_dir: Path) -> tuple[str, dict]:
                  f"{', '.join(c['resolved_by']) or '**no**'} |")
 
     L += ["", "## Data and its limits", "", "| Group | Samples | n |", "|---|---|---|"]
-    L += [f"| {g} | {', '.join(s)} | {len(s)} |" for g, s in ds.groups.items()]
+    tissues = ctx["load"].get("tissues") or {None: {"groups": ds.groups}}  # SPEC I4: each tissue's groups
+    L += [f"| {g}{f' ({t})' if t else ''} | {', '.join(s)} | {len(s)} |"
+          for t, d in tissues.items() for g, s in d["groups"].items()]
     L += [""] + [f"- {c}" for c in ds.caveats]
     chance = ctx["findings"].get("chance_separations") or {}
     if chance:
@@ -810,10 +813,30 @@ KIND_LAYOUT = {
 KIND_WORDS = {"positive": "Finding", "negative": "Ruled against", "exploratory": "Lead"}
 
 
+def page_groups(load: dict, case: str | None) -> tuple[dict, dict]:
+    """The page's groups in reading order (disease, comparators, reference) and, for a run over several tissues,
+    each tissue's own ordered groups (SPEC I4). With tissues the flat groups carry their tissue in the name."""
+    def order(d):
+        groups, ref = d.get("groups") or {}, d.get("reference_group")
+        dz = case if case in groups else next(iter(groups), "")
+        keep = [dz] + [g for g in groups if g not in (dz, ref)] + ([ref] if ref in groups else [])
+        return {g: groups[g] for g in keep if g in groups}
+    if not load.get("tissues"):
+        return order(load), {}
+    by = {t: order(d) for t, d in load["tissues"].items()}
+    return {f"{g} ({t})": s for t, d in by.items() for g, s in d.items()}, by
+
+
 def _groups(ctx: dict, case: str | None = None) -> tuple[str, str, str]:
     """(disease, comparators, reference) column heads. The stored groups are in name order, so the disease is the
     run's `disease` (`case`), not the first name."""
     load = ctx.get("load") or {}
+    if load.get("tissues"):  # SPEC I4: each tissue's comparators and reference, tagged
+        parts = load["tissues"]
+        others = [f"{g} ({t})" for t, d in parts.items() for g in d.get("groups") or {}
+                  if g not in (case, d.get("reference_group"))]
+        refs = [f"{d['reference_group']} ({t})" for t, d in parts.items() if d.get("reference_group")]
+        return case or "Disease", " / ".join(others) or "Comparator", " / ".join(refs) or "Normal"
     names = list((load.get("groups") or {}).keys())
     ref = load.get("reference_group") or ""
     disease = case if case in names else names[0] if names else "Disease"

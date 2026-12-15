@@ -135,7 +135,10 @@ def verify(h: Hypothesis, findings: list[Finding]) -> Verification:
     return Verification(hypothesis_id=h.id, status=status, steps=steps)
 
 
-def verifier_objections(h: Hypothesis, v: Verification, findings: list[Finding], dataset: Dataset) -> list[Objection]:
+def verifier_objections(h: Hypothesis, v: Verification, findings: list[Finding],
+                        dataset: Dataset | dict[str, Dataset]) -> list[Objection]:
+    """`dataset` is the run's Dataset, or {tissue: Dataset} for a run with several tissues (SPEC I4): specificity is
+    then judged inside each tissue, against that tissue's own comparators and reference."""
     by_id = {f.id: f for f in findings}
     out: list[Objection] = []
     for step, sv in zip(h.steps, v.steps):
@@ -164,9 +167,27 @@ def verifier_objections(h: Hypothesis, v: Verification, findings: list[Finding],
         if kind:
             out.append(Objection(target=h.id, kind=kind, source="verifier", text=text, finding_ids=fids[:10]))
     if h.specific_to_disease:
-        out += _specificity(h, findings, dataset)
+        out += (_specificity_tissues(h, findings, dataset) if isinstance(dataset, dict)
+                else _specificity(h, findings, dataset))
     for i, o in enumerate(out, 1):
         o.id = f"{h.id}.V{i}"
+    return out
+
+
+def _specificity_tissues(h: Hypothesis, findings: list[Finding], datasets: dict[str, Dataset]) -> list[Objection]:
+    """SPEC I4: each tissue's findings against that tissue's own groups. A change shared with a comparator in any
+    tissue is not specific there; a step lacks direct evidence only if no tissue compares the disease with one of its
+    own comparators."""
+    out, missing = [], {}
+    for t, ds in datasets.items():
+        for o in _specificity(h, [f for f in findings if f.tissue == t], ds):
+            if o.kind == "missing_evidence":
+                missing.setdefault(o.target, []).append(f"{o.text[:-1]} ({t})")
+            else:
+                out.append(o.model_copy(update={"text": f"[{t}] {o.text}"}))
+    n = len(datasets)
+    out += [Objection(target=s, kind="missing_evidence", source="verifier", text="; ".join(ts) + ".")
+            for s, ts in missing.items() if len(ts) == n]
     return out
 
 
