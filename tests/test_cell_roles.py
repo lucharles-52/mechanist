@@ -147,3 +147,22 @@ def test_circuits_rebuilt_from_voted_arms_keep_the_roles_attempts_agreed_on():
     assert all(r["role"] != "organizer" for r in got)
     assert all(r["role"] != "antigen_presentation" for r in got) and all(r["cell"] != "Keratinocyte" for r in got)
     assert {r["role"] for r in inv.voted_roles(built, attempts[:1])} == {"bystander", "antigen_presentation"}
+
+
+def test_every_persona_is_told_it_is_a_scientist():
+    from mechanist import agents
+    from mechanist.records import Persona
+    for name in ("GATE_SYSTEM", "CIRCUIT_SYSTEM", "DOSSIER_SYSTEM", "EXPERIMENT_SYSTEM", "NOVELTY_SYSTEM", "MERGE_SYSTEM",
+                 "GENERATE_SYSTEM", "SYNTH_SYSTEM", "RULED_OUT_SYSTEM", "ANSWER_SYSTEM"):
+        assert "what is new here?" in getattr(agents, name), name
+    assert "what is new here?" in agents.METHOD  # the investigators' threads
+    assert "As PI, ask of every stage: what is new here" in agents.GATE_SYSTEM
+    calls = []
+
+    class LLM:
+        def complete(self, tag, system, user, temperature=None):
+            calls.append(system)
+            return '{"hypotheses": []}'
+    agents.panel_propose(LLM(), Persona(title="Adaptive immunologist", expertise="lymphocytes", goal="g", role="r"),
+                         "ctx", "Sarcoidosis", 2, 0.8)
+    assert "what is new here?" in calls[0] and "Adaptive immunologist" in calls[0]

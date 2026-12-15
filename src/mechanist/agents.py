@@ -19,7 +19,7 @@ from mechanist.investigate import LITERATURE_TOOLS, normalize_id
 from mechanist.llm import LoggedLLM, RefusalError, parse_json, stopped_reply
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v51"
+PROMPT_VERSION = "v52"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -31,6 +31,14 @@ RULES = """Rules:
   demonstrates causality.
 - Samples are the replicates. State small numbers honestly; the disease group may have very few samples.
 - direction is the change in the disease group relative to the comparison group of the cited findings."""
+
+SCIENTIST = """Ask what is new here? Lead with the observation that changes the explanation. Challenge the premise.
+Separate a possible trigger from later amplification. Who could recruit each arriving cell, and when?
+Check the comparator and the reference in the same tissue. Before accepting a negative, ask whether the test
+could detect the effect and which plausible alternatives it missed. Use retrieved papers to challenge the model.
+Predict how the closest rival would differ. Run feasible checks now and update the explanation with the results.
+Keep observations, published evidence and inference distinct. Never fill a missing link with an invented fact."""
+
 
 SCHEMA = """Return JSON: {"hypotheses": [{
   "title": str, "summary": str (2-4 sentences), "disease": str (a group name),
@@ -95,6 +103,7 @@ def tissues_context(parts: dict[str, tuple[Dataset, list[Finding], dict[str, flo
 
 
 GENERATE_SYSTEM = f"""You are an immunologist and tissue biologist proposing competing mechanistic hypotheses from single-cell data.
+{SCIENTIST}
 {RULES}
 {SCHEMA}"""
 
@@ -267,7 +276,7 @@ a real driver here and more important to test, and one that already has a drug i
 actionable. Raise its rank and its priority accordingly and say which linkage evidence raised it. Absence of reports is
 not evidence against a link: nobody may have looked, least of all in a rare disease. It lowers nothing."""
 
-METHOD = """- Chase every answer: a good answer raises the next question (e.g. "a cytokine-response signature is up in cell X"
+METHOD = SCIENTIST + "\n" + """- Chase every answer: a good answer raises the next question (e.g. "a cytokine-response signature is up in cell X"
   -> "who makes that cytokine?" -> "is that cell also part of another arm?" -> "is this a feed-forward loop?"). Set
   parent_id to the question it follows from.
 - Look for convergence: one cell type or program that explains several observations at once.
@@ -799,7 +808,7 @@ def thread_prompt(context: str, phenotype: str, hyps: list[Hypothesis], catalog:
                                why=why))
 
 
-SYNTH_SYSTEM = """You integrate a completed investigation into ONE mechanistic model of the disease lesion: how the
+SYNTH_SYSTEM = SCIENTIST + "\n" + """You integrate a completed investigation into ONE mechanistic model of the disease lesion: how the
 pieces connect and where they do not. Prefer a short coherent chain over a long list; say plainly which pieces may be
 noise or artifact. Use only the investigation's answers, results (R ids) and findings (F ids).
 For each link, transcript data can show two things: whether the source cells express the mediator, and whether the
@@ -880,8 +889,8 @@ CRITIC2_SYSTEM = f"""You are the principal investigator (PI) reviewing a mechani
 did not do the analysis. Your job is to make the investigation go as deep as this dataset allows, link by link, and
 then connect each link to the disease. For EVERY link, place it on the depth ladder and demand the next levels.
 {PI_LADDER}
-Do not propose answers or name genes, pathways or diseases the model does not already raise: demand analyses and
-literature searches and let the investigators find out. Also find the weakest links, the questions that should have
+Raise omitted candidates as questions. Ask for an analysis or a literature search that could rule each one out.
+Do not supply the answer or treat a suggestion as evidence. Also find the weakest links, the questions that should have
 been asked and were not, and the alternative explanations.
 Check every candidate verdict in the log: was it tested in the RECEIVING cell, with a test that can tell it from its
 rivals (pathway footprint, receptor co-expression, a correlation with a low null)? Does one ligand "explain" many
@@ -1045,6 +1054,7 @@ all proposals and produce the final set of COMPETING hypotheses for the investig
 describe the same mechanism; keep genuinely different ideas apart, and make sure the field-specific ideas survive
 (an idea only one specialist raised is often the most valuable). Keep exactly one non-mechanistic alternative. Do not
 add evidence that no proposal cited.
+{SCIENTIST}
 {RULES}
 {SCHEMA.replace('"predictions": [str', '"origin": [specialist titles whose proposals this merges], "predictions": [str')}"""
 
@@ -1060,7 +1070,7 @@ Produce {n} competing hypotheses for {disease}. For each, list in origin which s
 
 def panel_propose(llm: LoggedLLM, persona, context: str, disease: str, n: int, temperature: float,
                   phenotype: str = "(not given)") -> list[Hypothesis]:
-    system = f"{persona.prompt()}\n{RULES}\n{SCHEMA}"
+    system = f"{persona.prompt()}\n{SCIENTIST}\n{RULES}\n{SCHEMA}"
     artifact = getattr(persona, "artifacts", False)
     note = (" — EXCEPT that this is exactly your field: propose the strongest non-biological explanations"
             if artifact else " (another specialist covers those)")
@@ -1142,6 +1152,9 @@ def lab_text(lab: str) -> str:
     return "\n\n" + LAB_RESULTS.format(lab=lab.strip()) if lab and lab.strip() else ""
 
 
+WORKFLOW = WORKFLOW + "\n" + SCIENTIST
+
+
 DOSSIER_SYSTEM = f"""You are the team's disease scholar. {WORKFLOW}
 Your job now is stage 1, the pathology dossier: what the field already knows about this disease, whether or not
 this dataset could show it. Use literature_search (a few plain words: disease, cell types, genes, pathways; never
@@ -1207,8 +1220,9 @@ change our mind? Is this the deepest the data allow?
 Check the stage against its definition: what is missing, shallow or wrong? For chains, check each step's kind; a step
 claimed as tested or literature-supported without its id is speculative. Speculation is fine when labelled; when it
 can be tested in this dataset, demand the test. Each demand is one concrete analysis or literature search with the
-result that would change the conclusion. Do not propose answers or name genes, pathways or diseases the team has not
-raised.
+result that would change the conclusion. Raise an overlooked candidate only as a question for independent testing.
+As PI, ask of every stage: what is new here, which result challenges our premise, and what would reverse the call?
+Check the sequence of events. Flag a missing recruiter, an untested alternative or a claim stronger than its source.
 {INVOLVED_SPECIFIC}
 {BEST_GUESS}
 {EVIDENCE_POLICY}
@@ -1590,6 +1604,9 @@ can be tested, even when the data only suggest it. Not "the data cannot say": th
 your job is the best bet they support, why it is the best, and what would change your mind.
 Rank by plausibility: what is known to work (the researcher's LAB RESULTS first, then the literature) together with
 what these data show. Suggestive data in favour of a known mechanism beat a weak correlation against it.
+Give the reader a short opening for each part. Aim for 150 words across the call, evidence, rival and next action.
+Keep the full comparisons and checks in their own fields. Follow the recorded decision when one is supplied.
+If first place remains open, say so and prioritize the comparison that can break the tie. Never invent a winner.
 For each part of the question:
 - "question": the part, in the submitter's words, shortened.
 - "answer": one sentence, the top-ranked answer, stated as a bet (yes, no, or what instead). Answer "no" only when
@@ -1598,12 +1615,13 @@ For each part of the question:
 - "why_first": one sentence: why this beats the runners-up.
 - "runners_up": the next one or two answers, in order, each {{"answer": str, "why_lower": str, "splits": str (the test
   that would tell it from the top answer)}}. They stay live hypotheses, not rejections.
-- "why": the three strongest reasons, strongest first, each one sentence with the numbers and ids the material gives
-  (a number not in the material is dropped by code).
+- "why": give up to three reasons, one sentence each. Start with the local observation and comparator.
+  Say which step a retrieved paper supports or challenges when available. Give each reason its actual source in
+  "ids" (F or R ids, or LAB for the supplied lab note). Use only reported numbers. Omit unsupported reasons.
 - "against": the strongest evidence against your answer, with ids, and why it does not change your call.
 - "kill": the observation that would prove you wrong.
-- "cheapest_test": the single cheapest experiment or analysis that could produce that observation, and where (this
-  data, the submitter's model, human tissue).
+- "cheapest_test": one feasible next comparison and where to make it. Predict the result under the leading
+  explanation and its closest rival, and say which outcome would change your next step.
 - "contrast": the measurements the answer rests on, each as one row: the disease, the chosen comparator disease, and
   normal skin (the reference group) side by side, with the material's numbers and ids. A difference means something
   only against both: say "not measured" where a group was not measured or had too few cells, never leave it out.
@@ -1614,9 +1632,8 @@ For each part of the question:
   "gene@lineage", "geneA&geneB@lineage" (cells expressing both), "lineage:<lineage>" or "state:<state>". Name every
   difference the answer leans on. "tests": any other analysis of this data the answer names, in one sentence each.
   Code runs them all before the page is written, so name only what this data can do.
-Do not hedge by listing possibilities as equals: rank them, bet on the first, and name the test that splits it from
-the next.
-Where your top answer rests on the researcher's LAB RESULTS: say in "why", as one of its three reasons, what was seen
+Rank live alternatives where the evidence separates them. Name the test that best separates the top two.
+Where your top answer rests on the researcher's LAB RESULTS: say in "why", as one of its reasons, what was seen
 and in what system (the species, the tissue or cell, the model), as the lab results give it (a part of the system they
 do not state you give as not stated, never filled in from what is usual); say in "against" what that result does not
 show in this disease; and give in "kill" the result that would overturn the call. Still commit: that answer leads, and
@@ -1653,7 +1670,8 @@ Reply with JSON only: {{"answers": [{{"question": str, "answer": str, "why_first
 
 ANSWER_REVISE_SYSTEM = f"""You are the team's PI. You wrote the answers and the findings below, then the checks and tests
 you named were run on this study's data (results follow, with their R ids). Revise in the light of them and return the
-same JSON with every field.
+same JSON with every field. Keep the opening brief. Say which new result changed or preserved the call and how
+it changes the next step. Keep an actual source in each reason's "ids" (F, R or a supplied LAB note). Respect a tie.
 - Each finding and answer gets "checked": one entry per check or test that ran: "what" (in plain words), "result"
   (what it showed, numbers exactly as the results give them), "ids". A finding that holds without its top donors says
   so; one that rests on a few patients says that too, plainly ("5 of 22 sarcoid patients carry it").
@@ -1990,7 +2008,7 @@ where the researcher's bench result is among these, what each reader said that r
 read: the system it was seen in, its design (the step removed, the step added, or two things seen together) and what
 it does not show in this disease. The count of askings says that the comparison came out the same each time it was
 asked, not that the mechanism is right: give it as a count, never as proof or as certainty. Where first place rests on
-the bench result, the committed call for that part says in "why", as one of its three reasons, what was seen and in
+the bench result, the committed call for that part says in "why", as one of its reasons, what was seen and in
 what system, and in "against" what that does not show in this disease, in plain sentences from that line; its "kill"
 is the result that would overturn the call, from what the decision says would make the PI choose the other mechanism;
 and it still commits to that mechanism ahead of its runner-up. Where that line gives the system or the design as "not

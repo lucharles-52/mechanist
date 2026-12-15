@@ -234,6 +234,14 @@ STAGE_VERSIONS.update({
     "chase": 7, "linkage": 3, "revise": 4, "circuits": 7, "refine": 5,
     "drylab": 6, "experiment": 5, "therapy": 4, "novelty": 4, "ruled_out": 32,
 })
+STAGE_VERSIONS.update({
+    # 2026-12-15. Review the premise and sequence of events, give one working explanation or state a genuine
+    # tie, and predict the next result.
+    "dossier": 4, "check": 5, "panel": 3, "generate": 3, "single": 3,
+    "candidates": 5, "scout": 4, "investigate": 7, "synthesize": 4, "critique": 4,
+    "chase": 8, "linkage": 4, "revise": 5, "circuits": 8, "refine": 6,
+    "drylab": 7, "experiment": 6, "therapy": 5, "novelty": 5, "ruled_out": 33,
+})
 SITE_VERSION = 7  # 7: tissue comparisons, figure layer, language checks and decision display.
 # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 

@@ -124,9 +124,9 @@ def test_each_stages_number_is_where_it_was_last_set():
     edit and no more: it cannot tell a bump that was forgotten, and every bump edits it, the ones
     `stage_versions.py` says are owed at the merge included."""
     assert sv.STAGE_VERSIONS == {
-        "findings": 3, "novelty": 4, "panel": 2, "generate": 2, "single": 2,
-        "candidates": 4, "scout": 3, "investigate": 6, "synthesize": 3, "critique": 3,
-        "chase": 7, "revise": 4, "circuits": 7, "drylab": 6, "experiment": 5,
-        "ruled_out": 32, "dossier": 3, "check": 4, "linkage": 3, "therapy": 4,
-        "refine": 5, "load": 2,
+        "findings": 3, "novelty": 5, "panel": 3, "generate": 3, "single": 3,
+        "candidates": 5, "scout": 4, "investigate": 7, "synthesize": 4, "critique": 4,
+        "chase": 8, "revise": 5, "circuits": 8, "drylab": 7, "experiment": 6,
+        "ruled_out": 33, "dossier": 4, "check": 5, "linkage": 4, "therapy": 5,
+        "refine": 6, "load": 2,
     }
