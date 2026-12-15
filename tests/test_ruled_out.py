@@ -248,3 +248,17 @@ def test_an_answer_keeps_its_first_two_runners_up():
     out, _new, objs = inv.check_question_answers({"answers": ans}, "", set())
     assert out[0]["runners_up"] == [runner("The myeloid loop"), runner("The stromal relay")]
     assert not any("names no runner-up" in o for o in objs)
+
+
+def test_bench_readout_leads_with_question_and_next_comparison_even_with_other_findings():
+    reply = {"answers": [{"question": "Which leads?", "answer": "First place remains open between A and B.",
+                          "why": [{"text": "Both rose in the first group.", "ids": ["R0001"]}],
+                          "cheapest_test": "Compare timing. A predicts an earlier rise. B predicts a later one.",
+                          "kill": "The ordering reverses.", "runners_up": [{"answer": "B", "splits": "Timing"}]}],
+             "whats_new": [{"claim": "A separate finding.", "kind": "positive", "novelty": "new"}]}
+    answers, new, _ = inv.check_question_answers(reply, "", {"R0001"}, first_open=True)
+    ctx = {"ruled_out": {"answers": answers, "whats_new": new, "decision": {"order": []}}}
+    md = "\n".join(report.answer_section(ctx))
+    assert md.startswith("## Our answer")
+    assert md.index("Both rose") < md.index("Compare timing") < md.index("Competing explanations") < md.index("## What's new")
+    assert md.count("Compare timing") == 1 and "Next in line" not in md

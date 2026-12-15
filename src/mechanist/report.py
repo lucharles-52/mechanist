@@ -1006,7 +1006,7 @@ def decision_section(ctx: dict) -> list[str]:
 
 
 def answer_section(ctx: dict, case: str | None = None) -> list[str]:
-    """What is new, then the submitter's question answered (docs/BETS.md): each with a committed call, how sure, why,
+    """The submitter's question answered, then what is new (docs/BETS.md): each with a committed call, how sure, why,
     what would prove it wrong, the cheapest test and a contrast with the comparator and normal skin."""
     ro = ctx.get("ruled_out") or {}
     new, ans = ro.get("whats_new") or [], ro.get("answers") or []
@@ -1014,6 +1014,26 @@ def answer_section(ctx: dict, case: str | None = None) -> list[str]:
         return []
     g = _groups(ctx, case)
     L = []
+    if ans:
+        L += ["## Our answer", ""]
+    for a in ans:
+        L += [f"### {a['question']}", "", f"**{a['answer']}**", ""] + ([a["why_first"], ""] if a.get("why_first") else [])
+        L += [f"{i}. {w['text']}" + (f" ({', '.join(w['ids'])})" if w["ids"] else "") for i, w in enumerate(a["why"], 1)]
+        if a.get("cheapest_test"):
+            L += ["", f"**Next test.** {a['cheapest_test']}"]
+        if a.get("kill"):
+            L += ["", f"- **We are wrong if:** {a['kill']}"]
+        L += [""] + contrast_table(a.get("contrast") or [], g)
+        if a.get("checked"):
+            L += ["Checked in this data:", ""] + [f"- {x['what']}: {x['result']} ({', '.join(x['ids'])})"
+                                                  for x in a["checked"]] + [""]
+        if a.get("runners_up"):
+            label = "Competing explanations" if decide.first_unsettled(ro.get("decision")) else "Next in line:"
+            L += [label, ""] + [f"{i}. {r['answer']}" + (f" {r['why_lower']}" if r.get("why_lower") else "")
+                                          + (f" Test that splits it from our answer: {r['splits']}" if r.get("splits") else "")
+                                          for i, r in enumerate(a["runners_up"], 1)] + [""]
+        if a.get("against"):
+            L += [f"**Evidence against.** {a['against']}", ""]
     if new:
         L += ["## What's new", ""]
         for w in new:
@@ -1027,21 +1047,6 @@ def answer_section(ctx: dict, case: str | None = None) -> list[str]:
                                                       for x in w["checked"]] + [""]
             later = "How to find out" if kind == "exploratory" else "Still to test, outside this data"
             L += [f"- **{k}:** {w[f]}" for k, f in (("We are wrong if", "kill"), (later, "cheapest_test")) if w.get(f)] + [""]
-    if ans:
-        L += ["## Our answer", ""]
-    for a in ans:
-        L += [f"### {a['question']}", "", f"**{a['answer']}**", ""] + ([a["why_first"], ""] if a.get("why_first") else [])
-        L += [f"{i}. {w['text']}" + (f" ({', '.join(w['ids'])})" if w["ids"] else "") for i, w in enumerate(a["why"], 1)]
-        L += [""] + contrast_table(a.get("contrast") or [], g)
-        if a.get("checked"):
-            L += ["Checked in this data:", ""] + [f"- {x['what']}: {x['result']} ({', '.join(x['ids'])})"
-                                                  for x in a["checked"]] + [""]
-        if a.get("runners_up"):
-            L += ["Next in line:", ""] + [f"{i}. {r['answer']}" + (f" {r['why_lower']}" if r.get("why_lower") else "")
-                                          + (f" Test that splits it from our answer: {r['splits']}" if r.get("splits") else "")
-                                          for i, r in enumerate(a["runners_up"], 1)] + [""]
-        L += [f"- **{k}:** {a[f]}" for k, f in (("Against us", "against"), ("We are wrong if", "kill"),
-                                                 ("Cheapest test", "cheapest_test")) if a.get(f)] + [""]
     return L
 
 

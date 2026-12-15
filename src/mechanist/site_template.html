@@ -550,6 +550,8 @@ abbr.idr[data-rid]{cursor:pointer}abbr.idr:hover,abbr.idr:focus{color:var(--ink)
 .fl{margin:0 0 6px;padding:0 0 0 1.3em;font:500 16.5px/1.4 var(--serif)}.fl li{margin:5px 0}
 .fl a{color:var(--ink);text-decoration:none;border-bottom:1px solid var(--rule)}.fl a:hover,.fl a:focus-visible{border-bottom-color:var(--ink)}
 .bets .arg li,.bets .fl li{display:block}.bets .arg ol.cav>li,.bets .fl>li{display:list-item}
+.arg .lead,.arg .next{max-width:68ch;font:400 16.5px/1.45 var(--serif);margin:0 0 12px}
+.arg .next{border-left:3px solid var(--ink);padding:2px 0 2px 14px}
 .arg .claim{font:600 24px/1.28 var(--serif);margin:6px 0 10px;max-width:44ch}
 .arg .ah{font:700 11.5px var(--label);letter-spacing:.07em;text-transform:uppercase;color:var(--ink);margin:22px 0 8px}
 .arg ol.why{margin:0;padding:0;list-style:none;counter-reset:w}
@@ -844,7 +846,7 @@ function idInfo(id){ const k = id[0];
   if (k === "L") { const l = (D.record.linkage || [])[+id.slice(1) - 1]; return l && {head: "disease linkage", text: l.link + (typeof l.suggests === "string" ? "\n" + l.suggests : "")}; }
   return null; }
 const ID_RX = /(?<![A-Za-z0-9-])(R\d{3,5}|[PDMEXNQHAL]\d{1,3})(?![A-Za-z0-9-])/g;
-const idMark = id => `<abbr class="idr" data-idr="${id}"${id[0] === "R" ? ` data-rid="${id}"` : ""} tabindex="0">${id}</abbr>`;
+const idMark = id => id === "LAB" ? '<span class="idr">Lab note</span>' : `<abbr class="idr" data-idr="${id}"${id[0] === "R" ? ` data-rid="${id}"` : ""} tabindex="0">${id}</abbr>`;
 const sent1 = t => { const m = String(t || "").match(/^.+?[.;](?=\s|$)/); return (m ? m[0] : String(t || "")).replace(/;$/, ""); };
 const RMO = matchMedia("(prefers-reduced-motion: reduce)").matches;
 function growOnView(el){ if (RMO || !("IntersectionObserver" in window)) { el.classList.add("on"); return; }
@@ -1293,11 +1295,14 @@ function argFigs(row){ const box = document.createElement("div"); box.className 
   const part = (a, i) => { const used = new Set(), ws = W.filter((w, j) => home[j] === i), cv = caveats(a.against), alt = a.runners_up || [];
     return `<section class="part arg" id="part-${i + 1}"><p class="pn">Finding ${i + 1} of ${A.length} · ${esc(a.question)}</p>
       <h2 class="claim">${linkIds(sent1(a.answer))}</h2>
-      ${(a.why || []).length ? `<h3 class="ah">Why we believe it</h3><ol class="why">${a.why.map(w => `<li><p>${linkIds(sent1(w.text))} ${(w.ids || []).map(idMark).join(" ")}</p>${figFor(a, w, used)}${rest(w.text) ? fold("Details", `<p>${linkIds(rest(w.text))}</p>`) : ""}</li>`).join("")}</ol>` : ""}
-      ${alt.length ? `<h3 class="ah">Readings it beat</h3><ul class="alt">${alt.map(r => `<li><details><summary>${linkIds(sent1(r.answer))}</summary>${rest(r.answer) ? `<p>${linkIds(rest(r.answer))}</p>` : ""}<dl>${row("Why it ranks lower", r.why_lower)}${row("Test that splits them", r.splits)}</dl></details></li>`).join("")}</ul>` : ""}
+      ${a.why_first ? `<p class="lead">${linkIds(a.why_first)}</p>` : ""}
+      ${a.cheapest_test ? `<p class="next"><strong>Next test.</strong> ${linkIds(a.cheapest_test)}</p>` : ""}
+      ${a.kill ? `<p class="lead"><strong>What would change the call.</strong> ${linkIds(a.kill)}</p>` : ""}
+      ${(a.why || []).length ? `<h3 class="ah">Evidence</h3><ol class="why">${a.why.map(w => `<li><p>${linkIds(sent1(w.text))} ${(w.ids || []).map(idMark).join(" ")}</p>${figFor(a, w, used)}${rest(w.text) ? fold("Details", `<p>${linkIds(rest(w.text))}</p>`) : ""}</li>`).join("")}</ol>` : ""}
+      ${alt.length ? `<h3 class="ah">Competing explanations</h3><ul class="alt">${alt.map(r => `<li><details><summary>${linkIds(sent1(r.answer))}</summary>${rest(r.answer) ? `<p>${linkIds(rest(r.answer))}</p>` : ""}<dl>${row("How it compares", r.why_lower)}${row("Test that splits them", r.splits)}</dl></details></li>`).join("")}</ul>` : ""}
       ${ws.length ? `<details class="xmore newf"><summary>New for the paper (${ws.length})</summary>${ws.map(wline).join("")}</details>` : ""}
       ${cv.length ? `<h3 class="ah">Caveats</h3><ol class="cav">${cv.slice(0, 2).map(c => `<li>${linkIds(c)}</li>`).join("")}</ol>${cv.length > 2 ? `<p class="more">${cv.length - 2} more in the full answer below.</p>` : ""}` : ""}
-      ${fold("Full answer, what would change our mind, every number", `<p>${linkIds(a.answer)}</p>${a.why_first ? `<p>${linkIds(a.why_first)}</p>` : ""}${a.against ? `<p>${linkIds(a.against)}</p>` : ""}<dl>${row("Wrong if", a.kill)}${row("Cheapest test", a.cheapest_test)}</dl>${table(a.contrast)}${checked(a.checked)}`)}</section>`; };
+      ${fold("Full answer, comparisons and checks", `<p>${linkIds(a.answer)}</p>${a.against ? `<p>${linkIds(a.against)}</p>` : ""}${table(a.contrast)}${checked(a.checked)}`)}</section>`; };
   const other = W.filter((w, i) => home[i] < 0 || home[i] >= A.length);
   const outline = A.length > 1 ? `<ol class="fl">${A.map((a, i) => `<li><a href="#part-${i + 1}">${esc(sent1(a.answer))}</a></li>`).join("")}</ol>` : "";
   $("#bets").hidden = false;
