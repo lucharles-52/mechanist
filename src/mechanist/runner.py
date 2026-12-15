@@ -29,7 +29,8 @@ from typing import Literal, get_args
 import yaml
 from pydantic import BaseModel, model_validator
 
-from mechanist import agents, build, cellfig, live, report, stage_versions, versions
+from mechanist import agents, cellfig, report
+from mechanist import build, decide, live, stage_versions, versions
 from mechanist import findings as fnd
 from mechanist import investigate as inv
 from mechanist.adapters import p033, skinpipe
@@ -70,7 +71,7 @@ STAGES = {"multi": ["load", "findings", "panel", "generate", "verify_r0", "scout
 LIT_TOOLS = {"literature_search", "gene_diseases", "find_findings", "known_regulators", "known_pairs", "receptor_paths"}
 DOSSIER_TOOLS = LIT_TOOLS | {"trial_search"}  # the dossier also reads what the field is trialling
 # fields added after runs began: left out of stage fingerprints while at these defaults, so older runs keep their cache
-FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0, "drylab": True, "drylab_tests": 40, "drylab_candidates": 120, "cell_annotations": [], "ruled_out": True, "ruled_out_items": 24, "lab_results": "", "stop_rule": "rank", "tissues": {}}
+FP_DEFAULTS = {"study_question": False, "coverage": False, "coverage_limit": 24, "merge": "circuits", "pool_runs": False, "pool_root": "", "pool_max": 9, "parallel_attempts": False, "live": True, "therapy_steps": 6, "therapy_targets": 30, "experiment_papers": 120, "novelty": True, "novelty_steps": 12, "novelty_pieces": 40, "disease_terms": [], "novelty_since": 0, "drylab": True, "drylab_tests": 40, "drylab_candidates": 120, "cell_annotations": [], "ruled_out": True, "ruled_out_items": 24, "lab_results": "", "stop_rule": "rank", "decide": True, "decide_contenders": 5, "decide_reads": 3, "decide_confirm": 2, "tissues": {}}
 DRUG_TOOLS = {"literature_search", "gene_diseases", "gene_drugs", "find_findings"}  # experiments and therapy
 # the experimentalist also queries the data: a question this dataset can answer is answered in the stage, not planned
 EXP_TOOLS = DRUG_TOOLS | {"gene_profile", "coexpression", "lineage_changes", "gene_by_state", "subset_contrast",
@@ -174,6 +175,10 @@ class RunConfig(BaseModel):
     drylab_candidates: int = 120  # unrun-test candidates shown to the triage (missing links, questions, notes, demands)
     ruled_out: bool = True  # stage 7b: every explanation the run argued against, stress-tested in the data (staged)
     ruled_out_items: int = 24  # rejections stress-tested, most direct first (hypotheses, roles, set-aside links, ...)
+    decide: bool = True  # the decision before the answer (SPEC A): roles, then every pair of contenders decided
+    decide_contenders: int = 5  # mechanisms seated: every circuit, then the read-out's standing mechanisms
+    decide_reads: int = 3  # times each reader's thread is written up, a reading that counts in any of them kept (A4); and the most write-ups asked of an advocate before it counts as not heard (A3)
+    decide_confirm: int = 2  # times the top pair is asked again, in both seats, to say whether first place is firm (A7)
     novelty: bool = True  # stage 10: what is new and publishable (staged workflow); false leaves the stage out
     novelty_steps: int = 12  # the senior author's own searches per round, beyond the code's sweep
     novelty_pieces: int = 40  # circuit pieces (whole circuits, links, genes) code searches before the author reads
@@ -212,7 +217,7 @@ class RunConfig(BaseModel):
     threads_per_round: int = 4
     thread_steps: int = 8  # tool calls per thread
     thread_workers: int = 4  # threads run in parallel against the same model server
-    thread_result_cap: int = 3500  # characters of each tool result shown to the thread
+    thread_result_cap: int = 3500  # characters of a tool result shown to its thread (a literature search: E13 b)
     chase_thread_rounds: int = 1  # after the critique: its questions as threads, then planner rounds
     pi_rounds: int = 1  # PI review rounds: critique -> chase its demands -> re-synthesise -> next review
     investigate_rounds: int = 8  # rounds protocol: the last round only answers
@@ -579,8 +584,10 @@ class Runner:
             for p in plan:
                 tool = str(p.get("tool", ""))
                 if tool in SCOUT_TOOLS and tool in tb.tools:
-                    results.append(tb.run(ToolCall(tool=tool, args=dict(p.get("args") or {})),
-                                          f"R{len(results) + 1:04d}"))
+                    args = dict(p.get("args") or {})
+                    if tool == "literature_search":
+                        args.setdefault("n", 5)  # the plan is not shown the tool's description: 5 as before (E13 a)
+                    results.append(tb.run(ToolCall(tool=tool, args=args), f"R{len(results) + 1:04d}"))
             ok = {r.id: r for r in results if r.ok}
             read = agents.scout_read(self.llm, hyps, list(ok.values()), self.cfg.scout_new_hypotheses)
             assessments = [self._check_assessment(a, ok) for a in read["assessments"]]
@@ -1790,7 +1797,7 @@ class Runner:
                                              self.cfg.circuit_sweep)
                     parts = []
                     for q in plan:
-                        r = execute("literature_search", {"query": q["query"]})
+                        r = execute("literature_search", {"query": q["query"], "n": 5})  # 5 as before (E13 a)
                         st["sweep"].append({**q, "result_id": r.id, "ok": r.ok})
                         parts.append(f"[{r.id}] ({q['kind']}) {q['query']}: {q['why']}\n{agents.clip(r.summary, 2500)}")
                     st["sweep_text"] = ("\nTARGETED LITERATURE (searched for your first draft's unproven steps; weigh "
@@ -2302,11 +2309,26 @@ class Runner:
                 it["question_id"] = q.id if q is not None else ""
             every = {r.id: r for r in prior + new_res}
             entries, robjs = self.readout_ruled_out(circs, items, new_qs, every)
-            answers, new, aobjs, checked = self._answer_question(ctx, circs, entries, every)
-            return {"items": items, "entries": entries, "answers": answers, "whats_new": new, "questions": new_qs,
-                    "results": new_res + checked,
-                    "objections": [o.text for o in objs] + robjs + aobjs}
+            out = self.decide_and_answer(ctx, circs, entries, every, new_qs)
+            return {"items": items, "entries": out["entries"], "decision": out["decision"], "answers": out["answers"],
+                    "whats_new": out["whats_new"], "questions": new_qs, "results": new_res + out["results"],
+                    "objections": [o.text for o in objs] + robjs + out["objections"]}
         return self.stage("ruled_out", [d for d in ("circuits", "drylab") if d in ctx], fn)
+
+    def decide_and_answer(self, ctx, circs: list[dict], entries: list[dict], every: dict, ro_qs: list[Question],
+                          decide_on: bool = True) -> dict:
+        """The decision before the answer and the answer written from it, as the ruled-out stage and a replay of
+        its read-out (scripts/ruled_out_readout.py) both run them. The entries carry the place of this decision and
+        of no earlier one (A8), and no objection names a seat label (Q8). The decision's results are added to
+        `every`. decide_on=False leaves the decision out (the control a replay compares against)."""
+        decision, dres, dobjs = self._decide(ctx, circs, entries, every, ro_qs) if decide_on else ({}, [], [])
+        entries = decide.place_entries(entries, decision)
+        named = decide.names(decision)
+        dobjs = [decide.in_words(o, named) for o in dobjs]
+        every.update({r.id: r for r in dres})
+        answers, new, aobjs, checked = self._answer_question(ctx, circs, entries, every, decision)
+        return {"entries": entries, "decision": decision, "answers": answers, "whats_new": new,
+                "results": dres + checked, "objections": dobjs + aobjs}
 
     def readout_ruled_out(self, circs: list[dict], items: list[dict], new_qs: list[Question], every: dict
                           ) -> tuple[list[dict], list[str]]:
@@ -2331,13 +2353,348 @@ class Runner:
                    verdicts={v: sum(e["verdict"] == v for e in entries) for v in inv.NEGATIVE_VERDICTS})
         return entries, robjs
 
-    def _answer_question(self, ctx, circs: list[dict], entries: list[dict], every: dict
+    def _question_text(self, ctx) -> str:
+        """The submitter's question: the study's own and the run's guidance."""
+        return "\n".join(x for x in (str((ctx.get("load") or {}).get("question") or "").strip(),
+                                     self.cfg.guidance.strip()) if x)
+
+    def _decide(self, ctx, circs: list[dict], entries: list[dict], every: dict, ro_qs: list[Question]
+                ) -> tuple[dict, list[ToolResult], list[str]]:
+        """The decision before the answer (docs/SPEC.md, section A). Seat the contenders (circuits, then the
+        read-out's standing mechanisms); one advocate thread per contender and one thread each for the comparator
+        reader, the timeline keeper and the clinician; each thread written up and checked by code (decide.py); every
+        pair put to the PI in both orders; the challenger's test aimed at the leader, and its pair asked again when
+        the test counts; then the pair at the top asked again, to say whether every asking names the first or the top
+        two are not separated (A7; nothing calls first place firm, E12). A contender whose advocate left no write-up that can be used (A3) was not heard: it
+        is not ranked and is named as such (A7); with fewer than two heard the decision carries no order. Returns
+        (the decision, the role threads' new results, objections). ({}, [], []) when it is switched off; no decision
+        and an objection when fewer than two mechanisms sit (A2); a decision without an order when no pair was won
+        (A7)."""
+        if not self.cfg.decide:
+            return {}, [], []
+        lab, question = self.cfg.lab_results, self._question_text(ctx)
+        standing, seating, sobjs = decide.eligible(entries), None, []
+        has_note, said, called = bool((lab or "").strip()), [], False
+        # A2: asked whenever a mechanism still stands, also with no circuit to compare it with; and (E11) whenever the
+        # run has a bench note and two circuits sit, to say which mechanism each result of the note shows a step of
+        if standing or (has_note and len(circs) >= 2):
+            called = True
+            user = agents.SEAT_USER.format(
+                question=question or "(none given)",
+                # C5, Q7: a summary or a reason too long for the prompt ends at a sentence, and the cut is said
+                circuits="\n".join(f"{c.get('rank')}: {c.get('title', '')}. "
+                                   + inv.fit_said(c.get("summary", ""), 800, "this summary")
+                                   for c in circs) or "(none)",
+                entries="\n".join(f"{e['id']}: {e['claim']} | " + inv.fit_said(e.get("because", ""), 400, "this reason")
+                                  for e in standing) or "(none)",
+                lab=agents.lab_text(lab))
+            asked = max(1, self.cfg.decide_reads)
+            for n in range(asked):  # a reply that cannot be read is asked for again, a fresh draw (L4) each time
+                reply = agents.seat(self.llm, "decide:seat" + (f":draw{n + 1}" if n else ""), user, draw=n,
+                                    seats=bool(standing))
+                if reply is not None:
+                    seating, said = reply["seats"], reply["bench"]
+                    sobjs += decide.seating_repeats(reply.get("later") or [])  # A2: the first row for an entry is read
+                    break
+        # E11: the bench note tied to its mechanism once, here, before any role argues; code makes each tie
+        ties, notes = decide.bench_ties(said, seating or {}, circs, entries, lab)
+        if called:
+            def named(ids):
+                return "; ".join(f'{e["id"]} ("{decide.short(e.get("claim"))}")' for e in standing if e["id"] in ids)
+
+            def taken(n):
+                return (f'{"it is" if n == 1 else "each is"} taken as "other": not merged into a circuit, no standing '
+                        "from the bench results or the question, not set aside as an artefact")
+            gaps = decide.seating_gaps(entries, seating)
+            if seating is None:  # a seat given without the seating call is never silent
+                sobjs.append(f"The seating could not be read ({asked} draw{'' if asked == 1 else 's'})"
+                             + (f", so the standing mechanisms were placed without it: {named(gaps)}; "
+                                f"{taken(len(gaps))}." if standing else "."))
+            else:
+                if n:  # draws, not replies: each draw has the JSON helper's one retry
+                    sobjs.append(f"The seating is draw {n + 1}: the {n} before it could not be read.")
+                bare = [i for i in gaps if not ties.get(i)]
+                held = [i for i in gaps if ties.get(i)]  # left out of the seats, and a result tied to it: it keeps it
+                if bare:
+                    sobjs.append(f"The seating reply left out {named(bare)}; {taken(len(bare))}.")
+                if held:
+                    sobjs.append(f"The seating reply left out {named(held)} of its seats and tied a result of the lab "
+                                 f"results to {'it: it sits' if len(held) == 1 else 'each: each sits'} on that result, "
+                                 "not merged into a circuit.")
+                sobjs += [(f'The seating reply\'s "same as" for {eid} ("{wrote}") names no seated circuit, so it was '
+                           "not merged into one and is placed as a mechanism of its own.")
+                          for eid, wrote in decide.seating_unread(entries, seating, circs)]
+            sobjs += notes
+            if has_note and not ties:  # said, so that a rule that is not armed by the seating is never silent
+                sobjs.append("No result of the lab results was tied to a mechanism at seating, so the bench rule holds "
+                             "only for a mechanism that a reader reads the lab results for.")
+        seated, unseated = decide.contenders(circs, entries, seating or {}, self.cfg.decide_contenders, lab, question,
+                                             ties=ties)
+        if len(seated) < 2:
+            return {}, [], sobjs + [(f"No decision was made: fewer than two mechanisms were seated ({len(seated)}), so "
+                                     f"there was nothing to compare.")]
+        keys = [c["key"] for c in seated]
+        by_key = {c["key"]: c for c in seated}
+        table = "\n".join(f"{c['key']}: {c['title']}. {c['summary']}" for c in seated)
+
+        def seed(text, how):
+            return {"kind": "relation", "text": text, "cells": [], "new_approach": how, "why": "the decision before the answer"}
+        seeds = [seed(agents.ADVOCATE_ASK.format(key=c["key"], title=c["title"], summary=c["summary"] or "(no summary)"),
+                      "the strongest version of one mechanism: what is known per step, the bridge, a prediction")
+                 for c in seated]
+        seeds += [seed(agents.READER_ASKS[rd].format(table=table), f"one reading across every mechanism: {rd}")
+                  for rd in decide.ASPECTS]
+        prior_qs = [Question.model_validate(q) for q in (ctx.get("chase") or {}).get("questions") or []]
+        prior_qs += [Question.model_validate(q) for q in (ctx.get("drylab") or {}).get("questions") or []]
+        qs = prior_qs + list(ro_qs)
+        n0 = len(qs)
+        qs, res, tobjs = self._thread_loop(ctx, qs, list(every.values()), 1, len(seeds), "decision role", "decide",
+                                           seeds, hyps=None)
+        objs = sobjs + [o.text for o in tobjs]
+
+        # the findings stage's contrasts are data of this run too (A3): a role may cite one by its F id
+        fpool = {f["id"]: ToolResult(id=f["id"], tool=decide.FINDING, args={}, ok=True,
+                                     summary=digest_line(Finding.model_validate(f)))
+                 for f in (ctx.get("findings") or {}).get("findings") or []}
+
+        def pool():
+            return {**fpool, **every, **{r.id: r for r in res}}
+
+        def had(q):
+            """What a role had in front of it: its thread's results, and the earlier ones its answer cites."""
+            got = pool()
+            return list(dict.fromkeys(list(q.result_ids) + [i for i in q.answer_ids if i in got])) if q is not None else []
+
+        def thread(mark):
+            return next((q for q in qs[n0:] if q.text.startswith(mark)), None)
+
+        def material(q, head):
+            """A3: each result as far as the thread was shown it, so a figure the thread read is in front of its
+            write-up; results there is no room for are counted in a line."""
+            got = pool()
+            return agents.ROLE_USER.format(head=head, status=q.status,
+                                           answer=inv.fit_said(q.answer, 8000, "this answer"), lab=agents.lab_text(lab),
+                                           results=agents.role_results(
+                                               [(i, got[i].tool, got[i].summary) for i in had(q) if i in got],
+                                               self.cfg.thread_result_cap))
+        briefs, readings, quoted, unheard = {}, [], [], []
+        for c in seated:
+            q = thread(agents.ADVOCATE_MARK.format(key=c["key"]))
+            n, brief = 0, decide.check_brief(None, c["key"], had(q), pool(), lab)
+            if q is not None:  # A3: a write-up that cannot be used is asked for again, a fresh draw (L4) each time
+                user = material(q, f"MECHANISM {c['key']}: {c['title']}\n{c['summary']}")
+                for n in range(max(1, self.cfg.decide_reads)):
+                    raw = agents.role_readout(self.llm, f"decide:brief:{c['key']}" + (f":draw{n + 1}" if n else ""),
+                                              agents.BRIEF_SYSTEM, user, draw=n)
+                    brief = decide.check_brief(raw, c["key"], had(q), pool(), lab)
+                    if decide.heard(brief):  # judged on what is left once checked: unreadable and emptied are one case
+                        break
+            if not decide.heard(brief):  # A7: not heard, so not ranked; it never loses a pair for its advocate's silence
+                unheard.append(c["key"])
+                objs.append(decide.not_heard_words(c["key"], 0 if q is None else n + 1))
+            elif n:
+                objs.append(f"The advocate's brief for {c['key']} is write-up {n + 1}: the {n} before it could not be used.")
+            briefs[c["key"]] = brief
+            objs += [f"{c['key']}: {decide.short(s['step'])}: {s['note']}" for s in briefs[c["key"]]["steps"] if s["note"]]
+            # A3: a result or finding it cited from outside its material counts as before, and is said
+            if far := decide.heard(brief) and decide.outside_words(f"The advocate of {c['key']}",
+                                                                   brief["steps"] + brief["data_for"], had(q)):
+                objs.append(far)
+        for rd, aspects in decide.ASPECTS.items():
+            q = thread(agents.READER_MARKS[rd])
+            raws = []
+            if q is not None:  # A4: the same material written up decide_reads times, each a fresh draw (L4)
+                system = agents.READING_SYSTEM.format(reader=agents.READER_MARKS[rd].rstrip(".").lower(),
+                                                      aspects=", ".join(aspects), first=aspects[0])
+                user = material(q, "THE MECHANISMS:\n" + table)
+
+                def write_up(n, rd=rd, system=system, user=user):
+                    return agents.role_readout(self.llm, f"decide:reading:{rd}" + (f":draw{n + 1}" if n else ""),
+                                               system, user, key="readings", draw=n)
+                with ThreadPoolExecutor(max_workers=max(1, self.cfg.thread_workers)) as ex:
+                    raws = list(ex.map(write_up, range(max(1, self.cfg.decide_reads))))
+            raw = None if all(x is None for x in raws) else True
+            lost = sum(1 for x in raws if x is None)
+            if raw is None:
+                objs.append(f"The {rd}'s readings could not be read: " + (
+                    f"none of its {len(raws)} write-ups could be." if raws else "it gave none."))
+            elif lost:  # A4: said also when another write-up was read
+                objs.append(f"{lost} of the {rd}'s {len(raws)} write-ups could not be read: its readings are from the "
+                            f"other {len(raws) - lost}.")
+            checked = [decide.check_readings(x, rd, keys, had(q), pool(), lab) for x in raws]
+            got = decide.pool_readings(checked)
+            quoted += decide.quotes(checked)  # Q9: what every write-up quoted, for the answer's writer
+            # A4: every reading that does not count is said, also one that pooling replaced by a reading that counts
+            objs += list(dict.fromkeys(f"{x['key']} {rd} {x['aspect']} ({x['reading']}) does not count: {x['note']}"
+                                       for rows in checked for x in rows if x["note"]))
+            # A4: so is a passage quoted beside a reading that does not rest on it, where code could not find it
+            objs += list(dict.fromkeys(
+                f"{x['key']} {rd} {x['aspect']} ({x['reading']}), the passage quoted beside it: {x['aside']['why']}"
+                for rows in checked for x in rows if (x.get("aside") or {}).get("why")))
+            # E12: so is a statement on what a bench result leaves open that the reader gave and code did not keep
+            objs += list(dict.fromkeys(
+                f"{x['key']} {rd} {x['aspect']} ({x['reading']}), what the bench result leaves open: its "
+                f"{decide.SCOPE_WORDS[part]} was not kept: {why}."
+                for rows in checked for x in rows for part, why in ((x.get("scope") or {}).get("dropped") or {}).items()))
+            # A3: so is a result or finding a row cited from outside the reader's material (it counts as before)
+            if far := decide.outside_words(f"The {rd}", [x for rows in checked for x in rows], had(q)):
+                objs.append(far)
+            # A4: so is a later row for a mechanism and aspect the same write-up had already read (the first is kept)
+            objs += list(dict.fromkeys(decide.later_rows_words(x) for rows in checked for x in rows if x.get("unread")))
+            # A4: so is a reading word the form does not have (the row is kept as silent)
+            objs += list(dict.fromkeys(decide.off_form_words(x) for rows in checked for x in rows if x.get("wrote")))
+            miss = decide.missing_readings(got, rd, keys)
+            if raw is not None and miss:
+                objs.append(f"The {rd} gave no reading for: {', '.join(miss)}.")
+            readings += got
+        phen = self.cfg.disease_phenotype or "(not given)"
+        named = decide.names({"contenders": seated})
+
+        def ask(pairs, tag, challenge=None, again=0):
+            """Each pair put to the PI once. `again` n is the n-th confirming asking of a pair that was already asked
+            (A7): the same prompt as a fresh draw (L4), tagged with the asking it repeats."""
+            def one(pair):
+                a, b = pair
+                seen = decide.as_seen(named, a, b)  # A6: no seat label; the two are "mechanism 1" and "mechanism 2"
+                user = agents.PAIR_USER.format(
+                    question=question or "(none given)", phenotype=phen, lab=agents.lab_text(lab),
+                    one=decide.in_words(decide.mechanism_text(by_key[a], briefs[a], readings), seen),
+                    two=decide.in_words(decide.mechanism_text(by_key[b], briefs[b], readings), seen),
+                    challenge=agents.PAIR_CHALLENGE.format(challenge=decide.challenge_as_seen(challenge, a, b, named))
+                    if challenge else "")
+                reply = agents.decide_pair(self.llm, f"{tag}:{a}:{b}" + (f":again{again}" if again else ""), user, draw=again)
+                return decide.check_pair(reply, a, b, briefs, readings, challenge, src=user, known=pool(),
+                                         tied=decide.tied(seated))
+            with ThreadPoolExecutor(max_workers=max(1, self.cfg.thread_workers)) as ex:
+                return list(ex.map(one, pairs))
+        heard = [k for k in keys if k not in unheard]
+        if len(heard) < 2:  # nothing to order: the readings and briefs are kept, the answer is written without an order
+            objs.append("Fewer than two advocates were heard: no order was decided.")
+            return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings, "quoted": quoted,
+                     "decisions": [], "challenge": {}, "order": [], "wins": {}, "pairs": [], "unheard": unheard,
+                     "questions": [q.model_dump() for q in qs[n0:]]}, [r for r in res if r.id not in set(every)], objs)
+        decisions = ask(decide.pair_list(heard), "decide:pair")
+        t = decide.tally(heard, decisions)
+
+        def open_pairs(t):
+            return [f"{p['a']} against {p['b']}: {p['result']} (no order from this pair)" for p in t["pairs"]
+                    if p["result"] in ("split", "undecided")]
+
+        def no_order(t, challenge):
+            """A7. No pair was won: the pairs gave no order. No leader, no challenger (or, after its test, no first
+            place to ask about); what was compared is kept, and the seating order is not given as a ranking."""
+            n = len(t["pairs"])
+            objs.extend(decide.ruled_objections(decisions))  # E11: what the rule decided is said, order or none
+            objs.extend(open_pairs(t))
+            objs.append("No pair was won" + (" once the challenger's test was put to the PI" if challenge else "")
+                        + f" ({n} pair{'' if n == 1 else 's'} put to the PI, each undecided or split): no order was "
+                        f"decided. The order the mechanisms were seated in is not a ranking.")
+            self.event(stage="ruled_out", action="decision", order=[], wins=t["wins"], first={}, unheard=unheard,
+                       seated=[c.get("entry") or f"circuit {c.get('rank')}" for c in seated],
+                       challenge=challenge.get("result") or "not_run")
+            return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings, "quoted": quoted,
+                     "decisions": decisions, "challenge": challenge, **t, "order": [], "level": [], "unheard": unheard,
+                     "confirm": [], "first": {}, "questions": [q.model_dump() for q in qs[n0:]]},
+                    [r for r in res if r.id not in set(every)], objs)
+        if not any(t["wins"].values()):
+            return no_order(t, {})
+        leader, rival = t["order"][0], t["order"][1]
+        # A5, A7: when the top is level no mechanism leads; the challenger is aimed at the first-listed of those level
+        lvl = next((g for g in t["level"] if leader in g), [])
+        others = decide.and_words(k for k in lvl if k != leader)
+        table = "\n".join(f"{c['key']}: {c['title']}. {c['summary']}" for c in seated if c["key"] in heard)  # its rivals
+        n1 = len(qs)
+        qs, res, tobjs = self._thread_loop(ctx, qs, res, 1, 1, "decision role", "decide", [seed(
+            (agents.CHALLENGER_ASK_LEVEL if lvl else agents.CHALLENGER_ASK).format(
+                leader=leader, ltitle=by_key[leader]["title"], rival=rival, rtitle=by_key[rival]["title"], table=table,
+                level=others),
+            "the one observation that would put a rival ahead of the leader, tested now")], hyps=None)
+        objs += [o.text for o in tobjs]
+        cq = qs[n1] if len(qs) > n1 else None
+        head = (agents.CHALLENGE_HEAD_LEVEL.format(leader=leader, level=others, rival=rival, table=table) if lvl else
+                f"THE LEADER: {leader}. ITS NEAREST RIVAL: {rival}.\nTHE MECHANISMS:\n{table}")
+        raw = agents.role_readout(self.llm, "decide:challenge",
+                                  agents.CHALLENGE_SYSTEM_LEVEL if lvl else agents.CHALLENGE_SYSTEM,
+                                  material(cq, head)) if cq is not None else None
+        # A5: its result is its own thread's; A3, E2: its positive control may be any test in its material
+        challenge = decide.check_challenge(raw, leader, heard, cq.result_ids if cq is not None else [], pool(), lab,
+                                           had=had(cq) if cq is not None else None, level=lvl)
+        if cq is None:  # nothing was written up: the saved challenge says so, like the objection below
+            challenge["note"] = "the challenger left no thread to write up"
+        then = decide.level_then_words(challenge)  # A5: said with the test wherever it is reported
+        if raw is None:  # L4: one write-up; unreadable is said as that, not as a challenge that named no rival
+            objs.append(("The challenger left no thread to write up" if cq is None else
+                         "The challenger's write-up could not be read") + f": the challenge to {leader} does not count."
+                        + (f" {then}" if then else ""))
+        elif challenge["note"]:
+            objs.append(f"The challenge to {leader} does not count: {challenge['note']}"
+                        + (f"{'' if challenge['note'].endswith('.') else '.'} {then}" if then else ""))
+        if challenge["counts"]:  # the leader's pair with that rival is asked again, the test in front of the PI
+            decisions += ask([(leader, challenge["rival"]), (challenge["rival"], leader)], "decide:pair2", challenge)
+            t = decide.tally(heard, decisions)
+            if not any(t["wins"].values()):  # A7: asked again, the pair that had been won is won no more
+                return no_order(t, challenge)
+        objs += open_pairs(t)
+        # A7: first place asked again. The pair at the top, in both seats, as it last stood: with the challenger's
+        # test in front of the PI when it counts and is about that pair. The replies are kept apart from the order.
+        x, y = t["order"][0], t["order"][1]
+        about = challenge["counts"] and {x, y} == {leader, challenge["rival"]}
+        wide = next((g for g in t["level"] if x in g and len(g) > 2), [])  # A7: three or more level at the top
+        if wide:  # one pair of them asked again settles no first place: nothing is asked, nothing is said about it
+            objs.append(f"First place is level among {', '.join(wide)}: the pairs between them did not order them, so "
+                        f"the pair at the top was not asked again and the decision makes no statement about first place.")
+        confirm = [] if wide else [
+            d for n in range(1, max(0, self.cfg.decide_confirm) + 1)
+            for d in ask([(x, y), (y, x)], "decide:pair2" if about else "decide:pair", challenge if about else None, n)]
+        # A7: of two level at the top, the one named in every asking of first place is listed first
+        if (named := decide.named_first(t, decisions, confirm)) is not t:
+            t, x, y = named, y, x
+            n = len(decide.top_askings(t["order"], decisions, confirm)["rows"])
+            objs.append(f"{x} is listed first: it and {y} were level (the pairs did not order them), {y} was listed "
+                        f"first, and all {n} askings of first place named {x}.")
+        first = {} if wide else decide.first_place(t["order"], decisions, confirm)
+        top = decide.top_askings(t["order"], decisions, confirm)
+        out = " and ".join(
+            ([f"{top['unread']} gave no choice (unreadable, or naming neither of the two)"] if top["unread"] else [])
+            + ([f"{top['repeats']} repeated an earlier reply word for word (the backend gave no fresh draw)"]
+               if top["repeats"] else []))
+        left = top["unread"] + top["repeats"]
+        if confirm and not top["fresh"]:  # A7: nothing was confirmed
+            objs.append(f"First place was not confirmed: none of the {top['asked']} confirming replies about {x} and "
+                        f"{y} counts as an asking (of all the replies about that pair, {out})."
+                        + ("" if first else " The decision says nothing about first place."))
+        elif first and left:
+            objs.append(f"{left} repl{'y' if left == 1 else 'ies'} about {x} and {y} {'was' if left == 1 else 'were'} "
+                        f"left out of the count of first place: {out}.")
+        objs += decide.ruled_objections(decisions, confirm, t["order"])  # E11: an asking the rule decided is not the PI's
+        if first and not first["firm"]:
+            was = "came first" if first.get("ruled") else "was named"
+            objs.append(f"First place is not separated between {x} and {y}: of {first['askings']} askings of that pair "
+                        f"{x} {was} in {first['won'][x]} of {first['askings']} and {y} in {first['won'][y]} of "
+                        f"{first['askings']}." + (f" {first['story_alone']} of them rested on argument alone."
+                                                  if first["story_alone"] else ""))
+        if unheard:  # A7: a seated mechanism was compared with nothing
+            objs.append(f"First place is open: {', '.join(unheard)} {'was' if len(unheard) == 1 else 'were'} not "
+                        f"compared, so {decide.lead_words(first, t['order'])} only "
+                        f"among the {len(heard)} of the {len(keys)} seated mechanisms that were compared.")
+        old = set(every)
+        new_res = [r for r in res if r.id not in old]
+        self.event(stage="ruled_out", action="decision", order=t["order"], wins=t["wins"], first=first, unheard=unheard,
+                   seated=[c.get("entry") or f"circuit {c.get('rank')}" for c in seated], challenge=challenge["result"])
+        # A5: a decision whose top is level saves no leader. The top is level when the pairs did not order it and the
+        # askings of first place did not all name the first-listed (A7).
+        led = bool(first.get("firm")) or not any(t["order"][0] in g for g in t["level"])
+        return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings, "quoted": quoted,
+                 "decisions": decisions, "challenge": challenge, **t, **({"leader": t["order"][0]} if led else {}),
+                 "unheard": unheard, "confirm": confirm, "first": first,
+                 "questions": [q.model_dump() for q in qs[n0:]]}, new_res, objs)
+
+    def _answer_question(self, ctx, circs: list[dict], entries: list[dict], every: dict, decision: dict | None = None
                          ) -> tuple[list[dict], list[dict], list[str], list[ToolResult]]:
         """The submitter's question answered with a committed call per part (docs/BETS.md): from the circuits, what
-        each cell population is doing (the ledger's best guesses) and the stress-tested rejections. None without a
-        question or guidance."""
-        question = "\n".join(x for x in (str((ctx.get("load") or {}).get("question") or "").strip(),
-                                          self.cfg.guidance.strip()) if x)
+        each cell population is doing (the ledger's best guesses), the stress-tested rejections and, when the
+        decision was made (SPEC A7), its order. None without a question or guidance."""
+        question = self._question_text(ctx)
         if not question:
             return [], [], [], []
         syn = (ctx.get("revise") or {}).get("synthesis") or (ctx.get("synthesize") or {}).get("synthesis") or {}
@@ -2364,16 +2721,24 @@ class Runner:
         novelty = "\n".join([f"- [{c.get('novelty')}] {c.get('claim')}" for c in nv.get("claims") or [] if isinstance(c, dict)]
                             + ([f"Publishability: {(nv.get('publishability') or {}).get('verdict')}: "
                                 f"{(nv.get('publishability') or {}).get('why')}"] if nv.get("publishability") else []))
-        user = agents.ANSWER_USER.format(question=question, disease=self.cfg.disease, comparators=comparators,
-                                         reference=reference, novelty=novelty[:12000] or "(not run)",
+        # A7, Q7: the decision whole; when it is too long for its room, cut between lines and said (also below)
+        dtext, dlost = decide.fit_lines(decide.decision_text(decision or {}), 25000)
+        user = agents.ANSWER_USER.format(question=question, disease=self.cfg.disease,
+                                         comparators=comparators, reference=reference, novelty=novelty[:12000] or "(not run)",
                                          phenotype=self.cfg.disease_phenotype or "(not given)",
                                          circuits=circ[:30000] or "(none)", roles=roles[:20000] or "(none)",
-                                         ruled_out=neg[:40000] or "(none)", lab=agents.lab_text(self.cfg.lab_results))
+                                         ruled_out=neg[:40000] or "(none)", lab=agents.lab_text(self.cfg.lab_results),
+                                         decision=agents.DECISION_BLOCK.format(decision=dtext) if dtext else "")
         if tissues:
             user += "\n\n" + agents.TISSUES_RULE.format(names=", ".join(tissues))
         cited = {i for e in entries for t in e["tests"] for i in t["ids"]}
-        src = " ".join([circ, roles, neg, novelty] + [every[i].summary for i in cited if i in every])
+        cited |= decide.cited_ids(decision or {})  # the results the decision's roles cite; their sentences are no source
         _ds, fs, _c = self._findings(ctx, self.cfg.investigate_digest)
+        fby = {f.id: f for f in fs}
+        # A7: the decision's own counts are a source; Q10: so are the numbers the researcher's bench note states, which
+        # the answer restates (its numbers as whole numbers, not its text: "CD45" states no 45, and "24h" states 24)
+        src = " ".join([circ, roles, neg, novelty, decide.own_counts(decision or {}), *sorted(decide.stated(self.cfg.lab_results))]
+                       + [every[i].summary for i in cited if i in every] + [digest_line(fby[i]) for i in cited if i in fby])
         known = inv.known_ids({f.id for f in fs}, list(every.values()))
         first = agents.answer_question(self.llm, "ruled_out:answer", user)
         checked, cobjs = self._run_answer_checks(ctx, first, every)
@@ -2381,13 +2746,21 @@ class Runner:
         if checked:  # the checks and tests the answer named, run on this data: the PI revises with their results
             rtext = "\n\n".join(f"[{r.id}] {r.tool}({json.dumps(r.args, ensure_ascii=False)}): {r.summary[:2500]}"
                                  for r in checked)
+            # A7: "the order stands" is said only when an order was decided; without one the block says so itself
+            stands = agents.REVISE_DECISION if (decision or {}).get("order") else ""
+            dblock = stands + agents.DECISION_BLOCK.format(decision=dtext) if dtext else ""
             revised = agents.answer_question(self.llm, "ruled_out:answer_revise", agents.ANSWER_REVISE_USER.format(
-                first=json.dumps(first, ensure_ascii=False)[:40000], results=rtext[:60000]), system=agents.ANSWER_REVISE_SYSTEM)
-            if revised.get("answers") or revised.get("whats_new"):
-                reply = revised
+                first=json.dumps(first, ensure_ascii=False)[:40000], results=rtext[:60000], decision=dblock),
+                system=agents.ANSWER_REVISE_SYSTEM)
+            reply, robjs = inv.revised_reply(first, revised, [r.id for r in checked])  # A7: only what can be shown
+            cobjs = cobjs + robjs
             src += " " + rtext
             known |= {r.id for r in checked if r.ok}
-        answers, new, objs = inv.check_question_answers(reply, src, known)
+        answers, new, objs = inv.check_question_answers(  # A7, Q9: words the decision asks for are no hedge there
+            reply, src, known, first_open=decide.first_unsettled(decision), unreported=decide.unreported(decision))
+        if dlost:
+            cobjs = cobjs + [(f"The decision was too long for the answer's prompt: its last {dlost} line"
+                              f"{' was' if dlost == 1 else 's were'} not shown to the answer's writer.")]
         return answers, new, cobjs + objs, checked
 
     MAX_CHECKS, MAX_TESTS = 12, 6

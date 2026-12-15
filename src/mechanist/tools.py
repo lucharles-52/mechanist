@@ -2348,7 +2348,7 @@ class Toolbox:
             raise ToolError(str(exc)) from None
         return text, data, ["curated database knowledge, not evidence from this study"]
 
-    def literature_search(self, query: str, n: int = 5, since: int | None = None):
+    def literature_search(self, query: str, n: int = 8, since: int | None = None):  # 8: as its description says (E13)
         try:
             text, data = self.lit.search(query, n, since=since)
         except KnowledgeError as exc:

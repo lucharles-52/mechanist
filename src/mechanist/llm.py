@@ -323,6 +323,52 @@ class ClaudeCLI:
 # The CLI's answer when the model's safeguards flag a request (a classifier false positive, often on biomedical text)
 REFUSAL = re.compile(r"safeguards flagged|can't respond to this message with", re.IGNORECASE)
 
+# SPEC L3. What the CLI hands back when the safety filter stopped the model's reply part-way: the model's own few
+# sentences saying so, returned as a normal reply. What was stopped must be its own reply ("stopped my last reply",
+# "that response was cut off by"), so a sentence about a cell classifier in the data is not taken for one. A bare
+# "it" is its reply only when a safety or content check is named or the classifier has no other name ("the
+# classifier stopped it partway through", "a classifier stopped it"): "the doublet classifier flagged it" is about a
+# cell. Flagged "as" something, and the output "of" something, are the data's classifier at work ("a classifier
+# flagged it as a doublet", "the classifier flagged the output of that cluster"). The text is read with its line
+# breaks and runs of spaces as single spaces (`stopped_reply`), which the look-behinds below count on.
+_STOP_CHECK = r"(?:safety|content)\s+(?:check|classifier|filter|system)"
+_STOP_WHO = rf"(?:{_STOP_CHECK}|classifier)"
+_STOP_WHO_IT = rf"(?:{_STOP_CHECK}|(?<=\bthe\s)classifier|(?<=\ba\s)classifier)"
+_STOP_DID = r"(?:stopped|cut\s+off|cut\s+short|interrupted|blocked|halted|terminated|flagged|ended)"
+_STOP_REPLY = (r"(?:(?:my|the|that|this)\s+(?:(?:last|previous|earlier|prior)\s+)?"
+               r"(?:reply|response|answer|message|output|write-up|turn))")
+_STOP_WHAT = rf"(?:{_STOP_REPLY}|it)"
+# "my previous response was stopped partway through": said of its own earlier reply, it needs no safety check named
+_STOP_OWN = (r"\bmy\s+(?:last|previous|earlier|prior)\s+(?:reply|response|answer|message|output|write-up|turn)\s+"
+             rf"(?:was|got|has\s+been)\s+{_STOP_DID}\b")
+STOPPED = re.compile(rf"\b{_STOP_WHO}\s+{_STOP_DID}\s+{_STOP_REPLY}\b(?!\s+(?:as|of)\b)"
+                     rf"|\b{_STOP_WHO_IT}\s+{_STOP_DID}\s+it\b(?!\s+(?:as|of)\b)"
+                     rf"|\b{_STOP_WHO_IT}\s+cut\s+it\s+(?:off|short)\b"
+                     rf"|\b{_STOP_WHAT}\s+(?:was|got|is|has\s+been)\s+{_STOP_DID}\s+by\s+(?:a|the)\s+{_STOP_WHO}\b"
+                     rf"(?!\s+as\b)"
+                     rf"|{_STOP_OWN}", re.IGNORECASE)
+STOPPED_SENDS = 3
+STOPPED_HEAD = 400  # the model says it at the start of the reply; what follows can run long (p043's answer revision)
+STOPPED_SHORT = 800  # a reply shorter than this is read whole: it can say it after a few sentences of what it found
+
+
+def stopped_reply(text: str) -> bool:
+    """SPEC L3. A reply in which the model says a safety check stopped its own last reply: anywhere in a short
+    reply, at the start of a long one (a long reply that only mentions it at the end is a write-up). A reply that
+    holds usable JSON is an answer, whatever it says around it: a JSON object, or a list that holds one (the rows of
+    a form). Brackets around a number or a word ("at step [2]") parse as JSON and are no answer. Read from the
+    wording (line breaks and runs of spaces as single spaces), so a wording never seen can be missed: the caller's
+    own check of the reply (JSON that does not parse) is what catches that."""
+    t = " ".join(str(text or "").split())
+    if not t or not STOPPED.search(t if len(t) < STOPPED_SHORT else t[:STOPPED_HEAD]):
+        return False
+    try:
+        got = parse_json(str(text))
+    except ValueError:
+        return True
+    return not (isinstance(got, dict) or (isinstance(got, list) and any(isinstance(x, dict) for x in got)))
+
+
 # Calls whose reply is longer than the CLI's default output cap (32k tokens): the circuits merge restates every
 # circuit of every attempt, and a reply cut off at the cap is unparseable JSON.
 LONG_OUTPUT = {"circuits:consensus": 64000}
@@ -690,20 +736,40 @@ class LoggedLLM:
         self.cached = 0
         self._lock = threading.Lock()  # investigation threads call in parallel
 
-    def complete(self, tag: str, system: str, user: str, temperature: float | None = None) -> str:
+    def complete(self, tag: str, system: str, user: str, temperature: float | None = None, draw: int = 0) -> str:
+        """One request, read from the cache when it was asked before. `draw` (L4): draw n of the same request is kept
+        under its own key, so asking for it sends the request again and a resumed run reads each draw back as it
+        was. Draw 0 is the request as it always was (the key is unchanged, so earlier caches stay valid). The
+        backend is sent the same request every time; how far its replies differ is the model's."""
         key_parts = [self.backend.name, system, user] + ([temperature] if temperature is not None else [])
+        key_parts += [{"draw": draw}] if draw else []
         key = hashlib.sha256(json.dumps(key_parts).encode()).hexdigest()
+        more = {"draw": draw} if draw else {}
         hit = self.cache / f"{key}.json"
         if hit.exists():
-            self.cached += 1
             text = json.loads(hit.read_text())["response"]
-            self.transcript.turn(tag, text, cached=True, key=key)
-            return text
+            if not stopped_reply(text):  # L3: one an earlier run kept is not the model's answer
+                self.cached += 1
+                self.transcript.turn(tag, text, cached=True, key=key)
+                return text
         t0 = time.time()
-        text, usage = self.backend.complete(tag, system, user, temperature)
-        self.transcript.turn(tag, text, model=str(usage.get("model", "")), key=key)
+        for n in range(1, STOPPED_SENDS + 1):
+            text, usage = self.backend.complete(tag, system, user, temperature)
+            self.transcript.turn(tag, text, model=str(usage.get("model", "")), key=key)
+            if not stopped_reply(text):
+                break
+            with self._lock:  # a stopped send was a call too (cost, status); it is logged and not kept in the cache
+                with self.log.open("a") as fh:
+                    fh.write(json.dumps({"tag": tag, "model": self.backend.name, "temperature": temperature,
+                                         "request_sha256": key, "seconds": round(time.time() - t0, 1), "usage": usage,
+                                         "prompt_chars": len(system) + len(user), "stopped": True, **more}) + "\n")
+                self.calls += 1
+            self.transcript.note(f"{tag}: the safety filter stopped this reply part-way (send {n} of {STOPPED_SENDS}); "
+                                 + ("the same request is sent again" if n < STOPPED_SENDS else "the call gives up"))
+        else:
+            return text  # not saved: a later run asks again
         rec = {"tag": tag, "model": self.backend.name, "temperature": temperature, "request_sha256": key, "seconds": round(time.time() - t0, 1),
-               "usage": usage, "prompt_chars": len(system) + len(user), "response": text}
+               "usage": usage, "prompt_chars": len(system) + len(user), "response": text, **more}
         self._record(hit, rec)
         return text
 
@@ -732,7 +798,10 @@ class LoggedLLM:
         return text
 
     def _record(self, hit: Path, rec: dict) -> None:
-        hit.write_text(json.dumps(rec))
+        # L4: written whole to a file of its own, then renamed, so a thread reading the cache never finds half a reply
+        tmp = hit.with_name(f"{hit.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        tmp.write_text(json.dumps(rec))
+        os.replace(tmp, hit)
         with self._lock:
             with self.log.open("a") as fh:
                 fh.write(json.dumps({k: v for k, v in rec.items() if k != "response"}) + "\n")

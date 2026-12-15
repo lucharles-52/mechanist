@@ -232,3 +232,19 @@ def test_contrast_columns_follow_the_run_disease_not_the_first_group_name():
     md = "\n".join(report.answer_section(ctx, "Sarcoidosis"))
     assert "| Measure | Sarcoidosis | Granulomatous | Nonlesional | Results |" in md
     assert [g for g, _ in present.groups(ctx, "Sarcoidosis")] == ["Sarcoidosis", "Granulomatous", "Nonlesional"]
+
+
+def test_an_answer_keeps_its_first_two_runners_up():
+    """R1 (second cold review of the whole branch, 4 Dec: the cap could move with no test failing). The answer's
+    form asks for the next one or two answers, in order (the two is the form's; R1 keeps the runners-up and gives no
+    number). Of three given the first two are kept, in their order; a row with no answer is no runner-up and takes
+    neither place."""
+    def runner(answer):
+        return {"answer": answer, "why_lower": "No literature.", "splits": "a blockade at the bench"}
+    ans = [{"question": "Do B cells recruit macrophages?", "answer": "Yes, through TNF and LIGHT.",
+            "why_first": "Known to work at the bench.", "why": [],
+            "runners_up": [runner("The myeloid loop"), {"answer": " ", "why_lower": "x"}, "no row",
+                           runner("The stromal relay"), runner("The T cell loop")]}]
+    out, _new, objs = inv.check_question_answers({"answers": ans}, "", set())
+    assert out[0]["runners_up"] == [runner("The myeloid loop"), runner("The stromal relay")]
+    assert not any("names no runner-up" in o for o in objs)

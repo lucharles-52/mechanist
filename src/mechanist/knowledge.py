@@ -359,7 +359,7 @@ class Literature:
             parts.append("(" + " OR ".join([t] + [f'"{x}"' for x in names]) + ")" if names else t)
         return " AND ".join(parts)
 
-    def search(self, query: str, n: int = 5, since: int | None = None, until: int | None = None,
+    def search(self, query: str, n: int, since: int | None = None, until: int | None = None,
                names: bool = False) -> tuple[str, dict]:
         """since/until: only papers published from / up to that year (a recent-work check, or the older mechanistic
         work that relevance ranking buries under recent reviews). names: also match each gene's official name and

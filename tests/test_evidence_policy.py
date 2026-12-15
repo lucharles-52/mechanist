@@ -191,6 +191,28 @@ def test_ruled_out_reads_a_controlled_data_negative_as_weakened():
     assert inv.NEGATIVE_VERDICTS[:2] == ("ruled_out", "weakened")
 
 
+def test_ruled_out_takes_no_paper_as_the_positive_control():
+    """E2. The control is a test that ran in these data: a retrieved paper measured nothing here, so a negative whose
+    control is one moves nothing. A paper may still say how we know the signal acts there (the third part)."""
+    items = [{"id": "N01", "kind": "inducer", "claim": "TNF from Neutrophil as the signal behind: x", "recorded": "rejected",
+              "source": "question Q1", "reason": "", "ids": [], "cell": "", "question_id": ""}]
+    res = {"R0051": _res("R0051", summary="TNF 3.4% vs 6.8%"), "R0052": _res("R0052", summary="footprint high in macrophages"),
+           "R0054": _res("R0054", tool="literature_search", summary="TNF acts on dermal fibroblasts (a retrieved paper)")}
+    tests = [{"what": "TNF footprint in fibroblasts", "result": "flat", "ids": ["R0051", "R0052", "R0054"]}]
+    mk = lambda ctl: {"id": "N01", "verdict": "weakened", "test_kind": "direct", "standing": "candidate",
+                      "tests": tests, "because": "Flat.", "control": ctl}
+    paper = {"id": "R0054", "shows": "a TNF response in dermal fibroblasts", "known_by": "R0052"}
+    out, objs = inv.check_ruled_out([mk(paper)], items, {}, res)
+    assert (out[0]["verdict"], out[0]["control"]) == ("not_shown", {})
+    assert any("its positive control R0054 is a paper, not a test run in these data" in o for o in objs)
+    vouched = {"id": "R0052", "shows": "footprint high in macrophages", "known_by": "R0054"}
+    out, objs = inv.check_ruled_out([mk(vouched)], items, {}, res)
+    assert (out[0]["verdict"], out[0]["control"]["known_by"]) == ("weakened", "R0054") and not objs
+    # the same for a "ruled out" that rests on a test in the data: with a paper as its control it reads "not shown"
+    out, _ = inv.check_ruled_out([{**mk(paper), "verdict": "ruled_out"}], items, {}, res)
+    assert out[0]["verdict"] == "not_shown"
+
+
 def test_every_stage_that_judges_evidence_reads_the_same_policy():
     rule = "POSITIVE CONTROL"
     for name in ("METHOD", "GATE_SYSTEM", "CRITIC2_SYSTEM", "SYNTH_SYSTEM", "CIRCUIT_SYSTEM", "NEGATIVE_EVIDENCE"):

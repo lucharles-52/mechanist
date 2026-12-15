@@ -114,3 +114,19 @@ def _built_here(run):
     """A stand-in run built by this code: its code.json names the running tree (SPEC S7)."""
     from mechanist import code_stamp
     (run / "code.json").write_text(json.dumps(code_stamp()))
+
+
+def test_each_stages_number_is_where_it_was_last_set():
+    """S5 (second cold review of the whole branch, 4 Dec: a stage's number could move with no test failing). The
+    number is what a published study's output is compared with: one that moves by accident reruns every published
+    study behind it, or leaves a study that is behind as it is. The table is kept here as well, so that a number
+    moves only together with this test, in the commit that changes what the stage produces. It asks for the second
+    edit and no more: it cannot tell a bump that was forgotten, and every bump edits it, the ones
+    `stage_versions.py` says are owed at the merge included."""
+    assert sv.STAGE_VERSIONS == {
+        "findings": 3, "novelty": 4, "panel": 2, "generate": 2, "single": 2,
+        "candidates": 4, "scout": 3, "investigate": 6, "synthesize": 3, "critique": 3,
+        "chase": 7, "revise": 4, "circuits": 7, "drylab": 6, "experiment": 5,
+        "ruled_out": 32, "dossier": 3, "check": 4, "linkage": 3, "therapy": 4,
+        "refine": 5, "load": 2,
+    }

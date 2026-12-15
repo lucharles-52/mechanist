@@ -13,12 +13,13 @@ from typing import get_args
 
 from pydantic import ValidationError
 
+from mechanist.decide import choice
 from mechanist.findings import digest_line
-from mechanist.investigate import normalize_id
-from mechanist.llm import LoggedLLM, RefusalError, parse_json
+from mechanist.investigate import LITERATURE_TOOLS, normalize_id
+from mechanist.llm import LoggedLLM, RefusalError, parse_json, stopped_reply
 from mechanist.records import Dataset, Finding, Hypothesis, Objection, ObjectionKind, role_text
 
-PROMPT_VERSION = "v46"
+PROMPT_VERSION = "v51"
 
 RULES = """Rules:
 - Use ONLY the findings listed. Cite finding IDs (F0001...) for every step. Never invent findings, numbers, genes,
@@ -114,13 +115,18 @@ type, gene and direction; look for findings that point the other way; check whet
 other disease; check whether any step claims more than transcript-level evidence. Revise or drop hypotheses
 accordingly and return only the revised set."""
 
-def _ask(llm: LoggedLLM, tag: str, system: str, user: str, parse, temperature: float | None = None):
-    reply = llm.complete(tag, system, user, temperature)
+def _ask(llm: LoggedLLM, tag: str, system: str, user: str, parse, temperature: float | None = None, draw: int = 0):
+    """One JSON reply, asked once more when it cannot be used. `draw` (L4) asks for a fresh draw of the request;
+    its retry is of the same draw."""
+    more = {"draw": draw} if draw else {}
+    reply = llm.complete(tag, system, user, temperature, **more)
+    if stopped_reply(reply):  # L3: the safety filter stopped all three sends; a retry would send three more
+        return None
     try:
         return parse(parse_json(reply))
     except (ValueError, ValidationError, KeyError, TypeError) as exc:
         retry = f"{user}\n\nYour previous reply could not be used ({str(exc)[:300]}). Reply with valid JSON only."
-        reply = llm.complete(tag + "#retry", system, retry, temperature)
+        reply = llm.complete(tag + "#retry", system, retry, temperature, **more)
         try:
             return parse(parse_json(reply))
         except (ValueError, ValidationError, KeyError, TypeError):
@@ -413,6 +419,33 @@ def thread_log(qs, cap: int = 500) -> str:
     return "\n".join(lines) or "(nothing yet)"
 
 
+SEARCH_CAP = 12000  # characters of one literature search a reader is shown whole: 12 papers at 1,000 each (E13 b)
+
+
+def shown(tool: str, text: str, cap: int) -> str:
+    """A result as the thread that ran it, and its role's write-up, read it (SPEC E13 b): the text of a literature
+    search whole, every paper it returned; any other result cut at `cap`, and said (clip). The tool bounds how many
+    papers a search returns and how many sentences of each, not how long a sentence is: past SEARCH_CAP (or `cap`,
+    where a run sets that higher) a search is cut between two papers, and the papers not shown are named as found."""
+    if tool not in LITERATURE_TOOLS:
+        return clip(text, cap)
+    room = max(cap, SEARCH_CAP)
+    head, *papers = re.split(r"\n(?=PMID \d)", text)
+    if len(text) <= room or not papers:
+        return clip(text, room)
+    kept, size = [], len(head)
+    for p in papers:
+        if size + len(p) + 1 > room:
+            break  # not the next one that fits: the papers shown are the first the search returned, in its order
+        kept.append(p)
+        size += len(p) + 1
+    rest = [f"PMID {p.split()[1]}" for p in papers[len(kept):]]
+    return "\n".join([head, *kept]) + (
+        f"\n[NOT SHOWN for want of room: {len(rest)} of the {len(papers)} papers this search returned "
+        f"({', '.join(rest)}). Each was found: do not treat it as absent; search again with narrower wording to read "
+        "it.]")
+
+
 def clip(text: str, cap: int) -> str:
     """Shorten at a line boundary and SAY what was cut, so a missing gene is never mistaken for an absent one."""
     if len(text) <= cap:
@@ -617,7 +650,7 @@ def run_thread(llm: LoggedLLM, tag: str, system: str, user: str, execute, max_st
         calls += 1
         seen[key] = r.id
         steps.append({"thought": thought, "tool": tool, "args": args, "result_id": r.id})
-        body = (clip(r.summary, result_cap) if r.ok else f"FAILED {r.summary[:400]}") + (
+        body = (shown(r.tool, r.summary, result_cap) if r.ok else f"FAILED {r.summary[:400]}") + (
             f"\n  caveats: {'; '.join(r.caveats)}" if r.caveats else "")
         left = max_steps - calls
         messages.append({"role": "user", "content": f"[{r.id}] {tool}({json.dumps(args)}): {body}\n\n"
@@ -1583,6 +1616,21 @@ For each part of the question:
   Code runs them all before the page is written, so name only what this data can do.
 Do not hedge by listing possibilities as equals: rank them, bet on the first, and name the test that splits it from
 the next.
+Where your top answer rests on the researcher's LAB RESULTS: say in "why", as one of its three reasons, what was seen
+and in what system (the species, the tissue or cell, the model), as the lab results give it (a part of the system they
+do not state you give as not stated, never filled in from what is usual); say in "against" what that result does not
+show in this disease; and give in "kill" the result that would overturn the call. Still commit: that answer leads, and
+the runner-up is named with the test that separates the two. A bench result is true for what was seen; what it means
+in this disease is your inference, so do not call the mechanism established, proven or firm on it. Where these data do
+not show the bench result's signal in this tissue, say so in "against" as a limit of the call ("not shown in this
+tissue"): it is not a second call beside the first, and not a "no".
+Where a part of the question asks about treatment: a treatment that a passage under "What was found in
+papers" in the decision reports patients with this disease responding to is the first treatment candidate, ahead of
+one that only these data suggest. Name the second as what these data add, with the test that would move it up. A
+passage saying only that a drug is used, proposed or might work reports no response, and neither does one reporting
+that a treatment failed. Where the material has no such heading, rank as above and say nothing about whether a
+response is reported: this material cannot tell. This is research text on which candidate to test first, never a
+recommendation for a patient.
 {NEGATIVE_EVIDENCE}
 
 Then WHAT'S NEW: the findings a PI would call new, from the novelty assessment (claims rated new, new in this disease
@@ -1619,6 +1667,15 @@ same JSON with every field.
 - Keep "kind". A finding a check turned against stays, and the check stays in its "checked" with what it found;
   for an answer, also say in "against" whether the check had a positive control. Without a control the finding
   keeps its place; nothing is dropped on a check in this data.
+- A check in this data does not move a reported treatment below an unreported one: a treatment that a passage under
+  "What was found in papers" in the decision reports patients with this disease responding to stays the
+  first treatment candidate, and what the check found is reported in "checked" and "against".
+- A check in this data does not make a bench result more or less true. Where an answer rests on the researcher's bench
+  result, keep what the answer says the bench result was seen in and does not show in this disease. A check that did
+  not show the bench result's signal in this tissue does not lower that answer: report it in "checked" and in
+  "against" as a limit of the call ("not shown in this tissue"), not as a second call beside it. Only a check against
+  the answer that shows a positive control can lower it, as the rule on re-ranking above says. Do not call the
+  mechanism established, proven or firm on a bench result.
 Numbers must come from the material or the results (code drops any that do not). {{"answers": [...], "whats_new": [...]}}
 with the fields of the first pass plus "checked": [{{"what": str, "result": str, "ids": [ids]}}]. JSON only."""
 
@@ -1626,7 +1683,7 @@ ANSWER_REVISE_USER = """YOUR FIRST PASS (JSON):
 {first}
 
 THE CHECKS AND TESTS, RUN ON THIS DATA:
-{results}"""
+{results}{decision}"""
 
 ANSWER_USER = """THE SUBMITTER'S QUESTION:
 {question}
@@ -1646,7 +1703,7 @@ WHAT EACH CELL POPULATION IS DOING (the evidence ledger's ranked best guesses):
 {roles}
 
 WHAT WAS ARGUED AGAINST, STRESS-TESTED (id, claim, verdict, standing, because, tests):
-{ruled_out}{lab}"""
+{ruled_out}{decision}{lab}"""
 
 
 def answer_question(llm: LoggedLLM, tag: str, user: str, system: str = ANSWER_SYSTEM) -> dict:
@@ -1656,6 +1713,382 @@ def answer_question(llm: LoggedLLM, tag: str, user: str, system: str = ANSWER_SY
         return {"answers": [x for x in d["answers"] if isinstance(x, dict)],
                 "whats_new": [x for x in d.get("whats_new") or [] if isinstance(x, dict)]}
     return _ask(llm, tag, system, user, parse) or {"answers": [], "whats_new": []}
+
+# ---- the decision before the answer (docs/SPEC.md, section A): one job per role, checked by decide.py -------------
+SEAT_SYSTEM = """You seat mechanisms for a decision, before any role argues. You argue for no mechanism. You get the
+circuits (rank: title, summary), the mechanisms the run argued against that still stand, and the researcher's lab
+results when there are any.
+For each mechanism that still stands say:
+- "same_as": the rank of the circuit that is the same mechanism (the same cells and signals in the same direction), or
+  0 when it is a different explanation.
+- "rests_on": "question" (the submitter's question proposes it), "literature" (an established mechanism for this
+  disease or this step), "other", or "artifact" (not biology: an explanation by site, batch, depth or capture; it is
+  not seated).
+- "passage": for "question", one sentence copied word for word from the question. Code looks for it; without it the
+  mechanism is seated as "other".
+Then, under "bench", go through the lab results one result at a time. For each result give the sentence that reports
+it, copied word for word from the lab results, and under "supports" the ONE mechanism that this result shows a step
+of: the rank of a circuit (its number), the id of a mechanism that still stands (as "N01"), or "none". Where two
+mechanisms share the step, name the one whose step the result shows most directly; one result is tied to one
+mechanism. Write "none" when the result shows a step of none of them. Code looks for the sentence in the lab results
+and keeps the tie only when it is there. With no lab results, "bench" is an empty list.
+Reply with JSON only:
+{"seats": [{"id": "N01", "same_as": 0, "rests_on": "other", "passage": ""}],
+ "bench": [{"sentence": "<copied word for word from the lab results>", "supports": "<a rank, an id or none>"}]}"""
+
+SEAT_USER = """THE SUBMITTER'S QUESTION:
+{question}
+
+THE CIRCUITS:
+{circuits}
+
+THE MECHANISMS THAT STILL STAND (id, claim, why it stands):
+{entries}{lab}"""
+
+ADVOCATE_MARK = "Advocate for {key}."
+ADVOCATE_ASK = ADVOCATE_MARK + """ Your one job: build the strongest honest version of this mechanism. Other roles weigh
+the evidence against it; you do not.
+Mechanism {key}: {title}
+{summary}
+In order. (1) Write it as a chain of steps (sender, signal, receptor, receiver, effect) that ends at the phenotype.
+(2) For each step find what is already established: the researcher's lab results, a paper (literature_search, a few
+plain words), or a clinical response to a drug that hits the step (a paper from literature_search; trial_search
+lists trials and holds no sentence to copy). Copy the sentence word for word from the lab results or from a paper's
+abstract; a step with no copied sentence is counted as argued, not as known. (3) Show what these data hold for
+it: the signal, its receptor, the cells and the response, in the disease against the comparator and normal tissue. A
+raised signal with a receptor that is merely present is support. (4) Where the data miss a step, give the bridge that
+would connect it and why it is plausible. (5) One distinctive prediction: true if this mechanism is right, false under
+its rivals. (6) The cheapest test of that prediction.
+Answer with the chain; per step what is known (the copied sentence and its result id) or argued; the data for it
+(result ids); the bridge; the prediction; the test."""
+
+READER_MARKS = {"comparator": "Comparator reader.", "timeline": "Timeline keeper.", "clinician": "Clinician."}
+READER_ASKS = {
+    "comparator": READER_MARKS["comparator"] + """ Your one job: two separate readings of these data for each mechanism
+below. INVOLVED: are its cells, signal and response present and raised in the disease against normal tissue?
+SPECIFIC: is it higher in the disease than in the comparator disease? These are different questions: a mechanism can
+be involved and shared with the comparator. Use like-for-like contrasts (the same cell type, the same tissue, per
+donor) across the groups this study has. A reading against needs a positive control: the same measurement detecting
+a response where it is known to be. Without one the data are silent, and you say so.
+{table}
+Answer per mechanism: involved (for, against or silent) and specific (for, against or silent), each with its numbers
+and result ids, and the positive control of any reading against.""",
+    "timeline": READER_MARKS["timeline"] + """ Your one job: for each mechanism below, what would START the process and
+what would MAINTAIN it, and which timing is established: by the researcher's lab results, by a paper (copy the
+sentence), or by these data (early against late lesions, acute against chronic samples, the order in which cells
+arrive). A cell that arrives late can maintain a process it did not start. A mechanism is out of order only when an
+established timing says so; a guess about timing is not one.
+{table}
+Answer per mechanism: starts (for, against or silent: does the established timing let it start the process?) and
+maintains (for, against or silent), each with the copied sentence or the result ids it rests on.""",
+    "clinician": READER_MARKS["clinician"] + """ Your one job: read the clinical facts for each mechanism below. Which
+drugs that hit a step of it help or fail in this disease (copy the sentence from a paper found with literature_search;
+trial_search lists trials and holds no sentence to copy; keep "never tried", "tried and failed" and "helps some
+patients" apart)? What were these donors exposed to (medication,
+treatment) that could change its signal? How certain is each donor's diagnosis? Is its signal carried by a subgroup of
+the patients?
+{table}
+Answer per mechanism: the clinical reading (for, against or silent) with the copied sentence or the result ids it
+rests on, and the subgroup if there is one."""}
+
+CHALLENGER_MARK = "Challenger."
+CHALLENGER_ASK = CHALLENGER_MARK + """ The leader is {leader}: {ltitle}. Its nearest rival is {rival}: {rtitle} (you may
+name another rival from the list). Your one job: name the single observation that would put the rival ahead of the
+leader, and test it in these data now: in the cell the claim is about, against the comparator and normal tissue, with
+its positive control (the same measurement where the response is known to be).
+{table}
+Answer with the observation, the test you ran and what it showed: it favours the leader, it favours the rival, it
+argues against the leader, or it could not be run here. The result counts only with its positive control, whichever
+way it went (a result in favour of one of the two lowers the other): name the control and what it detects."""
+
+# A5: at a level top no mechanism leads. The same job in the same words, the first-listed of those level as the
+# mechanism tested (a test keeps the two prompts in step).
+CHALLENGER_ASK_LEVEL = CHALLENGER_MARK + """ No mechanism leads. {leader}: {ltitle} is level with {level} (the pairs did
+not order them) and is listed first among them: it is the mechanism you test. Its nearest rival is {rival}: {rtitle}
+(you may name another rival from the list). Your one job: name the single observation that would put the rival ahead of
+the mechanism you test, and test it in these data now: in the cell the claim is about, against the comparator and
+normal tissue, with its positive control (the same measurement where the response is known to be).
+{table}
+Answer with the observation, the test you ran and what it showed: it favours the mechanism you test, it favours the
+rival, it argues against the mechanism you test, or it could not be run here. The result counts only with its positive
+control, whichever way it went (a result in favour of one of the two lowers the other): name the control and what it
+detects."""
+
+ROLE_READOUT = """You write up one role's thread as JSON for the decision: from its answer and its results, nothing
+added. Copy numbers as the results give them. A passage is a sentence copied word for word from the researcher's lab
+results or from a paper among the results; code looks for it.
+"""
+BRIEF_SYSTEM = ROLE_READOUT + """The role is the advocate of one mechanism. Reply with JSON only:
+{"version": "the mechanism in its strongest form, one or two sentences",
+ "steps": [{"step": "sender, signal, receptor, receiver, effect",
+            "known_by": "bench" | "literature" | "clinical" | "argued",
+            "passage": "for bench, literature or clinical: the copied sentence (a step without a found passage is
+                        counted as argued)", "ids": ["R0001"]}],
+ "data_for": [{"what": "what these data show for it", "ids": ["R0002"]}],
+ "bridge": "the inferred step that connects what the data miss, and why it is plausible",
+ "prediction": "one distinctive prediction", "test": "the cheapest test of it"}"""
+READING_SYSTEM = ROLE_READOUT + """The role is the {reader}. Reply with JSON only, one reading per mechanism and aspect
+(aspects: {aspects}):
+{{"readings": [{{"key": "SEAT1", "aspect": "{first}", "reading": "for" | "against" | "silent",
+               "text": "what was found, one or two sentences", "by": "data" | "bench" | "literature" | "clinical",
+               "passage": "for bench, literature or clinical: the copied sentence", "ids": ["R0001"],
+               "control": {{"id": "the result in which the same measurement detects the response where it is known",
+                           "shows": "what it detects and where", "known_by": "another result id, or bench"}},
+               "scope": {{"system": "species; tissue or cell; model",
+                         "design": "removed" | "added" | "seen together" | "not stated",
+                         "not_shown": "one sentence: what the result does not show in this disease"}}}}]}}
+"silent" is a reading: the data or the sources say nothing either way. A reading "against" from these data needs its
+"control"; without one, code counts it as silent. Leave "control" out when there is none.
+"scope" goes only with a reading that rests on the researcher's lab results ("by": "bench"): it says what that result
+leaves open. It is the one part you write yourself, from the lab results in your material: the role's thread was not
+asked for it. It describes the experiment that the passage you copied reports, not another experiment of the lab
+results. "system": the species, the tissue or cell and the model that experiment was done in, in the lab results' own
+words; for a part of it they do not state, write "not stated", never what is usual. "design": one of the three words,
+or "not stated" where the lab results do not say how the result was obtained. "removed": the step was taken away or
+blocked and the effect went, so the step is needed in that system. "added": the step was supplied and the effect came,
+so it is enough in that system. "seen together": two things were observed together, which shows neither. "not_shown":
+your own sentence, always given: what the result does not show in this disease. It names no number and no result that
+the lab results do not state. The scope does not change the reading: a result seen in another species, tissue or model
+is still a reading for the mechanism it supports, and it counts as one. Leave "scope" out of every other reading."""
+CHALLENGE_SYSTEM = ROLE_READOUT + """The role is the challenger of the leading mechanism. Reply with JSON only:
+{"rival": "SEAT2", "observation": "the observation that would put the rival ahead",
+ "test": "the test that was run", "result": "for_leader" | "for_rival" | "against_leader" | "not_run",
+ "text": "what it showed, one or two sentences", "ids": ["R0001"],
+ "control": {"id": "...", "shows": "...", "known_by": "..."}}
+The result counts only with its "control", whichever way it went: a result in favour of one of the two lowers the
+other. Without one, code keeps it as a test that ran and counts it for neither. Leave "control" out when there is
+none."""
+
+# A5: what the challenger's write-up is told at a level top, where "THE LEADER: ..." stands when one leads
+CHALLENGE_SYSTEM_LEVEL = CHALLENGE_SYSTEM.replace("the challenger of the leading mechanism",
+                                                  "the challenger of the mechanism tested")
+CHALLENGE_HEAD_LEVEL = ("NO MECHANISM LEADS. THE MECHANISM TESTED: {leader}, level with {level} when the test ran (the "
+                        "pairs had not ordered them) and listed first among them. ITS NEAREST RIVAL: {rival}. In the "
+                        'form, "leader" stands for the mechanism tested.\nTHE MECHANISMS:\n{table}')
+
+ROLE_USER = """{head}
+
+THE THREAD'S ANSWER [{status}]:
+{answer}
+
+ITS RESULTS:
+{results}{lab}"""
+ROLE_ROOM = 120_000  # characters of results one role's write-up has room for
+
+
+def role_results(rows, cap: int, room: int = ROLE_ROOM) -> str:
+    """A3. A role's results as its write-up reads them, from (id, tool, summary) rows: each shown as far as the thread
+    was shown it (`shown`: a literature search whole, any other result to `cap`), and the ones there is no room for
+    counted in a line that names them, never cut in silence."""
+    lines, left, size = [], [], 0
+    for rid, tool, summary in rows:
+        line = f"[{rid}] {tool}: " + shown(str(tool), str(summary or ""), cap)
+        need = len(line) + (1 if lines else 0)  # with the break before it; results that fill the room exactly fit
+        if size + need > room:  # this one does not fit; a later, shorter one still may
+            left.append(str(rid))
+            continue
+        lines.append(line)
+        size += need
+    if left:
+        lines.append(f"[{len(left)} more result{' is' if len(left) == 1 else 's are'} not shown here for want of room: "
+                     f"{', '.join(left)}]")
+    return "\n".join(lines) or "(none)"
+
+PAIR_SYSTEM = """You are the PI, and here you only decide. Two mechanisms are in front of you, each with its
+advocate's brief and what the comparator reader, the timeline keeper and the clinician found. Only one can go to the
+bench first: which? You must choose one. "The data cannot say" is not a choice: the data rarely settle a question,
+and a decision under uncertainty is still a decision.
+Decide the way a PI does: what is known to work (the researcher's lab results first, then the literature and clinical
+responses) together with what these data show. Suggestive data for a known mechanism beat a weak pattern against it.
+A test in these data against a mechanism weighs only where a reading is marked COUNTS (it had a positive control).
+Being raised in the comparator disease too does not make a mechanism less involved. A cell that arrives late can
+maintain what it did not start.
+The researcher's bench result comes first, and code applies this as a rule. A mechanism is bench-backed when its
+text below says so in a line that begins "Bench-backed:". Code writes that line: the result was tied to the mechanism
+before any role argued, or a reader (the comparator reader, the timeline keeper or the clinician, not its advocate)
+read the lab results for it. When one of the two is bench-backed and the other is not, choose the other only on evidence
+AGAINST the bench-backed one: a found passage against it in a reading that COUNTS, a test against its involvement
+that COUNTS, or a timeline reading against it that COUNTS (a reading that it is shared with the comparator is not
+against it), and name the basis that carries it. What speaks for the other mechanism (its own data, its own papers,
+a more complete story) does not put it ahead of the bench-backed one: code then gives the asking to the bench-backed
+mechanism and records your choice and your reason beside it, as its rival. When both are bench-backed, or neither
+is, decide as above.
+Reply with JSON only:
+{"winner": 1 or 2,
+ "basis": [one or more of "bench", "literature", "clinical", "data_for", "data_against", "timing", "story"],
+ "why": "two sentences", "flip": "the one observation that would make you choose the other"}
+basis: "bench", "literature", "clinical" = a FOUND passage of that kind for the winner, or one against the loser in
+a reading that COUNTS (a reading that the loser is shared with the comparator is not against it, on any basis);
+"bench" also for a winner whose text has the "Bench-backed:" line; "data_for" = results of this run for the winner; "data_against" = a test against the loser's
+involvement that COUNTS (a reading that it is shared with the comparator is not one); "timing" = a timeline reading
+that COUNTS, for the winner or against the loser; "story" = it explains the phenotype more completely. Code drops a
+basis the material does not carry; a choice left with "story" alone is reported as made on argument alone, and one
+left with none decides nothing. In "why" and "flip" use only numbers that stand in the material above."""
+
+PAIR_USER = """THE SUBMITTER'S QUESTION:
+{question}
+
+Disease phenotype: {phenotype}
+
+MECHANISM 1
+{one}
+
+MECHANISM 2
+{two}{challenge}{lab}"""
+
+# A6: the challenger's test that counts, in words (decide.challenge_as_seen), the two named as in this asking
+PAIR_CHALLENGE = """
+
+THE CHALLENGER'S TEST (it counts):
+{challenge}"""
+
+DECISION_BLOCK = """
+
+THE DECISION (made before this answer: every pair of the mechanisms compared was put to the PI in both seat orders
+with "only one can go to the bench first: which?", and code kept only the bases the roles' material carries). Write
+the answer from this order: the first mechanism that bears on a part of the question is the committed call for that
+part, and the others stay live as runners-up, each with what would flip its pair. The order replaces your own
+ranking of these mechanisms: do not reorder it. Where you disagree with a pair, say so and name the observation that
+would settle it. A circuit keeps its circuit rank; when the decision places it differently, give both. Mechanisms the
+decision marks as level (the same number with "=") hold one place between them: the pairs did not order them, and
+the order they are listed in decides nothing. Do not present one of them as ahead of another: say in plain words
+that the comparison did not order them. Where they are level at the top, none of them is the winner: commit to what
+holds under all of them and name the test that would separate them. A measured value from the decision's sentences
+stands in your answer only where a result or finding its roles cited carries it (code checks this and drops the
+sentence otherwise); how many mechanisms were seated and compared, the pairs won and how the askings went are the
+decision's own counts, and those you take from it. Where the decision says that no order was decided, there is none
+to write from: rank the mechanisms yourself from the material, say in plain words that no order was decided and why,
+as the decision gives it (the mechanisms were compared and no pair was won, or fewer than two could be heard and none
+was compared), and present none of them as the decision's winner. The submitter has not seen this table: name a
+mechanism as its circuit or in a few words of what it proposes, and say where it came in plain words ("first of the
+mechanisms compared, because ...", with their number as the decision gives it), never as a rank or a label of the
+decision.
+A line about the pair at the top of the order, where the decision has one, is written from every asking of that
+pair. Where the decision says FIRST PLACE IS NOT SEPARATED, the PI did not name the one listed first on a basis
+that counts in every asking of that pair (the line gives the counts: it may have been named in most of them, in
+some, or in none), so the answer must not present the one listed first as the winner.
+For the part of the question that pair bears on: name both mechanisms, the one listed first ahead; say in plain
+words that the comparison could not separate them and how the askings went, from the counts; commit to what holds
+under both (a treatment or a next step that both support); and name the one test that would separate them, from
+what the PI said would settle it and, where the challenge is about this pair, from the challenger's test. The
+second of the pair is the first runner-up: its "why_lower" says it is not lower, only not separated, and its
+"splits" is that separating test. Where the decision has no line about first place, it was not confirmed: write
+from the order.
+Where the decision says FIRST PLACE IS OPEN, a seated mechanism was never compared: no write-up of its advocate
+could be used, so it was put against nothing. What the decision says of the pair at the top (one named ahead in
+every asking, or the two not separated) then holds only among the mechanisms that were compared: say so in plain
+words where you give the committed call, with the count the decision gives, and name each mechanism that was not
+compared. This is a statement of what was compared, not a hedge: still commit
+to the call among those compared. A mechanism that was not compared holds no
+place, high or low: do not call it weaker, lower, less supported or unsupported, and do not weigh results for or
+against it to place it. As a runner-up its "why_lower" says only that it was not compared, and its "splits" is the
+comparison that was not made.
+The decision never calls first place firm, and neither do you, in any of these cases. The line about the pair at the
+top says how its askings went, and the line after it, which begins "What first place", gives the bases kept in the
+askings in which the PI named the first mechanism; where any asking went to it by the bench rule, how many did; and,
+where the researcher's bench result is among these, what each reader said that result leaves open, with the passage it
+read: the system it was seen in, its design (the step removed, the step added, or two things seen together) and what
+it does not show in this disease. The count of askings says that the comparison came out the same each time it was
+asked, not that the mechanism is right: give it as a count, never as proof or as certainty. Where first place rests on
+the bench result, the committed call for that part says in "why", as one of its three reasons, what was seen and in
+what system, and in "against" what that does not show in this disease, in plain sentences from that line; its "kill"
+is the result that would overturn the call, from what the decision says would make the PI choose the other mechanism;
+and it still commits to that mechanism ahead of its runner-up. Where that line gives the system or the design as "not
+given" or "not kept", take it from the LAB RESULTS where they are in your material and state it; otherwise say that it
+is not stated. One it gives as "not stated in the lab results" you give as not stated. Never fill one in. Where it
+gives no sentence on what the result does not show in this disease, that sentence is yours to write. Where that line
+and the LAB RESULTS differ, or two readers do, go by the LAB RESULTS, and give both readers where the LAB RESULTS do
+not settle it. Where a reader did not say what the bench result leaves open, say what was seen and in what system only
+as far as your material states it.
+An asking the decision marks "by the bench rule" was not the PI's choice: there the PI chose the other mechanism
+without naming evidence that the material carries against the one the researcher's bench result supports, and the
+asking went to that one. Do not write such an asking as the PI choosing the mechanism it went to. For the pair at the
+top, give the counts as the decision gives them (how many by the PI's choice, how many by the bench rule), name the
+mechanism the PI chose there as the rival of the first, and give the test that would separate the two, from what the
+PI said would make it choose the other. For a pair lower down, say what the decision's line says: which asking was
+the PI's choice and which went by the bench rule.
+The lines headed "What was found in papers" are the passages the clinician quoted from a paper in any of its
+write-ups, each with the mechanism it was quoted under and how the clinician read the passage for that mechanism (for
+it, against it, or silent on it), and the steps of a mechanism that its advocate gave as a clinical response, each
+with the passage found for it. A passage is listed once: "also quoted as" on its line names every other mechanism it
+was quoted under and how it was read there. Read from each passage whether it reports patients with this disease
+responding to a treatment: a passage saying only that a drug is used, proposed or might work reports no response, and
+neither does one reporting that a treatment failed. A treatment that one of these passages reports a response to is
+the first treatment candidate for a part of the question that asks about treatment (research only), whichever
+mechanism its line stands under and however the clinician read the passage for that mechanism: the order of the
+mechanisms and the first treatment candidate are separate, so keep the decided order and name that treatment first.
+Where several treatments are reported this way, each comes ahead of one that only these data suggest. Where passages
+are listed and none of them reports such a response, say that none does. Where a line says that the list may be
+incomplete, say that as well, with its reason. Where that heading says that the clinician quoted no passage found in a
+paper, say that this run's roles quoted no report of patients responding to a treatment, unless a found passage
+elsewhere in this material reports one. Where it says that this run cannot say, say that this run cannot say whether
+one is reported.
+{decision}"""
+
+REVISE_DECISION = """
+
+The order of the mechanisms was decided before your first pass (THE DECISION, below) and it stands here too: report
+what each check found, in "checked" and "against", and do not reorder the decided mechanisms on it. The rule above
+about re-ranking applies only to answers the decision does not place. The researcher's LAB RESULTS are not in your
+material in this pass: what your first pass says a bench result was seen in and does not show in this disease stands
+as you wrote it, and you do not change it to "not stated"."""
+
+
+def seat(llm: LoggedLLM, tag: str, user: str, draw: int = 0, seats: bool = True) -> dict | None:
+    """The seating reply: {"seats": its rows by entry id, "bench": its ties of the bench note's results to a
+    mechanism, as written (E11; code makes them, `decide.bench_ties`)}. None when it cannot be read (A2: it is then
+    asked for again, `draw` a fresh draw of the same request, L4). "seats" must be a list while a mechanism still
+    stands (`seats`, the caller's word): a reply without it seats nobody and is no seating. With none standing it
+    may be missing, and the ties alone are a reply. "bench" may be missing (a reply in the earlier form) and is then
+    empty. Either one given as anything but a list is no reply: its rows would be lost unsaid. An entry given in more
+    than one row keeps its first; the rows after it are under "later" (only then), for the stage to say."""
+    def parse(d):
+        if not isinstance(d, dict):
+            raise TypeError("expected {seats: [...], bench: [...]}")
+        got = {k: d.get(k) for k in ("seats", "bench")}
+        if seats and got["seats"] is None:
+            raise TypeError('expected {seats: [...], bench: [...]}: "seats" is missing')
+        if not seats and got["seats"] is None and got["bench"] is None:
+            raise TypeError("expected {seats: [...], bench: [...]}")
+        for k, v in got.items():
+            if v is not None and not isinstance(v, list):
+                raise TypeError(f'expected {{seats: [...], bench: [...]}}: "{k}" is not a list')
+        rows, seen, later = {}, set(), []
+        for x in got["seats"] or []:  # one row for an entry, the first (as a reader's, A4); a later one is kept apart
+            if not isinstance(x, dict):
+                continue
+            k = "" if x.get("id") is None else str(x["id"]).strip().upper()  # as `decide._seating` reads: "n03" is N03
+            if k and k in seen:  # a row that names no entry is no second row for one
+                later.append(x)
+            else:
+                seen.add(k)
+                rows[str(x.get("id"))] = x
+        return {"seats": rows, "bench": [x for x in got["bench"] or [] if isinstance(x, dict)],
+                **({"later": later} if later else {})}
+    return _ask(llm, tag, SEAT_SYSTEM, user, parse, draw=draw)
+
+
+def role_readout(llm: LoggedLLM, tag: str, system: str, user: str, key: str | None = None, draw: int = 0):
+    """One role's thread as JSON (a dict, or the list under `key`); None when the reply cannot be used. `draw` asks
+    for another write-up of the same material (L4)."""
+    def parse(d):
+        if not isinstance(d, dict) or (key and not isinstance(d.get(key), list)):
+            raise TypeError(f"expected a JSON object{' with ' + key if key else ''}")
+        return d[key] if key else d
+    return _ask(llm, tag, system, user, parse, draw=draw)
+
+
+def decide_pair(llm: LoggedLLM, tag: str, user: str, draw: int = 0) -> dict | None:
+    """The PI's choice between two mechanisms. `draw` asks the same pair again (L4). None is a reply that gave no
+    choice: it could not be read, or it names neither of the two, also when asked once more (the form has no field
+    in which to abstain, A1). What names one of the two is `decide.choice`: a choice written off the form ("Mechanism
+    1", 1.0) is still a choice (A7)."""
+    def parse(d):
+        if not isinstance(d, dict) or not choice(d.get("winner")):
+            raise ValueError('"winner" must be 1 or 2: one of the two goes to the bench first')
+        return d
+    return _ask(llm, tag, PAIR_SYSTEM, user, parse, draw=draw)
+
 
 RULED_OUT_USER = """The model as it stands (circuits, rank: title):
 {circuits}{lab}

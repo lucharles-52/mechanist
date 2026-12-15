@@ -152,6 +152,24 @@ def test_the_rival_has_a_different_starter():
     assert (lead["id"], rival["id"]) == ("E1", "E3")
 
 
+def test_a_search_a_debate_member_asks_for_keeps_five_papers():
+    """E13 (a). A member is shown the tools' names, not their descriptions, so the 8 a description promises is not
+    promised to it: its search with no number keeps the 5 papers it has had; a number it gives is kept."""
+    from types import SimpleNamespace
+    ran = []
+    tb = SimpleNamespace(run=lambda call, rid: ran.append((call.tool, call.args)) or SimpleNamespace(
+        id=rid, tool=call.tool, ok=True, summary="2 matching abstracts in all; 2 shown", caveats=[]))
+    lead, rival = _e(1, "LIG", "Neutrophil"), _e(2, "LIG2", "Macrophage")
+    for e in (lead, rival):
+        e["criteria"] = {k: {"reading": "not checked", "basis": "", "by": "code"} for k in explain.CRITERIA}
+    ask = {"kind": "check", "text": "Is it published?", "check": {"tool": "literature_search", "why": "w"}}
+    replies = [("debate:1:clinician", {**ask, "check": {**ask["check"], "args": {"query": "LIG neutrophil"}}}),
+               ("debate:1:immunologist", {**ask, "check": {**ask["check"], "args": {"query": "LIG2", "n": 8}}})]
+    explain.debate(TagLLM(*replies), "t", tb, [lead, rival], lead, rival, "case", rounds=1)
+    assert ran == [("literature_search", {"query": "LIG neutrophil", "n": 5}),
+                   ("literature_search", {"query": "LIG2", "n": 8})]
+
+
 def test_the_debate_posts_only_changes_results_and_checks():
     tb = _toolbox()
     lead, rival = _e(1, "LIG", "Neutrophil"), _e(2, "LIG2", "Macrophage")

@@ -448,3 +448,74 @@ def test_inducer_threads_see_every_signal_the_disease_raises():
     assert inv.asks_upstream(Question(id="Q1", text="What induces fibroblast CXCL13?", kind="relation"))
     assert inv.asks_upstream(Question(id="Q2", text="anything", kind="upstream"))
     assert not inv.asks_upstream(Question(id="Q3", text="Which fibroblast states are present?", kind="function"))
+
+
+def test_a_tool_given_no_value_does_what_its_description_says(study, findings):
+    """E13 (a). The description is all a model is told about a tool, so a default it states is the default of the
+    function behind it. literature_search stated n=8 and returned 5 papers, from the first commit to 30 Nov 2026."""
+    import ast
+    import inspect
+    import re
+    import types
+    stub = types.SimpleNamespace(has_signalling=True)  # every tool offered; the lookups are never called
+    tb = Toolbox(study, findings, kb=stub, literature=stub, trials=stub, opentargets=stub)
+    assert set(tb.tools) == {t.name for t in tb._catalog()} and len(tb.tools) == 29  # none left out by a switch
+    wrong = []
+    for name, tool in tb.tools.items():
+        real = inspect.signature(tool.fn).parameters
+        for part in filter(None, (p.strip() for p in tool.args.split(","))):
+            arg = re.match(r"\w+", part).group(0)
+            if arg not in real:
+                wrong.append(f"{name}: no argument {arg}")
+            elif "=" in part and ast.literal_eval(part.split("=", 1)[1].strip()) != real[arg].default:
+                wrong.append(f"{name}: states {part}, the function has {real[arg].default!r}")
+    assert wrong == []
+
+
+def test_a_literature_search_given_no_number_shows_eight_papers(study, findings, tmp_path):
+    """E13 (a). With no number, the number the description gives; a search that names its number gets that one."""
+    from urllib.parse import parse_qs, urlparse
+
+    from mechanist.knowledge import Literature
+    asked = []
+
+    def fetch(url):  # as Europe PMC answers: as many papers as the page asks for
+        size = int(parse_qs(urlparse(url).query)["pageSize"][0])
+        asked.append(size)
+        return {"hitCount": 40, "resultList": {"result": [
+            {"pmid": str(1000 + i), "pubYear": "2024", "title": f"Paper {i}",
+             "abstractText": f"Alpha signalling was raised in stroma in cohort {i}. Blocking alpha lowered beta."}
+            for i in range(size)]}}
+    tb = Toolbox(study, findings, literature=Literature(tmp_path, set(), fetch=fetch))
+    r = tb.run(ToolCall(tool="literature_search", args={"query": "alpha stroma"}), "R0001")
+    assert r.ok and asked == [8] and [p["pmid"] for p in r.data["papers"]] == [str(1000 + i) for i in range(8)]
+    assert "40 matching abstracts in all; 8 shown" in r.summary
+    r = tb.run(ToolCall(tool="literature_search", args={"query": "alpha stroma", "n": 3}), "R0002")
+    assert asked == [8, 3] and len(r.data["papers"]) == 3
+    r = tb.run(ToolCall(tool="pubmed", args={"query": "alpha stroma"}), "R0003")  # another name for the same tool
+    assert r.tool == "literature_search" and len(r.data["papers"]) == 8  # recorded as the search it is, so E13 (b)
+    # one number: the function under the tool has no default of its own for a caller to fall back on
+    import inspect
+    assert inspect.signature(Literature.search).parameters["n"].default is inspect.Parameter.empty
+
+
+def test_a_long_search_as_the_tool_writes_it_is_cut_between_its_papers(study, findings, tmp_path):
+    """E13 (b). The cut for a search that is too long reads the tool's own text: each paper starts on a line "PMID
+    <number>". Twelve abstracts with no full stop (one sentence each, about 2,400 characters) make a search of some
+    29,000: a reader is shown the first four papers whole and the other eight by name."""
+    from mechanist import agents
+    from mechanist.knowledge import Literature
+
+    def fetch(url):
+        return {"hitCount": 40, "resultList": {"result": [
+            {"pmid": str(1000 + i), "pubYear": "2024", "title": f"Paper {i}",
+             "abstractText": "Alpha was raised in stroma and " * 78 + f"this is outcome-{i:02d}"} for i in range(12)]}}
+    tb = Toolbox(study, findings, literature=Literature(tmp_path, set(), fetch=fetch))
+    r = tb.run(ToolCall(tool="literature_search", args={"query": "alpha stroma", "n": 12}), "R0001")
+    assert r.ok and len(r.data["papers"]) == 12 and 28000 < len(r.summary) < 31000
+    assert all(f"outcome-{i:02d}" in r.summary for i in range(12))  # the tool itself returns every paper whole
+    read = agents.shown(r.tool, r.summary, 3500)
+    assert [f"outcome-{i:02d}" in read for i in range(12)] == [True] * 4 + [False] * 8
+    note = read[read.index("[NOT SHOWN"):]
+    assert "8 of the 12 papers this search returned" in note and "fewer genes" not in read
+    assert all(f"PMID {1000 + i}" in note for i in range(4, 12)) and "PMID 1003" not in note
