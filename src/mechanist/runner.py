@@ -2401,6 +2401,10 @@ class Runner:
                 objs.append(f"The advocate's brief for {c['key']} is write-up {n + 1}: the {n} before it could not be used.")
             briefs[c["key"]] = brief
             objs += [f"{c['key']}: {decide.short(s['step'])}: {s['note']}" for s in briefs[c["key"]]["steps"] if s["note"]]
+            # A3: a result or finding it cited from outside its material counts as before, and is said
+            if far := decide.heard(brief) and decide.outside_words(f"The advocate of {c['key']}",
+                                                                   brief["steps"] + brief["data_for"], had(q)):
+                objs.append(far)
         for rd, aspects in decide.ASPECTS.items():
             q = thread(agents.READER_MARKS[rd])
             raws = []
@@ -2437,6 +2441,9 @@ class Runner:
                 f"{x['key']} {rd} {x['aspect']} ({x['reading']}), what the bench result leaves open: its "
                 f"{decide.SCOPE_WORDS[part]} was not kept: {why}."
                 for rows in checked for x in rows for part, why in ((x.get("scope") or {}).get("dropped") or {}).items()))
+            # A3: so is a result or finding a row cited from outside the reader's material (it counts as before)
+            if far := decide.outside_words(f"The {rd}", [x for rows in checked for x in rows], had(q)):
+                objs.append(far)
             # A4: so is a later row for a mechanism and aspect the same write-up had already read (the first is kept)
             objs += list(dict.fromkeys(decide.later_rows_words(x) for rows in checked for x in rows if x.get("unread")))
             # A4: so is a reading word the form does not have (the row is kept as silent)
@@ -2497,26 +2504,36 @@ class Runner:
         if not any(t["wins"].values()):
             return no_order(t, {})
         leader, rival = t["order"][0], t["order"][1]
+        # A5, A7: when the top is level no mechanism leads; the challenger is aimed at the first-listed of those level
+        lvl = next((g for g in t["level"] if leader in g), [])
+        others = decide.and_words(k for k in lvl if k != leader)
         table = "\n".join(f"{c['key']}: {c['title']}. {c['summary']}" for c in seated if c["key"] in heard)  # its rivals
         n1 = len(qs)
         qs, res, tobjs = self._thread_loop(ctx, qs, res, 1, 1, "decision role", "decide", [seed(
-            agents.CHALLENGER_ASK.format(leader=leader, ltitle=by_key[leader]["title"], rival=rival,
-                                         rtitle=by_key[rival]["title"], table=table),
+            (agents.CHALLENGER_ASK_LEVEL if lvl else agents.CHALLENGER_ASK).format(
+                leader=leader, ltitle=by_key[leader]["title"], rival=rival, rtitle=by_key[rival]["title"], table=table,
+                level=others),
             "the one observation that would put a rival ahead of the leader, tested now")], hyps=None)
         objs += [o.text for o in tobjs]
         cq = qs[n1] if len(qs) > n1 else None
-        raw = agents.role_readout(self.llm, "decide:challenge", agents.CHALLENGE_SYSTEM, material(
-            cq, f"THE LEADER: {leader}. ITS NEAREST RIVAL: {rival}.\nTHE MECHANISMS:\n{table}")) if cq is not None else None
+        head = (agents.CHALLENGE_HEAD_LEVEL.format(leader=leader, level=others, rival=rival, table=table) if lvl else
+                f"THE LEADER: {leader}. ITS NEAREST RIVAL: {rival}.\nTHE MECHANISMS:\n{table}")
+        raw = agents.role_readout(self.llm, "decide:challenge",
+                                  agents.CHALLENGE_SYSTEM_LEVEL if lvl else agents.CHALLENGE_SYSTEM,
+                                  material(cq, head)) if cq is not None else None
         # A5: its result is its own thread's; A3, E2: its positive control may be any test in its material
         challenge = decide.check_challenge(raw, leader, heard, cq.result_ids if cq is not None else [], pool(), lab,
-                                           had=had(cq) if cq is not None else None)
+                                           had=had(cq) if cq is not None else None, level=lvl)
         if cq is None:  # nothing was written up: the saved challenge says so, like the objection below
             challenge["note"] = "the challenger left no thread to write up"
+        then = decide.level_then_words(challenge)  # A5: said with the test wherever it is reported
         if raw is None:  # L4: one write-up; unreadable is said as that, not as a challenge that named no rival
             objs.append(("The challenger left no thread to write up" if cq is None else
-                         "The challenger's write-up could not be read") + f": the challenge to {leader} does not count.")
+                         "The challenger's write-up could not be read") + f": the challenge to {leader} does not count."
+                        + (f" {then}" if then else ""))
         elif challenge["note"]:
-            objs.append(f"The challenge to {leader} does not count: {challenge['note']}")
+            objs.append(f"The challenge to {leader} does not count: {challenge['note']}"
+                        + (f"{'' if challenge['note'].endswith('.') else '.'} {then}" if then else ""))
         if challenge["counts"]:  # the leader's pair with that rival is asked again, the test in front of the PI
             decisions += ask([(leader, challenge["rival"]), (challenge["rival"], leader)], "decide:pair2", challenge)
             t = decide.tally(heard, decisions)
@@ -2534,6 +2551,12 @@ class Runner:
         confirm = [] if wide else [
             d for n in range(1, max(0, self.cfg.decide_confirm) + 1)
             for d in ask([(x, y), (y, x)], "decide:pair2" if about else "decide:pair", challenge if about else None, n)]
+        # A7: of two level at the top, the one named in every asking of first place is listed first
+        if (named := decide.named_first(t, decisions, confirm)) is not t:
+            t, x, y = named, y, x
+            n = len(decide.top_askings(t["order"], decisions, confirm)["rows"])
+            objs.append(f"{x} is listed first: it and {y} were level (the pairs did not order them), {y} was listed "
+                        f"first, and all {n} askings of first place named {x}.")
         first = {} if wide else decide.first_place(t["order"], decisions, confirm)
         top = decide.top_askings(t["order"], decisions, confirm)
         out = " and ".join(
@@ -2563,9 +2586,12 @@ class Runner:
         new_res = [r for r in res if r.id not in old]
         self.event(stage="ruled_out", action="decision", order=t["order"], wins=t["wins"], first=first, unheard=unheard,
                    seated=[c.get("entry") or f"circuit {c.get('rank')}" for c in seated], challenge=challenge["result"])
+        # A5: a decision whose top is level saves no leader. The top is level when the pairs did not order it and the
+        # askings of first place did not all name the first-listed (A7).
+        led = bool(first.get("firm")) or not any(t["order"][0] in g for g in t["level"])
         return ({"contenders": seated, "unseated": unseated, "briefs": briefs, "readings": readings, "quoted": quoted,
-                 "decisions": decisions, "challenge": challenge, **t, "leader": t["order"][0], "unheard": unheard,
-                 "confirm": confirm, "first": first,
+                 "decisions": decisions, "challenge": challenge, **t, **({"leader": t["order"][0]} if led else {}),
+                 "unheard": unheard, "confirm": confirm, "first": first,
                  "questions": [q.model_dump() for q in qs[n0:]]}, new_res, objs)
 
     def _answer_question(self, ctx, circs: list[dict], entries: list[dict], every: dict, decision: dict | None = None

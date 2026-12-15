@@ -1779,6 +1779,19 @@ Answer with the observation, the test you ran and what it showed: it favours the
 argues against the leader, or it could not be run here. The result counts only with its positive control, whichever
 way it went (a result in favour of one of the two lowers the other): name the control and what it detects."""
 
+# A5: at a level top no mechanism leads. The same job in the same words, the first-listed of those level as the
+# mechanism tested (a test keeps the two prompts in step).
+CHALLENGER_ASK_LEVEL = CHALLENGER_MARK + """ No mechanism leads. {leader}: {ltitle} is level with {level} (the pairs did
+not order them) and is listed first among them: it is the mechanism you test. Its nearest rival is {rival}: {rtitle}
+(you may name another rival from the list). Your one job: name the single observation that would put the rival ahead of
+the mechanism you test, and test it in these data now: in the cell the claim is about, against the comparator and
+normal tissue, with its positive control (the same measurement where the response is known to be).
+{table}
+Answer with the observation, the test you ran and what it showed: it favours the mechanism you test, it favours the
+rival, it argues against the mechanism you test, or it could not be run here. The result counts only with its positive
+control, whichever way it went (a result in favour of one of the two lowers the other): name the control and what it
+detects."""
+
 ROLE_READOUT = """You write up one role's thread as JSON for the decision: from its answer and its results, nothing
 added. Copy numbers as the results give them. A passage is a sentence copied word for word from the researcher's lab
 results or from a paper among the results; code looks for it.
@@ -1823,6 +1836,13 @@ CHALLENGE_SYSTEM = ROLE_READOUT + """The role is the challenger of the leading m
 The result counts only with its "control", whichever way it went: a result in favour of one of the two lowers the
 other. Without one, code keeps it as a test that ran and counts it for neither. Leave "control" out when there is
 none."""
+
+# A5: what the challenger's write-up is told at a level top, where "THE LEADER: ..." stands when one leads
+CHALLENGE_SYSTEM_LEVEL = CHALLENGE_SYSTEM.replace("the challenger of the leading mechanism",
+                                                  "the challenger of the mechanism tested")
+CHALLENGE_HEAD_LEVEL = ("NO MECHANISM LEADS. THE MECHANISM TESTED: {leader}, level with {level} when the test ran (the "
+                        "pairs had not ordered them) and listed first among them. ITS NEAREST RIVAL: {rival}. In the "
+                        'form, "leader" stands for the mechanism tested.\nTHE MECHANISMS:\n{table}')
 
 ROLE_USER = """{head}
 

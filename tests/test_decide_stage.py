@@ -347,6 +347,33 @@ def test_a_finding_is_data_and_never_the_positive_control(projects, findings, tm
     assert got["counts"] is False and "positive control" in got["note"]
 
 
+def test_a_result_cited_from_outside_a_roles_material_counts_and_the_stage_says_so(projects, findings, tmp_path):
+    """A3 (9 Dec 2026). SEAT1's advocate ran R0001 and the comparator R0016. A brief that cites the result of another
+    role's thread still carries "data for", and a reading that does still counts; one objection for each role names
+    the id, because that write-up was not shown the result's text."""
+    r, ctx = _runner(projects, tmp_path, _replay())
+    _decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert not any("outside its material" in o for o in objs)  # each role cited what it was shown
+    rep = _replay(**{
+        "decide:brief:SEAT1": json.dumps({"version": "myeloid loop", "steps": [], "bridge": "", "prediction": "p1", "test": "t1",
+                                          "data_for": [{"what": "B cells present", "ids": ["R0006", "R0001"]}]}),
+        "decide:reading:comparator": json.dumps({"readings": [
+            {"key": "SEAT1", "aspect": "involved", "reading": "for", "text": "present", "by": "data", "ids": ["R0001"]},
+            {"key": "SEAT2", "aspect": "involved", "reading": "for", "text": "present", "by": "data", "ids": ["R0006", "R0016"]}]})})
+    r, ctx = _runner(projects, tmp_path / "out", rep)
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["briefs"]["SEAT1"]["grounds"] == ["data_for"]
+    assert decision["briefs"]["SEAT1"]["data_for"][0]["ids"] == ["R0006", "R0001"]
+    assert [(x["key"], x["counts"], x["ids"]) for x in decision["readings"]] == [
+        ("SEAT1", True, ["R0001"]), ("SEAT2", True, ["R0006", "R0016"])]
+    said = [o for o in objs if "outside its material" in o]
+    assert said == [
+        ("The advocate of SEAT1 cited R0006, which lies outside its material (its write-up was not shown its text); it "
+         "counts as before."),
+        ("The comparator cited R0001 and R0006, which lie outside its material (its write-up was not shown their text); "
+         "they count as before.")]
+
+
 def test_with_one_advocate_heard_there_is_no_order(projects, findings, tmp_path):
     rep = _replay(**{"decide:brief:SEAT2": "not json", "decide:brief:SEAT2#retry": "still not json",
                      "decide:brief:SEAT1": "not json", "decide:brief:SEAT1#retry": "still not json"})
@@ -896,6 +923,103 @@ def test_three_level_at_the_top_are_not_asked_again_and_no_first_place_is_stated
     assert placed[1]["place"] == {"place": 1, "of": 3, "level": [1, 3]}
     text = decide.decision_text(decision)
     assert text.count("\n1=. ") + text.startswith("1=. ") == 3 and "First place is firm" not in text
+    # A5 (9 Dec 2026): none of the three led, so none is saved as the leader and the challenge is said as that
+    assert "leader" not in decision and decision["challenge"]["level"] == ["SEAT2", "SEAT3"]
+    assert ("The challenge to SEAT1 does not count: the test was not run. No mechanism led at the time: SEAT1 was "
+            "level with SEAT2 and SEAT3 (the pairs had not ordered them), and the challenger was aimed at SEAT1 because "
+            "it was listed first among them.") in objs
+    assert "is level with SEAT2 and SEAT3 (the pairs did not order them)" in " ".join(decision["questions"][-1]["text"].split())
+
+
+def test_at_a_level_top_the_challenger_tests_the_first_listed_and_nothing_calls_it_the_leader(projects, findings,
+                                                                                              tmp_path, monkeypatch):
+    """A5 (9 Dec 2026). SEAT1 and SEAT3 split their own pair and each won its pair with SEAT2: level at the top, no
+    leader. The challenger is aimed at SEAT1, the first-listed of the two; its prompt names the one level with it;
+    the write-up's prompt, the objection, the answer's writer and the report say they were level when the test ran;
+    and the decision saves no leader. Until then every one of these called SEAT1 the leader."""
+    seen, real = {}, agents.role_readout
+
+    def spy(llm, tag, system, user, key=None, **kw):
+        seen[tag] = (system, user)
+        return real(llm, tag, system, user, key, **kw)
+    monkeypatch.setattr(agents, "role_readout", spy)
+    split = {"decide:pair:SEAT1:SEAT3": _pair(1, ["data_for"]), "decide:pair:SEAT3:SEAT1": _pair(1, ["bench"]),
+             "decide:challenge": json.dumps({"rival": "SEAT3", "observation": "o", "test": "t", "result": "against_leader",
+                                             "text": "flat", "ids": ["R0027"]})}
+    r, ctx = _runner(projects, tmp_path, _untied(**split))
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["order"] == ["SEAT1", "SEAT3", "SEAT2"] and decision["level"] == [["SEAT1", "SEAT3"]]
+    ch = decision["challenge"]
+    assert (ch["leader"], ch["rival"], ch["level"], ch["counts"]) == ("SEAT1", "SEAT3", ["SEAT3"], False)
+    ask = " ".join(decision["questions"][-1]["text"].split())
+    assert ask.startswith("Challenger. No mechanism leads. SEAT1: Myeloid loop is level with SEAT3 (the pairs did not "
+                          "order them) and is listed first among them: it is the mechanism you test. Its nearest rival is "
+                          "SEAT3: The alpha to stroma to chemokine loop")
+    assert "leader" not in ask.lower()
+    system, user = seen["decide:challenge"]
+    assert user.startswith("NO MECHANISM LEADS. THE MECHANISM TESTED: SEAT1, level with SEAT3 when the test ran")
+    assert "THE LEADER" not in user and "leading mechanism" not in system and "the mechanism tested" in system
+    level = ("No mechanism led at the time: {0} was level with {1} (the pairs had not ordered them), and the challenger "
+             "was aimed at {0} because it was listed first among them.")
+    note = "a result against the mechanism tested needs a positive control: "
+    assert [o for o in objs if o.startswith(f"The challenge to SEAT1 does not count: {note}")
+            and o.endswith(level.format("SEAT1", "SEAT3"))]
+    assert not any("leader" in o.lower() for o in objs)
+    assert "leader" not in decision  # first place: one asking each, so the two are not separated and neither leads
+    assert decision["first"]["firm"] is False and decision["first"]["won"] == {"SEAT1": 1, "SEAT3": 1}
+    text = decide.decision_text(decision)
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    assert level.format("circuit 1", '"The alpha to stroma to chemokine loop"') in text
+    assert level.format("Myeloid loop", "The alpha to stroma to chemokine loop") in md
+    assert f"It does not count: {note}" in text and f"This moved nothing: {note}" in md
+    assert "leader" not in text.lower() and "leader" not in md.lower()
+    # level by the first askings, and then every asking of first place names the first-listed: it is first (A7), so
+    # the decision saves it as the leader; the challenger's test still ran while the two were level, and says so
+    rep = _untied(**{**split, **_again(first="SEAT1", second="SEAT3", basis=("data_for",)),
+                     "decide:pair:SEAT3:SEAT1": "not json", "decide:pair:SEAT3:SEAT1#retry": "still not json"})
+    r, ctx = _runner(projects, tmp_path / "named", rep)
+    named, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert named["level"] == [["SEAT1", "SEAT3"]] and named["first"]["firm"] is True and named["first"]["pair"] == ["SEAT1", "SEAT3"]
+    assert named["leader"] == "SEAT1" and named["challenge"]["level"] == ["SEAT3"]
+    assert level.format("circuit 1", '"The alpha to stroma to chemokine loop"') in decide.decision_text(named)
+
+
+def test_of_two_level_at_the_top_the_one_named_in_every_asking_is_listed_first(projects, findings, tmp_path):
+    """A7 (9 Dec 2026). SEAT1 and SEAT3 each won its pair with SEAT2, and their own pair was not won (one of its two
+    replies could not be read): they are level, and SEAT1, the circuit, is listed first. The reply that was read and
+    every confirming reply name SEAT3. SEAT3 is first and is listed first, the record says it was named in every
+    asking, the decision saves it as the leader, and an objection says the list was changed and why. Until then the
+    decision listed SEAT1 first and said first place was not separated, SEAT1 named in 0 of 5 askings, SEAT3 in 5."""
+    lost = {"decide:pair:SEAT3:SEAT1": "not json", "decide:pair:SEAT3:SEAT1#retry": "still not json",
+            "decide:challenge": json.dumps({"rival": "SEAT3", "observation": "o", "test": "t", "result": "not_run",
+                                            "text": "", "ids": []})}
+    r, ctx = _runner(projects, tmp_path, _untied(**{**_again(), **lost}))
+    decision, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert decision["wins"] == {"SEAT1": 1, "SEAT2": 0, "SEAT3": 1}
+    assert decision["order"] == ["SEAT3", "SEAT1", "SEAT2"] and decision["level"] == [["SEAT3", "SEAT1"]]
+    assert decision["first"] == {"pair": ["SEAT3", "SEAT1"], "askings": 5, "won": {"SEAT3": 5, "SEAT1": 0}, "firm": True,
+                                 **FIRST, "unread": 1}
+    assert decision["leader"] == "SEAT3"
+    # the challenger ran before first place was asked again: the two were level then, and SEAT1 was listed first
+    assert (decision["challenge"]["leader"], decision["challenge"]["level"]) == ("SEAT1", ["SEAT3"])
+    assert ("SEAT3 is listed first: it and SEAT1 were level (the pairs did not order them), SEAT1 was listed first, and "
+            "all 5 askings of first place named SEAT3.") in objs
+    assert ("1 reply about SEAT3 and SEAT1 was left out of the count of first place: 1 gave no choice (unreadable, or "
+            "naming neither of the two).") in objs
+    assert not any("not separated" in o for o in objs)
+    assert decide.place_entries(ENTRIES, decision)[1]["place"] == {"place": 1, "of": 3}  # SEAT3's entry: first, alone
+    text = decide.decision_text(decision)
+    assert text.startswith('1. "The alpha to stroma to chemokine loop" (entry N02) | pairs won: 1') and "1=. " not in text
+    assert ('First place: "The alpha to stroma to chemokine loop" was named ahead of circuit 1 in all 5 askings of that '
+            "pair.") in text and "NOT SEPARATED" not in text
+    # one confirming reply for SEAT1: the two stay as they were listed, and first place is not separated
+    r, ctx = _runner(projects, tmp_path / "one", _untied(**{**_again(), **lost,
+                                                             "decide:pair:SEAT1:SEAT3:again2": _pair(1, ["data_for"])}))
+    one, _res, objs = r._decide(ctx, CIRCS, ENTRIES, {}, [])
+    assert one["order"] == ["SEAT1", "SEAT3", "SEAT2"] and one["level"] == [["SEAT1", "SEAT3"]] and "leader" not in one
+    assert one["first"]["won"] == {"SEAT1": 1, "SEAT3": 4} and one["first"]["firm"] is False
+    assert any(o.startswith("First place is not separated between SEAT1 and SEAT3") for o in objs)
+    assert not any("is listed first:" in o for o in objs)
 
 
 def test_when_the_challenge_leaves_no_pair_won_no_order_is_decided_either(projects, findings, tmp_path):

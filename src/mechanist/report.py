@@ -966,9 +966,11 @@ def decision_section(ctx: dict) -> list[str]:
              f"{say(ch.get('observation', ''))}"),
             (f"Tested in these data, {went}" + (f": {said}" if said else ".")) if went else said,
             "" if ch.get("counts") else f"This moved nothing: {say(ch.get('note')) or 'the test was not run'}.",
-            decide.lost_again_words(d)) if x)]
+            decide.level_then_words(ch, name), decide.lost_again_words(d)) if x)]  # A5: no leader at a level top
     elif ch.get("leader"):  # L4: said, so its absence is not read as a leader that was tested
-        L += ["", f"**The challenger's test.** None was made: {say(ch.get('note')) or 'no rival was named'}."]
+        L += ["", " ".join(x for x in (
+            f"**The challenger's test.** None was made: {say(ch.get('note')) or 'no rival was named'}.",
+            decide.level_then_words(ch, name)) if x)]
     if d.get("unheard"):
         L += ["", not_heard]
     if d.get("unseated"):

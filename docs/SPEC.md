@@ -728,6 +728,12 @@ committed answer (through who has which job and the form a reply must take; pers
   retrieved paper gives "literature", or "clinical" when the role reports it as a clinical response. Data for the
   mechanism cite a result or a finding of this run (the findings stage's contrasts are data of this run; a retrieved
   paper is not). A role's material is its own thread's results and the earlier results and findings its answer cites.
+  A brief or a reading may cite a result or a finding of this run that lies outside its role's material. It counts
+  as before, and an objection names the id and the role, because the write-up was not shown that result's text.
+  (Until 9 Dec 2026 nothing was said of it: 1 of 323 id citations in the briefs of the nine runs of the sixth
+  re-take, p043 r2, and 0 of 255 in the readings. As built: one objection for a role names every such id; the ids of
+  a passage quoted beside a reading are included; an advocate whose brief was not heard gets none; the challenger's
+  write-up, whose ids are checked against its own thread (A5), is not covered.)
   The write-up is shown each of those results as far as its thread was shown it (`thread_result_cap`; a literature
   search whole, E13, also the search that the review of its thread wrote, of which the thread read 1,500 characters),
   so a figure the thread read is in front of the write-up. Results the write-up's prompt has no room for are counted
@@ -742,7 +748,17 @@ committed answer (through who has which job and the form a reply must take; pers
   (ambient, spillover and the like), so a flagged contrast is read as flagged. A finding is data for a reading and
   never a positive control: E2's control is a test that was run (a result). The control itself is a test that ran in
   these data: a call that failed is no control, and neither is a retrieved paper (a paper may say how we know the
-  signal acts there; it is not the same measurement). An advocate's write-up that cannot be used is asked for again: a
+  signal acts there; it is not the same measurement).
+  A curated lookup (`known_regulators`, `known_pairs`, `receptor_paths`, `gene_diseases`) measured nothing in this
+  study. Like a retrieved paper it is not data of this run: it grounds no "data for" and no reading from these data,
+  and it is no positive control. It may be the third part of E2's control (how we know the signal acts there).
+  `find_findings` returns findings of this run: data for a reading, never a control, as any finding. (Until 9 Dec
+  2026 a curated lookup counted as data of this run and could be the control: 0 of the 262 ids cited as data or as a
+  control in the nine runs of the sixth re-take. As built: a "data for" row left with no id of this run is dropped
+  without a word, as for a paper; a reading or a challenge left with none says which lookups it cited; a finding or
+  a findings search named as the control is refused with that reason. `gene_drugs` and `trial_search` are not on the
+  list and count as data of this run, as before.)
+  An advocate's write-up that cannot be used is asked for again: a
   fresh draw (L4) of the same request, one at a time, up to `decide_reads` write-ups in all. A write-up cannot be used
   when it cannot be read, or when nothing is left of it once code has checked it (no version, no step and no data: a
   version whose every sentence carries a number its sources lack is nothing, A7; so is a step whose wording was
@@ -750,7 +766,8 @@ committed answer (through who has which job and the form a reply must take; pers
   was not the first write-up, an objection says which it was. (Until 17 Nov the advocate was written up once. In one
   p043 replay the safety filter stopped that one write-up, for the mechanism the lab's bench result backs: it was
   never compared, and the decision called another mechanism firmly first.) [code: `decide.check_brief`,
-  `decide._tests`, `runner._decide` (`material`, the advocates' write-ups), `agents.role_results`, `agents.shown`]
+  `decide._tests`, `decide.CURATED`, `decide.FINDINGS`, `decide._data_ids`, `decide.outside_words`,
+  `runner._decide` (`material`, the advocates' write-ups), `agents.role_results`, `agents.shown`]
 - **A4. Three readers, each over every contender.** The comparator reader gives two separate verdicts, involved
   and specific, against the comparator and normal tissue. The timeline keeper says what starts the process, what
   maintains it, and which timing is established (C1). The clinician reads drug response, medication exposure,
@@ -808,7 +825,20 @@ committed answer (through who has which job and the form a reply must take; pers
   which way the result went; "the test was not run" is said only of a test that was not run. When a challenge
   that counts leaves no pair won, the same lines say that the pair was put to the PI again with the test in front
   of it and was not won, so that no order was left: "no pair was won" alone would hide that one had been.
-  [prompt; code: `decide.check_challenge`, `decide.challenge_went`, `decide.lost_again_words`]
+  When the top of the order is level (A7) there is no leader. The challenger is aimed at the first-listed of those
+  level, as before, and its prompt says which mechanisms are level with it. Every text that reports the test says that
+  they were level when it ran and that the one tested was listed first among them, and none calls it the leader. A
+  decision whose top is level saves no leader. (Until 9 Dec 2026 the first-listed of a level top was called the
+  leader in the challenger's prompt, in the objections and in the saved decision: 1 of 9 runs of the sixth re-take,
+  p061 r1. As built: the record of the challenge keeps its field `leader` for the mechanism tested and the form
+  keeps its words `for_leader` and `against_leader`; the write-up's prompt at a level top says that "leader" there
+  stands for the mechanism tested; a role's own sentences are not searched for the word. For the saved leader the
+  top is level when the pairs did not order it and the askings of first place did not all name the one listed first:
+  a level pair whose every asking names one of the two has a first (A7), and the decision saves that one as the
+  leader.)
+  [prompt; code: `decide.check_challenge`, `decide.challenge_went`, `decide.lost_again_words`,
+  `decide.level_then_words`, `agents.CHALLENGER_ASK_LEVEL`, `agents.CHALLENGE_HEAD_LEVEL`,
+  `agents.CHALLENGE_SYSTEM_LEVEL`, `runner._decide` (`led`: whether a leader is saved)]
 - **A6. The PI decides, and only decides.** Every pair of contenders is put to the PI in both orders with the
   question "only one can go to the bench first: which?". The reply names a winner (1 or 2), its basis from a fixed
   list (bench, literature, clinical, data_for, data_against, timing, story) and what would flip it. Code checks
@@ -947,7 +977,16 @@ committed answer (through who has which job and the form a reply must take; pers
   first"), what the PI chose in those askings and on which bases, and name its choice as the rival, with what the
   PI said would make it choose the other; an objection says how many askings the rule decided and for whom.
   Otherwise the top two are not separated: the decision records the pair and how many askings each won;
-  the order and the pairs won are left as the first askings gave them. A reply that gave no choice (stopped by
+  the order and the pairs won are left as the first askings gave them.
+  When the two at the top are level and every asking of first place names the same one of them, that one is first,
+  whichever was listed first: it is listed first, and the record says it was named in every asking. (Until 9 Dec
+  2026 a level pair whose every asking named the second-listed was recorded as not separated, with the other listed
+  first: 0 of 9 runs of the sixth re-take, of which one had a level pair at the top, named 3 times each. As built:
+  the list changes only when first place was asked again and a confirming reply counts as an asking; with nothing
+  confirmed the two stay as listed, and a first-listed that is ahead of the second on pairs won stays first whatever
+  the askings of their pair say (both are "not separated", from the counts). The pairs and the pairs won stay as the
+  first askings gave them, and an objection says that the list was changed and why.)
+  A reply that gave no choice (stopped by
   the safety filter, not usable after its one retry, or naming neither of the two: the form has no field in which
   to abstain, A1) is no asking. A reply names one of the two when its "winner" is 1 or 2, also written as a
   number (1.0), with a full stop, or after the word the prompt heads the seats with ("Mechanism 1"): a choice
@@ -986,6 +1025,7 @@ committed answer (through who has which job and the form a reply must take; pers
   no statement about first place, the three are shown as level, and an objection says so. No saved decision had
   three level at the top (0 of 47, 23 Nov).
   [code: `decide.tally` (`_rank`), `decide.level_of`, `decide.top_askings`, `decide.first_place`, `decide.heard`, `decide.no_order_words`,
+  `decide.named_first` (of two level at the top, the one named in every asking),
   `decide.rests_on` (what first place rests on, E12),
   `decide.fit_lines`, `decide.first_unsettled` (the hedge), `runner._decide` (`unheard`, the confirming askings), `investigate.revised_reply`; prompt:
   `DECISION_BLOCK` in both answer passes; no code check that the answer's prose follows the order]

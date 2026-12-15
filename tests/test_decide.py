@@ -873,6 +873,107 @@ def test_a_positive_control_is_a_test_that_ran_in_these_data():
         assert got["counts"] is False and got["control"] == {} and "did not run" in got["note"]
 
 
+def test_a_curated_lookup_measured_nothing_in_this_study():
+    """A3 (9 Dec 2026). A curated lookup is like a retrieved paper: it grounds no "data for" and no reading from these
+    data, and it is no positive control. It may say how the signal is known to act there (the third part of E2's
+    control). `find_findings` returns findings of this run: data for a reading, never a control, as any finding."""
+    assert decide.CURATED == ("known_regulators", "known_pairs", "receptor_paths", "gene_diseases")
+    keys, shows = ["SEAT1", "SEAT2"], "the same score detects interferon response in positive tissue"
+    nothing = "is a curated lookup, which measured nothing in this study"
+    for tool in decide.CURATED:
+        results = {"R1": _lit("R1"), "R2": _data("R2"), "R4": _data("R4", "interferon response: detected in the positive tissue"),
+                   "R5": ToolResult(id="R5", tool=tool, args={"gene": "ALPHA"}, ok=True, summary="ligand alpha: receptor one"),
+                   "R6": ToolResult(id="R6", tool=tool, args={"gene": "BETA"}, ok=True, summary="ligand beta: receptor two")}
+        pool = list(results)
+        b = decide.check_brief({"version": "alpha acts on stroma", "data_for": [
+            {"what": "the pair is curated", "ids": ["R5"]}, {"what": "alpha is raised", "ids": ["R5", "R2"]}]}, "SEAT1", pool, results, LAB)
+        assert b["data_for"] == [{"what": "alpha is raised", "ids": ["R2"]}] and b["grounds"] == ["data_for"]
+        only = decide.check_brief({"version": "alpha acts on stroma", "data_for": [{"what": "the pair is curated", "ids": ["R5"]}]},
+                                  "SEAT1", pool, results, LAB)
+        assert only["data_for"] == [] and only["grounds"] == []  # as for a paper: it is no ground, and nothing is said
+
+        def reading(way="for", ids=("R5",), pool=pool, results=results, **control):
+            raw = {"key": "SEAT1", "aspect": "involved", "reading": way, "text": "as curated", "by": "data", "ids": list(ids),
+                   **({"control": {"shows": shows, **control}} if control else {})}
+            return decide.check_readings([raw], "comparator", keys, pool, results, LAB)[0]
+
+        def challenge(way="for_rival", ids=("R5",), pool=pool, results=results, **control):
+            raw = {"rival": "SEAT2", "observation": "flat", "test": "look it up", "result": way, "text": "as curated",
+                   "ids": list(ids), **({"control": {"shows": shows, **control}} if control else {})}
+            return decide.check_challenge(raw, "SEAT1", keys, pool, results, LAB)
+        got = reading()
+        assert (got["counts"], got["ids"], got["note"]) == (False, [], f"it cites no result of this run: R5 {nothing}")
+        got = reading(ids=("R5", "R1", "R6"))  # two lookups and a paper: the lookups are named
+        assert got["note"] == "it cites no result of this run: R5 and R6 are curated lookups, which measured nothing in this study"
+        got = reading(ids=("R5", "R2"))  # beside a test that ran, the test is what the reading cites
+        assert (got["counts"], got["ids"], got["note"]) == (True, ["R2"], "")
+        got = challenge()
+        assert (got["counts"], got["ids"], got["note"]) == (False, [], f"it cites no result of its own thread: R5 {nothing}")
+        for check, way in ((reading, "against"), (challenge, "against_leader")):
+            got = check(way, ("R2",), id="R5", known_by="R1")  # the lookup as the control itself
+            assert got["counts"] is False and got["control"] == {}
+            assert got["note"].endswith(f"needs a positive control: its positive control R5 {nothing}")
+            got = check(way, ("R2",), id="R4", known_by="R5")  # the lookup as how the signal is known to act there
+            assert (got["counts"], got["control"]["id"], got["control"]["known_by"], got["note"]) == (True, "R4", "R5", "")
+    assert decide.check_readings([{"key": "SEAT1", "aspect": "involved", "reading": "for", "text": "t", "by": "data", "ids": ["R1"]}],
+                                 "comparator", keys, ["R1"], {"R1": _lit("R1")}, LAB)[0]["note"] == "it cites no result of this run"
+    # what the wording does not name stays data of this run (found and not changed: the drug and trial lookups)
+    for tool in ("gene_drugs", "trial_search", "gene_profile"):
+        results = {"R5": ToolResult(id="R5", tool=tool, args={}, ok=True, summary="a table")}
+        got = decide.check_readings([{"key": "SEAT1", "aspect": "involved", "reading": "for", "text": "t", "by": "data", "ids": ["R5"]}],
+                                    "comparator", keys, ["R5"], results, LAB)[0]
+        assert (got["counts"], got["ids"]) == (True, ["R5"])
+    # find_findings: findings of this run. Data for a reading and for a brief; never the control, nor what it rests on
+    results = {"R1": _lit("R1"), "R2": _data("R2"), "R4": _data("R4", "interferon response: detected in the positive tissue"),
+               "R7": ToolResult(id="R7", tool="find_findings", args={"query": "alpha stroma"}, ok=True, summary="2 findings"),
+               "F0001": ToolResult(id="F0001", tool=decide.FINDING, args={}, ok=True, summary="alpha up in stroma")}
+    pool = list(results)
+    for fid in ("R7", "F0001"):
+        row = {"key": "SEAT1", "aspect": "involved", "reading": "for", "text": "found", "by": "data", "ids": [fid]}
+        got = decide.check_readings([row], "comparator", keys, pool, results, LAB)[0]
+        assert (got["counts"], got["ids"], got["note"]) == (True, [fid], "")
+        b = decide.check_brief({"version": "v", "data_for": [{"what": "alpha is up", "ids": [fid]}]}, "SEAT1", pool, results, LAB)
+        assert b["grounds"] == ["data_for"]
+        against = {**row, "reading": "against", "ids": ["R2"], "control": {"id": fid, "shows": shows, "known_by": "R1"}}
+        got = decide.check_readings([against], "comparator", keys, pool, results, LAB)[0]
+        assert got["counts"] is False and got["control"] == {}
+        assert got["note"].endswith(f"its positive control {fid} is findings of this run: data for a reading, never its control")
+        rests = {**against, "control": {"id": "R4", "shows": shows, "known_by": fid}}
+        got = decide.check_readings([rests], "comparator", keys, pool, results, LAB)[0]
+        assert got["counts"] is False and got["note"].endswith("its positive control does not say how we know the signal acts there")
+
+
+def test_a_result_cited_from_outside_a_roles_material_counts_and_is_said():
+    """A3 (9 Dec 2026). A brief or a reading may cite a result or a finding of this run that its role's material does
+    not hold. It counts as before, and the objection names the id and the role, because the write-up was not shown
+    that result's text."""
+    results = {"R1": _lit("R1"), "R2": _data("R2"), "R3": _data("R3", "ligand beta: disease 3.0, normal 1.0 (per donor)"),
+               "F0001": ToolResult(id="F0001", tool=decide.FINDING, args={}, ok=True, summary="alpha up in stroma")}
+    had = ["R1", "R2"]
+    b = decide.check_brief({"version": "alpha acts on stroma", "steps": [
+        {"step": "alpha acts on stroma", "known_by": "argued", "ids": ["R3"]}], "data_for": [
+        {"what": "alpha is raised", "ids": ["R2", "R3"]}, {"what": "beta is raised", "ids": ["F0001", "R3"]}]},
+        "SEAT2", had, results, LAB)
+    assert b["grounds"] == ["data_for"] and [d["ids"] for d in b["data_for"]] == [["R2", "R3"], ["F0001", "R3"]]  # as before
+    assert decide.outside_words("The advocate of SEAT2", b["steps"] + b["data_for"], had) == (
+        "The advocate of SEAT2 cited R3 and F0001, which lie outside its material (its write-up was not shown their "
+        "text); they count as before.")
+    rows = [{"key": "SEAT1", "aspect": "involved", "reading": "for", "text": "raised", "by": "data", "ids": ["R3"]},
+            {"key": "SEAT2", "aspect": "involved", "reading": "for", "text": "raised too", "by": "data", "ids": ["R2"]}]
+    got = decide.check_readings(rows, "comparator", ["SEAT1", "SEAT2"], had, results, LAB)
+    assert [(x["counts"], x["ids"]) for x in got] == [(True, ["R3"]), (True, ["R2"])]  # as before
+    assert decide.outside_words("The comparator", got, had) == (
+        "The comparator cited R3, which lies outside its material (its write-up was not shown its text); it counts as "
+        "before.")
+    assert decide.outside_words("The comparator", got[1:], had) == ""  # every id cited was in front of the write-up
+    assert decide.outside_words("The comparator", [], had) == "" and decide.outside_words("The comparator", got, ["R3", "R2"]) == ""
+    # a passage quoted beside a reading is looked up in the results its row cited, wherever they lie: named as well
+    beside = decide.check_readings([{"key": "SEAT1", "aspect": "involved", "reading": "silent", "text": "nothing here",
+                                     "by": "data", "passage": PAPER, "ids": ["R1"]}], "comparator", ["SEAT1"], ["R2"], results, LAB)
+    assert beside[0]["aside"]["passage"] and decide.outside_words("The comparator", beside, ["R2"]).startswith(
+        "The comparator cited R1, which lies outside its material")
+
+
 def test_the_seating_reply_is_matched_whatever_the_case_of_its_ids():
     """A2 (review, finding 3). "n03" in the reply is N03: a bench-backed mechanism may not lose its seat to a
     lower-case id."""
@@ -934,6 +1035,79 @@ def test_the_challengers_test_is_put_to_the_pi_in_words():
     assert "aimed at mechanism 1" in shown and 'for "A third mechanism"' in shown and "against mechanism 1" in shown
     assert "R0030" in shown and "known by bench" in shown and "mechanism 2's tissue" in shown
     assert not re.search(r"(?i)seat[ -]?\d", shown) and "against_leader" not in shown
+
+
+def test_at_a_level_top_no_text_calls_the_one_tested_the_leader():
+    """A5 (9 Dec 2026). With the top of the order level there is no leader: the challenger tests the first-listed of
+    those level, its record keeps who was level with it, and every text that reports the test says so. Until then
+    the note, the prompts and the saved decision called the first-listed the leader."""
+    from mechanist import agents
+    seated, _ds = _two()
+    keys = ["SEAT1", "SEAT2", "SEAT3"]
+    # SEAT1 and SEAT2 split their own pair and each won its pair with SEAT3: level at the top, SEAT1 listed first
+    ds = [{**_d(a, b, w), "why": "known at the bench.", "flip": "blockade fails", "basis": ["bench"]} for a, b, w in (
+        ("SEAT1", "SEAT2", "SEAT1"), ("SEAT2", "SEAT1", "SEAT2"), ("SEAT1", "SEAT3", "SEAT1"), ("SEAT3", "SEAT1", "SEAT1"),
+        ("SEAT2", "SEAT3", "SEAT2"), ("SEAT3", "SEAT2", "SEAT2"))]
+    t = decide.tally(keys, ds)
+    assert t["order"] == keys and t["level"] == [["SEAT1", "SEAT2"]]
+    results = {"R0027": _data("R0027")}
+    raw = {"rival": "SEAT2", "observation": "SEAT2 predicts a signal.", "test": "Score it per donor.",
+           "result": "against_leader", "text": "It is flat.", "ids": ["R0027"]}
+    ch = decide.check_challenge(raw, "SEAT1", keys, ["R0027"], results, LAB, level=["SEAT1", "SEAT2"])
+    assert ch["leader"] == "SEAT1" and ch["level"] == ["SEAT2"] and ch["counts"] is False
+    assert ch["note"].startswith("a result against the mechanism tested needs a positive control: ")
+    # one led: nothing is level with it, and the note is as it was
+    led = decide.check_challenge(raw, "SEAT1", keys, ["R0027"], results, LAB)
+    assert led["level"] == [] and led["note"].startswith("a result against the leader needs a positive control: ")
+    assert decide.level_then_words(led) == "" and decide.level_then_words({}) == ""
+    assert decide.level_then_words(ch) == (
+        "No mechanism led at the time: SEAT1 was level with SEAT2 (the pairs had not ordered them), and the challenger "
+        "was aimed at SEAT1 because it was listed first among them.")
+    assert "was level with SEAT2 and SEAT3 (the pairs" in decide.level_then_words({**ch, "level": ["SEAT2", "SEAT3"]})
+    assert "level with SEAT2, SEAT3 and SEAT4 (" in decide.level_then_words({**ch, "level": ["SEAT2", "SEAT3", "SEAT4"]})
+    # the answer's writer, the report and the PI's prompt: the sentence stands beside the test, in each one's names
+    decision = {"contenders": seated, "decisions": ds, **t, "briefs": _briefs(), "challenge": ch, "unseated": []}
+    text = decide.decision_text(decision)
+    assert ('No mechanism led at the time: circuit 1 was level with "The alpha loop" (the pairs had not ordered them), '
+            "and the challenger was aimed at circuit 1 because it was listed first among them.") in text
+    assert "It does not count: a result against the mechanism tested needs a positive control" in text
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    assert "**The challenger's test.** What would put The alpha loop ahead of Myeloid loop: " in md
+    assert ("No mechanism led at the time: Myeloid loop was level with The alpha loop (the pairs had not ordered them), "
+            "and the challenger was aimed at Myeloid loop because it was listed first among them.") in md
+    shown = decide.challenge_as_seen({**ch, "counts": True}, "SEAT2", "SEAT1", decide.names(decision))
+    assert ("No mechanism led at the time: mechanism 2 was level with mechanism 1 (the pairs had not ordered them), and "
+            "the challenger was aimed at mechanism 2 because it was listed first among them.") in shown
+    for said in (text, md, shown):
+        assert "leader" not in said.lower()
+    # a challenge that was not made is said with the same sentence: the one it was aimed at did not lead either
+    none = {**decision, "challenge": decide.check_challenge(None, "SEAT1", keys, [], {}, "", level=["SEAT1", "SEAT2"])}
+    assert none["challenge"]["level"] == ["SEAT2"]
+    text = decide.decision_text(none)
+    assert ("No challenge to circuit 1 was made: the challenger's write-up could not be read. No mechanism led at the "
+            'time: circuit 1 was level with "The alpha loop"') in text
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": none}}))
+    assert ("**The challenger's test.** None was made: the challenger's write-up could not be read. No mechanism led "
+            "at the time: Myeloid loop was level with The alpha loop") in md
+    # one led: no text gains the sentence
+    one = {**decision, "challenge": led, "level": []}
+    assert "No mechanism led" not in decide.decision_text(one)
+    assert "No mechanism led" not in "\n".join(report.decision_section({"ruled_out": {"decision": one}}))
+    assert "No mechanism led" not in decide.challenge_as_seen({**led, "counts": True}, "SEAT2", "SEAT1", decide.names(decision))
+    # the challenger's prompt at a level top: the same job in the same words, with no leader in it
+    kw = {"leader": "SEAT1", "ltitle": "Myeloid loop", "rival": "SEAT2", "rtitle": "The alpha loop", "table": "TABLE"}
+    one, lev = " ".join(agents.CHALLENGER_ASK.format(**kw).split()), " ".join(
+        agents.CHALLENGER_ASK_LEVEL.format(level="SEAT2 and SEAT3", **kw).split())
+    head = ("No mechanism leads. SEAT1: Myeloid loop is level with SEAT2 and SEAT3 (the pairs did not order them) and is "
+            "listed first among them: it is the mechanism you test.")
+    assert head in lev and "leader" not in lev.lower()
+    assert lev.replace(head, "The leader is SEAT1: Myeloid loop.").replace("the mechanism you test", "the leader") == one
+    # and its write-up: told who was level, and that the form's word "leader" stands for the mechanism tested
+    wrote = agents.CHALLENGE_HEAD_LEVEL.format(leader="SEAT1", level="SEAT2 and SEAT3", rival="SEAT2", table="TABLE")
+    assert "NO MECHANISM LEADS" in wrote and "level with SEAT2 and SEAT3" in wrote and "THE LEADER" not in wrote
+    assert "the challenger of the leading mechanism" in agents.CHALLENGE_SYSTEM
+    assert "leading mechanism" not in agents.CHALLENGE_SYSTEM_LEVEL and "the mechanism tested" in agents.CHALLENGE_SYSTEM_LEVEL
+    assert agents.CHALLENGE_SYSTEM_LEVEL.split("Reply with JSON only:")[1] == agents.CHALLENGE_SYSTEM.split("Reply with JSON only:")[1]
 
 
 def test_level_on_pairs_won_the_one_that_won_their_own_pair_is_ahead():
@@ -1041,6 +1215,57 @@ def test_two_level_at_the_top_are_joint_first_unless_the_askings_of_first_place_
     placed = decide.place_entries(es, {**decision, "first": {**apart, "won": {"SEAT1": 5, "SEAT2": 0}, "firm": True}})
     assert [e["place"] for e in placed][:2] == [{"place": 2, "of": 3}, {"place": 1, "of": 3}]
     assert "=" not in decide.decision_text({**decision, "decisions": ds, "briefs": {}, "challenge": {}, "first": apart})
+
+
+def test_of_two_level_at_the_top_the_one_named_in_every_asking_is_first_whichever_was_listed_first():
+    """A7 (9 Dec 2026). The pair between the top two was not won (one of its two replies could not be read), so the
+    two are level and listed in the earlier order. Every asking of first place then names the second-listed: it is
+    first and is listed first, and the record says it was named in every asking. Until then the record said "not
+    separated", the first-listed named in 0 of 5 askings and the other in 5 of 5."""
+    seated, _ds = _two()
+    keys = ["SEAT1", "SEAT2", "SEAT3"]
+    ds = [_d(a, b, w) for x, y, w in (("SEAT1", "SEAT3", "SEAT1"), ("SEAT2", "SEAT3", "SEAT2")) for a, b in ((x, y), (y, x))]
+    ds += [_d("SEAT1", "SEAT2", "SEAT2"), {"a": "SEAT2", "b": "SEAT1", "winner": "", "counts": False, "basis": []}]
+    t = decide.tally(keys, ds)
+    assert t["order"] == keys and t["level"] == [["SEAT1", "SEAT2"]]
+    again = [_d(a, b, "SEAT2", why=f"asked again, draw {n}.") for n in (1, 2) for a, b in decide.pair_list(["SEAT1", "SEAT2"])]
+    got = decide.named_first(t, ds, again)
+    assert got["order"] == ["SEAT2", "SEAT1", "SEAT3"] and got["level"] == [["SEAT2", "SEAT1"]]
+    assert (got["wins"], got["pairs"]) == (t["wins"], t["pairs"])  # the pairs stay as the first askings gave them
+    first = decide.first_place(got["order"], ds, again)
+    assert first == _first(["SEAT2", "SEAT1"], 5, (5, 0), True, unread=1)
+    es = [{**BASE, "id": "N03", "claim": "The alpha loop", "instead": "Co-occurrence only."},
+          {**BASE, "id": "N04", "claim": "Myeloid cells feed themselves", "instead": "The alpha loop."},
+          {**BASE, "id": "N06", "claim": "A third mechanism", "instead": "The alpha loop."}]
+    decision = {"contenders": seated, **got, "unheard": [], "first": first, "decisions": ds, "confirm": again,
+                "briefs": {}, "challenge": {}}
+    assert [e["place"] for e in decide.place_entries(es, decision)] == [{"place": 1, "of": 3}, {"place": 2, "of": 3},
+                                                                        {"place": 3, "of": 3}]
+    assert decide.lead_words(first, got["order"]) == "SEAT2 is first" and not decide.first_unsettled(decision)
+    text = decide.decision_text(decision)
+    assert 'First place: "The alpha loop" was named ahead of circuit 1 in all 5 askings of that pair.' in text
+    assert "NOT SEPARATED" not in text and "=" not in text
+    md = "\n".join(report.decision_section({"ruled_out": {"decision": decision}}))
+    assert "it named The alpha loop ahead of Myeloid loop in all 5 askings of that pair" in md and "not separated" not in md
+    # nothing else moves the list: an asking that named the first-listed, one that chose on nothing that counts, no
+    # confirming reply, and a confirming reply that repeats the standing one word for word (nothing was confirmed)
+    one = [*again[:3], _d("SEAT2", "SEAT1", "SEAT1", why="the other one.")]
+    weak = [*again[:3], _d("SEAT2", "SEAT1", "SEAT2", counts=False, why="on nothing that counts.")]
+    for confirm in (one, weak, [], None, [dict(ds[4])]):
+        assert decide.named_first(t, ds, confirm) == t, confirm
+    assert decide.first_place(t["order"], ds, one) == _first(["SEAT1", "SEAT2"], 5, (1, 4), False, unread=1)
+    assert decide.first_place(t["order"], ds, weak) == _first(["SEAT1", "SEAT2"], 5, (0, 4), False, unread=1)
+    # the rule is about two that are level. The first-listed ahead of the second on pairs won stays where it is,
+    # also when every asking of their pair names the second (the record gives the counts: not separated)
+    ahead = [d for d in ds if {d["a"], d["b"]} != {"SEAT2", "SEAT3"}]  # SEAT2 against SEAT3 was never asked
+    t2 = decide.tally(keys, ahead)
+    assert t2["order"] == keys and t2["level"] == [["SEAT2", "SEAT3"]]
+    assert decide.named_first(t2, ahead, again) == t2
+    assert decide.first_place(t2["order"], ahead, again) == _first(["SEAT1", "SEAT2"], 5, (0, 5), False, unread=1)
+    # and so do three level at the top (their top pair is not asked again: one pair of three settles no first place)
+    three = {**t, "level": [keys]}
+    assert decide.named_first(three, ds, again) == three
+    assert decide.named_first({"order": ["SEAT1"], "level": []}, [], again) == {"order": ["SEAT1"], "level": []}
 
 
 def test_no_pair_won_is_no_order_and_is_said_as_that():

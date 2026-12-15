@@ -16,6 +16,9 @@ BASES = ("bench", "literature", "clinical", "data_for", "data_against", "timing"
 KNOWN = ("bench", "literature", "clinical")  # a step known this way needs its passage found
 RESTS = ("bench", "question", "literature", "other")  # seating order among the read-out's mechanisms
 FINDING = "finding"  # the tool name a finding of the findings stage carries in a role's pool (A3)
+# A3: curated lookups measured nothing in this study. Like a retrieved paper, one is not data of this run.
+CURATED = ("known_regulators", "known_pairs", "receptor_paths", "gene_diseases")
+FINDINGS = (FINDING, "find_findings")  # A3: findings of this run, by their own id or as a search returned them
 ARTIFACT = "artifact"  # not biology (site, batch, depth, capture): the checks own such an explanation, it does not sit
 ARTIFACT_WORDS = ("artifact", "artefact")
 READINGS = ("for", "against", "silent")
@@ -98,6 +101,12 @@ def _ids_in(text: str) -> list[str]:
     return [x.upper() for x in toks] if toks and all(_AN_ID.fullmatch(x) for x in toks) else []
 
 
+def and_words(xs) -> str:
+    """A list in a sentence: "a", "a and b", "a, b and c"."""
+    xs = [str(x) for x in xs or []]
+    return " and ".join(x for x in (", ".join(xs[:-1]), xs[-1] if xs else "") if x)
+
+
 def _known_ids(ids, results: dict) -> list[str]:
     """The results and findings of this run that a role cited and that ran, in the order given. The form asks for a
     list of ids; ids written in one string ("R0001, R0006") or in lower case ("r0001") are still the ids cited
@@ -113,8 +122,17 @@ def _known_ids(ids, results: dict) -> list[str]:
 
 
 def _data_ids(ids, results: dict) -> list[str]:
-    """Result ids that are data of this run: a retrieved paper is a source, not a test in these data."""
-    return [i for i in _known_ids(ids, results) if results[i].tool not in inv.LITERATURE_TOOLS]
+    """Result ids that are data of this run: a retrieved paper is a source, not a test in these data, and a curated
+    lookup measured nothing in this study (A3). A search of this run's findings (`find_findings`) is data."""
+    return [i for i in _known_ids(ids, results) if results[i].tool not in inv.LITERATURE_TOOLS + CURATED]
+
+
+def _no_data_words(what: str, ids, results: dict) -> str:
+    """A3. Why a reading or a test cites no data of this run, with the curated lookups it cited named: an id was
+    given, so the bare sentence would read as if none had been."""
+    cur = [i for i in _known_ids(ids, results) if results[i].tool in CURATED]
+    return what + (f": {and_words(cur)} {'is a curated lookup' if len(cur) == 1 else 'are curated lookups'}, which "
+                   f"measured nothing in this study" if cur else "")
 
 
 def _passage(by: str, passage, ids: list[str], pool, results: dict, lab: str) -> tuple[bool, str, str, str]:
@@ -365,9 +383,10 @@ def contenders(circs: list[dict], entries: list[dict], seating: dict, cap: int, 
 
 
 def _tests(pool, results: dict) -> list[str]:
-    """E2. What may serve in a positive control: results a role had (tests that were run, papers). A finding of the
-    findings stage is data for a reading and never its control."""
-    return [i for i in pool if i in results and results[i].tool != FINDING]
+    """E2. What may serve in a positive control: results a role had (tests that were run, papers, curated lookups). A
+    finding of the findings stage is data for a reading and never its control, and neither is a search of the
+    findings (`find_findings`, A3)."""
+    return [i for i in pool if i in results and results[i].tool not in FINDINGS]
 
 
 def _control(control, pool, results: dict, lab: str) -> tuple[dict, str]:
@@ -376,12 +395,17 @@ def _control(control, pool, results: dict, lab: str) -> tuple[dict, str]:
     is the bench note, a paper, or another result that ran. Returns the control as checked, or ({}, why not)."""
     got, why = inv.valid_control(control, _tests(pool, results), lab)
     if not got:  # `pool` is the material the role was shown (A3), which is wider than its own thread's results
+        named = inv.cited_id(control.get("id"), [i for i in pool if i in results]) if isinstance(control, dict) else ""
+        if named and results[named].tool in FINDINGS:  # it was shown them, so "not among the results" would be untrue
+            return {}, f"its positive control {named} is findings of this run: data for a reading, never its control"
         return {}, why.replace("is not among its own results", "is not among the results it was shown")
     cid, known = got["id"], got["known_by"]
     if not results[cid].ok:
         return {}, f"its positive control {cid} did not run (the call failed), so it detected nothing"
     if results[cid].tool in inv.LITERATURE_TOOLS:
         return {}, f"its positive control {cid} is a paper, not a test run in these data"
+    if results[cid].tool in CURATED:  # A3: it may still be what the control rests on (`known`)
+        return {}, f"its positive control {cid} is a curated lookup, which measured nothing in this study"
     if known != "bench" and not results[known].ok:
         return {}, f"what its positive control rests on, {known}, did not run (the call failed)"
     return got, ""
@@ -443,6 +467,21 @@ def check_brief(raw, key: str, pool, results: dict, lab: str = "") -> dict:
             "bridge": _said(raw.get("bridge"), hay, results, 800),
             "prediction": _said(raw.get("prediction"), hay, results, 800),
             "test": _said(raw.get("test"), hay, results, 800), "grounds": sorted(grounds)}
+
+
+def outside_words(role: str, rows: list[dict], had) -> str:
+    """A3. The objection for the results and findings of this run that a role's write-up cited from outside the
+    role's material (`had`): each counts as before, and it is said, because the write-up was not shown its text.
+    `rows` are a checked brief's steps and data, or a reader's checked rows of every write-up (with the ids of a
+    passage quoted beside a reading). "" when everything cited was in the material."""
+    had = set(had or [])
+    ids = [i for i in dict.fromkeys(i for x in rows or [] for i in list(x.get("ids") or [])
+                                    + list((x.get("aside") or {}).get("ids") or [])) if i not in had]
+    if not ids:
+        return ""
+    one = len(ids) == 1
+    return (f"{role} cited {and_words(ids)}, which {'lies' if one else 'lie'} outside its material (its write-up was "
+            f"not shown {'its' if one else 'their'} text); {'it counts' if one else 'they count'} as before.")
 
 
 def _label(text) -> str:
@@ -552,7 +591,7 @@ def check_readings(raw, reader: str, keys: list[str], pool, results: dict, lab: 
         if by not in KNOWN:
             by, ids = "data", _data_ids(ids, results)
             if counts and not ids:
-                counts, note = False, "it cites no result of this run"
+                counts, note = False, _no_data_words("it cites no result of this run", r.get("ids"), results)
             elif counts and reading == "against":
                 control, why = _control(r.get("control"), pool, results, lab)
                 counts = bool(control)
@@ -661,14 +700,19 @@ def missing_readings(readings: list[dict], reader: str, keys: list[str]) -> list
     return [f"{k} {a}" for k in keys for a in ASPECTS[reader] if (k, a) not in got]
 
 
-def check_challenge(raw, leader: str, keys: list[str], pool, results: dict, lab: str = "", had=None) -> dict:
+def check_challenge(raw, leader: str, keys: list[str], pool, results: dict, lab: str = "", had=None,
+                    level=None) -> dict:
     """A5, E11. The challenger's test of the leader. A result needs a result of its own thread (`pool`: a test run
     now, in these data; a paper is not one) and a positive control (E2), whichever way it went: the test sets two
     mechanisms against each other, so a result for one of them lowers the other. Without both it is kept and moves
     nothing. The control, and the numbers its sentences may give, are checked against the material its write-up was
     shown (`had`, A3: its thread's results and the earlier ones its answer cites), as an advocate's and a reader's
-    are; when no material is given, against its thread's results."""
+    are; when no material is given, against its thread's results. `level` is the level group at the top of the order
+    when there is one (A5, A7): then no mechanism leads, `leader` is the first-listed of that group (the form's word
+    stays), the record keeps who was level with it, and no note calls it the leader."""
     had = list(pool) if had is None else list(had)
+    level = [k for k in level or [] if k != leader]
+    whom = "the mechanism tested" if level else "the leader"
     unread = not isinstance(raw, dict)
     raw = {} if unread else raw
     rival = _seat(raw.get("rival"), [k for k in keys if k != leader])
@@ -679,12 +723,13 @@ def check_challenge(raw, leader: str, keys: list[str], pool, results: dict, lab:
     if rival and not counts:  # said as what it was: "the test was not run" is false of a result written off the form
         note = "the test was not run" if given in ("", "not_run") else "the write-up does not say which way the result went"
     if counts and not ids:
-        counts, note = False, "it cites no result of its own thread"
+        counts, note = False, _no_data_words("it cites no result of its own thread",
+                                             [i for i in _known_ids(raw.get("ids"), results) if i in pool], results)
     elif counts:
         control, why = _control(raw.get("control"), had, results, lab)
         counts = bool(control)
         if not counts:
-            note = (f"a result against the leader needs a positive control: {why}" if result == "against_leader" else
+            note = (f"a result against {whom} needs a positive control: {why}" if result == "against_leader" else
                     f"a result in favour of one mechanism lowers the other, so it needs a positive control: {why}")
     elif not rival:  # L4: an unreadable write-up named nobody because it said nothing; that is said as what it was
         note = "the challenger's write-up could not be read" if unread else "it names no rival among the mechanisms heard"
@@ -692,7 +737,7 @@ def check_challenge(raw, leader: str, keys: list[str], pool, results: dict, lab:
     return {"leader": leader, "rival": rival, "observation": _said(raw.get("observation"), hay, results, 600),
             "test": _said(raw.get("test"), hay, results, 600), "result": result,
             "text": _said(raw.get("text"), hay, results, 1000), "ids": ids, "control": control, "counts": counts,
-            "note": note}
+            "note": note, "level": level}
 
 
 def _has(basis: str, winner: str, loser: str, briefs: dict, readings: list[dict], challenge: dict | None,
@@ -1001,6 +1046,22 @@ def first_place(order: list[str], decisions: list[dict], confirm: list[dict]) ->
     return {"pair": [x, y], "askings": len(rows), "won": won, "firm": won[x] == len(rows),
             "story_alone": sum(1 for d in rows if d.get("counts") and d.get("story_alone")),
             "ruled": sum(1 for d in rows if d.get("rule")), "unread": top["unread"], "repeats": top["repeats"]}
+
+
+def named_first(t: dict, decisions: list[dict], confirm: list[dict]) -> dict:
+    """A7. Of two level at the top, the one named in every asking of first place is first, whichever was listed
+    first. The order (`tally`) with the two changed over when they are a level pair, first place was asked again (a
+    confirming reply counts as an asking) and every asking names the second-listed on a basis that counts; else the
+    order as it was. Pairs and pairs won stay as the first askings gave them, and `first_place` of the new order
+    then records that it was named in every asking. Three or more level at the top are not asked again (the caller)."""
+    order = t.get("order") or []
+    if order[:2] not in (t.get("level") or []):  # a level group holds two or more (`tally`)
+        return t
+    x, y = order[:2]
+    top = top_askings(order, decisions, confirm)
+    if not top["fresh"] or any(not (d.get("counts") and d.get("winner") == y) for d in top["rows"]):
+        return t
+    return {**t, "order": [y, x] + order[2:], "level": [[y, x] if g == [x, y] else g for g in t["level"]]}
 
 
 ORDER_WORDS = "pairs won, then the pairs won among those level; what is still level keeps the earlier order"  # A7
@@ -1571,12 +1632,25 @@ def challenge_as_seen(challenge: dict, a: str, b: str, named: dict[str, str]) ->
     ids = f" ({', '.join(ch['ids'])})" if ch.get("ids") else ""
     c = ch.get("control") or {}
     lines = [f"It was aimed at {nm(ch.get('leader'))}, the mechanism then listed first, and was made for {nm(ch.get('rival'))}.",
+             level_then_words(ch, nm),
              f"What the challenger noticed: {say(ch.get('observation'))}" if ch.get("observation") else "",
              f"The test: {say(ch.get('test'))}" if ch.get("test") else "",
              (f"The result went {way} {nm(ch.get(whom))}" if way else "The result")
              + (f": {say(ch['text'])}" if ch.get("text") else ".") + ids,
              (f"Its positive control: {c['id']}, {say(c.get('shows'))} (known by {c.get('known_by')})." if c.get("id") else "")]
     return "\n".join(x for x in lines if x)
+
+
+def level_then_words(challenge: dict, nm=str) -> str:
+    """A5. Said wherever the challenger's test is reported, when the top of the order was level as the challenger
+    ran: no mechanism led, and the one it was aimed at was the first-listed of those level. "" when one led (and
+    for a challenge saved before 9 Dec 2026, which does not say)."""
+    ch = challenge or {}
+    others = [nm(k) for k in ch.get("level") or []]
+    if not others:
+        return ""
+    return (f"No mechanism led at the time: {nm(ch.get('leader'))} was level with {and_words(others)} (the pairs had not ordered "
+            f"them), and the challenger was aimed at {nm(ch.get('leader'))} because it was listed first among them.")
 
 
 def challenge_went(challenge: dict, nm) -> str:
@@ -1776,9 +1850,11 @@ def decision_text(decision: dict) -> str:
             f"Challenge to {nm(ch['leader'])} from {nm(ch['rival'])}: {say(ch.get('observation', ''))}",
             (f"{went[0].upper()}{went[1:]}" + (f": {said}" if said else ".")) if went else said,
             "" if ch.get("counts") else f"It does not count: {say(ch.get('note')) or 'the test was not run'}.",
-            lost_again_words(decision)) if x))
+            level_then_words(ch, nm), lost_again_words(decision)) if x))
     elif ch.get("leader"):  # L4: said, so its absence is not read as a leader that was tested
-        lines.append(f"No challenge to {nm(ch['leader'])} was made: {say(ch.get('note')) or 'no rival was named'}.")
+        lines.append(" ".join(x for x in (
+            f"No challenge to {nm(ch['leader'])} was made: {say(ch.get('note')) or 'no rival was named'}.",
+            level_then_words(ch, nm)) if x))
     for k in decision.get("unheard") or []:
         lines.append(f"Not heard (its advocate's write-up could not be used; not ranked, still a candidate, and its "
                      f"absence from the order says nothing against it): {full(k)}")

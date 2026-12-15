@@ -214,7 +214,18 @@ STAGE_VERSIONS: dict[str, int] = {
     # prompt names no number of groups (A4). A role's results of exactly 120,000 characters fit (A3). The stop
     # notice's reading (JSON counts as an answer only as an object or a list holding one, L3) is the LLM layer's and
     # holds for every stage's one-off calls: no other number moves.
-    "ruled_out": 30,
+    # 31: four rules worded and approved on 2026-12-09, each for a case the second whole-branch review found the
+    # rules silent on. At a level top no mechanism leads: the challenger still tests the first-listed, its prompt and
+    # its write-up's prompt say which mechanisms are level with it, every text that reports the test says they were
+    # level when it ran, and such a decision saves no leader (SPEC A5). A curated lookup (`known_regulators`,
+    # `known_pairs`, `receptor_paths`, `gene_diseases`) measured nothing in this study: it grounds no "data for" and
+    # no reading from these data and is no positive control, and may say how we know the signal acts there; a search
+    # of this run's findings is data for a reading and never a control (A3). A result or finding that a brief or a
+    # reading cites from outside its role's material counts as before, and an objection names the id and the role
+    # (A3). Of two level at the top, the one named in every asking of first place is first and is listed first,
+    # whichever was listed first, once first place was asked again (A7). The four are built on written replies; the
+    # nine runs of the sixth re-take were made on 29 and none was run again on 30 or 31.
+    "ruled_out": 31,
 }
 SITE_VERSION = 6  # 6: contrast tables and group order follow the run's disease (fix-group-order, 2026-10-30). 5: circuit figures on a clock face, refuted steps not drawn, signal-only labels, nothing highlighted on open, named JAK-STAT steps drawn; cards follow their steps after a redraw (2026-10-31). 4: "argued against here" in Ruled out; best-guess bars run the right way (2026-10-31). 3: answers show the bet and the runners-up, no "% sure" (2026-10-31). 2: a Ruled out section (2026-10-26). The page builder (scripts/build_site.py, site_template.html, present.py)
 
